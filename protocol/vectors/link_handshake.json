@@ -370,6 +370,62 @@
       "plaintext": "{\"op\":\"ok\",\"id\":7,\"nextUnlock\":[\"servedStores\"]}",
       "ciphertextHex": "102b3819d8464fbc8eb9d0b80dc7bd92993b9d6408a52f5dc1d0dfed40e13d453f21c74007b79602b3e8d1b8568258c289d8a170845d64d126418b039ece60b3",
       "frameHex": "00000040102b3819d8464fbc8eb9d0b80dc7bd92993b9d6408a52f5dc1d0dfed40e13d453f21c74007b79602b3e8d1b8568258c289d8a170845d64d126418b039ece60b3"
+    },
+    {
+      "from": "host",
+      "n": 10,
+      "json": {
+        "op": "devicechange_needed",
+        "approvalId": "dc-Q1x2c3v4b5n6m7a8",
+        "host": "bigbeast",
+        "change": {
+          "id": "dc-Q1x2c3v4b5n6m7a8",
+          "action": "revoke",
+          "device": "laptop",
+          "preparedBy": "bigbeast",
+          "created": "2026-11-30T12:00:00Z"
+        }
+      },
+      "plaintext": "{\"op\":\"devicechange_needed\",\"approvalId\":\"dc-Q1x2c3v4b5n6m7a8\",\"host\":\"bigbeast\",\"change\":{\"id\":\"dc-Q1x2c3v4b5n6m7a8\",\"action\":\"revoke\",\"device\":\"laptop\",\"preparedBy\":\"bigbeast\",\"created\":\"2026-11-30T12:00:00Z\"}}",
+      "ciphertextHex": "4d6f7a22e7322a43b88a6fbebbc4de75015e940a991a37057bc528dfa0c8ccb8aad877fb166132bcbad714e2fddd3a5613ccff5b7306101ba04138a532aef6887b39a0eae3f0da9c7174aabc2f0fa3153fde46cd2fb7cf6820754c5207b41198bf464ce0de278f35ca3dc194c0b3fa634df4ce6ed698e35397321b164daf3bad7783f4f01563cc2e99f5e3d585252eb1a342f4c2e39bb17aad52afd91db8183112696e1a04491aeffe7815d467e98ee53d1b38c6b3e1c1370ba4617be1968c4fb219261f4581572856c69aece9cbf02520aa84036486f93a09b92660201f3d951dd1fc86",
+      "frameHex": "000000e44d6f7a22e7322a43b88a6fbebbc4de75015e940a991a37057bc528dfa0c8ccb8aad877fb166132bcbad714e2fddd3a5613ccff5b7306101ba04138a532aef6887b39a0eae3f0da9c7174aabc2f0fa3153fde46cd2fb7cf6820754c5207b41198bf464ce0de278f35ca3dc194c0b3fa634df4ce6ed698e35397321b164daf3bad7783f4f01563cc2e99f5e3d585252eb1a342f4c2e39bb17aad52afd91db8183112696e1a04491aeffe7815d467e98ee53d1b38c6b3e1c1370ba4617be1968c4fb219261f4581572856c69aece9cbf02520aa84036486f93a09b92660201f3d951dd1fc86"
+    },
+    {
+      "from": "approver",
+      "n": 9,
+      "json": {
+        "op": "devicechange.answer",
+        "id": 8,
+        "approvalId": "dc-Q1x2c3v4b5n6m7a8",
+        "decision": "never"
+      },
+      "plaintext": "{\"op\":\"devicechange.answer\",\"id\":8,\"approvalId\":\"dc-Q1x2c3v4b5n6m7a8\",\"decision\":\"never\"}",
+      "ciphertextHex": "66a494e2bf30ddb0b7d50b0cc62c2599b5f939e2e1a387d7146729ad428637aef64e948c57011be905023f7f7d43198291ebd256ec5a564ebe02bc8e019b0bb5824256ea3ac0f8fba5e2d1c5e7b1b85a13971fe150948373bae021345607e773057270f73ef0d713cd",
+      "frameHex": "0000006966a494e2bf30ddb0b7d50b0cc62c2599b5f939e2e1a387d7146729ad428637aef64e948c57011be905023f7f7d43198291ebd256ec5a564ebe02bc8e019b0bb5824256ea3ac0f8fba5e2d1c5e7b1b85a13971fe150948373bae021345607e773057270f73ef0d713cd"
+    },
+    {
+      "from": "host",
+      "n": 11,
+      "json": {
+        "op": "ok",
+        "id": 8
+      },
+      "plaintext": "{\"op\":\"ok\",\"id\":8}",
+      "ciphertextHex": "8324fca0665591c665e4e7c825cdc03ae1832d7f76424bdbc11d33c38fb3d103501e",
+      "frameHex": "000000228324fca0665591c665e4e7c825cdc03ae1832d7f76424bdbc11d33c38fb3d103501e"
+    },
+    {
+      "from": "host",
+      "n": 12,
+      "json": {
+        "op": "devicechange_closed",
+        "approvalId": "dc-Q1x2c3v4b5n6m7a8",
+        "host": "bigbeast",
+        "outcome": "refused"
+      },
+      "plaintext": "{\"op\":\"devicechange_closed\",\"approvalId\":\"dc-Q1x2c3v4b5n6m7a8\",\"host\":\"bigbeast\",\"outcome\":\"refused\"}",
+      "ciphertextHex": "e122ec23a625f6e9c35e28a6989b4eebc7eb199e93d0e0e238acf7b16af1fe6417aaacf4e3b44fe3fa9f0a6f3a8c913c9f3f932a3935f41abba0cf3ad70ce07601e5a4ebb0f1d21a7ad023437b50ad39404c162e446a6c43319146976c70ac346f3e261cb179dff3dce3563b5f7a5b4de613e482e8",
+      "frameHex": "00000075e122ec23a625f6e9c35e28a6989b4eebc7eb199e93d0e0e238acf7b16af1fe6417aaacf4e3b44fe3fa9f0a6f3a8c913c9f3f932a3935f41abba0cf3ad70ce07601e5a4ebb0f1d21a7ad023437b50ad39404c162e446a6c43319146976c70ac346f3e261cb179dff3dce3563b5f7a5b4de613e482e8"
     }
   ],
   "failures": [

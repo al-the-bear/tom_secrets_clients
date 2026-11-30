@@ -428,7 +428,12 @@ message('vaultKeySet', 'admin', 's2a', 'A', 'The answer to vaultKeys.', ['id', '
                                     'type': 'object',
                                     'properties': {'password': STR,
                                                    'keyFile': ref('base64'),
-                                                   'outerKey': ref('base64'),
+                                                   'outerKey': {
+                                                       'description': 'The outer key '
+                                                       'text (section 6.6): the repository '
+                                                       'key, base64; [C] for a format-2 '
+                                                       'vault also its recovery public key '
+                                                       '(rec:<base64>).', **STR},
                                                    'previousOuterKey': {
                                                        'description': '[C] The old '
                                                        'repository key the .tsmx file keeps '
@@ -436,7 +441,12 @@ message('vaultKeySet', 'admin', 's2a', 'A', 'The answer to vaultKeys.', ['id', '
                                                        'rotation\'s migration period '
                                                        '(section 6.4).',
                                                        **ref('base64')},
-                                                   'compositeKey': ref('base64_32')}}}}})
+                                                   'compositeKey': ref('base64_32')}}}}},
+        slots={'description': '[C] What opens and writes a format-2 outer file (section '
+               '6.6): this device\'s slot secret and the devices a write carries.',
+               'type': 'object', 'required': ['self', 'devices'],
+               'properties': {'self': ref('base64_32'),
+                              'devices': {'type': 'array', 'items': ref('base64')}}})
 message('vaultFile', 'admin', 'a2s', 'A', 'Get the copy of a store the service holds, for editing: an open store, or a vault the primary lists that this machine does not serve.',
         ['id', 'store'], id=ref('id'), store=ref('storeName'))
 message('vaultFileData', 'admin', 's2a', 'A', 'The answer to vaultFile; a `bytes` over the '
@@ -617,7 +627,9 @@ message('pairIdentity', 'admin', 's2a', 'A', 'The answer to pair.identity.',
         approverKey=APPROVER_KEY, linkKey=LINK_KEY, linkAddress=STR,
         linkRelay=LINK_RELAY, linkId=LINK_ID,
         serviceKey={'description': 'The service\'s public identity key (section 6.1).',
-                    **ref('base64')})
+                    **ref('base64')},
+        slotKey={'description': '[C] This device\'s slot public key (section 6.6).',
+                 **ref('base64')})
 message('pair.record', 'admin', 'a2s', 'A',
         'Keep what a pairing gave (the manager app only).',
         ['id', 'device', 'tokenKey'], id=ref('id'), device=STR, tokenKey=ref('base64'),
@@ -628,7 +640,9 @@ message('pair.record', 'admin', 'a2s', 'A',
         record={'type': 'object',
                 'properties': {'platform': STR,
                                'keyIds': {'type': 'array', 'items': STR},
-                               'serviceKey': ref('base64')}},
+                               'serviceKey': ref('base64'),
+                               'slotKey': dict(ref('base64'), description='[C] The new '
+                                               'device\'s slot public key (section 6.6).')}},
         link={'description': '[C] The relay link both sides of the pairing agreed on '
               '(section 9.8): kept with the host and the approver, a channel per direction.',
               'type': 'object', 'required': ['relay', 'linkId'], 'additionalProperties': False,
@@ -653,8 +667,40 @@ message('relayTokens', 'admin', 's2a', 'C', 'The answer to relay.token.list; nev
         ['id', 'relays'], id=ref('id'),
         relays={'description': 'Each relay asked: whether a token is kept.',
                 'type': 'object', 'additionalProperties': BOOL})
-message('pair.revoke', 'admin', 'a2s', 'A', 'Revoke a paired device (the manager app only).',
-        ['id', 'device'], id=ref('id'), device=STR)
+DEVICE_CHANGE = {'description': '[C] A device change (section 9.4).', 'type': 'object',
+                 'required': ['id', 'action', 'device', 'preparedBy', 'created'],
+                 'properties': {'id': STR, 'action': {'enum': ['revoke', 'slot', 'forget']},
+                                'device': STR, 'outerKey': ref('base64'),
+                                'preparedBy': STR, 'created': ref('timestamp'),
+                                'approver': STR,
+                                'by': {'enum': ['device', 'masterPassword']},
+                                'signatures': ref('signatures')}}
+message('device.change', 'admin', 'a2s', 'C',
+        'Prepare a device change: revoke a device, set its slot key, forget its record; '
+        'approved by another trusted device, or the master password where there is none '
+        '(the manager app only).',
+        ['id', 'action', 'device'], id=ref('id'),
+        action={'enum': ['revoke', 'slot', 'forget']}, device=STR,
+        outerKey={'description': 'The slot public key a slot change sets.', **ref('base64')},
+        password={'description': 'The master password, where no other device approves.',
+                  **SEALED})
+message('deviceChange', 'admin', 's2a', 'C', 'The answer to device.change.',
+        ['id', 'changeId', 'state'], id=ref('id'), changeId=STR,
+        state={'enum': ['pending', 'done']},
+        approvers={'type': 'array', 'items': STR})
+message('device.change.cancel', 'admin', 'a2s', 'C',
+        'Drop a device change that waits for an approval (the manager app only).',
+        ['id', 'changeId'], id=ref('id'), changeId=STR)
+message('device.changes', 'admin', 'a2s', 'C',
+        'The device changes this device prepared that wait (the manager app only).',
+        ['id'], id=ref('id'))
+message('deviceChanges', 'admin', 's2a', 'C', 'The answer to device.changes.',
+        ['id', 'changes'], id=ref('id'),
+        changes={'type': 'array', 'items': DEVICE_CHANGE})
+message('devicechange.approve', 'admin', 'a2s', 'C',
+        'Approve or refuse a device change a paired host asks for (the manager app only).',
+        ['id', 'approvalId', 'decision'], id=ref('id'), approvalId=STR,
+        decision={'enum': ['approve', 'never']})
 message('pair.list', 'admin', 'a2s', 'A', 'The device records (the manager app only).',
         ['id'], id=ref('id'))
 message('pairedDevices', 'admin', 's2a', 'A', 'The answer to pair.list.',
@@ -668,7 +714,11 @@ message('pairedDevices', 'admin', 's2a', 'A', 'The answer to pair.list.',
                            'revoked': ref('timestamp'),
                            'githubAuth': {'enum': ['app', 'token']},
                            'githubTokenExpires': ref('timestamp'),
-                           'serviceKey': ref('base64')}}})
+                           'serviceKey': ref('base64'),
+                           'outerKey': dict(ref('base64'), description='[C] The '
+                                            'device\'s slot public key (section 6.6).'),
+                           'approverKey': APPROVER_KEY,
+                           'revocation': DEVICE_CHANGE}}})
 message('subscribe', 'admin', 'a2s', 'A', 'Start the event stream on this connection.',
         ['id'], id=ref('id'))
 message('approve', 'admin', 'a2s', 'A', 'The answer to an approval prompt.',
@@ -838,6 +888,20 @@ message('approval_needed', 'admin', 's2a', 'A', 'A request needs an approval.',
 message('approval_closed', 'admin', 's2a', 'A', 'A prompt was answered or ended elsewhere.',
         ['approvalId', 'outcome'], also=['link'], approvalId=STR,
         outcome={'enum': ['approved', 'denied', 'timeout', 'abandoned', 'no_approver']})
+message('devicechange_needed', 'admin', 's2a', 'C',
+        'A paired host asks this device to approve a device change (section 9.4).',
+        ['approvalId', 'host', 'change'], also=['link'], approvalId=STR, host=STR,
+        change=DEVICE_CHANGE)
+message('devicechange_closed', 'admin', 's2a', 'C', 'A device change was answered or ended.',
+        ['approvalId', 'outcome'], also=['link'], approvalId=STR, host=STR,
+        outcome={'enum': ['approved', 'refused', 'cancelled']})
+message('device_change', 'admin', 's2a', 'C',
+        'A device change this device prepared waits, was carried out, refused or failed.',
+        ['changeId', 'action', 'device', 'state'], changeId=STR,
+        action={'enum': ['revoke', 'slot', 'forget']}, device=STR,
+        state={'enum': ['pending', 'done', 'refused', 'failed']},
+        approvers={'type': 'array', 'items': STR}, approver=STR,
+        rewritten={'type': 'array', 'items': ref('storeName')}, reason=STR)
 message('github_sign_in', 'admin', 's2a', 'B', 'A GitHub App device flow ended, or a sign-out.',
         ['outcome'], outcome={'enum': ['signed_in', 'denied', 'expired', 'device_flow_disabled',
                                        'bad_client_id', 'failed', 'signed_out']}, login=STR)
@@ -871,6 +935,10 @@ message('revoke', 'link', 'a2h', 'A', 'A signed revocation for the host to apply
         grantId=STR, revoked=ref('timestamp'), approver=STR, signatures=ref('signatures'))
 message('keychange', 'link', 'a2h', 'A', 'A key-change statement of the approver key.',
         ['id', 'statement'], id=ref('id'), statement=ref('keyChange'))
+message('devicechange.answer', 'link', 'a2h', 'C',
+        'An approver\'s answer to a device change: refused, or approved and signed.',
+        ['id', 'approvalId', 'decision'], id=ref('id'), approvalId=STR,
+        decision={'enum': ['approve', 'never']}, change=DEVICE_CHANGE)
 message('linkKey', 'link', 'both', 'A', 'The sender\'s new approval-link public key.',
         ['id', 'device', 'x25519', 'mlKem768'], id=ref('id'), device=STR,
         x25519=ref('base64_32'),

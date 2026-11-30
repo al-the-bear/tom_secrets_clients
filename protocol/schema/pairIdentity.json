@@ -67,6 +67,10 @@
     "serviceKey": {
       "description": "The service's public identity key (section 6.1).",
       "$ref": "common.json#/$defs/base64"
+    },
+    "slotKey": {
+      "description": "[C] This device's slot public key (section 6.6).",
+      "$ref": "common.json#/$defs/base64"
     }
   },
   "x-tsm": {

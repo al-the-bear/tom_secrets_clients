@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/device_change.json",
+  "title": "device_change",
+  "description": "A device change this device prepared waits, was carried out, refused or failed. Endpoint: admin; direction: s2a; phase C. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "changeId",
+    "action",
+    "device",
+    "state"
+  ],
+  "properties": {
+    "op": {
+      "const": "device_change"
+    },
+    "changeId": {
+      "type": "string"
+    },
+    "action": {
+      "enum": [
+        "revoke",
+        "slot",
+        "forget"
+      ]
+    },
+    "device": {
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "pending",
+        "done",
+        "refused",
+        "failed"
+      ]
+    },
+    "approvers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "approver": {
+      "type": "string"
+    },
+    "rewritten": {
+      "type": "array",
+      "items": {
+        "$ref": "common.json#/$defs/storeName"
+      }
+    },
+    "reason": {
+      "type": "string"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "C"
+  }
+}

@@ -67,6 +67,72 @@
           },
           "serviceKey": {
             "$ref": "common.json#/$defs/base64"
+          },
+          "outerKey": {
+            "$ref": "common.json#/$defs/base64",
+            "description": "[C] The device's slot public key (section 6.6)."
+          },
+          "approverKey": {
+            "type": "object",
+            "required": [
+              "ed25519",
+              "mlDsa65"
+            ],
+            "properties": {
+              "ed25519": {
+                "$ref": "common.json#/$defs/base64"
+              },
+              "mlDsa65": {
+                "$ref": "common.json#/$defs/base64"
+              }
+            }
+          },
+          "revocation": {
+            "description": "[C] A device change (section 9.4).",
+            "type": "object",
+            "required": [
+              "id",
+              "action",
+              "device",
+              "preparedBy",
+              "created"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "action": {
+                "enum": [
+                  "revoke",
+                  "slot",
+                  "forget"
+                ]
+              },
+              "device": {
+                "type": "string"
+              },
+              "outerKey": {
+                "$ref": "common.json#/$defs/base64"
+              },
+              "preparedBy": {
+                "type": "string"
+              },
+              "created": {
+                "$ref": "common.json#/$defs/timestamp"
+              },
+              "approver": {
+                "type": "string"
+              },
+              "by": {
+                "enum": [
+                  "device",
+                  "masterPassword"
+                ]
+              },
+              "signatures": {
+                "$ref": "common.json#/$defs/signatures"
+              }
+            }
           }
         }
       }

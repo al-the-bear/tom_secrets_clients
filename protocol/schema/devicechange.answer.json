@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/devicechange.answer.json",
+  "title": "devicechange.answer",
+  "description": "An approver's answer to a device change: refused, or approved and signed. Endpoint: link; direction: a2h; phase C. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "approvalId",
+    "decision"
+  ],
+  "properties": {
+    "op": {
+      "const": "devicechange.answer"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "approvalId": {
+      "type": "string"
+    },
+    "decision": {
+      "enum": [
+        "approve",
+        "never"
+      ]
+    },
+    "change": {
+      "description": "[C] A device change (section 9.4).",
+      "type": "object",
+      "required": [
+        "id",
+        "action",
+        "device",
+        "preparedBy",
+        "created"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "action": {
+          "enum": [
+            "revoke",
+            "slot",
+            "forget"
+          ]
+        },
+        "device": {
+          "type": "string"
+        },
+        "outerKey": {
+          "$ref": "common.json#/$defs/base64"
+        },
+        "preparedBy": {
+          "type": "string"
+        },
+        "created": {
+          "$ref": "common.json#/$defs/timestamp"
+        },
+        "approver": {
+          "type": "string"
+        },
+        "by": {
+          "enum": [
+            "device",
+            "masterPassword"
+          ]
+        },
+        "signatures": {
+          "$ref": "common.json#/$defs/signatures"
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "link",
+    "direction": "a2h",
+    "phase": "C"
+  }
+}

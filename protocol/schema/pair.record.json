@@ -101,6 +101,10 @@
         },
         "serviceKey": {
           "$ref": "common.json#/$defs/base64"
+        },
+        "slotKey": {
+          "$ref": "common.json#/$defs/base64",
+          "description": "[C] The new device's slot public key (section 6.6)."
         }
       }
     },

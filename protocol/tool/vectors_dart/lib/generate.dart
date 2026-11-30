@@ -435,6 +435,34 @@ Future<Map<String, Object?>> linkVectors(
     'nextUnlock': ['servedStores'],
   });
 
+  // A device change the host prepared, refused by the approver (tsm_d15).
+  final change = {
+    'id': 'dc-Q1x2c3v4b5n6m7a8',
+    'action': 'revoke',
+    'device': 'laptop',
+    'preparedBy': 'bigbeast',
+    'created': '2026-11-30T12:00:00Z',
+  };
+  await send('host', {
+    'op': 'devicechange_needed',
+    'approvalId': 'dc-Q1x2c3v4b5n6m7a8',
+    'host': 'bigbeast',
+    'change': change,
+  });
+  await send('approver', {
+    'op': 'devicechange.answer',
+    'id': 8,
+    'approvalId': 'dc-Q1x2c3v4b5n6m7a8',
+    'decision': 'never',
+  });
+  await send('host', {'op': 'ok', 'id': 8});
+  await send('host', {
+    'op': 'devicechange_closed',
+    'approvalId': 'dc-Q1x2c3v4b5n6m7a8',
+    'host': 'bigbeast',
+    'outcome': 'refused',
+  });
+
   // Failures the responder must detect.
   final failures = <Map<String, Object?>>[];
   Future<void> mustFail(String name, Future<void> Function() action) async {

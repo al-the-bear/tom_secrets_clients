@@ -66,7 +66,8 @@
                 "$ref": "common.json#/$defs/base64"
               },
               "outerKey": {
-                "$ref": "common.json#/$defs/base64"
+                "description": "The outer key text (section 6.6): the repository key, base64; [C] for a format-2 vault also its recovery public key (rec:<base64>).",
+                "type": "string"
               },
               "previousOuterKey": {
                 "description": "[C] The old repository key the .tsmx file keeps a slot for during a guided rotation's migration period (section 6.4).",
@@ -76,6 +77,25 @@
                 "$ref": "common.json#/$defs/base64_32"
               }
             }
+          }
+        }
+      }
+    },
+    "slots": {
+      "description": "[C] What opens and writes a format-2 outer file (section 6.6): this device's slot secret and the devices a write carries.",
+      "type": "object",
+      "required": [
+        "self",
+        "devices"
+      ],
+      "properties": {
+        "self": {
+          "$ref": "common.json#/$defs/base64_32"
+        },
+        "devices": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/base64"
           }
         }
       }

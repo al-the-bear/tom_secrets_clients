@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/device.change.cancel.json",
+  "title": "device.change.cancel",
+  "description": "Drop a device change that waits for an approval (the manager app only). Endpoint: admin; direction: a2s; phase C. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "changeId"
+  ],
+  "properties": {
+    "op": {
+      "const": "device.change.cancel"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "changeId": {
+      "type": "string"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "C"
+  }
+}
