@@ -468,6 +468,38 @@ message('vault.move', 'admin', 'a2s', 'A',
         keys={'type': 'object', 'required': ['password'],
               'properties': {'password': STR, 'keyFile': ref('base64'),
                              'outerKey': ref('base64')}})
+message('vault.remove', 'admin', 'a2s', 'A',
+        'Take a further vault off the primary\'s list (the manager app only): its file deleted '
+        'or kept, its keys kept for adding it again or forgotten, the repository\'s history cut.',
+        ['id', 'store'], id=ref('id'), store=ref('storeName'),
+        keepKeys={'description': 'Keep the vault\'s keys in the primary for vault.add.', **BOOL},
+        deleteFile={'description': 'Delete the vault\'s file (a github: vault in one commit).',
+                    **BOOL},
+        cutHistory={'description': 'With deleteFile: cut the repository\'s history to its '
+                    'current state (section 6.4).', **BOOL})
+message('vaultRemoved', 'admin', 's2a', 'A', 'The answer to vault.remove.',
+        ['id', 'store', 'location', 'historyCut'], id=ref('id'), store=ref('storeName'),
+        location=STR, historyCut=BOOL,
+        historyError={'description': 'Why the history was not cut (the vault is removed).',
+                      **STR})
+message('vault.add', 'admin', 'a2s', 'A',
+        'List an existing vault file as a further vault (the manager app only), with its keys '
+        'or the keys kept when it was removed.',
+        ['id', 'store', 'location'], id=ref('id'), store=ref('storeName'), location=STR,
+        keys={'type': 'object',
+              'properties': {'password': STR, 'keyFile': ref('base64'),
+                             'outerKey': ref('base64')}},
+        githubToken={'description': 'The token of a github: vault outside the primary\'s '
+                     'repository.', **STR})
+message('vault.candidates', 'admin', 'a2s', 'A',
+        'The vaults that could be added (the manager app only).', ['id'], id=ref('id'))
+message('vaultCandidates', 'admin', 's2a', 'A', 'The answer to vault.candidates.',
+        ['id', 'vaults', 'unreachable'], id=ref('id'),
+        vaults={'type': 'array', 'items': {
+            'type': 'object', 'required': ['location', 'name', 'keysKept'],
+            'properties': {'location': STR, 'name': STR, 'keysKept': BOOL}}},
+        unreachable={'description': 'The repositories GitHub did not answer for.',
+                     'type': 'array', 'items': STR})
 message('vault.create', 'admin', 'a2s', 'A',
         'Create a further vault beside the primary: the service writes the new file '
         'and lists it in the primary (the manager app only).',

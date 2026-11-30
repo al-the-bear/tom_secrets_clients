@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/vaultCandidates.json",
+  "title": "vaultCandidates",
+  "description": "The answer to vault.candidates. Endpoint: admin; direction: s2a; phase A. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "vaults",
+    "unreachable"
+  ],
+  "properties": {
+    "op": {
+      "const": "vaultCandidates"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "vaults": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "location",
+          "name",
+          "keysKept"
+        ],
+        "properties": {
+          "location": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "keysKept": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "unreachable": {
+      "description": "The repositories GitHub did not answer for.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "A"
+  }
+}

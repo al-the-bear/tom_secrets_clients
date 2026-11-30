@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/vault.remove.json",
+  "title": "vault.remove",
+  "description": "Take a further vault off the primary's list (the manager app only): its file deleted or kept, its keys kept for adding it again or forgotten, the repository's history cut. Endpoint: admin; direction: a2s; phase A. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "store"
+  ],
+  "properties": {
+    "op": {
+      "const": "vault.remove"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "store": {
+      "$ref": "common.json#/$defs/storeName"
+    },
+    "keepKeys": {
+      "description": "Keep the vault's keys in the primary for vault.add.",
+      "type": "boolean"
+    },
+    "deleteFile": {
+      "description": "Delete the vault's file (a github: vault in one commit).",
+      "type": "boolean"
+    },
+    "cutHistory": {
+      "description": "With deleteFile: cut the repository's history to its current state (section 6.4).",
+      "type": "boolean"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "A"
+  }
+}

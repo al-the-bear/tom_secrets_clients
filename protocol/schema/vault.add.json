@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/vault.add.json",
+  "title": "vault.add",
+  "description": "List an existing vault file as a further vault (the manager app only), with its keys or the keys kept when it was removed. Endpoint: admin; direction: a2s; phase A. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "store",
+    "location"
+  ],
+  "properties": {
+    "op": {
+      "const": "vault.add"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "store": {
+      "$ref": "common.json#/$defs/storeName"
+    },
+    "location": {
+      "type": "string"
+    },
+    "keys": {
+      "type": "object",
+      "properties": {
+        "password": {
+          "type": "string"
+        },
+        "keyFile": {
+          "$ref": "common.json#/$defs/base64"
+        },
+        "outerKey": {
+          "$ref": "common.json#/$defs/base64"
+        }
+      }
+    },
+    "githubToken": {
+      "description": "The token of a github: vault outside the primary's repository.",
+      "type": "string"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "A"
+  }
+}
