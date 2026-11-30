@@ -14,7 +14,9 @@
 /// [transcriptGrantId], and dates that follow from today (keys made at the
 /// start) as if today were [transcriptToday], so a transcript changes only
 /// when tsm's output does. Demo data only.
-@TestOn('vm')
+// The guide's sessions are macOS and Linux runs (Unix sockets, the agent's
+// socket path); on Windows tsm prints the named pipe and the TCP endpoint.
+@TestOn('mac-os || linux')
 @Timeout(Duration(minutes: 3))
 library;
 

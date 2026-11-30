@@ -53,9 +53,11 @@ void main() {
     File('${dir.path}/bin/tom_secrets_service$exe').createSync(recursive: true);
     final bare = TomSecretsUserInstall.read(environment: env)!;
     expect(bare.apps, isEmpty);
+    // The same file, whichever separator each path was written with.
+    String slashes(String path) => path.replaceAll(r'\', '/');
     expect(
-      File(bare.serviceExecutable).absolute.path,
-      File('${dir.path}/bin/tom_secrets_service$exe').absolute.path,
+      slashes(File(bare.serviceExecutable).absolute.path),
+      slashes(File('${dir.path}/bin/tom_secrets_service$exe').absolute.path),
     );
     expect(bare.tsmExecutable, endsWith('tsm$exe'));
     TomSecretsUserInstall(

@@ -921,8 +921,9 @@ static void test_client(void) {
         CHECK(tsm_connect(&c, &o2) == TSM_ERR_NOT_RUNNING && c == NULL, "not running");
     }
 }
-#endif
 
+/* Against the same Unix-socket fake service as test_client: not on Windows,
+ * where main does not run it either. */
 static void test_passkeys(void) {
     service *s = service_start("[\"passkey\"]");
     tsm_client *c = client_of(s);
@@ -986,6 +987,7 @@ static void test_passkeys(void) {
     tsm_client_free(c);
     service_stop(s);
 }
+#endif
 
 int main(void) {
     test_references();

@@ -335,7 +335,7 @@ public final class Json {
                             }
                             at = save;
                         }
-                        out.append(Character.isSurrogate((char) first) ? '�' : (char) first);
+                        out.append(Character.isSurrogate((char) first) ? '\uFFFD' : (char) first);
                         break;
                     default:
                         throw error("bad escape");

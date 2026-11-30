@@ -73,7 +73,7 @@ final class Frames {
         } catch (CharacterCodingException e) {
             throw new FrameException("payload is not UTF-8");
         }
-        if (text.startsWith("﻿")) {
+        if (text.startsWith("\uFEFF")) {
             throw new FrameException("payload starts with a byte order mark");
         }
         Object value;

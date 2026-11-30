@@ -260,7 +260,7 @@ void main() {
     // both, so `./bin/tsm start --unlock` from the release works.
     expect(installed.apps, [
       '/opt/app/tom_secrets_app',
-      '${release.path}/bin/tsm$ext',
+      '${release.path}/bin${Platform.pathSeparator}tsm$ext',
     ]);
     expect(installed.version, isNotEmpty);
 

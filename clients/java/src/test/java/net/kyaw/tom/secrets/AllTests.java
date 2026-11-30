@@ -286,12 +286,12 @@ public final class AllTests {
             equal(reader.add(rest, rest.length).size(), 2, "two frames");
         });
         test("JSON: strict", () -> {
-            for (String bad : List.of("﻿{\"op\":\"x\"}", "{\"op\":\"x\",\"op\":\"y\"}", "{\"op\":\"x\"} {}",
+            for (String bad : List.of("\uFEFF{\"op\":\"x\"}", "{\"op\":\"x\",\"op\":\"y\"}", "{\"op\":\"x\"} {}",
                     "{\"op\":\"x\",\"n\":1e999}", "{\"op\":1}", "[]", "{\"op\":\"x\",\"n\":01}", "{\"op\":\"a\u0001\"}")) {
                 raises(Frames.FrameException.class, () -> Frames.decode(bad.getBytes(StandardCharsets.UTF_8)));
             }
             raises(Frames.FrameException.class, () -> Frames.decode(new byte[] {(byte) 0xff, (byte) 0xfe}));
-            equal(Json.parse("\"\\ud83d\\ude00\\ud800\""), "😀�", "surrogates");
+            equal(Json.parse("\"\\ud83d\\ude00\\ud800\""), "\uD83D\uDE00\uFFFD", "surrogates");
         });
     }
 

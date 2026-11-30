@@ -180,7 +180,8 @@ void main() {
 
   setUp(() async {
     dir = Directory.systemTemp.createTempSync('tsm');
-    Process.runSync('chmod', ['700', dir.path]);
+    // The runtime directory the user's alone (on Windows its ACL is).
+    if (!Platform.isWindows) Process.runSync('chmod', ['700', dir.path]);
     runtime = TomSecretsRuntime(dir.path, transport: TomSecretsTransport.unix);
     pins = TomSecretsMemoryPins();
     service = _Service(runtime, FakeIdentityKey());
