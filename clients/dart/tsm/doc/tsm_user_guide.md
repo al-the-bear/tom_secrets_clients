@@ -1159,6 +1159,76 @@ registered; `timeout` (exit 9) when the code expired before it was entered
 (`tsm: not signed in: expired`); `denied` (exit 5) when GitHub refused the
 sign-in.
 
+### `tsm settings`
+
+Prints and changes this machine's device settings (the lock policy, the
+refresh, the vaults it serves, the timeouts, the approval link; no secret
+is among them).
+
+```text
+tsm settings [get [<key>]] [--json]
+tsm settings set <key>=<value> ...
+```
+
+`tsm settings` prints every setting by its key, `get <key>` one value
+(`--json`: the settings as the service answers them, with the stores the
+primary lists). `set` changes the keys it names and keeps the others:
+
+```text
+tsm settings set refreshMinutes=10 serviceLock.idleSeconds=900
+tsm settings set servedStores=primary,fleet
+tsm settings set servedStores=
+```
+
+An empty value clears a setting that may be unset (`servedStores=`: every
+store again). A list is comma-separated. The keys:
+
+| Key | Values |
+| --- | --- |
+| `serviceLock.mode`, `appLock.mode` | `never`, `idle`, `osUnlock` |
+| `serviceLock.idleSeconds`, `appLock.idleSeconds` | 60..604800 |
+| `serviceLock.maxUnlockedSeconds`, `appLock.maxUnlockedSeconds` | 60..604800, or empty |
+| `serviceLock.lockOnSleep`, `appLock.lockOnSleep` | `true`, `false` |
+| `defaultEnvironment` | a name, or empty |
+| `servedStores` | store names, or empty (every store) |
+| `refreshMinutes` | 0..1440 (0: no refresh) |
+| `offlineCache` | `true`, `false` |
+| `keyExpiryWarningDays`, `otherKeyWarningDays` | 1..365 |
+| `approvalTimeoutSeconds` | 5..3600 |
+| `codeTimeoutSeconds` | 60..3600 |
+| `approvalLink` | `address:port`, or empty |
+| `keyPairAgeMonths`, `primaryKeyAgeMonths`, `vaultKeyAgeMonths`, `memberKeyAgeMonths` | 1..120 |
+
+An unknown key or a value a key does not take is refused before anything is
+sent, with the keys listed (exit 2). Then `set` asks for the master
+password on the terminal (with `--password-stdin`, the first line of
+standard input; never an argument) and the service checks it before it
+writes; a wrong one is `denied` (exit 5, reason `bad_password`) and counts
+as a failed authentication. When `tsm` had to claim the service, the claim
+proved it and it is not asked again. `set` prints `settings written`, and
+`at the next unlock: ...` for the settings that wait for the next unlock
+(`servedStores`, `defaultEnvironment`, `approvalLink`).
+
+<!-- transcript settings -->
+```text
+$ tsm settings get refreshMinutes
+5
+$ tsm settings set refreshMinutes=10 servedStores=primary
+Master password:
+settings written
+at the next unlock: servedStores
+$ tsm settings set refreshMinute=10
+tsm: no setting "refreshMinute"; the settings are: serviceLock.mode, serviceLock.idleSeconds, serviceLock.maxUnlockedSeconds, serviceLock.lockOnSleep, appLock.mode, appLock.idleSeconds, appLock.maxUnlockedSeconds, appLock.lockOnSleep, defaultEnvironment, servedStores, refreshMinutes, offlineCache, keyExpiryWarningDays, otherKeyWarningDays, approvalTimeoutSeconds, codeTimeoutSeconds, approvalLink, keyPairAgeMonths, primaryKeyAgeMonths, vaultKeyAgeMonths, memberKeyAgeMonths
+[exit code 2]
+```
+
+Errors: `not_found` (exit 6, reason `store`) for a served store the
+primary does not list; `locked` (exit 4) while the service is locked.
+
+A paired desktop that approves for this machine changes the same settings
+from its app (Pairing › Paired devices › "Settings…"), over the approval
+link.
+
 ### `tsm compact`
 
 Cuts the history of a vault repository now, to the retention the repository

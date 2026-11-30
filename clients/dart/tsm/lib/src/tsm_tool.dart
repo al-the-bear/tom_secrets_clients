@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.19';
+const String tsmVersion = '0.2.20';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -490,6 +490,17 @@ final ToolDefinition tsmTool = ToolDefinition(
       ],
     ),
     _command(
+      'settings',
+      'The device settings: settings [get [key]] prints them, settings set '
+          'key=value ... changes them (asks for the master password).',
+      options: const [_json],
+      examples: const [
+        'tsm settings',
+        'tsm settings get refreshMinutes',
+        'tsm settings set refreshMinutes=10 serviceLock.idleSeconds=900',
+      ],
+    ),
+    _command(
       'compact',
       'Cut the history of a vault repository now: compact <owner/name>.',
     ),
@@ -540,6 +551,7 @@ const Map<String, _Command> _commands = {
   'grants': tsmGrants,
   'allow': tsmAllow,
   'audit': tsmAudit,
+  'settings': tsmSettings,
   'compact': tsmCompact,
   'login': tsmLogin,
   'logout': tsmLogout,

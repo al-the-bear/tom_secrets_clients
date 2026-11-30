@@ -1110,6 +1110,100 @@ Future<int> tsmAudit(TsmContext c, TsmArgs a) async {
   });
 }
 
+/// `tsm settings [get [KEY]] [--json]` and `tsm settings set KEY=VALUE
+/// ...`: the device settings (protocol.md 6.3; no secret is among them).
+/// A change is checked here first (an unknown key or a wrong value is
+/// refused, the keys listed), then sent with the master password, asked
+/// on the terminal (or `--password-stdin`) and sealed under the
+/// connection's bundle key; the service compares it with the primary's
+/// keys before it writes. A connection that had to claim the service
+/// proved the password at the claim.
+Future<int> tsmSettings(TsmContext c, TsmArgs a) async {
+  final action = a.positional.isEmpty ? 'get' : a.positional.first;
+  switch (action) {
+    case 'get':
+      final key = a.positional.length > 1 ? a.positional[1] : null;
+      if (key != null && tomSecretsSettingKey(key) == null) {
+        throw TsmFailure.usage(
+          'no setting "$key"; the settings are: '
+          '${tomSecretsSettingKeys.map((k) => k.key).join(', ')}',
+        );
+      }
+      return _withAdmin(c, (admin) async {
+        final report = await admin.request('settings.get');
+        final device = (report['device'] as Map? ?? const {})
+            .cast<String, Object?>();
+        if (key != null) {
+          final value = tomSecretsSettingValue(device, key);
+          if (a.flag('json')) {
+            _json(c, value);
+          } else {
+            c.io.outln(tomSecretsSettingText(value));
+          }
+          return TsmExit.ok;
+        }
+        if (a.flag('json')) {
+          _json(c, {
+            'device': device,
+            'stores': report['stores'],
+            'cliApprovals': report['cliApprovals'],
+          });
+          return TsmExit.ok;
+        }
+        final width = tomSecretsSettingKeys
+            .map((k) => k.key.length)
+            .reduce((x, y) => x > y ? x : y);
+        for (final k in tomSecretsSettingKeys) {
+          final value = tomSecretsSettingValue(device, k.key);
+          c.io.outln(
+            '${k.key.padRight(width)}  '
+            '${value == null ? '(not set)' : tomSecretsSettingText(value)}',
+          );
+        }
+        final stores = report['stores'];
+        if (stores is List) c.io.outln('stores: ${stores.join(', ')}');
+        return TsmExit.ok;
+      });
+    case 'set':
+      final assignments = a.positional.skip(1).toList();
+      if (assignments.isEmpty) {
+        throw TsmFailure.usage('settings set takes key=value ...');
+      }
+      return _withAdmin(c, (admin) async {
+        final report = await admin.request('settings.get');
+        final Map<String, Object?> device;
+        try {
+          device = tomSecretsApplySettings(
+            (report['device'] as Map? ?? const {}).cast<String, Object?>(),
+            assignments,
+          );
+        } on FormatException catch (e) {
+          throw TsmFailure.usage(e.message);
+        }
+        final Map<String, Object?> answer;
+        if (admin.claimed) {
+          answer = await admin.request('settings.set', {'device': device});
+        } else {
+          answer = await admin.requestSealed(
+            'settings.set',
+            fields: {'device': device},
+            sealed: {'password': utf8.encode(await c.password())},
+          );
+        }
+        final later = [
+          for (final k in (answer['nextUnlock'] as List? ?? const [])) '$k',
+        ];
+        c.io.outln('settings written');
+        if (later.isNotEmpty) {
+          c.io.outln('at the next unlock: ${later.join(', ')}');
+        }
+        return TsmExit.ok;
+      });
+    default:
+      throw TsmFailure.usage('settings takes get or set, not "$action"');
+  }
+}
+
 /// `tsm compact <owner/repository>`: cuts the history of a vault
 /// repository now, with its own retention.
 Future<int> tsmCompact(TsmContext c, TsmArgs a) async {

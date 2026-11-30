@@ -186,6 +186,11 @@ const sessions = <String, List<Step>>{
     Step(['allow', 'server1', 'exe /opt/app/bin/server', 'team/Api/Token']),
     Step(['grants']),
   ],
+  'settings': [
+    Step(['settings', 'get', 'refreshMinutes']),
+    Step(['settings', 'set', 'refreshMinutes=10', 'servedStores=primary']),
+    Step(['settings', 'set', 'refreshMinute=10'], code: 2),
+  ],
   'compact': [
     Step(['compact', 'demo-org/vaults'], code: 6),
   ],

@@ -264,6 +264,75 @@ void main() {
     expect((await client.get('primary/Db/Main')).text, 'demo-db-pw');
   });
 
+  test('tsm settings against the real service: get prints them, set asks '
+      'for the master password and refuses a wrong one, an unknown key or a '
+      'wrong value before anything is sent', () async {
+    // This process administers it as tsm does: not the app.
+    final self = tomSecretsIdentityOf(tomSecretsProcessInfo(pid)!);
+    final demo = await Demo.create(adminExecutables: [self.exe]);
+    final keychain = TomInMemorySecretStore();
+    Future<TsmRun> tsm(List<String> args, {String? password}) => demo.tsm(
+      args,
+      keychain: keychain,
+      executableDirectory: serviceBin,
+      password: password ?? primaryPassword,
+    );
+    addTearDown(() async {
+      await tsm(['stop']);
+      await _gone(demo);
+    });
+    expect((await tsm(['start', '--unlock', '--service', serviceExe])).code, 0);
+
+    var r = await tsm(['settings']);
+    expect(r.code, 0, reason: '$r');
+    expect(r.text, contains('refreshMinutes'));
+    expect(r.text, contains('serviceLock.idleSeconds'));
+    expect(r.text, contains('stores: primary, team'));
+    expect(r.err, isNot(contains('Master password')));
+    r = await tsm(['settings', 'get', 'refreshMinutes']);
+    expect(r.text, '5\n');
+
+    // Refused here: nothing sent, no password asked.
+    r = await tsm(['settings', 'set', 'refreshMinute=9']);
+    expect(r.code, 2);
+    expect(r.err, contains('the settings are: serviceLock.mode'));
+    expect(r.err, isNot(contains('Master password')));
+    r = await tsm(['settings', 'set', 'refreshMinutes=often']);
+    expect(r.code, 2);
+    expect(r.err, contains('whole number 0..1440'));
+
+    // A wrong master password: denied, nothing written.
+    r = await tsm([
+      'settings',
+      'set',
+      'refreshMinutes=9',
+    ], password: 'not-the-password');
+    expect(r.code, 5, reason: '$r');
+    expect(r.err, contains('bad_password'));
+    expect((await tsm(['settings', 'get', 'refreshMinutes'])).text, '5\n');
+
+    r = await tsm([
+      'settings',
+      'set',
+      'refreshMinutes=9',
+      'serviceLock.idleSeconds=900',
+      'servedStores=primary',
+    ]);
+    expect(r.code, 0, reason: '$r');
+    expect(r.err, contains('Master password'));
+    expect(r.text, 'settings written\nat the next unlock: servedStores\n');
+    r = await tsm(['settings', '--json']);
+    final device = (jsonDecode(r.text) as Map)['device'] as Map;
+    expect(device['refreshMinutes'], 9);
+    expect((device['serviceLock'] as Map)['idleSeconds'], 900);
+    expect(device['servedStores'], ['primary']);
+
+    // A store the primary does not list: the service's reason.
+    r = await tsm(['settings', 'set', 'servedStores=primary,nowhere']);
+    expect(r.code, 6, reason: '$r');
+    expect(r.err, contains('reason store'));
+  });
+
   test('tsm pair sets a machine up through the service\'s pairing mode, '
       'then starts and unlocks the service', () async {
     // The test process administers the service it starts: a `tsm` beside

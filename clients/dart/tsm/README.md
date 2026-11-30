@@ -201,6 +201,7 @@ switched command-line approvals on.
 
 | Command | What it does |
 | --- | --- |
+| `settings [get [key]]`, `settings set key=value ...` | Prints this machine's device settings; changes them after asking for the master password. |
 | `compact <owner/name>` | Cuts the history of a `github:` vault repository now, keeping the repository's own retention. |
 
 ### GitHub sign-in

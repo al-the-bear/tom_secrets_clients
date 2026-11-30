@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.20
+
+- `tsm settings` prints this machine's device settings (`get [key]`,
+  `--json`) and `tsm settings set key=value ...` changes them: an unknown
+  key or a wrong value is refused before anything is sent, with the keys
+  listed; the master password is asked on the terminal (or
+  `--password-stdin`) and sent sealed, and the service checks it before it
+  writes.
+
 ## 0.2.19
 
 - `tsm install` records the `tsm` that runs it among the programs the
