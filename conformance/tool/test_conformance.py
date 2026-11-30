@@ -6,6 +6,8 @@
     python3 conformance/tool/test_conformance.py
 """
 import json
+import subprocess
+import sys
 import unittest
 
 import conformance as c
@@ -55,6 +57,42 @@ class Tables(unittest.TestCase):
     def test_the_reference_table_is_current(self):
         text = json.dumps(c.references_table(), indent=1, ensure_ascii=False) + '\n'
         self.assertEqual((c.CASES / c.GENERATED).read_text(encoding='utf-8'), text)
+
+
+
+class ChildOutput(unittest.TestCase):
+    """What a runner or the fake service writes reaches the driver as lines:
+    a byte UTF-8 cannot decode (a Windows message in the system's code
+    page) is replaced, never the end of the reading thread, which left the
+    child blocked on a full pipe."""
+
+    def test_an_undecodable_byte_is_a_line_and_the_end_follows(self):
+        child = c.spawn([sys.executable, '-c',
+                         'import sys; sys.stdout.buffer.write(b"bad \\xfc\\n'
+                         'ok\\n"); sys.stdout.flush()'])
+        lines = c.Lines(child.stdout)
+        self.assertEqual(lines.next(10), 'bad \ufffd')
+        self.assertEqual(lines.next(10), 'ok')
+        self.assertIsNone(lines.next(10))
+        child.wait(10)
+        child.stdin.close()
+        child.stdout.close()
+
+    def test_the_python_runner_speaks_utf8_whatever_the_console_does(self):
+        # The runner's line, non-ASCII, as it writes it with a code page
+        # that is not UTF-8 (cp1252, Windows' default for a pipe).
+        child = c.spawn(
+            [sys.executable, '-c',
+             'import sys; sys.path.insert(0, "runners/python"); '
+             'import runner; runner.use_utf8(); '
+             'sys.stdout.write(runner.canonical({"v": "\u00fc\u4e2d"}) + "\\n"); '
+             'sys.stdout.flush()'],
+            env={**__import__('os').environ, 'PYTHONIOENCODING': 'cp1252'})
+        self.assertEqual(c.Lines(child.stdout).next(10),
+                         '{"v":"\u00fc\u4e2d"}')
+        child.wait(10)
+        child.stdin.close()
+        child.stdout.close()
 
 
 if __name__ == '__main__':

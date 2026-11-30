@@ -54,7 +54,10 @@ final class _Service {
       InternetAddress(runtime.adminSocket, type: InternetAddressType.unix),
       0,
     );
-    Process.runSync('chmod', ['600', runtime.adminSocket]);
+    // The socket the user's alone, as the service makes it (macOS, Linux).
+    if (!Platform.isWindows) {
+      Process.runSync('chmod', ['600', runtime.adminSocket]);
+    }
     server.listen((socket) {
       final nonce = Uint8List(32)..[0] = 9;
       final oneTime = FakeOneTimeKey();

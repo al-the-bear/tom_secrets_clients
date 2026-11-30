@@ -167,6 +167,16 @@ def run_quiet(cmd: list[str]) -> tuple[bool, str]:
     return done.returncode == 0, done.stdout + done.stderr
 
 
+def spawn(cmd: list[str], env: dict | None = None) -> subprocess.Popen:
+    """[cmd] started in the suite's folder with pipes for its standard input
+    and output, which speak UTF-8. A byte that does not decode (a message
+    in the system's code page on Windows) is replaced: the reading thread
+    must never end on it, as the child then blocks on a full pipe."""
+    return subprocess.Popen(cmd, cwd=ROOT, stdin=subprocess.PIPE,
+                            stdout=subprocess.PIPE, text=True, encoding='utf-8',
+                            errors='replace', env=env)
+
+
 class Lines:
     """The lines a process writes, read on a thread, with a timeout."""
 
@@ -243,8 +253,7 @@ def run_case(runner, lines: Lines, case: dict, index: int, validate) -> list[str
                '--record', f'{runtime}/record.json']
         if case.get('transport'):
             cmd += ['--transport', case['transport']]
-        fake = subprocess.Popen(cmd, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                text=True, encoding='utf-8')
+        fake = spawn(cmd)
         if Lines(fake.stdout).next(30) != 'ready':
             fake.kill()
             return ['the fake service did not start']
@@ -313,8 +322,7 @@ def cmd_run(args) -> int:
             # resolves a relative program against this process's directory,
             # not cwd, so it is made absolute here.
             run_command = [str(ROOT / program)] + run_command[1:]
-        runner = subprocess.Popen(run_command, cwd=ROOT, stdin=subprocess.PIPE,
-                                  stdout=subprocess.PIPE, text=True, encoding='utf-8')
+        runner = spawn(run_command)
         lines = Lines(runner.stdout)
         passed = failed = skipped = unsupported = 0
         index = 0

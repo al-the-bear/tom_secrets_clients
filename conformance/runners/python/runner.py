@@ -38,7 +38,16 @@ def _ms(moment):
     return (moment - _EPOCH) // datetime.timedelta(milliseconds=1)
 
 
+def use_utf8():
+    """The driver's lines are UTF-8: read and written as such, whatever the
+    console's code page is (cp1252 on Windows, where a non-ASCII value
+    otherwise reached the driver as a byte it could not decode)."""
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+
+
 def main():
+    use_utf8()
     for line in sys.stdin:
         if not line.strip():
             continue

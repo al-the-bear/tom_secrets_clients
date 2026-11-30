@@ -274,7 +274,7 @@ void main() {
     expect(r.code, 0, reason: '$r');
     expect(TomSecretsUserInstall.read(environment: demo.environment)!.apps, [
       '/opt/app/tom_secrets_app',
-      '${release.path}/bin/tsm$ext',
+      '${release.path}/bin${Platform.pathSeparator}tsm$ext',
     ]);
 
     r = await demo.tsm([
