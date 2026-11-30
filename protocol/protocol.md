@@ -1834,7 +1834,10 @@ of one reaches the other. The relay sees only the frames above, never the
 code. The same server carries the approval link's bytes on
 `/v1/link/<link-id>` (with its instance token in token mode) and holds
 mailbox items, `age` packages a recipient reads after proving its member
-key; its API is in that package's README.
+key; its API is in that package's README. On both kinds of channel the
+relay also sends a text frame `ping` at its keepalive interval (30 s by
+default), so a reverse proxy's idle timeout does not close a channel that
+carries nothing; a client ignores text frames.
 
 **[C] The approval link through a relay server.** A pairing may agree on
 a relay server for the approval link, for two devices that do not reach
