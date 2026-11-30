@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.29
+
+- The device settings as `key=value` (protocol.md 6.3):
+  `tomSecretsSettingKeys` (every setting a person may change, by its dotted
+  key, with its type and range), `tomSecretsApplySettings` (refuses an
+  unknown key, naming the keys, or a wrong value), `tomSecretsSettingValue`,
+  `tomSecretsSettingText`; `tsm settings` and the app read them the same
+  way.
+- `TomSecretsAdminClient.claimed`: whether the connection claimed the
+  service.
+
 ## 0.2.28
 
 - Sealed fields of admin messages (protocol.md 6.4, the quick unlock):

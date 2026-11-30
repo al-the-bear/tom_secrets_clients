@@ -408,6 +408,32 @@ Future<Map<String, Object?>> linkVectors(
     'mlKem768': base64.encode(derive('link approver new ml-kem public', 1184)),
   });
   await send('host', {'op': 'ok', 'id': 5});
+  // A trusted approver reads and changes the host's device settings.
+  await send('approver', {'op': 'settings.get', 'id': 6});
+  await send('host', {
+    'op': 'deviceSettings',
+    'id': 6,
+    'cliApprovals': false,
+    'stores': ['primary', 'fleet'],
+    'device': {
+      'serviceLock': {'mode': 'idle', 'idleSeconds': 1800},
+      'refreshMinutes': 5,
+    },
+  });
+  await send('approver', {
+    'op': 'settings.set',
+    'id': 7,
+    'device': {
+      'serviceLock': {'mode': 'idle', 'idleSeconds': 900},
+      'refreshMinutes': 10,
+      'servedStores': ['fleet'],
+    },
+  });
+  await send('host', {
+    'op': 'ok',
+    'id': 7,
+    'nextUnlock': ['servedStores'],
+  });
 
   // Failures the responder must detect.
   final failures = <Map<String, Object?>>[];

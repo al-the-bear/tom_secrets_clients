@@ -1120,6 +1120,90 @@
    "hex": "00000046007b226f70223a226f6b222c226964223a33382c226e657874556e6c6f636b223a5b2273657276656453746f726573222c2264656661756c74456e7669726f6e6d656e74225d7d"
   },
   {
+   "name": "settings.set from tsm, with the master password",
+   "endpoint": "admin",
+   "type": 0,
+   "json": {
+    "op": "settings.set",
+    "id": 190,
+    "device": {
+     "refreshMinutes": 15
+    },
+    "password": {
+     "nonce": "6K2DNLm+6CmWJXyJ",
+     "ciphertext": "SMDaddHljiWNCklQHzSMTb5m0tMxbC68wgCCW4MZnA=="
+    }
+   },
+   "hex": "000000a1007b226f70223a2273657474696e67732e736574222c226964223a3139302c22646576696365223a7b22726566726573684d696e75746573223a31357d2c2270617373776f7264223a7b226e6f6e6365223a22364b32444e4c6d2b36436d574a58794a222c2263697068657274657874223a22534d44616464486c6a69574e436b6c51487a534d5462356d30744d78624336387767434357344d5a6e413d3d227d7d"
+  },
+  {
+   "name": "link.settings.get",
+   "endpoint": "admin",
+   "type": 0,
+   "json": {
+    "op": "link.settings.get",
+    "id": 191,
+    "host": "bigbeast"
+   },
+   "hex": "00000035007b226f70223a226c696e6b2e73657474696e67732e676574222c226964223a3139312c22686f7374223a226269676265617374227d"
+  },
+  {
+   "name": "deviceSettings of a paired host",
+   "endpoint": "admin",
+   "type": 0,
+   "json": {
+    "op": "deviceSettings",
+    "id": 191,
+    "host": "bigbeast",
+    "cliApprovals": false,
+    "stores": [
+     "primary",
+     "fleet"
+    ],
+    "device": {
+     "serviceLock": {
+      "mode": "idle",
+      "idleSeconds": 1800
+     },
+     "refreshMinutes": 5
+    }
+   },
+   "hex": "000000b3007b226f70223a2264657669636553657474696e6773222c226964223a3139312c22686f7374223a226269676265617374222c22636c69417070726f76616c73223a66616c73652c2273746f726573223a5b227072696d617279222c22666c656574225d2c22646576696365223a7b22736572766963654c6f636b223a7b226d6f6465223a2269646c65222c2269646c655365636f6e6473223a313830307d2c22726566726573684d696e75746573223a357d7d"
+  },
+  {
+   "name": "link.settings.set",
+   "endpoint": "admin",
+   "type": 0,
+   "json": {
+    "op": "link.settings.set",
+    "id": 192,
+    "host": "bigbeast",
+    "device": {
+     "refreshMinutes": 10,
+     "servedStores": [
+      "fleet"
+     ]
+    }
+   },
+   "hex": "0000006d007b226f70223a226c696e6b2e73657474696e67732e736574222c226964223a3139322c22686f7374223a226269676265617374222c22646576696365223a7b22726566726573684d696e75746573223a31302c2273657276656453746f726573223a5b22666c656574225d7d7d"
+  },
+  {
+   "name": "error of link.settings.set: a store the host does not serve",
+   "endpoint": "admin",
+   "type": 0,
+   "json": {
+    "op": "error",
+    "id": 192,
+    "kind": "not_found",
+    "message": "the primary vault lists no store nowhere (it lists primary, fleet)",
+    "details": {
+     "host": "bigbeast",
+     "reason": "store"
+    }
+   },
+   "hex": "000000a8007b226f70223a226572726f72222c226964223a3139322c226b696e64223a226e6f745f666f756e64222c226d657373616765223a22746865207072696d617279207661756c74206c69737473206e6f2073746f7265206e6f776865726520286974206c69737473207072696d6172792c20666c65657429222c2264657461696c73223a7b22686f7374223a226269676265617374222c22726561736f6e223a2273746f7265227d7d"
+  },
+  {
    "name": "vaultKeys of a vault not served",
    "endpoint": "admin",
    "type": 0,

@@ -418,6 +418,11 @@ final class TomSecretsAdminClient {
   /// connection that claimed the service.
   Uint8List? _bundleKey;
 
+  /// Whether this connection claimed the service (the master password was
+  /// proved at the claim; it has no bundle key, so it sends no sealed
+  /// fields).
+  bool get claimed => _bundleKey == null;
+
   late final StreamSubscription<List<int>> _subscription;
   // Binary frames are chunks of an answer (protocol.md 2.7).
   final TomSecretsFrameReader _reader = TomSecretsFrameReader(

@@ -39,10 +39,12 @@
   - [TomSecretsIntegrationState](#tomsecretsintegrationstate)
   - [TomSecretsIntegrations](#tomsecretsintegrations)
   - [TomSecretsChunkAssembler](#tomsecretschunkassembler)
+  - [TomSecretsSettingKey](#tomsecretssettingkey)
 - [Enums](#enums)
   - [TomSecretsTransport](#tomsecretstransport)
   - [TomSecretsBrowser](#tomsecretsbrowser)
   - [TomSecretsIntegration](#tomsecretsintegration)
+  - [TomSecretsSettingType](#tomsecretssettingtype)
   - [TomSecretsUntrustedReason](#tomsecretsuntrustedreason)
 - [Typedefs](#typedefs)
 - [Global Functions and Constants](#global-functions-and-constants)
@@ -130,6 +132,7 @@ An authenticated admin connection: requests by id and the pushed events.
 | `events` | `Stream<Map<String, Object?>>` | The pushed events, after a `subscribe` request |
 | `isClosed` | `bool` | Whether the connection has ended |
 | `sendsChunked` | `bool` | Whether the service offered chunked members (protocol.md 2.7): a request over the request limit is then sent chunked |
+| `claimed` | `bool` | Whether this connection claimed the service: the master password was proved at the claim, and it has no bundle key (sends no sealed fields) |
 
 #### Methods
 
@@ -933,6 +936,30 @@ Puts chunked messages (protocol.md 2.7) back together on the receiving side.
 | `add(Uint8List payload)` | `Map<String, Object?>?` | A binary frame's payload (the id, then a chunk); answers the whole message once its last chunk is in. Throws `TomSecretsFrameException` for a chunk of no pending message, more bytes than announced, or a member whose SHA-256 differs |
 | `clear()` | `void` | Forgets everything pending (the connection ended) |
 
+### TomSecretsSettingKey
+
+One device setting a person may change (protocol.md 6.3), by its dotted
+key; `tomSecretsSettingKeys` lists them all. `tsm settings` and the app
+read `key=value` with it.
+
+#### Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `key` | `String` | The dotted key, e.g. `serviceLock.idleSeconds` |
+| `type` | `TomSecretsSettingType` | Its type |
+| `description` | `String` | What it does, in one line |
+| `min`, `max` | `int?` | The range of an integer |
+| `choices` | `List<String>` | The words a choice takes |
+| `optional` | `bool` | Whether `key=` clears it |
+| `domain` | `String` | The values it takes, for the user (`60..604800`, `never\|idle\|osUnlock`) |
+
+#### Methods
+
+| Method | Return Type | Description |
+| --- | --- | --- |
+| `parse(String text)` | `Object?` | The text as this setting's value (null clears an optional one); throws `FormatException` when it is not one |
+
 ---
 
 ## Enums
@@ -964,6 +991,12 @@ A developer tool the product configures: `ssh` (the service's agent as
 
 ---
 
+### TomSecretsSettingType
+
+The kind of value a device setting takes: `integer` (in a range),
+`boolean`, `text`, `choice` (one of fixed words), `list` (names,
+comma-separated; empty: every store).
+
 ### TomSecretsUntrustedReason
 
 Why an endpoint is not trusted (`details.reason` of `service_untrusted`).
@@ -993,6 +1026,7 @@ Why an endpoint is not trusted (`details.reason` of `service_untrusted`).
 
 | Constant | Type | Description |
 | --- | --- | --- |
+| `tomSecretsSettingKeys` | `List<TomSecretsSettingKey>` | The device settings a person may change, in the order they are shown (the quick unlock's switch is not among them) |
 | `tomSecretsAdminLabel` | `String` | The admin's challenge label, `tsm-admin-v1` |
 | `tomSecretsServiceLabel` | `String` | The service's challenge label, `tsm-service-v1` |
 | `tomSecretsKeyBytes` | `int` | The length of an admin key and of a nonce (32) |
@@ -1023,6 +1057,10 @@ Why an endpoint is not trusted (`details.reason` of `service_untrusted`).
 
 | Function | Signature | Description |
 | --- | --- | --- |
+| `tomSecretsSettingKey(String key)` | `TomSecretsSettingKey?` | The setting of the dotted key, or null |
+| `tomSecretsSettingValue(Map<String, Object?> device, String key)` | `Object?` | The value of the dotted key in `settings.get`'s `device`, or null |
+| `tomSecretsSettingText(Object? value)` | `String` | A value as `key=value` writes it (a list comma-separated, null empty) |
+| `tomSecretsApplySettings(Map<String, Object?> device, Iterable<String> assignments)` | `Map<String, Object?>` | A copy of the settings with the `key=value` texts made; throws `FormatException` for a text without `=`, an unknown key (naming the keys there are) or a wrong value |
 | `tomSecretsJudgeService` | `TomSecretsUntrusted? tomSecretsJudgeService(TomSecretsEndpointFacts facts, {required Set<String> executables, bool Function(Set<String>) userOnly})` | Why the endpoint is not this user's service, or null: its files, then the process answering |
 | `tomSecretsJudgeEndpointFiles` | `TomSecretsUntrusted? tomSecretsJudgeEndpointFiles(TomSecretsEndpointFacts facts, {bool Function(Set<String>) userOnly})` | Why the runtime directory and the admin socket (Windows: the directory's access list) are not this user's alone, or null |
 | `tomSecretsJudgeServicePeer` | `TomSecretsUntrusted? tomSecretsJudgeServicePeer(TomSecretsEndpointFacts facts, {required Set<String> executables})` | Why the process answering is not the service expected, or null; this very process passes, and so does one whose executable the OS hides from its own user |

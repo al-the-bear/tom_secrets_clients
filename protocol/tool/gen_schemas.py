@@ -767,16 +767,30 @@ message('deviceCode', 'admin', 's2a', 'B', 'The answer to github.signIn.',
         userCode=STR, verificationUri=STR, expiresIn=INT0, interval=INT0)
 message('github.signOut', 'admin', 'a2s', 'B', 'Drop the device\'s GitHub App tokens.',
         ['id'], id=ref('id'))
-message('settings.get', 'admin', 'a2s', 'A', 'Read the device settings.', ['id'],
+message('settings.get', 'admin', 'a2s', 'A', 'Read the device settings; on the link, the '
+        'host\'s, by an approver it trusts (section 9.7).', ['id'], also=['link'],
         id=ref('id'))
-message('deviceSettings', 'admin', 's2a', 'A', 'The answer to settings.get.',
-        ['id', 'device', 'cliApprovals', 'stores'], id=ref('id'),
+message('deviceSettings', 'admin', 's2a', 'A', 'The answer to settings.get and '
+        'link.settings.get.',
+        ['id', 'device', 'cliApprovals', 'stores'], also=['link'], id=ref('id'),
         device={'description': 'The device settings (section 6.3), each member when set.',
                 'type': 'object'},
         cliApprovals=BOOL,
-        stores={'type': 'array', 'items': ref('storeName')})
-message('settings.set', 'admin', 'a2s', 'A', 'Write the device settings (the manager app only).',
-        ['id', 'device'], id=ref('id'),
+        stores={'type': 'array', 'items': ref('storeName')},
+        host={'description': 'The paired host whose settings these are (link.settings.get).',
+              **STR})
+message('settings.set', 'admin', 'a2s', 'A', 'Write the device settings: from the manager '
+        'app, from another admin (tsm) with the master password, or on the link from an '
+        'approver the host trusts (section 9.7).',
+        ['id', 'device'], also=['link'], id=ref('id'),
+        device={'description': 'The whole device settings (section 6.3).', 'type': 'object'},
+        password={'description': 'The master password, from an admin other than the app '
+                  'that did not claim the service (section 6.3).', **SEALED})
+message('link.settings.get', 'admin', 'a2s', 'C', 'Read a paired host\'s device settings over '
+        'its approval link (the manager app only).', ['id', 'host'], id=ref('id'), host=STR)
+message('link.settings.set', 'admin', 'a2s', 'C', 'Write a paired host\'s device settings '
+        'over its approval link (the manager app only).', ['id', 'host', 'device'],
+        id=ref('id'), host=STR,
         device={'description': 'The whole device settings (section 6.3).', 'type': 'object'})
 message('audit.query', 'admin', 'a2s', 'A', 'Read the audit log.', ['id', 'from', 'to'],
         id=ref('id'), **{'from': ref('timestamp')}, to=ref('timestamp'), subject=STR,

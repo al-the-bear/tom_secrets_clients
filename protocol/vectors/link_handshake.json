@@ -301,6 +301,75 @@
       "plaintext": "{\"op\":\"ok\",\"id\":5}",
       "ciphertextHex": "a367da837bafd2f3896a25e381c9fab37013595a67c92fc5dafb7b7363e6da7b877d",
       "frameHex": "00000022a367da837bafd2f3896a25e381c9fab37013595a67c92fc5dafb7b7363e6da7b877d"
+    },
+    {
+      "from": "approver",
+      "n": 7,
+      "json": {
+        "op": "settings.get",
+        "id": 6
+      },
+      "plaintext": "{\"op\":\"settings.get\",\"id\":6}",
+      "ciphertextHex": "29fc79389a7d6c9a940ce42c9722a610c9a00bf00bcb5863b81cb5316cfd5f7c5f3bd45d221ec69aea2c40d0",
+      "frameHex": "0000002c29fc79389a7d6c9a940ce42c9722a610c9a00bf00bcb5863b81cb5316cfd5f7c5f3bd45d221ec69aea2c40d0"
+    },
+    {
+      "from": "host",
+      "n": 8,
+      "json": {
+        "op": "deviceSettings",
+        "id": 6,
+        "cliApprovals": false,
+        "stores": [
+          "primary",
+          "fleet"
+        ],
+        "device": {
+          "serviceLock": {
+            "mode": "idle",
+            "idleSeconds": 1800
+          },
+          "refreshMinutes": 5
+        }
+      },
+      "plaintext": "{\"op\":\"deviceSettings\",\"id\":6,\"cliApprovals\":false,\"stores\":[\"primary\",\"fleet\"],\"device\":{\"serviceLock\":{\"mode\":\"idle\",\"idleSeconds\":1800},\"refreshMinutes\":5}}",
+      "ciphertextHex": "a0202c478996c869e1d5b94412a1a6770325e0a0315643c2a32d6e081ebe66da5bc84d12c84082e4d88456a8c99b937bb9007bcbcebc7864ebdcba8a2dad17e80805570f90419cfafd50d4e037abc67da36049a920a8c828a4fcbe702da8770d69651eb7fa151e9bbc3c79aff416b31ae019df2c1ee97d2748048a774a72b4978c6c44e2ee4392c177c461021c2a6a5056d63a87d0f3238dd90159d37574f2ff9cf43ef803bbbf07e13264c2e5086f",
+      "frameHex": "000000afa0202c478996c869e1d5b94412a1a6770325e0a0315643c2a32d6e081ebe66da5bc84d12c84082e4d88456a8c99b937bb9007bcbcebc7864ebdcba8a2dad17e80805570f90419cfafd50d4e037abc67da36049a920a8c828a4fcbe702da8770d69651eb7fa151e9bbc3c79aff416b31ae019df2c1ee97d2748048a774a72b4978c6c44e2ee4392c177c461021c2a6a5056d63a87d0f3238dd90159d37574f2ff9cf43ef803bbbf07e13264c2e5086f"
+    },
+    {
+      "from": "approver",
+      "n": 8,
+      "json": {
+        "op": "settings.set",
+        "id": 7,
+        "device": {
+          "serviceLock": {
+            "mode": "idle",
+            "idleSeconds": 900
+          },
+          "refreshMinutes": 10,
+          "servedStores": [
+            "fleet"
+          ]
+        }
+      },
+      "plaintext": "{\"op\":\"settings.set\",\"id\":7,\"device\":{\"serviceLock\":{\"mode\":\"idle\",\"idleSeconds\":900},\"refreshMinutes\":10,\"servedStores\":[\"fleet\"]}}",
+      "ciphertextHex": "002dcf6d5adc739eeabe6f349310cb9bcd8523767d9128252489320c135521bee77ba82fe9655bc624e4e75bdffef82183f3579edabfb56a8a5d405842b4d878627de34c996c60e4c814b6b06eae04a29f86e4492cbf2125df858394b7e0822c582b42a09396cd70508cd83028f06943d84d01d0aef5a8ecee43a7236255b27e654e361b644f987dd8e1dbb233f1e7ead4d49c39",
+      "frameHex": "00000094002dcf6d5adc739eeabe6f349310cb9bcd8523767d9128252489320c135521bee77ba82fe9655bc624e4e75bdffef82183f3579edabfb56a8a5d405842b4d878627de34c996c60e4c814b6b06eae04a29f86e4492cbf2125df858394b7e0822c582b42a09396cd70508cd83028f06943d84d01d0aef5a8ecee43a7236255b27e654e361b644f987dd8e1dbb233f1e7ead4d49c39"
+    },
+    {
+      "from": "host",
+      "n": 9,
+      "json": {
+        "op": "ok",
+        "id": 7,
+        "nextUnlock": [
+          "servedStores"
+        ]
+      },
+      "plaintext": "{\"op\":\"ok\",\"id\":7,\"nextUnlock\":[\"servedStores\"]}",
+      "ciphertextHex": "102b3819d8464fbc8eb9d0b80dc7bd92993b9d6408a52f5dc1d0dfed40e13d453f21c74007b79602b3e8d1b8568258c289d8a170845d64d126418b039ece60b3",
+      "frameHex": "00000040102b3819d8464fbc8eb9d0b80dc7bd92993b9d6408a52f5dc1d0dfed40e13d453f21c74007b79602b3e8d1b8568258c289d8a170845d64d126418b039ece60b3"
     }
   ],
   "failures": [
