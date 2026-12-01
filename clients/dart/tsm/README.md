@@ -349,7 +349,10 @@ are not linked into `tsm`.
 
 The user guide's transcripts (`doc/tsm_user_guide.md`, blocks marked
 `<!-- transcript <name> -->`) are sessions against a demo installation,
-checked by `test/transcripts_test.dart`. After a change to what `tsm`
+checked by `test/transcripts_test.dart`. The guide shows a Linux
+installation; the test writes what is the platform's as there (a path's
+separators, the ssh-agent's Windows pipe as `agent.sock`), so the same
+guide passes on macOS, Linux and Windows. After a change to what `tsm`
 prints, write them again:
 
 ```sh

@@ -315,8 +315,9 @@ String normalize(String text, Map<String, String> paths, DateTime today) {
       (m) => '${paths[p]}${m[1]!.replaceAll(r'\', '/')}',
     );
   }
+  // (A demo's pipe has a suffix of its own, see Demo.startInProcess.)
   out = out.replaceAll(
-    r'\\.\pipe\tsm-ssh-agent',
+    RegExp(r'\\\\\.\\pipe\\tsm-ssh-agent(-[\w.-]+)?'),
     '$transcriptRuntime/agent.sock',
   );
   out = out.replaceAll(RegExp(r'\bg-[0-9a-f]{16}\b'), transcriptGrantId);
@@ -600,7 +601,7 @@ void main() {
     expect(
       normalize(
         r'C:\T\x/home\.ssh\config  (Host *) C:\T\x\run\client.sock; '
-        r'agent    \\.\pipe\tsm-ssh-agent  (SSH_AUTH_SOCK)',
+        r'agent    \\.\pipe\tsm-ssh-agent-tsm42  (SSH_AUTH_SOCK)',
         {r'C:\T\x/home': '/home/demo', r'C:\T\x/run': transcriptRuntime},
         today,
       ),

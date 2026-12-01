@@ -291,6 +291,10 @@ final class Demo {
         adminKey: adminKey,
         policy: policy,
         host: 'demo-host',
+        // The ssh-agent's pipe is one name per Windows machine: each demo
+        // has its own, as test files run side by side.
+        agentPipe:
+            '${TomSecretsRuntime.agentPipe}-${dir.split(RegExp(r'[\\/]')).last}',
         helperExecutables: helperExecutables,
         keychain: keychain,
         githubClient: githubClient,
