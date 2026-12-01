@@ -32,6 +32,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 /// The code of a wrong master password; another may be sent.
 const String tomSecretsPairingWrongPassword = 'wrong_password';
@@ -375,8 +376,23 @@ final class TomSecretsServicePairing {
   Future<String> setUp(String password) async {
     _process.stdin.writeln(jsonEncode({'password': password}));
     await _process.stdin.flush();
-    return (await _answer('setUp'))['bootstrap']! as String;
+    final answer = await _answer('setUp');
+    final identity = answer['identity'];
+    if (identity is String) {
+      try {
+        this.identity = base64.decode(identity);
+      } on FormatException {
+        this.identity = null;
+      }
+    }
+    return answer['bootstrap']! as String;
   }
+
+  /// The public identity key of the service the machine was set up for,
+  /// as the pairing mode answered it once [setUp] succeeded: said over the
+  /// pipe of the process this starter started, so it may be pinned
+  /// (protocol.md 6.1); null before, or from a service that names none.
+  Uint8List? identity;
 
   /// Ends the conversation; the service ends too. Its exit code.
   Future<int> close() async {

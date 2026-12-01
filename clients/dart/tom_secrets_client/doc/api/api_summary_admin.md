@@ -280,6 +280,7 @@ TomSecretsSystemUser({
 | `account` | `String` | `NT SERVICE\<service>` |
 | `serviceSid` | `String` | The SID of that account |
 | `bootstrapPath` | `String` | `<dataDirectory>\bootstrap.yaml` |
+| `keyStorePath` | `String` | `<dataDirectory>\keys.json`: the service's key store |
 | `toJson()` | `Map<String, Object?>` | The record's entry |
 
 ---
@@ -865,6 +866,7 @@ it: the service executable runs attached and talks in JSON lines.
 | `received()` | `Future<TomSecretsPairingReport>` | Waits for the pairing: what it gave; throws `TomSecretsPairingModeException` (the service has ended then) |
 | `setUp(String password)` | `Future<String>` | Sets the machine up with the master password; answers the bootstrap file written. After `wrong_password` another password may be sent |
 | `close()` | `Future<int>` | Ends the conversation and the service; answers its exit code |
+| `identity` | `Uint8List?` | The public identity key of the service set up, as the pairing mode answered it with `setUp` (said over the pipe of the process started, so it may be pinned); null before |
 
 ### TomSecretsUnlockBundle
 

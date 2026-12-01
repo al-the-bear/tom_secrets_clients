@@ -36,7 +36,7 @@ or in `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  tom_secrets_client: ^0.2.31
+  tom_secrets_client: ^0.2.32
 ```
 
 Dart SDK `^3.10.0`. The dependencies are `crypto` (SHA-256 and HMAC-SHA256),
@@ -645,7 +645,7 @@ service.
 
 ## Status
 
-Version 0.2.31, speaking protocol version 1. The suite runs from the package
+Version 0.2.32, speaking protocol version 1. The suite runs from the package
 folder with `testkit :test` (or `dart test`) and needs no running service:
 the client tests talk to a scripted fake service over a Unix socket, or a
 localhost port with a client token as on Windows; the vector tests check the

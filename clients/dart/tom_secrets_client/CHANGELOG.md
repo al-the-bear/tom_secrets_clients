@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.32
+
+- `TomSecretsServicePairing.identity`: the public identity key the pairing
+  mode answered with its `setUp`, so `tsm pair --system` pins the Windows
+  system service it set up; `TomSecretsSystemUser.keyStorePath`, the
+  service's key store in its data directory.
+
 ## 0.2.31
 
 - The Windows system install (`tsm install --system`): the client and the

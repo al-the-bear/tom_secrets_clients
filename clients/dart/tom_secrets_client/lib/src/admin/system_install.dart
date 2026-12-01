@@ -126,6 +126,10 @@ final class TomSecretsSystemUser {
   /// The service's bootstrap.
   String get bootstrapPath => '$dataDirectory\\bootstrap.yaml';
 
+  /// The service's key store (`tsm pair --system` writes it, the service
+  /// reads it): its own keys in place of the user's keychain.
+  String get keyStorePath => '$dataDirectory\\keys.json';
+
   /// The record's JSON.
   Map<String, Object?> toJson() => {
     'sid': sid,
