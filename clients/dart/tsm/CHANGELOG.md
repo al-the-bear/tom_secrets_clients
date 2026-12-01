@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.23
+
+- `tsm get` and `tsm run` take `tom_secrets_client` 0.2.30, which checks
+  who answers before it sends anything (protocol.md 3.3): a runtime
+  directory or `client.sock` that is not the user's alone, or a process of
+  another user answering, is `service_untrusted` (exit 12) with what is
+  wrong and what to do; nothing is asked for.
+
 ## 0.2.22
 
 - `tsm --help` lists the exit codes 12 (`service_untrusted` or

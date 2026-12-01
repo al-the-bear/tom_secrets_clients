@@ -358,7 +358,7 @@ TSM_UPDATE_TRANSCRIPTS=1 dart test test/transcripts_test.dart
 
 ## Status
 
-Version 0.2.22. The unit suite runs `tsm` against the service in-process; the
+Version 0.2.23. The unit suite runs `tsm` against the service in-process; the
 integration suite (tag `integration`) runs the built service binary and is
 left out of the default test run.
 
