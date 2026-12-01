@@ -51,7 +51,7 @@ final class _Peer {
   final List<String> received = [];
 
   TomSecretsByteChannel get channel =>
-      TomSecretsStreamChannel(_toApp.stream, IOSink(_fromApp.sink));
+      TomSecretsStreamByteChannel(_toApp.stream, IOSink(_fromApp.sink));
 
   void _take(List<int> bytes) {
     for (final frame in _reader.add(bytes)) {

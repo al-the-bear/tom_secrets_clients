@@ -377,7 +377,7 @@ Future<TomSecretsInAppStart> tomSecretsStartInAppService({
       'the service named no identity key',
     );
   }
-  final channel = TomSecretsStreamChannel(
+  final channel = TomSecretsStreamByteChannel(
     split.rest,
     process.stdin,
     onDestroy: () {},

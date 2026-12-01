@@ -1,13 +1,19 @@
 # Changelog
 
+## 0.2.34
+
+- The byte channels are `TomSecretsSocketByteChannel` and
+  `TomSecretsStreamByteChannel`: `tom_secrets_core` names its approval
+  link's channel `TomSecretsSocketChannel`, and both are imported together.
+
 ## 0.2.33
 
 - The in-app service (protocol.md 6.7): `tomSecretsStartInAppService`
   starts the service as a child process (`TomSecretsHandover.inApp`) and
   runs the admin protocol over its standard input and output
   (`TomSecretsInAppService`); `TomSecretsAdminClient.overChannel` over any
-  `TomSecretsByteChannel` (`TomSecretsSocketChannel`,
-  `TomSecretsStreamChannel`); the in-app lock of the runtime directory
+  `TomSecretsByteChannel` (`TomSecretsSocketByteChannel`,
+  `TomSecretsStreamByteChannel`); the in-app lock of the runtime directory
   (`acquireInApp`, `releaseInApp`, `inAppRunning`).
 
 ## 0.2.32

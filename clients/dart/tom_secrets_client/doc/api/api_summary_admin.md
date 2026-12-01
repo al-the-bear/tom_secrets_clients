@@ -648,8 +648,8 @@ From the JSON line; throws `FormatException` when it lacks `adminKey` or
 ### TomSecretsByteChannel
 
 The bytes an admin connection runs over: `input` (a stream), `add`,
-`flush`, `destroy`. `TomSecretsSocketChannel(Socket)` is the admin
-endpoint's socket; `TomSecretsStreamChannel(Stream<List<int>> input,
+`flush`, `destroy`. `TomSecretsSocketByteChannel(Socket)` is the admin
+endpoint's socket; `TomSecretsStreamByteChannel(Stream<List<int>> input,
 IOSink output, {void Function()? onDestroy})` a child process's standard
 output and input, or the service's own standard input and output.
 

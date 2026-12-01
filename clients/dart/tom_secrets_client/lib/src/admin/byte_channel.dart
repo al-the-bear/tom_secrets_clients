@@ -25,9 +25,9 @@ abstract interface class TomSecretsByteChannel {
 }
 
 /// A socket as a byte channel.
-final class TomSecretsSocketChannel implements TomSecretsByteChannel {
+final class TomSecretsSocketByteChannel implements TomSecretsByteChannel {
   /// The channel over [socket].
-  TomSecretsSocketChannel(this.socket);
+  TomSecretsSocketByteChannel(this.socket);
 
   /// The socket.
   final Socket socket;
@@ -48,10 +48,10 @@ final class TomSecretsSocketChannel implements TomSecretsByteChannel {
 /// A stream in and a sink out as a byte channel: a child process's
 /// standard output and input (the app's side of an in-app service), or the
 /// service's own standard input and output.
-final class TomSecretsStreamChannel implements TomSecretsByteChannel {
+final class TomSecretsStreamByteChannel implements TomSecretsByteChannel {
   /// Reads [input], writes [output]; [onDestroy] is called once when the
   /// channel is ended from this side (e.g. the child process killed).
-  TomSecretsStreamChannel(this.input, this.output, {this.onDestroy});
+  TomSecretsStreamByteChannel(this.input, this.output, {this.onDestroy});
 
   @override
   final Stream<List<int>> input;

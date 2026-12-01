@@ -415,7 +415,7 @@ final class TomSecretsAdminClient {
     TomSecretsServiceTrust trust,
   ) async {
     final socket = await _connectChecked(runtime, trust);
-    final admin = TomSecretsAdminClient._(TomSecretsSocketChannel(socket));
+    final admin = TomSecretsAdminClient._(TomSecretsSocketByteChannel(socket));
     admin._subscription = socket.listen(
       admin._data,
       onDone: admin._done,
