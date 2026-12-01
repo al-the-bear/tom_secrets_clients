@@ -216,9 +216,9 @@ TomSecretsUntrusted? tomSecretsJudgeServicePeer(
       message: 'the process answering on the admin endpoint cannot be read',
     );
   }
-  if (peer.user == null ||
-      facts.ownUser == null ||
-      peer.user != facts.ownUser) {
+  // The user's own process, or on Windows the account of the service a
+  // system install made for this user (protocol.md 3.3).
+  if (!tomSecretsPeerIsOwn(peer.user, facts.ownUser)) {
     return (
       reason: TomSecretsUntrustedReason.peerUser,
       message:

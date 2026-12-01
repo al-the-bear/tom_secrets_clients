@@ -36,7 +36,7 @@ or in `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  tom_secrets_client: ^0.2.30
+  tom_secrets_client: ^0.2.31
 ```
 
 Dart SDK `^3.10.0`. The dependencies are `crypto` (SHA-256 and HMAC-SHA256),
@@ -297,6 +297,12 @@ Anything else is `serviceUntrusted` with `details['reason']` `owner`,
 the program a value of his choosing. A missing directory or socket is
 `notRunning`. `inspector` replaces what is measured, for tests that run
 another OS's layout.
+
+On Windows a second account answers for the user: that of the user's
+system-installed service (`tsm install --system`), the virtual account
+`NT SERVICE\TomSecrets-<user SID>`, whose SID the client derives from its
+own (`tomSecretsWindowsServiceSid`). Only an administrator can create that
+service.
 
 ### Errors
 
@@ -639,7 +645,7 @@ service.
 
 ## Status
 
-Version 0.2.30, speaking protocol version 1. The suite runs from the package
+Version 0.2.31, speaking protocol version 1. The suite runs from the package
 folder with `testkit :test` (or `dart test`) and needs no running service:
 the client tests talk to a scripted fake service over a Unix socket, or a
 localhost port with a client token as on Windows; the vector tests check the

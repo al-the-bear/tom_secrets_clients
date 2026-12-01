@@ -26,6 +26,7 @@
   - [TomSecretsStartResult](#tomsecretsstartresult)
   - [TomSecretsStarted](#tomsecretsstarted)
   - [TomSecretsAlreadyStarted](#tomsecretsalreadystarted)
+  - [TomSecretsStartedBySystem](#tomsecretsstartedbysystem)
   - [TomSecretsStartFailed](#tomsecretsstartfailed)
   - [TomSecretsPairingHandover](#tomsecretspairinghandover)
   - [TomSecretsPairingReport](#tomsecretspairingreport)
@@ -91,6 +92,7 @@ Object
 ├── TomSecretsStartResult (sealed)
 │   ├── TomSecretsStarted
 │   ├── TomSecretsAlreadyStarted
+│   ├── TomSecretsStartedBySystem
 │   └── TomSecretsStartFailed
 ├── TomSecretsPairingHandover
 ├── TomSecretsPairingReport
@@ -215,8 +217,12 @@ const TomSecretsServiceTrust({
 
 ### TomSecretsSystemInstall
 
-The system install of the service on a shared Linux server (`tsm install
---system`): its record `/etc/tom-secrets-manager/system.json`.
+The system install of the service on a shared server (`tsm install
+--system`) as its record says: on Linux `/etc/tom-secrets-manager/system.json`
+(the service set-group-ID to `tsm-identity`, run by each user), on Windows
+`%ProgramData%\Tom Secrets Manager\system.json` (one Windows service per
+user under the virtual account `NT SERVICE\TomSecrets-<user SID>`, its
+setup in a folder only that account and SYSTEM reach).
 
 ```dart
 const TomSecretsSystemInstall({
@@ -225,14 +231,21 @@ const TomSecretsSystemInstall({
   required DateTime installed,
   String group = tomSecretsSystemGroup,
   String identityDirectory = tomSecretsSystemIdentityDirectory,
+  bool windows = false,
+  List<TomSecretsSystemUser> users = const [],
 })
 ```
 
 | Member | Type | Description |
 | --- | --- | --- |
-| `read({String path = tomSecretsSystemRecord, bool requireRoot = true})` | `static TomSecretsSystemInstall?` | The record of this machine: Linux only, and only when root owns it and no one else may write it |
+| `read({String? path, bool requireRoot = true})` | `static TomSecretsSystemInstall?` | The record of this machine, only when the administrators alone may write it: Linux root's and not writable by group or others; Windows the record and its folder owned and writable only by Administrators, SYSTEM or TrustedInstaller (read by SID) |
 | `fromJson(Object? json)` | `static TomSecretsSystemInstall?` | From the record's JSON |
-| `serviceExecutable`, `tsmExecutable` | `String` | `<prefix>/bin/tom_secrets_service`, `<prefix>/bin/tsm` |
+| `serviceExecutable`, `tsmExecutable` | `String` | `<prefix>/bin/tom_secrets_service`, `<prefix>/bin/tsm`; on Windows `<prefix>\bin\tom_secrets_service.exe`, `<prefix>\bin\tsm.exe` |
+| `hostExecutable` | `String` | Windows: the service host, `<prefix>\bin\tom-secrets-service-host.exe` |
+| `windows` | `bool` | Windows: one service per user |
+| `users` | `List<TomSecretsSystemUser>` | Windows: the users served |
+| `userFor(Object? sid)` | `TomSecretsSystemUser?` | Windows: the entry of that user |
+| `userOfService(Object? serviceSid)` | `TomSecretsSystemUser?` | Windows: the entry whose service runs as that account |
 | `prefix`, `version`, `installed`, `group`, `identityDirectory` | | What the record says |
 | `toJson()` | `Map<String, Object?>` | The record |
 
@@ -240,6 +253,34 @@ Constants: `tomSecretsSystemGroup` (`tsm-identity`), `tomSecretsSystemPrefix`
 (`/opt/tom-secrets-manager`), `tomSecretsSystemIdentityDirectory`
 (`/var/lib/tom-secrets-manager/identity`), `tomSecretsSystemRecord`,
 `tomSecretsSystemTsmLink` (`/usr/local/bin/tsm`).
+
+---
+
+### TomSecretsSystemUser
+
+A user a Windows system install serves: the Windows service made for the
+user, its account and where its data and the user's runtime directory are.
+
+```dart
+TomSecretsSystemUser({
+  required String sid,
+  required String name,
+  required String dataDirectory,
+  required String runtimeDirectory,
+})
+```
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `fromJson(Object? json)` | `static TomSecretsSystemUser?` | From the record's JSON |
+| `sid`, `name` | `String` | The user's SID and account name |
+| `dataDirectory` | `String` | The data directory of the user's service, its account's and SYSTEM's alone |
+| `runtimeDirectory` | `String` | The user's runtime directory, which the service's account may write |
+| `service` | `String` | The Windows service's name, `TomSecrets-<sid>` |
+| `account` | `String` | `NT SERVICE\<service>` |
+| `serviceSid` | `String` | The SID of that account |
+| `bootstrapPath` | `String` | `<dataDirectory>\bootstrap.yaml` |
+| `toJson()` | `Map<String, Object?>` | The record's entry |
 
 ---
 
@@ -398,8 +439,14 @@ TomSecretsRuntime(
   String directory, {
   required TomSecretsTransport transport,
   String? separator,
+  Set<String>? windowsGrantees,
 })
 ```
+
+`windowsGrantees`: a Windows system install's service names the SIDs the
+user's runtime directory may grant (the user, SYSTEM and the service's
+account); the check reads the access list by SID, and a missing directory
+is refused (the install makes it).
 
 #### Factory Constructors
 
@@ -423,6 +470,7 @@ joined with the separator of the OS asked for (`\` for `windows`, else
 | `directory` | `String` | The directory |
 | `transport` | `TomSecretsTransport` | How the endpoints are offered |
 | `separator` | `String` | The path separator the files are joined with (default this platform's) |
+| `windowsGrantees` | `Set<String>?` | Windows system install: the SIDs the directory may grant; null: the user's alone |
 | `clientSocket` | `String` | `client.sock` |
 | `adminSocket` | `String` | `admin.sock` |
 | `agentSocket` | `String` | `agent.sock`, the ssh-agent's Unix domain socket (Linux, macOS): what `SSH_AUTH_SOCK` or `IdentityAgent` names |
@@ -591,8 +639,9 @@ From the JSON line; throws `FormatException` when it lacks `adminKey` or
 
 ### TomSecretsStartResult
 
-What `tomSecretsStartService` found. Sealed: `TomSecretsStarted`,
-`TomSecretsAlreadyStarted` or `TomSecretsStartFailed`.
+What `tomSecretsStartService` (or `tomSecretsStartSystemService`) found.
+Sealed: `TomSecretsStarted`, `TomSecretsAlreadyStarted`,
+`TomSecretsStartedBySystem` or `TomSecretsStartFailed`.
 
 ---
 
@@ -629,6 +678,24 @@ A service was already running: attach to it, with the key held or by
 ```dart
 const TomSecretsAlreadyStarted()
 ```
+
+---
+
+### TomSecretsStartedBySystem
+
+Windows: the service control manager started the user's system-installed
+service. Nobody holds its admin key: every admin claims it with the master
+password, and its identity is pinned by its words.
+
+**Extends:** `TomSecretsStartResult`
+
+```dart
+const TomSecretsStartedBySystem(String service)
+```
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `service` | `String` | The Windows service's name |
 
 ---
 
@@ -698,6 +765,7 @@ const TomSecretsPairingHandover({
 | `relay` | `String?` | **[C]** The relay the pairing also goes through, tried after the address: a relay server (`tsm:<url>`) or a GitHub repository (`github:<owner>/<repo>`), or null |
 | `relayToken` | `String?` | **[C]** This machine's own token for the relay: a GitHub repository's (it also opens the primary when that is there), or a relay server's instance token (optional). Never a command-line argument |
 | `relayApi` | `String?` | **[C]** The GitHub API's URL for the relay, or null (`https://api.github.com`) |
+| `keyStore` | `String?` | Windows system install (`tsm pair --system`): the file in the data directory the service's own keys are kept in instead of the user's keychain, or null (the keychain) |
 
 #### Methods
 
@@ -1015,6 +1083,8 @@ Why an endpoint is not trusted (`details.reason` of `service_untrusted`).
 | Typedef | Definition | Description |
 | --- | --- | --- |
 | `TomSecretsFileFacts` | `({int owner, int mode, String type})` | A file as the check reads it: owner, permission bits, `directory` / `socket` / `link` / `file` / `other` |
+| `TomSecretsWindowsAce` | `({bool allow, int mask, bool inherited, String sid})` | One entry of a Windows access list |
+| `TomSecretsWindowsAcl` | `({String owner, List<TomSecretsWindowsAce> aces})` | A Windows file's or folder's owner and access list, by SID |
 | `TomSecretsUntrusted` | `({TomSecretsUntrustedReason reason, String message})` | A verdict against an endpoint: the reason and a sentence for the user |
 | `TomSecretsPairedVault` | `({String name, String locator, bool primary})` | One vault a pairing gave |
 
@@ -1100,5 +1170,25 @@ Why an endpoint is not trusted (`details.reason` of `service_untrusted`).
 | `tomSecretsDistributionApp` | `String tomSecretsDistributionApp(String serviceDirectory, {required String operatingSystem})` | The app executable of the distribution around a service in `.../tsm/bin`, which the service admits as an admin |
 | `tomSecretsApprovalLinkProblem` | `String? tomSecretsApprovalLinkProblem(String text, {bool anyPort = false})` | Why a text cannot be the device setting `approvalLink`, or null: `host:port` (an IPv6 address in brackets), a port 1–65535 (with `anyPort` also 0), never every interface (`0.0.0.0`, `::`) |
 | `tomSecretsStartService` | `Future<TomSecretsStartResult> tomSecretsStartService({required String executable, List<String> arguments = const [], required String bootstrap, Map<String, String>? environment, Duration timeout = const Duration(seconds: 60)})` | Starts the service detached with a fresh admin key handed on its standard input; waits for its answer line |
+| `tomSecretsStartSystemService` | `Future<TomSecretsStartResult> tomSecretsStartSystemService(TomSecretsSystemUser user, TomSecretsRuntime runtime, {Duration timeout = const Duration(seconds: 60), Future<ProcessResult> Function(String, List<String>)? run})` | Windows: `sc.exe start` of the user's system-installed service, then waits for its `service.json`; already running is `TomSecretsAlreadyStarted` |
+| `tomSecretsWindowsSystemFolder` | `String tomSecretsWindowsSystemFolder([Map<String, String>? environment])` | `%ProgramData%\Tom Secrets Manager`: the record and one data folder per user |
+| `tomSecretsWindowsSystemPrefix` | `String tomSecretsWindowsSystemPrefix([Map<String, String>? environment])` | `%ProgramFiles%\Tom Secrets Manager`: the programs, in `bin` |
+| `tomSecretsWindowsServiceLog` | `String tomSecretsWindowsServiceLog(TomSecretsSystemUser user, [Map<String, String>? environment])` | The service host's log of that user's service, `<folder>\logs\<service>.log` |
+| `tomSecretsWindowsSystemRecordName` | `const String` | `system.json` |
+| `tomSecretsServiceHostExecutable` | `const String` | `tom-secrets-service-host.exe` |
+| `tomSecretsWindowsGrantees` | `Future<Set<String>> tomSecretsWindowsGrantees(String path)` | Who a path's ACL grants, by account name in lower case without its domain (through `icacls`) |
+| `tomSecretsWindowsGranteesSync` | `Set<String> tomSecretsWindowsGranteesSync(String path)` | The same, at once |
+| `tomSecretsWindowsUserOnly` | `bool tomSecretsWindowsUserOnly(Set<String> grantees)` | Whether the grantees are only this user, SYSTEM and the account of this user's system-installed service |
+| `tomSecretsWindowsOnly` | `bool tomSecretsWindowsOnly(Set<String> grantees, Set<String> allowed)` | Whether the grantees are only those allowed |
+| `tomSecretsRestrictWindowsDirectory` | `Future<void> tomSecretsRestrictWindowsDirectory(String path)` | Cuts inheritance and grants only this user and SYSTEM (inherited inside) |
+| `tomSecretsWindowsAclOf` | `TomSecretsWindowsAcl? tomSecretsWindowsAclOf(String path)` | A file's or folder's owner and access list by SID (`GetNamedSecurityInfoW`), or null |
+| `tomSecretsWindowsOnlyWriters` | `bool tomSecretsWindowsOnlyWriters(TomSecretsWindowsAcl acl, Set<String> writers)` | Whether the owner is one of the writers and no allowing entry grants anyone else a write right |
+| `tomSecretsWindowsOnlyGranted` | `bool tomSecretsWindowsOnlyGranted(TomSecretsWindowsAcl acl, Set<String> sids)` | Whether only those SIDs are granted anything |
+| `tomSecretsWindowsAdminSids` | `const Set<String>` | Administrators, SYSTEM, TrustedInstaller |
+| `tomSecretsWindowsSystemSid` | `const String` | SYSTEM, `S-1-5-18` |
+| `tomSecretsWindowsWriteRights` | `const int` | The access rights that change a file or folder or what is in it |
+| `tomSecretsWindowsServiceName` | `String tomSecretsWindowsServiceName(String userSid)` | `TomSecrets-<user SID>`: the Windows service of a user's system install |
+| `tomSecretsWindowsServiceSid` | `String tomSecretsWindowsServiceSid(String serviceName)` | The SID of `NT SERVICE\<name>`: `S-1-5-80-` and the SHA-1 of the upper-cased name in UTF-16LE as five little-endian 32-bit numbers |
+| `tomSecretsPeerIsOwn` | `bool tomSecretsPeerIsOwn(Object? peer, Object? own)` | Whether a peer runs as this user, or on Windows as the account of this user's system-installed service (protocol.md 3.3) |
 | `tomSecretsBlockOf` | `List<String>? tomSecretsBlockOf(String text)` | The lines between the marks of a text's block, or null when it has none |
 | `tomSecretsWithBlock` | `String tomSecretsWithBlock(String text, List<String>? block, {bool atTop = false})` | The text with its block's lines replaced (marks added), or the block removed when `block` is null; a new block at the top or the end, every other line kept |

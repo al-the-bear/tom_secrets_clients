@@ -57,7 +57,14 @@ final class TomSecretsRuntime {
     this.directory, {
     required this.transport,
     String? separator,
+    this.windowsGrantees,
   }) : separator = separator ?? Platform.pathSeparator;
+
+  /// Windows system install: the SIDs the directory may grant (the user,
+  /// SYSTEM and the account of the user's service), checked by SID; the
+  /// install made the directory. Null: the directory is this process's
+  /// user's alone.
+  final Set<String>? windowsGrantees;
 
   /// The runtime directory protocol.md 3.1 names for this process (or
   /// [environment] and [operatingSystem]); Unix sockets except on Windows.
@@ -142,6 +149,12 @@ final class TomSecretsRuntime {
   /// A directory of someone else, or one others can read, is refused.
   Future<void> prepare() async {
     final dir = Directory(directory);
+    if (windowsGrantees != null && !await dir.exists()) {
+      throw TomSecretsRuntimeException(
+        'the runtime directory $directory is missing: the system install '
+        'makes it (tsm install --system)',
+      );
+    }
     if (!await dir.exists()) {
       await dir.create(recursive: true);
       if (Platform.isWindows) {
@@ -156,6 +169,24 @@ final class TomSecretsRuntime {
   /// Checks owner and mode (see [prepare]): a directory that exists but is
   /// not this user's own is refused, never used or changed.
   Future<void> check() async {
+    if (Platform.isWindows && windowsGrantees != null) {
+      final acl = tomSecretsWindowsAclOf(directory);
+      if (acl == null) {
+        throw TomSecretsRuntimeException(
+          'the runtime directory\'s access list cannot be read',
+        );
+      }
+      final others = {
+        for (final e in acl.aces)
+          if (e.allow && !windowsGrantees!.contains(e.sid)) e.sid,
+      };
+      if (others.isNotEmpty) {
+        throw TomSecretsRuntimeException(
+          'the runtime directory grants ${others.join(', ')} access',
+        );
+      }
+      return;
+    }
     if (Platform.isWindows) {
       for (final who in await tomSecretsWindowsGrantees(directory)) {
         if (!tomSecretsWindowsUserOnly({who})) {

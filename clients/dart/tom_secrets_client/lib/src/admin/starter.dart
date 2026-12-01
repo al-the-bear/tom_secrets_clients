@@ -16,6 +16,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'admin_auth.dart';
+import 'runtime.dart';
+import 'system_install.dart';
 
 /// The handover line the service reads from its standard input.
 final class TomSecretsHandover {
@@ -87,6 +89,18 @@ final class TomSecretsStarted extends TomSecretsStartResult {
 final class TomSecretsAlreadyStarted extends TomSecretsStartResult {
   /// Already running.
   const TomSecretsAlreadyStarted();
+}
+
+/// Windows: the service control manager started the user's
+/// system-installed service ([service], `tsm install --system`). Nobody
+/// holds its admin key: every admin claims it with the master password, and
+/// its identity is pinned by its words (protocol.md 6.1, 6.2).
+final class TomSecretsStartedBySystem extends TomSecretsStartResult {
+  /// Started as the Windows service [service].
+  const TomSecretsStartedBySystem(this.service);
+
+  /// The Windows service's name.
+  final String service;
 }
 
 /// The service could not start, for [code].
@@ -175,4 +189,41 @@ Future<TomSecretsStartResult> tomSecretsStartService({
       '${answer['message'] ?? ''}',
     ),
   };
+}
+
+/// Windows: starts the system-installed service of [user] through the
+/// service control manager (`sc.exe start`; the install grants the user
+/// the right) and waits until it has written `service.json` in [runtime],
+/// for at most [timeout]. A service already running is
+/// [TomSecretsAlreadyStarted].
+Future<TomSecretsStartResult> tomSecretsStartSystemService(
+  TomSecretsSystemUser user,
+  TomSecretsRuntime runtime, {
+  Duration timeout = const Duration(seconds: 60),
+  Future<ProcessResult> Function(String, List<String>)? run,
+}) async {
+  final result = await (run ?? Process.run)('sc.exe', ['start', user.service]);
+  // ERROR_SERVICE_ALREADY_RUNNING.
+  if (result.exitCode == 1056) return const TomSecretsAlreadyStarted();
+  if (result.exitCode != 0) {
+    return TomSecretsStartFailed(
+      'system',
+      'the Windows service ${user.service} could not be started '
+          '(sc.exe exit ${result.exitCode}); its log is '
+          '${tomSecretsWindowsServiceLog(user)}',
+    );
+  }
+  final deadline = DateTime.now().add(timeout);
+  while (DateTime.now().isBefore(deadline)) {
+    if (await runtime.readInfo() != null) {
+      return TomSecretsStartedBySystem(user.service);
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+  }
+  return TomSecretsStartFailed(
+    'no_answer',
+    'the Windows service ${user.service} started but wrote no '
+        'service.json in ${runtime.directory}; its log is '
+        '${tomSecretsWindowsServiceLog(user)}',
+  );
 }

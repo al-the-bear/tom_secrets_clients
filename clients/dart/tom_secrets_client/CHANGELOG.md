@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.31
+
+- The Windows system install (`tsm install --system`): the client and the
+  admin accept, on Windows, the account of the user's system-installed
+  service as the peer (`NT SERVICE\TomSecrets-<user SID>`, its SID derived
+  from the user's: `tomSecretsWindowsServiceName`,
+  `tomSecretsWindowsServiceSid`, `tomSecretsPeerIsOwn`), and the admin's
+  directory check that account among the runtime directory's grantees.
+- `TomSecretsSystemInstall` reads the Windows record
+  (`%ProgramData%\Tom Secrets Manager\system.json`, trusted only when the
+  record and its folder are the administrators' alone, read by SID) with
+  its users (`TomSecretsSystemUser`); `tomSecretsStartSystemService` starts
+  a user's service through the service control manager
+  (`TomSecretsStartedBySystem`).
+- `tomSecretsWindowsAclOf` reads a file's owner and access list by SID;
+  `TomSecretsRuntime.windowsGrantees` checks a system service's runtime
+  directory by SID; `TomSecretsPairingHandover.keyStore` names the file
+  store of a system service's keys; `windows_acl.dart` is exported.
+
 ## 0.2.30
 
 - The client checks who answers before it sends anything (protocol.md

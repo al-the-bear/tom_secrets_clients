@@ -12,6 +12,7 @@ import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' show sha1;
 import 'package:ffi/ffi.dart';
 
 import 'discovery.dart';
@@ -284,6 +285,41 @@ Object? tomSecretsPeerUser(Socket socket) {
   return null;
 }
 
+/// The name of the Windows service a system install makes for the user
+/// with the SID [userSid] (`tsm install --system`, protocol.md 3.3): one
+/// per user, which only an administrator can create.
+String tomSecretsWindowsServiceName(String userSid) => 'TomSecrets-$userSid';
+
+/// The SID of the virtual account `NT SERVICE\<serviceName>` a Windows
+/// service runs as: `S-1-5-80` and the SHA-1 of the upper-cased name in
+/// UTF-16LE, read as five little-endian 32-bit numbers (what `sc showsid`
+/// shows).
+String tomSecretsWindowsServiceSid(String serviceName) {
+  final units = serviceName.toUpperCase().codeUnits;
+  final bytes = Uint8List(units.length * 2);
+  for (var i = 0; i < units.length; i++) {
+    bytes[2 * i] = units[i] & 0xff;
+    bytes[2 * i + 1] = units[i] >> 8;
+  }
+  final digest = ByteData.sublistView(
+    Uint8List.fromList(sha1.convert(bytes).bytes),
+  );
+  return 'S-1-5-80-${[for (var i = 0; i < 5; i++) digest.getUint32(4 * i, Endian.little)].join('-')}';
+}
+
+/// Whether a peer running as [peer] answers for this process's user [own]
+/// (protocol.md 3.3): the same user, or on Windows the account of the
+/// service a system install made for that user
+/// ([tomSecretsWindowsServiceName]).
+bool tomSecretsPeerIsOwn(Object? peer, Object? own) {
+  if (peer == null || own == null) return false;
+  if (peer == own) return true;
+  return own is String &&
+      peer is String &&
+      own.startsWith('S-1-5-') &&
+      peer == tomSecretsWindowsServiceSid(tomSecretsWindowsServiceName(own));
+}
+
 /// What a client measures of the endpoint it is about to use (protocol.md
 /// 3.3). The system's, [TomSecretsSystemClientInspector], is the default;
 /// a test replaces it.
@@ -355,7 +391,7 @@ void tomSecretsCheckClientPeer(
 ) {
   final own = inspector.ownUser();
   final peer = inspector.peerUser(socket);
-  if (peer != null && own != null && peer == own) return;
+  if (tomSecretsPeerIsOwn(peer, own)) return;
   throw tomSecretsUntrustedError((
     reason: TomSecretsUntrustedReason.peerUser,
     message: peer == null

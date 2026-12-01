@@ -27,3 +27,4 @@ export 'src/admin/starter.dart';
 export 'src/admin/system_install.dart';
 export 'src/admin/user_install.dart';
 export 'src/admin/unlock_bundle.dart';
+export 'src/admin/windows_acl.dart';

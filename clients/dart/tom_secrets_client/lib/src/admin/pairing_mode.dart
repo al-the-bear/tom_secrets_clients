@@ -95,6 +95,7 @@ final class TomSecretsPairingHandover {
     this.relay,
     this.relayToken,
     this.relayApi,
+    this.keyStore,
   });
 
   /// The handover in [json], or null when it is not a pairing handover.
@@ -146,6 +147,10 @@ final class TomSecretsPairingHandover {
     if (relayApi != null && relayApi is! String) {
       throw const FormatException('relayApi is a URL');
     }
+    final keyStore = json['keyStore'];
+    if (keyStore != null && (keyStore is! String || keyStore.isEmpty)) {
+      throw const FormatException('keyStore is a file');
+    }
     if (address == null && relay == null) {
       throw const FormatException(
         'the pairing handover names an address and port, or a relay',
@@ -170,6 +175,7 @@ final class TomSecretsPairingHandover {
       relay: relay as String?,
       relayToken: relayToken as String?,
       relayApi: relayApi as String?,
+      keyStore: keyStore as String?,
     );
   }
 
@@ -211,6 +217,12 @@ final class TomSecretsPairingHandover {
   /// (`https://api.github.com`).
   final String? relayApi;
 
+  /// Windows system install (`tsm pair --system`): the file the service's
+  /// own keys are kept in, in its data directory, instead of the user's
+  /// keychain (the service's account cannot read the user's); null: the
+  /// keychain.
+  final String? keyStore;
+
   /// The JSON line.
   String toLine() => jsonEncode({
     'mode': 'pair',
@@ -224,6 +236,7 @@ final class TomSecretsPairingHandover {
     'relay': ?relay,
     'relayToken': ?relayToken,
     'relayApi': ?relayApi,
+    'keyStore': ?keyStore,
   });
 }
 

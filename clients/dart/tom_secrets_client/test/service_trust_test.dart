@@ -18,7 +18,6 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:tom_secrets_client/admin.dart';
-import 'package:tom_secrets_client/src/admin/windows_acl.dart';
 import 'support/fake_identity.dart';
 
 const _service = '/opt/tsm/bin/tom_secrets_service';
