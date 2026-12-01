@@ -33,6 +33,15 @@ export {
 } from './discovery';
 export { SecretsError, errorKindFromWire, type SecretsErrorKind } from './errors';
 export {
+  peerNotHeld,
+  systemClientInspector,
+  type ClientInspector,
+  type PeerReading,
+  type FileFacts,
+  type FileType,
+  type UntrustedReason,
+} from './peer_check';
+export {
   SecretReference,
   defaultField,
   maxReferenceBytes,

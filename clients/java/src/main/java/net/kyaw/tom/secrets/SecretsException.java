@@ -19,7 +19,9 @@ public final class SecretsException extends Exception {
 
     /**
      * What went wrong: the protocol's kinds plus {@link #NOT_RUNNING}, which
-     * the library reports when it finds no service or loses the connection.
+     * the library reports when it finds no service or loses the connection,
+     * and {@link #SERVICE_UNTRUSTED}, when what answers is not this user's
+     * service.
      */
     public enum Kind {
         /** {@code locked} */
@@ -49,7 +51,14 @@ public final class SecretsException extends Exception {
         /** {@code internal} */
         INTERNAL("internal"),
         /** {@code not_running}: no service found, or the connection lost. */
-        NOT_RUNNING("not_running");
+        NOT_RUNNING("not_running"),
+        /**
+         * {@code service_untrusted}: the runtime directory, the socket or
+         * the process answering is not this user's (protocol.md 3.3);
+         * nothing was sent. {@code details.reason}: {@code owner}, {@code
+         * mode} or {@code peer_user}.
+         */
+        SERVICE_UNTRUSTED("service_untrusted");
 
         private final String wire;
 
@@ -64,12 +73,13 @@ public final class SecretsException extends Exception {
 
         /**
          * The kind an error message names: an unknown kind (from a later
-         * service) is {@link #INTERNAL}; {@code not_running} is never the
-         * service's to send.
+         * service) is {@link #INTERNAL}; {@code not_running} and {@code
+         * service_untrusted} are never the service's to send, so they are
+         * {@link #INTERNAL} too.
          */
         public static Kind fromWire(Object name) {
             for (Kind k : values()) {
-                if (k != NOT_RUNNING && k.wire.equals(name)) {
+                if (k != NOT_RUNNING && k != SERVICE_UNTRUSTED && k.wire.equals(name)) {
                     return k;
                 }
             }
@@ -119,6 +129,17 @@ public final class SecretsException extends Exception {
 
     static SecretsException notRunning(String why) {
         return new SecretsException(Kind.NOT_RUNNING, "the secrets service is not running: " + why, null);
+    }
+
+    /**
+     * {@code service_untrusted} with {@code reason} ({@code owner}, {@code
+     * mode}, {@code peer_user}): what is wrong, and that nothing was sent.
+     */
+    static SecretsException untrusted(String reason, String why, String path) {
+        return new SecretsException(Kind.SERVICE_UNTRUSTED,
+                "not this user's secrets service: " + why + (path == null ? "" : " (" + path + ")")
+                        + "; nothing was sent",
+                Map.of("reason", reason));
     }
 
     static SecretsException protocol(String why) {

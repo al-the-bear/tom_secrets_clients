@@ -36,7 +36,7 @@ or in `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  tom_secrets_client: ^0.2.29
+  tom_secrets_client: ^0.2.30
 ```
 
 Dart SDK `^3.10.0`. The dependencies are `crypto` (SHA-256 and HMAC-SHA256),
@@ -278,6 +278,26 @@ final signed = await client.passkeyGet(
 );
 ```
 
+### Who answers
+
+Before it sends anything, `hello` included, the client checks that the
+service's place is its user's own (protocol.md 3.3):
+
+- on Linux and macOS, before it connects: the runtime directory and
+  `client.sock` themselves (`lstat`, no link followed) are a directory and a
+  socket, belong to the user and are closed to group and others (0700,
+  0600);
+- once connected: the process answering runs as the user (`SO_PEERCRED` on
+  Linux, `LOCAL_PEERCRED` on macOS; on Windows the owner of the TCP
+  connection's other end, `GetExtendedTcpTable`, and its token's SID).
+
+Anything else is `serviceUntrusted` with `details['reason']` `owner`,
+`mode` or `peer_user`, and nothing was sent: on a shared host without
+`XDG_RUNTIME_DIR`, another user who made `/tmp/tsm-<uid>` first cannot hand
+the program a value of his choosing. A missing directory or socket is
+`notRunning`. `inspector` replaces what is measured, for tests that run
+another OS's layout.
+
 ### Errors
 
 Every failure is a `TomSecretsClientException` with a `kind`, a `message`
@@ -285,7 +305,8 @@ for people and `details` (`reason`, `candidates`, `retryAfterMs`, ...).
 
 | Kind | Meaning |
 | --- | --- |
-| `notRunning` | No service: no socket or port file, an unreadable port file, a refused or dropped connection |
+| `notRunning` | No service: no runtime directory, no socket or port file, an unreadable port file, a refused or dropped connection |
+| `serviceUntrusted` | Something that is not the user's own is where the service would be (`reason` `owner`, `mode`, `peer_user`); nothing was sent |
 | `locked` | The service is locked and no unlock came in time, or `wait` was false |
 | `denied` | The client may not have this |
 | `notFound` | No candidate, or the winning entry lacks the field |
@@ -618,7 +639,7 @@ service.
 
 ## Status
 
-Version 0.2.29, speaking protocol version 1. The suite runs from the package
+Version 0.2.30, speaking protocol version 1. The suite runs from the package
 folder with `testkit :test` (or `dart test`) and needs no running service:
 the client tests talk to a scripted fake service over a Unix socket, or a
 localhost port with a client token as on Windows; the vector tests check the

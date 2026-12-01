@@ -7,7 +7,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import * as net from 'node:net';
 import * as path from 'node:path';
 
@@ -25,6 +25,7 @@ import {
   maxRequestPayload,
   type Message,
 } from './frames';
+import { checkClientFiles, checkClientPeer, systemClientInspector, type ClientInspector } from './peer_check';
 import { SecretReference } from './reference';
 import {
   type Progress,
@@ -80,6 +81,11 @@ export interface ClientOptions {
   operatingSystem?: string;
   /** How long connecting and the `welcome` may take, in ms (default 10000). */
   connectTimeoutMs?: number;
+  /**
+   * What the client measures of the endpoint before it sends anything
+   * (protocol.md 3.3); default this OS's, a test replaces it.
+   */
+  inspector?: ClientInspector;
 }
 
 /** The options of a `get` or a `getMany`. */
@@ -155,6 +161,7 @@ export class SecretsClient {
 
   readonly #environment: Readonly<Record<string, string | undefined>>;
   readonly #operatingSystem: string;
+  readonly #inspector: ClientInspector;
   #connection: Connection | undefined;
   #connecting: Promise<Connection> | undefined;
 
@@ -167,6 +174,7 @@ export class SecretsClient {
     this.connectTimeoutMs = options.connectTimeoutMs ?? 10000;
     this.#environment = options.environment ?? process.env;
     this.#operatingSystem = options.operatingSystem ?? currentOperatingSystem();
+    this.#inspector = options.inspector ?? systemClientInspector;
   }
 
   /** Creates a client and connects it, so a missing service shows at once (`not_running`). */
@@ -329,13 +337,26 @@ export class SecretsClient {
       token = stripLineEnd(raw);
       socket = await this.#open({ host: '127.0.0.1', port: number });
     } else {
+      // Who answers (3.3), before anything is sent: the files first.
       const file = location.clientSocket!;
-      try {
-        statSync(file);
-      } catch {
-        throw notRunning(`no client.sock in ${location.directory}`);
-      }
+      checkClientFiles(location.directory, file, this.#inspector);
       socket = await this.#open({ path: file });
+    }
+    // Who answers: the user of the process answering. The check may wait
+    // for the service to take the connection; an error meanwhile is the
+    // check's to see, not an unhandled event.
+    const ignore = (): void => undefined;
+    socket.on('error', ignore);
+    try {
+      await checkClientPeer(socket, this.#inspector);
+      if (socket.destroyed || socket.readyState !== 'open') {
+        throw notRunning('the connection to the service dropped');
+      }
+    } catch (e) {
+      socket.destroy();
+      throw e;
+    } finally {
+      socket.removeListener('error', ignore);
     }
     const connection = new Connection(socket);
     const hello: Message = {

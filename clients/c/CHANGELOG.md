@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0
+
+- Who answers (protocol.md 3.3), checked before anything is sent, `hello`
+  included: on Linux and macOS the runtime directory and `client.sock`
+  (with `lstat`, a link not followed) are a directory and a socket
+  themselves, belong to the process's user and give group and others
+  nothing; once connected, the process answering runs as the same user
+  (`SO_PEERCRED` on Linux, `getpeereid` on macOS, on Windows the owner of
+  the service's end of the TCP connection and its token's user SID).
+- The error code `TSM_ERR_SERVICE_UNTRUSTED` (`service_untrusted`), appended
+  to `tsm_error_kind`, with the reason `owner`, `mode` or `peer_user`. A
+  service that sends the kind is read as `TSM_ERR_INTERNAL`.
+- On Windows the library also links `iphlpapi` and `advapi32`.
+
 ## 0.2.0
 
 - The passkey requests of protocol.md 5.8 (feature `passkey`), for the

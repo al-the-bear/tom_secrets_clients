@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0
+
+- Who answers (protocol.md 3.3): before it sends anything, the client
+  checks the runtime directory and `client.sock` with `lstat` (Linux,
+  macOS) and, once connected, the user of the process answering
+  (`SO_PEERCRED`, `getpeereid`; on Windows `GetExtendedTcpTable` and the
+  owning process's token SID).
+- `Error::ServiceUntrusted` (`ErrorKind::ServiceUntrusted`,
+  `service_untrusted`) with the reason `owner`, `mode` or `peer_user`; a
+  service that sends the kind is answered with `Internal`.
+- The module `trust` (`Inspector`, `SystemInspector`, `check_client_files`,
+  `check_client_peer`) and `ClientOptions::inspector`.
+
 ## 0.1.0
 
 - The client endpoint of the Tom Secrets Manager protocol, version 1, for

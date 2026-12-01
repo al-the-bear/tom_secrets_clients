@@ -22,6 +22,7 @@ use crate::frames::{
 use crate::json::{Object, Value as Json};
 use crate::reference::Reference;
 use crate::sha256::{hex, sha256};
+use crate::trust::{check_client_files, check_client_peer, Inspector, Peer, SystemInspector};
 use crate::value::{wipe, File, Progress, Value};
 
 /// The protocol version this library speaks.
@@ -80,6 +81,10 @@ pub struct ClientOptions {
     /// How long connecting and the service's `welcome` may take. Default
     /// 10 seconds.
     pub connect_timeout: Option<Duration>,
+    /// What the client measures of the endpoint before it sends anything
+    /// (protocol.md 3.3). Default: [`SystemInspector`], this OS's calls; a
+    /// test passes recorded facts.
+    pub inspector: Option<Arc<dyn Inspector>>,
 }
 
 /// The options of one [`Client::get`] or [`Client::get_file`]; build them
@@ -275,6 +280,7 @@ struct Resolved {
     environment: HashMap<String, String>,
     operating_system: String,
     connect_timeout: Duration,
+    inspector: Arc<dyn Inspector>,
 }
 
 /// A blocking client of the Tom Secrets Manager's secrets service: one
@@ -324,6 +330,9 @@ impl Client {
                     .operating_system
                     .unwrap_or_else(|| discovery::current_operating_system().to_owned()),
                 connect_timeout: options.connect_timeout.unwrap_or(Duration::from_secs(10)),
+                inspector: options
+                    .inspector
+                    .unwrap_or_else(|| Arc::new(SystemInspector)),
             },
             connection: Mutex::new(None),
             connecting: Mutex::new(()),
@@ -577,11 +586,25 @@ impl Client {
                     .map_err(|_| Error::not_running("the connection was refused"))?,
             )
         } else {
+            // Who answers (protocol.md 3.3): the directory and the socket
+            // are this user's alone, before anything is opened.
+            check_client_files(&location, o.inspector.as_ref())?;
             unix_stream(
                 &location.client_socket.unwrap_or_default(),
                 &location.directory,
             )?
         };
+        // ... and the process answering runs as this user, before `hello`.
+        let peer = match &stream {
+            #[cfg(unix)]
+            Stream::Unix(s) => Peer::Unix(s),
+            Stream::Tcp(s) => Peer::Tcp(s),
+        };
+        let measured = o.inspector.peer_user(peer);
+        if let Err(e) = check_client_peer(o.inspector.own_user().as_ref(), measured.as_ref()) {
+            stream.shutdown();
+            return Err(e);
+        }
         let connection = Connection::start(stream)?;
         let mut client = Object::new();
         client.insert("name".into(), o.name.clone().into());

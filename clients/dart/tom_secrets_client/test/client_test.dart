@@ -34,6 +34,7 @@ void main() {
   setUpAll(() {
     if (_root.existsSync()) _root.deleteSync(recursive: true);
     _root.createSync(recursive: true);
+    closeToOthers(_root.path, directory: true);
   });
 
   tearDownAll(() => _root.deleteSync(recursive: true));
@@ -107,6 +108,7 @@ void main() {
         0,
       );
       addTearDown(server.close);
+      closeToOthers(path);
       server.listen((s) => s.destroy());
       for (var i = 0; i < 20; i++) {
         await expectLater(
@@ -182,6 +184,7 @@ void main() {
         client = TomSecretsClient(
           environment: {'TSM_RUNTIME_DIR': dir.path},
           operatingSystem: 'windows',
+          inspector: Platform.isWindows ? null : const WindowsLayoutInspector(),
         );
         expect((await client.get('db.main')).text, 'w');
         expect(
@@ -380,8 +383,11 @@ void main() {
       expect(service.received.last['timeoutMs'], 100);
     });
 
+    // The kinds no one sends (protocol.md 3, 3.3) are the library's own.
     for (final kind in TomSecretsErrorKind.values.where(
-      (k) => k != TomSecretsErrorKind.notRunning,
+      (k) =>
+          k != TomSecretsErrorKind.notRunning &&
+          k != TomSecretsErrorKind.serviceUntrusted,
     )) {
       test('error ${kind.wireName} becomes its kind', () async {
         await startWith(

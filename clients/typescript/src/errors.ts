@@ -4,7 +4,8 @@
 /**
  * The error kinds: the protocol's (protocol.md section 10) plus
  * `not_running`, which a library reports when it finds no service or loses
- * the connection.
+ * the connection, and `service_untrusted`, when what answers is not the
+ * user's own service (3.3).
  */
 export type SecretsErrorKind =
   | 'locked'
@@ -20,7 +21,8 @@ export type SecretsErrorKind =
   | 'rate_limited'
   | 'unsupported'
   | 'internal'
-  | 'not_running';
+  | 'not_running'
+  | 'service_untrusted';
 
 const wireKinds: ReadonlySet<string> = new Set<SecretsErrorKind>([
   'locked',
@@ -40,7 +42,8 @@ const wireKinds: ReadonlySet<string> = new Set<SecretsErrorKind>([
 
 /**
  * The kind an `error` message names: an unknown kind (from a later service)
- * is `internal`; `not_running` is never the service's to send.
+ * is `internal`; `not_running` and `service_untrusted` are never the
+ * service's to send.
  */
 export function errorKindFromWire(kind: unknown): SecretsErrorKind {
   return typeof kind === 'string' && wireKinds.has(kind)

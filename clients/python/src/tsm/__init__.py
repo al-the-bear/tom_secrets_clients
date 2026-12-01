@@ -12,12 +12,14 @@ on the same machine:
             print(v.text)
 
 ``tsm.aio.Client`` is the same for asyncio. Every failure is a
-:class:`SecretsError` with a ``kind`` (:class:`ErrorKind`). The library is
+:class:`SecretsError` with a ``kind`` (:class:`ErrorKind`). Before a client
+sends anything it checks that the service is its user's own
+(:mod:`tsm.trust`). The library is
 written from the protocol document (protocol.md) and uses only the standard
 library.
 """
 
-from . import aio
+from . import aio, trust
 from ._version import __version__
 from .aio import CLIENT_FEATURES, MAX_GET_MANY, PROTOCOL_VERSION, Welcome
 from .client import Client
@@ -67,4 +69,5 @@ __all__ = [
     "__version__",
     "aio",
     "discover",
+    "trust",
 ]

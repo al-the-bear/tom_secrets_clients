@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0
+
+- Who answers (protocol section 3.3): before it sends anything, every
+  connect checks that the runtime directory and `client.sock` are the
+  user's alone (`lstat`: no link, owned by the user, closed to group and
+  others) and that the process answering runs as the user (`SO_PEERCRED`
+  on Linux, `LOCAL_PEERCRED` on macOS, `GetExtendedTcpTable` and the
+  process token's user SID on Windows).
+- `ErrorKind.SERVICE_UNTRUSTED`, with `reason` `owner`, `mode` or
+  `peer_user`; a service that sends it is `INTERNAL`.
+- `tsm.trust`: the checks and the `Inspector` they measure through; the
+  clients' option `inspector`.
+
 ## 0.1.0
 
 - The client endpoint of the Tom Secrets Manager protocol, version 1, for

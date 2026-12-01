@@ -184,9 +184,9 @@ joined. `<uid>` is the user's numeric id.
 `/tmp/tsm-<uid>/` is a name anyone on the machine can take first. A
 directory there that is not the user's own (another owner, a link, or open
 to group or others) is never used: the service refuses to start in it and
-does not change it, and an admin refuses to connect (6.0). A shared Linux
-host without `$XDG_RUNTIME_DIR` should set it, or `TSM_RUNTIME_DIR`, to a
-directory of the user's own.
+does not change it, an admin refuses to connect (6.0), and so does every
+client (3.3). A shared Linux host without `$XDG_RUNTIME_DIR` should set it,
+or `TSM_RUNTIME_DIR`, to a directory of the user's own.
 
 **[C] The App Group container (macOS).** A sandboxed client reaches no
 runtime directory in `$TMPDIR`. The Safari Web Extension's handler, and the
@@ -223,12 +223,48 @@ is the same endpoint: the same messages, the same measurement of the peer
 - The sockets are the user's alone (mode 0600), whatever the umask the
   service started under.
 
-A library that finds no socket or port file, finds an unreadable port file,
-or has its connection refused reports **`not_running`**. `not_running` is not
-a message: no one sends it.
+A library that finds no runtime directory, no socket or port file, finds an
+unreadable port file, or has its connection refused reports
+**`not_running`**. `not_running` is not a message: no one sends it. What it
+finds there it checks before it sends anything (3.3).
 
 `vectors/discovery.json` pins the directory per OS and environment, and the
 port files with the port each yields.
+
+### 3.3 Who answers a client
+
+A client sends no secret, but it takes what it is answered as the secret: a
+process of another user in the service's place could hand a program a
+database password or a token of its own choosing. So a client library,
+like an admin (6.0), checks who answers before it sends anything, `hello`
+included:
+
+1. **The files**, before it connects (Linux, macOS). With `lstat` (a link
+   is not followed): the runtime directory is a directory itself (no link to
+   one), belongs to the user and gives group and others nothing (mode
+   0700); `client.sock` is a socket itself, belongs to the user and gives
+   group and others nothing (0600). A runtime directory or a socket that
+   does not exist is `not_running`.
+2. **The user of the process answering**, once connected: `SO_PEERCRED`
+   on Linux, `LOCAL_PEERCRED` (or `getpeereid`) on macOS; on Windows the
+   process owning the other end of the TCP connection
+   (`GetExtendedTcpTable`: the row whose local port is the service's and
+   whose remote port is the client's) and its token's user SID. It is the
+   client's own user. A peer that cannot be measured fails the check.
+
+A library reaches these the way its language allows: the runtime's own
+call, a foreign-function call into the OS, or, where the language has
+neither (Node.js, Java on Windows), the OS's own tools; its README says
+which. The service executable (6.0, check 3) is the admin's check only: a
+client does not know which service its user runs.
+
+A check that fails ends the connection before a byte is sent, and the
+library reports **`service_untrusted`** with `details.reason`: `owner` (the
+directory or socket belongs to someone else, or is no directory or socket),
+`mode` (it is open to group or others) or `peer_user` (the process
+answering runs as another user, or cannot be measured). Like `not_running`
+it is not a message: no one sends it. A program can tell it from a stopped
+service: something that is not the user's own sits in the service's place.
 
 ## 4. References
 
@@ -1955,8 +1991,9 @@ address only.
 
 An `error` has `kind`, `message` (for people; never a value, a token or a
 key) and optional `details`. Every library maps the kinds to its own error
-type and adds `not_running` (section 3). An admin library adds
-`service_untrusted` (6.0 and 6.1; `details.reason`: `owner`, `mode`,
+type and adds `not_running` (section 3) and `service_untrusted` (3.3;
+`details.reason`: `owner`, `mode`, `peer_user`). An admin library's
+`service_untrusted` also covers 6.0 and 6.1 (`details.reason`: `owner`, `mode`,
 `peer_user` (also an `identity` answer that cannot be read),
 `peer_executable`, `unpinned` with `details.words`, `fingerprint` and
 `key`, `no_identity`), `service_key_changed` (6.1; `details.pinned` and
@@ -2401,3 +2438,13 @@ part-service) leaves these open; this document fixes them:
     approver takes the master password instead, which is then no weaker
     than the master password itself. The approval guards the program; a
     device whose own code is changed holds the keys it holds.
+58. A client checks who answers as an admin does (3.3), the runtime
+    directory, its socket and the user of the process answering, and
+    reports `service_untrusted` rather than `not_running`: a client sends
+    no secret, but the value it is answered is used as a secret, and on a
+    shared host without `$XDG_RUNTIME_DIR` anyone can make `/tmp/tsm-<uid>`
+    first. The peer's user is checked as well as the files, so Windows,
+    whose port file a dead service may leave naming a port another process
+    took, is covered too. The executable is not checked: a client does not
+    know which service its user runs, and a process of the user's own can
+    read the user's secrets anyway.

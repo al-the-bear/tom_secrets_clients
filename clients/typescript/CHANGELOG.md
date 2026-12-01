@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0
+
+- Who answers (protocol.md 3.3): before anything is sent, the runtime
+  directory and `client.sock` must be the user's alone (Linux, macOS), and
+  the process answering must run as the user, read with `lsof` (macOS),
+  `ss` and `/proc` (Linux) or `netstat`, `tasklist` and `whoami`
+  (Windows). A failed check is the new error kind `service_untrusted`,
+  `reason` `owner`, `mode` or `peer_user`; nothing is sent.
+- A peer the service has not accepted yet is held by no process: on Linux
+  and macOS it is read again with growing delays, within about 1 s.
+- `ClientOptions.inspector` and `systemClientInspector`: what is measured
+  of the endpoint, replaceable in tests.
+
 ## 0.1.0
 
 - The client endpoint of the Tom Secrets Manager protocol, version 1, for

@@ -102,6 +102,7 @@ Client options:
 | `WithEnvironment(map)` | the process's environment | Where `TSM_RUNTIME_DIR` and the OS variables are read from. |
 | `WithOperatingSystem(name)` | this process's | `linux`, `macos` or `windows`. |
 | `WithConnectTimeout(d)` | 10 s | How long connecting and the service's `welcome` may take. |
+| `WithInspector(i)` | `SystemInspector()` | What is measured of the endpoint before anything is sent (see [Who answers](#who-answers)); for tests. |
 
 Request options:
 
@@ -170,6 +171,7 @@ malformed one fails without a round trip, and so do a field named twice
 | `Discover(os, environment, uid)` | The runtime directory and endpoint files the client looks for (`Endpoints`), or `ok == false`. |
 | `CurrentOperatingSystem()` | `linux`, `macos` or `windows` for this process. |
 | `ReadPortFile(text)` | The port of a Windows port file. |
+| `SystemInspector()`, `Inspector`, `FileFacts` | What the client measures of the endpoint, and the facts of a file. |
 | `ErrorKindFromWire(kind)`, `KindOf(err)` | Map a protocol name to its kind; the kind of an error. |
 | `DefaultField`, `MaxReferenceBytes`, `MaxGetMany` | `Password`, 1024, 256. |
 | `ProtocolVersion`, `ClientFeatures`, `ClientVersion` | The protocol version spoken (1), the features `hello` offers, and this library's version. |
@@ -182,17 +184,21 @@ Every failure from the service or about it is an `*Error` with:
   `KindNotFound`, `KindAmbiguous`, `KindNeedsUnlock`, `KindUnavailable`,
   `KindOffline`, `KindTokenExpired`, `KindMalformed`, `KindTimeout`,
   `KindRateLimited`, `KindUnsupported`, `KindInternal`, plus `KindNotRunning`
-  (no service found, or the connection lost); its value is the protocol's
-  name (`not_found`);
+  (no service found, or the connection lost) and `KindServiceUntrusted`
+  (what answers is not the user's own service, see
+  [Who answers](#who-answers)); its value is the protocol's name
+  (`not_found`);
 - `Message`, for people; never a value, token or key;
 - `Details` (`reason`, `candidates`, `retryAfterMs`, ...; numbers as
   `json.Number`) and the shortcut `Reason()`.
 
 Use it with `errors.As`, or `tsm.KindOf(err)`. An unknown kind from a later
-service is `KindInternal`, and so is a service that breaks the protocol (an
-answer frame over 1 MiB, an unknown frame type or a malformed payload closes
-the connection). `KindDenied`, `KindAmbiguous` and `KindNotFound` are never
-retried; `KindRateLimited` is waited out only with `WaitOnRateLimit()`.
+service is `KindInternal`, as is a `not_running` or `service_untrusted` a
+service sends (no service sends them), and so is a service that breaks the
+protocol (an answer frame over 1 MiB, an unknown frame type or a malformed
+payload closes the connection). `KindDenied`, `KindAmbiguous` and
+`KindNotFound` are never retried; `KindRateLimited` is waited out only with
+`WaitOnRateLimit()`.
 
 ## Configuration
 
@@ -214,6 +220,40 @@ The library looks for the service in the runtime directory of the OS user:
   changes with every service start.
 - Pass `WithEnvironment` to look elsewhere than the process's environment.
 
+## Who answers
+
+Before it sends anything, `hello` included, the client checks that the
+service's place is its user's own (protocol.md 3.3):
+
+- on Linux and macOS, before it connects: the runtime directory and
+  `client.sock` themselves (`os.Lstat`, no link followed) are a directory
+  and a socket, belong to the process's uid and give group and others
+  nothing (0700, 0600);
+- once connected: the process answering runs as the same user.
+  `SO_PEERCRED` on Linux; `LOCAL_PEERCRED` on macOS, read with
+  `syscall.GetsockoptIPMreq`, whose 8-byte buffer the kernel fills with the
+  `xucred` version and uid; on Windows the owner of the TCP connection's
+  other end (`GetExtendedTcpTable`) and its token's user SID, compared with
+  this process's.
+
+The standard library does all of it; a peer that cannot be measured fails
+the check. A failure closes the connection and is an `*Error` of kind
+`KindServiceUntrusted`, `Reason()` `ReasonOwner` (`owner`: another owner,
+no directory or socket, a link, or unreadable), `ReasonMode` (`mode`: open
+to group or others) or `ReasonPeerUser` (`peer_user`); its message, wrapped
+here:
+
+```text
+tsm: service_untrusted (mode): not this user's secrets service: the
+runtime directory is open to others (mode 755) (/tmp/tsm-1000); nothing was
+sent
+```
+
+On a shared host without `XDG_RUNTIME_DIR`, another user who made
+`/tmp/tsm-<uid>` first cannot hand the program a value of his choosing. A
+missing directory or socket is `KindNotRunning`. `WithInspector` replaces
+the measuring (`Inspector`: `Lstat`, `OwnUser`, `PeerUser`), for tests.
+
 ## Further documentation
 
 | Document | What is there |
@@ -233,10 +273,11 @@ go test -race ./...
 
 ## Status
 
-Version 0.1.0, protocol version 1 with the features `binary` and `getFile`.
+Version 0.2.0, protocol version 1 with the features `binary` and `getFile`.
 The tests check the library against every vector of the protocol document
-that a client computes (references, discovery, port files, frames) and
-against a small service on a local socket, under the race detector; the
+that a client computes (references, discovery, port files, frames), the
+checks of who answers against recorded facts and real endpoints of the OS,
+and against a small service on a local socket, under the race detector; the
 conformance suite runs it against the fake service.
 
 ## Licence

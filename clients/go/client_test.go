@@ -53,6 +53,11 @@ func newFakeService(t *testing.T, features ...string) *fakeService {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The socket is the user's alone, as the service makes it (protocol.md
+	// 3.2), whatever the umask.
+	if err := os.Chmod(filepath.Join(dir, "client.sock"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	s := &fakeService{t: t, dir: dir, listener: listener, features: features}
 	t.Cleanup(func() {
 		listener.Close()
@@ -396,7 +401,17 @@ func TestDroppedConnection(t *testing.T) {
 
 func TestNotRunning(t *testing.T) {
 	dir := t.TempDir()
-	c := New(WithEnvironment(map[string]string{"TSM_RUNTIME_DIR": dir}), WithOperatingSystem("linux"))
+	// The user's alone (protocol.md 3.3), so only the missing socket counts.
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// Linux's layout where its files can be measured; on Windows its own
+	// (there lstat measures nothing, which the file check refuses).
+	layout := "linux"
+	if runtime.GOOS == "windows" {
+		layout = "windows"
+	}
+	c := New(WithEnvironment(map[string]string{"TSM_RUNTIME_DIR": dir}), WithOperatingSystem(layout))
 	if _, err := Connect(context.Background(), WithEnvironment(map[string]string{"TSM_RUNTIME_DIR": dir})); KindOf(err) != KindNotRunning {
 		t.Errorf("%v", err)
 	}

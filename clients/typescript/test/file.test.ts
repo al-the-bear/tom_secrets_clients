@@ -8,7 +8,7 @@
 
 import * as assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
 import * as net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -88,6 +88,8 @@ async function serve(
     });
   });
   await new Promise<void>((resolve) => server.listen({ path: join(dir, 'client.sock') }, resolve));
+  // The socket is the user's alone, as the service makes it (protocol.md 3.2).
+  chmodSync(join(dir, 'client.sock'), 0o600);
   const client = new SecretsClient({ clientName: 'demo', environment: { TSM_RUNTIME_DIR: dir }, operatingSystem: 'linux' });
   return {
     client,

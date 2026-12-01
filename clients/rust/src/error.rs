@@ -9,7 +9,8 @@ use crate::json::{Object, Value};
 
 /// What went wrong: the protocol's kinds plus [`ErrorKind::NotRunning`],
 /// which the library reports when it finds no service or loses the
-/// connection.
+/// connection, and [`ErrorKind::ServiceUntrusted`], when what answers in
+/// the service's place is not the user's own (protocol.md 3.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ErrorKind {
@@ -41,9 +42,12 @@ pub enum ErrorKind {
     Internal,
     /// `not_running`: no service found, or the connection lost.
     NotRunning,
+    /// `service_untrusted`: the runtime directory, the socket or the
+    /// process answering is not the user's own; nothing was sent.
+    ServiceUntrusted,
 }
 
-const WIRE: [(ErrorKind, &str); 14] = [
+const WIRE: [(ErrorKind, &str); 15] = [
     (ErrorKind::Locked, "locked"),
     (ErrorKind::Denied, "denied"),
     (ErrorKind::NotFound, "not_found"),
@@ -58,6 +62,7 @@ const WIRE: [(ErrorKind, &str); 14] = [
     (ErrorKind::Unsupported, "unsupported"),
     (ErrorKind::Internal, "internal"),
     (ErrorKind::NotRunning, "not_running"),
+    (ErrorKind::ServiceUntrusted, "service_untrusted"),
 ];
 
 impl ErrorKind {
@@ -70,11 +75,14 @@ impl ErrorKind {
     }
 
     /// The kind an error message names: an unknown kind (from a later
-    /// service) is [`ErrorKind::Internal`]; `not_running` is never the
-    /// service's to send.
+    /// service) is [`ErrorKind::Internal`]; `not_running` and
+    /// `service_untrusted` are never the service's to send, and are
+    /// [`ErrorKind::Internal`] too.
     pub fn from_wire(name: &str) -> ErrorKind {
         match WIRE.iter().find(|(_, s)| *s == name) {
-            Some((ErrorKind::NotRunning, _)) | None => ErrorKind::Internal,
+            Some((ErrorKind::NotRunning | ErrorKind::ServiceUntrusted, _)) | None => {
+                ErrorKind::Internal
+            }
             Some((k, _)) => *k,
         }
     }
@@ -140,6 +148,9 @@ pub enum Error {
     Internal(ErrorInfo),
     /// `not_running`
     NotRunning(ErrorInfo),
+    /// `service_untrusted` (`details.reason`: `owner`, `mode`,
+    /// `peer_user`)
+    ServiceUntrusted(ErrorInfo),
     /// The program called the library wrongly; no protocol kind.
     InvalidArgument(String),
 }
@@ -162,6 +173,7 @@ impl Error {
             ErrorKind::Unsupported => Error::Unsupported(info),
             ErrorKind::Internal => Error::Internal(info),
             ErrorKind::NotRunning => Error::NotRunning(info),
+            ErrorKind::ServiceUntrusted => Error::ServiceUntrusted(info),
         }
     }
 
@@ -182,6 +194,7 @@ impl Error {
             Error::Unsupported(_) => ErrorKind::Unsupported,
             Error::Internal(_) => ErrorKind::Internal,
             Error::NotRunning(_) => ErrorKind::NotRunning,
+            Error::ServiceUntrusted(_) => ErrorKind::ServiceUntrusted,
             Error::InvalidArgument(_) => return None,
         })
     }
@@ -202,7 +215,8 @@ impl Error {
             | Error::RateLimited(i)
             | Error::Unsupported(i)
             | Error::Internal(i)
-            | Error::NotRunning(i) => Some(i),
+            | Error::NotRunning(i)
+            | Error::ServiceUntrusted(i) => Some(i),
             Error::InvalidArgument(_) => None,
         }
     }

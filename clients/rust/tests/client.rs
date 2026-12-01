@@ -20,6 +20,7 @@ use tom_secrets_client::frames::{
     decode_payload, encode_frame, FrameReader, FRAME_BINARY, FRAME_JSON, MAX_REQUEST_PAYLOAD,
 };
 use tom_secrets_client::json::{self, Object, Value as Json};
+use tom_secrets_client::trust::{FileFacts, Inspector, Peer, SystemInspector, User};
 use tom_secrets_client::{
     Client, ClientOptions, Error, ErrorKind, GetOptions, Progress, Request, RequestOptions,
     CLIENT_VERSION,
@@ -38,6 +39,11 @@ impl Drop for FakeService {
         }
         let _ = std::fs::remove_dir_all(&self.dir);
     }
+}
+
+fn chmod(path: &std::path::Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
 }
 
 fn parse_object(text: &str) -> Object {
@@ -63,6 +69,10 @@ impl FakeService {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let listener = UnixListener::bind(dir.join("client.sock")).unwrap();
+        // The runtime directory and the socket are the user's alone, as the
+        // client checks before it connects (protocol.md 3.3).
+        chmod(&dir, 0o700);
+        chmod(&dir.join("client.sock"), 0o600);
         let hellos: Arc<Mutex<Vec<Object>>> = Arc::default();
         let streams: Arc<Mutex<Vec<UnixStream>>> = Arc::default();
         let features: Vec<Json> = features.iter().map(|f| Json::from(*f)).collect();
@@ -429,6 +439,7 @@ fn dropped_connection_reconnects() {
 fn not_running() {
     let dir = std::env::temp_dir().join(format!("tsm-rs-empty-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
+    chmod(&dir, 0o700);
     let mut env = HashMap::new();
     env.insert(
         "TSM_RUNTIME_DIR".to_owned(),
@@ -451,6 +462,126 @@ fn not_running() {
         Some(ErrorKind::NotRunning)
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn untrusted_reason(e: &Error) -> Option<&str> {
+    assert_eq!(e.kind(), Some(ErrorKind::ServiceUntrusted), "{e}");
+    assert!(e.to_string().ends_with("nothing was sent"), "{e}");
+    e.reason()
+}
+
+fn client_in(dir: &std::path::Path, inspector: Option<Arc<dyn Inspector>>) -> Client {
+    let mut env = HashMap::new();
+    env.insert(
+        "TSM_RUNTIME_DIR".to_owned(),
+        dir.to_string_lossy().into_owned(),
+    );
+    Client::new(ClientOptions {
+        environment: Some(env),
+        operating_system: Some("macos".into()),
+        inspector,
+        ..ClientOptions::default()
+    })
+}
+
+#[test]
+fn who_answers_the_files() {
+    let s = FakeService::start(&[]);
+    let socket = s.dir.join("client.sock");
+    // A runtime directory open to others is refused before connecting.
+    chmod(&s.dir, 0o755);
+    let c = s.client();
+    let e = c.get("a.entry", GetOptions::default()).unwrap_err();
+    assert_eq!(untrusted_reason(&e), Some("mode"));
+    assert!(e
+        .to_string()
+        .contains("runtime directory is open to others (mode 755)"));
+    chmod(&s.dir, 0o750);
+    let e = c.get("a.entry", GetOptions::default()).unwrap_err();
+    assert_eq!(untrusted_reason(&e), Some("mode"));
+    // A socket open to others too.
+    chmod(&s.dir, 0o700);
+    chmod(&socket, 0o666);
+    let e = c.open().unwrap_err();
+    assert_eq!(untrusted_reason(&e), Some("mode"));
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(s.hellos.lock().unwrap().is_empty());
+    assert!(s.streams.lock().unwrap().is_empty());
+    // The user's alone again, it is used.
+    chmod(&socket, 0o600);
+    let v = c.get("a.entry", GetOptions::default()).unwrap();
+    assert_eq!(v.text(), Some("secret-of-a.entry"));
+    assert_eq!(s.hellos.lock().unwrap().len(), 1);
+
+    // A link to the runtime directory is no runtime directory.
+    let link = s.dir.with_extension("link");
+    let _ = std::fs::remove_file(&link);
+    std::os::unix::fs::symlink(&s.dir, &link).unwrap();
+    let e = client_in(&link, None).open().unwrap_err();
+    assert_eq!(untrusted_reason(&e), Some("owner"));
+    assert!(e.to_string().contains("is no directory (link)"));
+    std::fs::remove_file(&link).unwrap();
+    assert_eq!(s.hellos.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn who_answers_a_file_in_place_of_the_socket() {
+    let dir = std::env::temp_dir().join(format!("tsm-rs-file-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    chmod(&dir, 0o700);
+    let e = client_in(&dir, None).open().unwrap_err();
+    assert_eq!(e.kind(), Some(ErrorKind::NotRunning));
+    std::fs::write(dir.join("client.sock"), b"").unwrap();
+    chmod(&dir.join("client.sock"), 0o600);
+    let e = client_in(&dir, None).open().unwrap_err();
+    assert_eq!(untrusted_reason(&e), Some("owner"));
+    assert!(e.to_string().contains("client socket is no socket (file)"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// This OS's measurements, with the peer's user replaced.
+#[derive(Debug)]
+struct OtherPeer(Option<User>);
+
+impl Inspector for OtherPeer {
+    fn lstat(&self, path: &str) -> std::io::Result<FileFacts> {
+        SystemInspector.lstat(path)
+    }
+    fn own_user(&self) -> Option<User> {
+        SystemInspector.own_user()
+    }
+    fn peer_user(&self, _peer: Peer<'_>) -> Option<User> {
+        self.0.clone()
+    }
+}
+
+#[test]
+fn who_answers_the_peer() {
+    let s = FakeService::start(&[]);
+    // The peer of a connection to the socket the test serves is this user.
+    let stream = UnixStream::connect(s.dir.join("client.sock")).unwrap();
+    let own = SystemInspector.own_user();
+    assert!(matches!(own, Some(User::Uid(_))));
+    assert_eq!(SystemInspector.peer_user(Peer::Unix(&stream)), own);
+    drop(stream);
+    // Another user answering, or one that cannot be measured, is refused
+    // after connecting and before hello.
+    let Some(User::Uid(uid)) = own else {
+        unreachable!()
+    };
+    for peer in [Some(User::Uid(uid.wrapping_add(1))), None] {
+        let c = client_in(&s.dir, Some(Arc::new(OtherPeer(peer))));
+        let e = c.get("a.entry", GetOptions::default()).unwrap_err();
+        assert_eq!(untrusted_reason(&e), Some("peer_user"));
+    }
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(s.hellos.lock().unwrap().is_empty());
+    // A service may not send the kind: it is internal.
+    assert_eq!(
+        ErrorKind::from_wire("service_untrusted"),
+        ErrorKind::Internal
+    );
 }
 
 #[cfg(feature = "tokio")]
@@ -488,6 +619,21 @@ fn tokio_client() {
             .await
             .unwrap();
         assert!(many[0].is_ok());
+        assert_eq!(s.hellos.lock().unwrap().len(), 1);
+        // The async client goes through the same check.
+        chmod(&s.dir, 0o755);
+        let mut env = HashMap::new();
+        env.insert(
+            "TSM_RUNTIME_DIR".to_owned(),
+            s.dir.to_string_lossy().into_owned(),
+        );
+        let e = tom_secrets_client::tokio::Client::connect_with(ClientOptions {
+            environment: Some(env),
+            ..ClientOptions::default()
+        })
+        .await
+        .unwrap_err();
+        assert_eq!(untrusted_reason(&e), Some("mode"));
         assert_eq!(s.hellos.lock().unwrap().len(), 1);
     });
 }

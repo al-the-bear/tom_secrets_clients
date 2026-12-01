@@ -172,6 +172,59 @@ long tsm_socket_recv(tsm_socket s, unsigned char *buffer, size_t size);
 void tsm_socket_shutdown(tsm_socket s);
 void tsm_socket_close(tsm_socket s);
 
+/* ---- who answers (protocol.md 3.3; peer_check.c) --------------------- */
+
+#define TSM_FILE_DIRECTORY 1
+#define TSM_FILE_SOCKET 2
+#define TSM_FILE_LINK 3
+#define TSM_FILE_REGULAR 4
+#define TSM_FILE_OTHER 5
+
+/* A file as lstat reads it: its owner's uid, its permission bits and what
+ * it is (TSM_FILE_*). */
+typedef struct tsm_file_facts {
+    long long owner;
+    unsigned mode;
+    int type;
+} tsm_file_facts;
+
+/* The facts of path itself (a link is not followed): 0 when read, 1 when
+ * it does not exist, -1 when it cannot be read (and on Windows). */
+int tsm_lstat(const char *path, tsm_file_facts *out);
+/* Why the file (the what, facts NULL when unreadable) is not own_uid's
+ * alone: "owner" or "mode" with the sentence in why; NULL when it is a type
+ * itself, belongs to own_uid and gives group and others nothing. */
+const char *tsm_judge_file(const char *what, const tsm_file_facts *facts, int type, long long own_uid, char *why,
+                           size_t why_size);
+/* Sets and returns TSM_ERR_SERVICE_UNTRUSTED with reason; path may be NULL. */
+tsm_error_kind tsm_untrusted(const char *reason, const char *why, const char *path);
+/* Check 1 of 3.3, before connecting (Linux, macOS; TSM_OK on Windows):
+ * TSM_OK, TSM_ERR_NOT_RUNNING (no directory or socket) or
+ * TSM_ERR_SERVICE_UNTRUSTED (owner, mode). */
+tsm_error_kind tsm_check_client_files(const char *directory, const char *socket_path);
+/* Check 2 of 3.3, once connected: the process answering on s runs as this
+ * process's user (service_port: the Windows endpoint's port). TSM_OK or
+ * TSM_ERR_SERVICE_UNTRUSTED (peer_user). */
+tsm_error_kind tsm_check_client_peer(tsm_socket s, int service_port);
+
+/* A row of the Windows TCP table, ports in host order. */
+typedef struct tsm_tcp_row {
+    int local_port;
+    int remote_port;
+    int local_loopback;
+    int remote_loopback;
+    long long pid;
+} tsm_tcp_row;
+
+/* The PID of the one loopback row whose local port is service_port and
+ * whose remote port is client_port; -1 when there is none, or several. */
+long long tsm_tcp_owner(const tsm_tcp_row *rows, size_t count, int service_port, int client_port);
+
+#ifndef _WIN32
+/* The uid of the process at the other end of a Unix socket, or -1. */
+long long tsm_socket_peer_uid(tsm_socket s);
+#endif
+
 /* ---- values (value.c) ------------------------------------------------ */
 
 tsm_error_kind tsm_value_from_message(const char *ref, const tsm_json *m, tsm_value **out);

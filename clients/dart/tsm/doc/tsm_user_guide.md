@@ -43,7 +43,9 @@ the output; `[exit code N]` marks a command that failed.
   proof or a master password, and before it asks for the password, it
   checks that the admin endpoint is this user's service: the runtime
   directory and the socket are the user's alone, and the process answering
-  runs as the user and is the service that belongs to this `tsm`. See
+  runs as the user and is the service that belongs to this `tsm`. `get`
+  and `run` check the directory, `client.sock` and the user of the process
+  answering before they ask for anything. See
   [`service_untrusted`](#service_untrusted).
 - **Which service it is, is checked too.** Every service has an identity
   key of its own. `tsm` pins it when it starts the service, and from then
@@ -283,6 +285,9 @@ tsm: malformed: the reference is malformed: unclosed_qualifiers (reason unclosed
 - A binary value without `--base64` is refused with exit 2.
 - `locked` (exit 4) with `--no-wait`; `timeout` (exit 9) after
   `--timeout`; `denied` (exit 5) when the approver refused.
+- `service_untrusted` (exit 12): the runtime directory or `client.sock` is
+  not yours alone, or the process answering runs as another user; nothing
+  was asked for. See [`service_untrusted`](#service_untrusted).
 
 ### `tsm run`
 
@@ -1531,7 +1536,7 @@ the store the service named, and exits with the code of the kind:
 | 11 | `unavailable` | The store could not be fetched and no copy of it is held. Check the network and run `tsm reload`. |
 | 11 | `internal` | A failure of the service; its log is in the data directory. |
 | 11 | (tsm's own) | The service did not start, an install step failed, or the pairing mode failed; the message names it. |
-| 12 | `service_untrusted`, `service_impostor` | The admin endpoint is not this user's service, is not pinned yet, or could not prove its identity key; nothing was sent and no password was asked for. See [below](#service_untrusted). |
+| 12 | `service_untrusted`, `service_impostor` | The endpoint is not this user's service (for `get` and `run`: the runtime directory, `client.sock` or the process answering), the admin endpoint is not pinned yet, or the service could not prove its identity key; nothing was sent and no password was asked for. See [below](#service_untrusted). |
 | 13 | `service_key_changed` | The service presents another identity key than the one pinned; nothing was sent. See [`tsm trust`](#tsm-trust). |
 
 Common situations:
@@ -1547,14 +1552,17 @@ Common situations:
 
 ### `service_untrusted`
 
-An admin command sends nothing until it knows who answers. `tsm` prints
-what is wrong, the reason, and what to do:
+An admin command sends nothing until it knows who answers, and `get` and
+`run` ask for nothing until the runtime directory, `client.sock` and the
+process answering are yours (the first three reasons below; the others are
+the admin commands'). `tsm` prints what is wrong, the reason, and what to
+do:
 
 | Reason | What is wrong | What to do |
 | --- | --- | --- |
-| `owner` | The runtime directory or `admin.sock` belongs to another user, is a link, or is not a directory / socket. On a shared Linux host without `XDG_RUNTIME_DIR` this is `/tmp/tsm-<uid>`, which another user made first. | Do not enter the master password. Set `XDG_RUNTIME_DIR` (or `TSM_RUNTIME_DIR`) to a directory of your own, or have the one named removed; then `tsm start`. |
+| `owner` | The runtime directory, `admin.sock` or `client.sock` belongs to another user, is a link, or is not a directory / socket. On a shared Linux host without `XDG_RUNTIME_DIR` this is `/tmp/tsm-<uid>`, which another user made first. | Do not enter the master password. Set `XDG_RUNTIME_DIR` (or `TSM_RUNTIME_DIR`) to a directory of your own, or have the one named removed; then `tsm start`. |
 | `mode` | The runtime directory or the socket is open to group or others (on Windows: its access list grants someone besides you and SYSTEM). | Close them to others and run the command again: `chmod 700` on the runtime directory, `chmod 600` on its sockets. |
-| `peer_user` | The process answering runs as another user, or cannot be read. | Do not enter the master password. Find out what runs under the process id named; start your own service once it is gone. |
+| `peer_user` | The process answering runs as another user, or cannot be read. | Do not enter the master password. Find out what runs there (the process id named, or `ss -xp` on Linux, `lsof -U` on macOS, `netstat -ano` on Windows); start your own service once it is gone. |
 | `peer_executable` | The process answering is not the `tom_secrets_service` beside this `tsm` (the message names the one answering and the ones expected). | If it is a service you installed elsewhere, name it in `TSM_SERVICE`. Else stop that process and `tsm start`. |
 | `unpinned` | The service is this user's, but this `tsm` has no pin for it (it did not start it). The message shows the words the service presents. | Compare the words with the ones another of your devices shows for this machine, then `tsm trust <the words>`. |
 | `no_identity` | The service running is older than this `tsm` and has no identity key. | Stop it (end the process `service.json` names) and `tsm start` the service that came with this `tsm`. |

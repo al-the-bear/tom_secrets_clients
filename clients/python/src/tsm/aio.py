@@ -18,7 +18,7 @@ import os
 import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Set
 
-from . import discovery
+from . import discovery, trust
 from ._frames import (
     FRAME_BINARY,
     FRAME_JSON,
@@ -308,7 +308,13 @@ class Client:
     ``TSM_RUNTIME_DIR`` names the directory for containers and tests) and
     ``operating_system`` (``linux``, ``macos`` or ``windows``) say where the
     service is; ``connect_timeout`` (seconds) bounds connecting and the
-    ``welcome``.
+    ``welcome``; ``inspector`` measures who answers (protocol.md 3.3,
+    default :class:`tsm.trust.SystemInspector`; tests replace it).
+
+    Before it sends anything, ``hello`` included, every connect checks that
+    the runtime directory and ``client.sock`` are the user's alone (Linux,
+    macOS) and that the process answering runs as the user; a check that
+    fails is ``SERVICE_UNTRUSTED`` (:mod:`tsm.trust`).
     """
 
     def __init__(
@@ -319,8 +325,10 @@ class Client:
         environment: Optional[Mapping[str, str]] = None,
         operating_system: Optional[str] = None,
         connect_timeout: float = 10.0,
+        inspector: Optional[trust.Inspector] = None,
     ) -> None:
         self.client_name = client_name or _script_name()
+        self._inspector = inspector if inspector is not None else trust.SystemInspector()
         self.client_token = client_token
         self.connect_timeout = connect_timeout
         self._environment: Mapping[str, str] = (
@@ -528,15 +536,22 @@ class Client:
                 token = discovery.strip_line_end(raw)
                 opening = asyncio.open_connection("127.0.0.1", port)
             else:
-                path = location.client_socket or ""
-                if not os.path.exists(path):
-                    raise not_running(f"no client.sock in {location.directory}")
-                opening = asyncio.open_unix_connection(path)
+                # Check 1 of 3.3: the files, before connecting.
+                trust.check_client_files(location, self._inspector)
+                opening = asyncio.open_unix_connection(location.client_socket or "")
             reader, writer = await asyncio.wait_for(opening, self.connect_timeout)
         except asyncio.TimeoutError:
             raise not_running("the connection timed out") from None
         except OSError:
             raise not_running("the connection was refused") from None
+        try:
+            # Check 2 of 3.3: the user of the process answering, before hello.
+            trust.check_client_peer(
+                writer.get_extra_info("socket"), self._inspector
+            )
+        except BaseException:
+            writer.close()
+            raise
         connection = _Connection(reader, writer)
         hello: Message = {
             "op": "hello",

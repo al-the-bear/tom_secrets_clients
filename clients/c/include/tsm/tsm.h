@@ -20,7 +20,9 @@
  * reason. A value never prints its secret (there is no printing function
  * that shows it), and tsm_value_free overwrites its buffer. The library is
  * written from the protocol document (protocol.md), links nothing but the C
- * library, threads and sockets, and logs nothing.
+ * library, threads and sockets (on Windows also iphlpapi and advapi32), and
+ * logs nothing. Before it sends anything it checks that what answers is its
+ * user's own service (protocol.md 3.3); else TSM_ERR_SERVICE_UNTRUSTED.
  */
 #ifndef TSM_TSM_H
 #define TSM_TSM_H
@@ -37,7 +39,7 @@ typedef struct tsm_client tsm_client;
 /* The protocol version this library speaks. */
 #define TSM_PROTOCOL_VERSION 1
 /* This library's version, sent in hello. */
-#define TSM_CLIENT_VERSION "0.2.0"
+#define TSM_CLIENT_VERSION "0.3.0"
 /* The most references one tsm_get_many carries. */
 #define TSM_MAX_GET_MANY 256
 /* The field a reference without #field names. */
@@ -47,9 +49,12 @@ typedef struct tsm_client tsm_client;
 
 /*
  * What went wrong: TSM_OK, the protocol's kinds (protocol.md section 10),
- * TSM_ERR_NOT_RUNNING (no service found, or the connection lost), and two
- * of the library's own: TSM_ERR_INVALID_ARGUMENT (the program called it
- * wrongly) and TSM_ERR_NO_MEMORY.
+ * TSM_ERR_NOT_RUNNING (no service found, or the connection lost),
+ * TSM_ERR_SERVICE_UNTRUSTED (what answers is not this user's service:
+ * reason "owner", "mode" or "peer_user", protocol.md 3.3; nothing was
+ * sent), and two of the library's own: TSM_ERR_INVALID_ARGUMENT (the
+ * program called it wrongly) and TSM_ERR_NO_MEMORY. The values are ABI:
+ * new kinds are appended.
  */
 typedef enum tsm_error_kind {
     TSM_OK = 0,
@@ -68,7 +73,8 @@ typedef enum tsm_error_kind {
     TSM_ERR_INTERNAL,
     TSM_ERR_NOT_RUNNING,
     TSM_ERR_INVALID_ARGUMENT,
-    TSM_ERR_NO_MEMORY
+    TSM_ERR_NO_MEMORY,
+    TSM_ERR_SERVICE_UNTRUSTED
 } tsm_error_kind;
 
 /* The protocol's name of a kind ("not_found"); "ok", "invalid_argument",
@@ -76,7 +82,8 @@ typedef enum tsm_error_kind {
 const char *tsm_error_kind_name(tsm_error_kind kind);
 
 /* The kind an error message names: an unknown kind is TSM_ERR_INTERNAL, and
- * so is "not_running" (never the service's to send). */
+ * so are "not_running" and "service_untrusted" (never the service's to
+ * send). */
 tsm_error_kind tsm_error_kind_from_wire(const char *name);
 
 /* An error: its kind, a message for people (never a value, token or key),

@@ -16,6 +16,10 @@ A library is released only when its runner passes every table.
 - the connection: finding the service in the runtime directory, `hello` and
   `welcome`, the Windows client token, a service that restarts or drops the
   connection;
+- who answers (protocol.md 3.3): a runtime directory or `client.sock` that
+  is open to others, a link, no socket or another user's, and a service
+  answering as another user, each refused as `service_untrusted` before
+  anything is sent;
 - `get`, `getMany` and `getFile`: the frames the library sends, the values,
   `progress` while it waits for an unlock or an approval, client tokens,
   rate limits, every error kind;
@@ -79,9 +83,11 @@ one runtime directory per case in
 For each case the driver:
 
 1. makes a fresh runtime directory `ztmp/rt/<n>`, relative to `conformance/`
-   (a Unix socket path may not be much longer than 100 bytes), and starts the
-   fake service in it with the case's `script` (unless `noService`), waiting
-   for its `ready` line;
+   (a Unix socket path may not be much longer than 100 bytes), the user's
+   alone (mode 0700, as the service makes it), and starts the fake service
+   in it with the case's `script` (unless `noService`), waiting for its
+   `ready` line; the fake service runs under the umask 077, so its socket is
+   the user's alone too; then it applies the case's `tamper` steps;
 2. writes the case to the runner's standard input as one line,
    `{"case": name, "runtimeDir": "ztmp/rt/<n>", "action": {...}}`;
 3. reads the runner's result line, `{"case": name, "result": {...}}`;
@@ -108,6 +114,9 @@ A table is `{"note": "...", "cases": [case...]}`. A case:
 | `noService` | `true`: no service runs (`not_running`, or a local action) |
 | `platforms` | only on these (`linux`, `macos`, `windows`), e.g. the Windows token |
 | `transport` | `unix` or `tcp` for the fake service; default `tcp` on Windows, else `unix` |
+| `requires` | `["root"]`: only where the driver runs as root on Linux, which has a second user (nobody); elsewhere skipped |
+| `serviceUser` | `other`: the fake service runs as nobody (root only), writing its record beside the runtime directory |
+| `tamper` | steps on the runtime directory once the fake service is ready: `{chmod: {path, mode}}` (an octal string), `{chown: {path, user}}` (`other` or `self`; root only), `{link: true}` (the directory moved to `<n>-real`, a link left in its place), `{write: {path, text}}`, `{remove: path}`; a `path` is relative to the directory, `.` the directory itself |
 | `action` | what the runner does (below) |
 | `expect.result` | the result line's `result`, exactly |
 | `expect.sent` | the frames the client sent, in order and as many: each a pattern (below) |
@@ -165,8 +174,8 @@ client `conformance-runner`.
   present; `masked`: the value's printable form shows `***` and not the value
   (unless the value occurs in the reference itself). Times are milliseconds
   since the epoch, so no language's date formatting matters.
-- **E** (an error): `kind` (the protocol's kinds plus `not_running`) and
-  `reason` when `details.reason` has one.
+- **E** (an error): `kind` (the protocol's kinds plus `not_running` and
+  `service_untrusted`) and `reason` when `details.reason` has one.
 
 What every library reports, beyond what the protocol states: a service that
 breaks the protocol (an answer frame over 1 MiB, an unknown frame type, a
@@ -179,7 +188,8 @@ request over 64 KiB are refused locally as `malformed` with the reasons
 ## Gates
 
 - **Coverage** (`conformance.py coverage`): every error kind (the schema's
-  `errorKind` and `not_running`) is expected by some case; every message of
+  `errorKind`, `not_running` and `service_untrusted`) is expected by some
+  case; every message of
   the client endpoint is sent by a client or served by a script in some case,
   except `match`, `matches`, `propose` and `accepted` (phase B) and the
   passkey messages (`passkeys`, `passkeyGet`, `passkeyCreate` and their
@@ -187,7 +197,13 @@ request over 64 KiB are refused locally as `malformed` with the reasons
   build on the Dart library, and its own tests cover them; every action is
   used.
 - **Parity** (`parity_gate.sh`): an expected value changed, then the value the
-  fake service sends changed: every runner must go red both times.
+  fake service sends changed, then a refusal's expected reason, then a
+  runtime directory left the user's own instead of opened to others: every
+  runner must go red each time. The gate edits the tables in place: run
+  nothing else of the suite meanwhile.
+- **Root** (`ci.sh :conformance-root` of the product's build): the suite as
+  root in a throwaway Linux container, every runner over every table, the
+  cases that need a second user included; elsewhere they are skipped.
 - **Schemas**: every frame the fake service records is validated against
   `../protocol/schema/`.
 - **References**: `cases/references.json` is what `gen` writes from

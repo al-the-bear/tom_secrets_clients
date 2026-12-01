@@ -241,22 +241,99 @@ def all_runners() -> list[str]:
 # run
 # --------------------------------------------------------------------------
 
+# The other user of the cases that need root (`requires: ["root"]`):
+# nobody, which every Linux has.
+OTHER_UID = 65534
+
+
+def is_root() -> bool:
+    return PLATFORM == 'linux' and os.geteuid() == 0
+
+
+def missing_requirements(case: dict) -> list[str]:
+    """What this host lacks for [case]: `root` (Linux, run as root, so a
+    second user is available)."""
+    return [r for r in case.get('requires', []) if r == 'root' and not is_root()]
+
+
+def remove_runtime(rt: pathlib.Path):
+    """[rt] gone, also when a case made it a link (`tamper` `link`)."""
+    real = rt.with_name(rt.name + '-real')
+    for path in (rt, real, rt.with_name(rt.name + '-rec')):
+        if path.is_symlink():
+            path.unlink()
+        else:
+            shutil.rmtree(path, ignore_errors=True)
+
+
+def tamper(rt: pathlib.Path, steps: list[dict]):
+    """The case's `tamper` steps on its runtime directory, after the fake
+    service is ready (protocol.md 3.3): `{chmod: {path, mode}}` (an octal
+    string), `{chown: {path, user}}` (`other` or `self`; root only),
+    `{link: true}` (the directory moved to `<n>-real` and a link left in
+    its place), `{write: {path, text}}`, `{remove: path}`. A `path` is
+    relative to the runtime directory, `.` the directory itself."""
+    for step in steps:
+        if 'chmod' in step:
+            os.chmod(rt / step['chmod']['path'], int(step['chmod']['mode'], 8))
+        elif 'chown' in step:
+            uid = OTHER_UID if step['chown']['user'] == 'other' else os.geteuid()
+            os.chown(rt / step['chown']['path'], uid, uid, follow_symlinks=False)
+        elif step.get('link'):
+            real = rt.with_name(rt.name + '-real')
+            rt.rename(real)
+            rt.symlink_to(real.name, target_is_directory=True)
+        elif 'write' in step:
+            (rt / step['write']['path']).write_text(step['write']['text'], encoding='utf-8')
+        elif 'remove' in step:
+            target = rt / step['remove']
+            if target.is_dir() and not target.is_symlink():
+                shutil.rmtree(target)
+            else:
+                target.unlink()
+        else:
+            raise SystemExit(f'unknown tamper step {step}')
+
+
 def run_case(runner, lines: Lines, case: dict, index: int, validate) -> list[str]:
     runtime = f'ztmp/rt/{index}'
     rt = ROOT / runtime
-    shutil.rmtree(rt, ignore_errors=True)
+    remove_runtime(rt)
     rt.mkdir(parents=True)
+    record_dir = rt
+    other = case.get('serviceUser') == 'other'
+    if PLATFORM != 'windows':
+        # The runtime directory is the user's alone (protocol.md 3.2), as a
+        # client checks (3.3).
+        os.chmod(rt, 0o700)
+    if other:
+        # The fake service runs as the other user (root only): it binds in
+        # a directory of its own and writes its record beside it.
+        record_dir = rt.with_name(rt.name + '-rec')
+        record_dir.mkdir()
+        for path in (rt, record_dir):
+            os.chown(path, OTHER_UID, OTHER_UID)
     fake = None
     if not case.get('noService'):
         (rt / 'script.json').write_text(json.dumps(case.get('script', {})), encoding='utf-8')
+        record_path = f'{runtime}{"-rec" if other else ""}/record.json'
         cmd = [str(ROOT / FAKE), '--dir', runtime, '--script', f'{runtime}/script.json',
-               '--record', f'{runtime}/record.json']
+               '--record', record_path]
         if case.get('transport'):
             cmd += ['--transport', case['transport']]
-        fake = spawn(cmd)
+        if other:
+            os.chown(rt / 'script.json', OTHER_UID, OTHER_UID)
+            fake = subprocess.Popen(cmd, cwd=ROOT, stdin=subprocess.PIPE,
+                                    stdout=subprocess.PIPE, text=True, encoding='utf-8',
+                                    errors='replace', user=OTHER_UID, group=OTHER_UID,
+                                    extra_groups=[])
+        else:
+            fake = spawn(cmd)
         if Lines(fake.stdout).next(30) != 'ready':
             fake.kill()
             return ['the fake service did not start']
+    if case.get('tamper'):
+        tamper(rt, case['tamper'])
     problems = []
     try:
         runner.stdin.write(json.dumps({'case': case['name'], 'runtimeDir': runtime,
@@ -273,8 +350,8 @@ def run_case(runner, lines: Lines, case: dict, index: int, validate) -> list[str
             fake.wait(30)
         except subprocess.TimeoutExpired:
             fake.kill()
-        if (rt / 'record.json').exists():
-            record = json.loads((rt / 'record.json').read_text(encoding='utf-8'))
+        if (record_dir / 'record.json').exists():
+            record = json.loads((record_dir / 'record.json').read_text(encoding='utf-8'))
     if line is None:
         return problems or ['no result line from the runner']
     try:
@@ -301,7 +378,7 @@ def run_case(runner, lines: Lines, case: dict, index: int, validate) -> list[str
             problems.append(f'frame {i} sent by the client is invalid: {message["invalid"]}')
             continue
         problems += [f'frame {i}: {p}' for p in validate(message)]
-    shutil.rmtree(rt, ignore_errors=True)
+    remove_runtime(rt)
     return problems
 
 
@@ -336,6 +413,12 @@ def cmd_run(args) -> int:
                     if args.verbose:
                         print(f'  skip  {lang} {table}: {case["name"]} (only {", ".join(platforms)})')
                     continue
+                needs = missing_requirements(case)
+                if needs:
+                    skipped += 1
+                    if args.verbose:
+                        print(f'  skip  {lang} {table}: {case["name"]} (needs {", ".join(needs)})')
+                    continue
                 used = {n['do'] for n in walk(case['action'])
                         if isinstance(n, dict) and 'do' in n} - {'pause'}
                 if used - supported:
@@ -358,7 +441,8 @@ def cmd_run(args) -> int:
         runner.wait(30)
         failures += failed
         summary.append(f'{lang}: {passed} passed, {failed} failed, {skipped} not for '
-                       f'{PLATFORM}, {unsupported} not offered by the library')
+                       f'{PLATFORM}{"" if is_root() else " or not root"}, '
+                       f'{unsupported} not offered by the library')
     shutil.rmtree(ROOT / 'ztmp' / 'rt', ignore_errors=True)
     for line in summary + notes:
         print(line)
@@ -446,7 +530,9 @@ def cmd_coverage(args) -> int:
                 if isinstance(node, dict) and 'do' in node:
                     actions.add(node['do'])
     problems = []
-    kinds = set(schemas['common']['$defs']['errorKind']['enum']) | {'not_running'}
+    # The kinds no one sends, which every library adds (protocol.md 3, 3.3).
+    kinds = (set(schemas['common']['$defs']['errorKind']['enum'])
+             | {'not_running', 'service_untrusted'})
     for kind in sorted(kinds - kinds_seen):
         problems.append(f'no case expects the error kind {kind}')
     for op, schema in sorted(schemas.items()):
@@ -479,6 +565,11 @@ DEFAULT_MUTATIONS = [
     ('get', r'"text": "demo-password-1"', '"text": "demo-password-2"'),
     # An input: the value the fake service sends (the expectation unchanged).
     ('get', r'"value": "demo-password-1"', '"value": "demo-password-9"'),
+    # Who answers (protocol.md 3.3): an expected reason, then a tampered
+    # directory left as it should be, so the client connects.
+    ('trust', r'("name": "the runtime directory is open to others"(?:.*\n)+?\s*"reason": )"mode"',
+     r'\1"owner"'),
+    ('trust', r'"mode": "755"', '"mode": "700"'),
 ]
 
 

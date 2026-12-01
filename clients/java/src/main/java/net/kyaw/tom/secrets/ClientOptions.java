@@ -16,6 +16,7 @@ public final class ClientOptions {
     final Map<String, String> environment;
     final String operatingSystem;
     final Duration connectTimeout;
+    final PeerCheck.Inspector inspector;
 
     private ClientOptions(Builder b) {
         clientName = b.clientName;
@@ -23,6 +24,7 @@ public final class ClientOptions {
         environment = b.environment == null ? null : Map.copyOf(b.environment);
         operatingSystem = b.operatingSystem;
         connectTimeout = b.connectTimeout;
+        inspector = b.inspector;
     }
 
     /** The defaults. */
@@ -42,6 +44,7 @@ public final class ClientOptions {
         private Map<String, String> environment;
         private String operatingSystem;
         private Duration connectTimeout = Duration.ofSeconds(10);
+        private PeerCheck.Inspector inspector;
 
         private Builder() {}
 
@@ -79,6 +82,12 @@ public final class ClientOptions {
         /** How long connecting and the service's {@code welcome} may take. Default 10 seconds. */
         public Builder connectTimeout(Duration timeout) {
             connectTimeout = timeout;
+            return this;
+        }
+
+        /** What measures who answers (protocol.md 3.3). Default: this OS's; tests replace it. */
+        Builder inspector(PeerCheck.Inspector inspector) {
+            this.inspector = inspector;
             return this;
         }
 

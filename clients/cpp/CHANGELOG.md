@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+
+- Over the C client 0.3.0, which checks who answers before it sends
+  anything (protocol.md 3.3): the runtime directory and `client.sock` are
+  the user's alone, and the process answering runs as the user.
+- `ErrorKind::ServiceUntrusted` (`service_untrusted`), with `reason()`
+  `owner`, `mode` or `peer_user`.
+
 ## 0.1.0
 
 - The C++17 client of the Tom Secrets Manager, header-only (`tsm/tsm.hpp`,

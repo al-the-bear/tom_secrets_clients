@@ -101,6 +101,7 @@ Client options (keyword-only):
 | `environment` | `os.environ` | Where `TSM_RUNTIME_DIR` and the OS variables are read from. |
 | `operating_system` | this process's | `linux`, `macos` or `windows`. |
 | `connect_timeout` | `10.0` | Seconds connecting and the service's `welcome` may take. |
+| `inspector` | the OS's | A `tsm.trust.Inspector` measuring who answers; tests replace it. |
 
 Request options (keyword-only):
 
@@ -163,6 +164,7 @@ malformed one fails without a round trip, and so do a field named twice
 
 | Export | What it is |
 | --- | --- |
+| `trust` | The checks of who answers: `check_client_files`, `check_client_peer`, `Inspector`, `parse_tcp_owner`. |
 | `discover(operating_system, environment, uid)` | The runtime directory and endpoint files the client looks for (`Endpoints`, or `NoRuntimeDirectory`). |
 | `DEFAULT_FIELD`, `MAX_GET_MANY` | `Password`, 256. |
 | `PROTOCOL_VERSION`, `CLIENT_FEATURES`, `__version__` | The protocol version spoken (1), the features `hello` offers, and this library's version. |
@@ -174,7 +176,9 @@ Every failure is a `SecretsError` (an `Exception`) with:
 - `kind`, an `ErrorKind`: the protocol's kinds `LOCKED`, `DENIED`,
   `NOT_FOUND`, `AMBIGUOUS`, `NEEDS_UNLOCK`, `UNAVAILABLE`, `OFFLINE`,
   `TOKEN_EXPIRED`, `MALFORMED`, `TIMEOUT`, `RATE_LIMITED`, `UNSUPPORTED`,
-  `INTERNAL`, plus `NOT_RUNNING` (no service found, or the connection lost);
+  `INTERNAL`, plus `NOT_RUNNING` (no service found, or the connection lost)
+  and `SERVICE_UNTRUSTED` (something not the user's own answers in the
+  service's place, see [Who answers](#who-answers));
   `kind.value` is the protocol's name (`not_found`);
 - `message`, for people; never a value, token or key;
 - `details` (`reason`, `candidates`, `retryAfterMs`, ...) and the shortcut
@@ -191,7 +195,9 @@ except tsm.SecretsError as e:
         raise
 ```
 
-An unknown kind from a later service is `INTERNAL`, and so is a service that
+An unknown kind from a later service is `INTERNAL`, and so are
+`not_running` and `service_untrusted` in an `error` message (no service
+sends them), and a service that
 breaks the protocol (an answer frame over 1 MiB, an unknown frame type or a
 malformed payload closes the connection). `DENIED`, `AMBIGUOUS` and
 `NOT_FOUND` are never retried; `RATE_LIMITED` is waited out only with
@@ -217,6 +223,40 @@ The library looks for the service in the runtime directory of the OS user:
   changes with every service start.
 - Pass `environment` to the client to look elsewhere than `os.environ`.
 
+## Who answers
+
+A program takes what it is answered as its secret, so before a client sends
+anything, `hello` included, it checks that the service is its user's own
+(protocol section 3.3). It does so at every connect, also after `os.fork`.
+
+| Check | When | How |
+| --- | --- | --- |
+| The runtime directory | Linux, macOS, before connecting | `os.lstat` (no link followed): a directory, owned by `os.getuid()`, mode 0700 |
+| `client.sock` | Linux, macOS, before connecting | `os.lstat`: a socket, owned by the user, mode 0600 |
+| The process answering | Linux | `getsockopt` `SO_PEERCRED`: its uid is the user's |
+| The process answering | macOS | `getsockopt` `LOCAL_PEERCRED`: its uid is the user's |
+| The process answering | Windows | `ctypes`: `GetExtendedTcpTable` names the process owning the other end of the connection; its token's user SID is the user's |
+
+A runtime directory or `client.sock` that does not exist is `NOT_RUNNING`.
+A check that fails ends the connection before a byte is sent and raises
+`SERVICE_UNTRUSTED`, whose `reason` says why:
+
+| `reason` | What is wrong |
+| --- | --- |
+| `owner` | The directory or socket belongs to another user, is a link, or is no directory or socket |
+| `mode` | The directory or socket is open to group or others |
+| `peer_user` | The process answering runs as another user, or its user cannot be read |
+
+```text
+SecretsError(service_untrusted, mode): not this user's secrets service:
+the runtime directory is open to others (mode 755) (/tmp/tsm-501);
+nothing was sent
+```
+
+`/tmp/tsm-<uid>/` is a name anyone on the machine can take first: on a
+shared Linux host without `$XDG_RUNTIME_DIR`, set it, or `TSM_RUNTIME_DIR`,
+to a directory of your own.
+
 ## Further documentation
 
 | Document | What is there |
@@ -235,10 +275,11 @@ PYTHONPATH=src python3 -m unittest discover -s tests
 
 ## Status
 
-Version 0.1.0, protocol version 1 with the features `binary` and `getFile`.
+Version 0.2.0, protocol version 1 with the features `binary` and `getFile`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames) and
-against a small service on a local socket, a fork included; the conformance
+against a small service on a local socket, a fork included, and the checks
+of who answers against recorded facts and this OS; the conformance
 suite runs it against the fake service.
 
 ## Licence

@@ -10,7 +10,8 @@ import (
 
 // ErrorKind says what went wrong: the protocol's kinds (protocol.md
 // section 10) plus [KindNotRunning], which the library reports when it
-// finds no service or loses the connection.
+// finds no service or loses the connection, and [KindServiceUntrusted],
+// when what answers in the service's place is not the user's own (3.3).
 type ErrorKind string
 
 // The error kinds.
@@ -29,6 +30,11 @@ const (
 	KindUnsupported  ErrorKind = "unsupported"
 	KindInternal     ErrorKind = "internal"
 	KindNotRunning   ErrorKind = "not_running"
+	// KindServiceUntrusted: the runtime directory or client.sock is not
+	// the user's alone, or the process answering runs as another user;
+	// Reason() is ReasonOwner, ReasonMode or ReasonPeerUser. Nothing was
+	// sent.
+	KindServiceUntrusted ErrorKind = "service_untrusted"
 )
 
 var wireKinds = map[ErrorKind]bool{
@@ -40,8 +46,9 @@ var wireKinds = map[ErrorKind]bool{
 }
 
 // ErrorKindFromWire maps the kind an error message names: an unknown kind
-// (from a later service) is [KindInternal]; not_running is never the
-// service's to send.
+// (from a later service) is [KindInternal]; not_running and
+// service_untrusted are never the service's to send, and are KindInternal
+// too.
 func ErrorKindFromWire(kind any) ErrorKind {
 	if s, ok := kind.(string); ok && wireKinds[ErrorKind(s)] {
 		return ErrorKind(s)

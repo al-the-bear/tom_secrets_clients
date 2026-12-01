@@ -1,0 +1,316 @@
+{
+ "note": "Who answers a client (protocol.md 3.3): the runtime directory and client.sock are the user's own, checked before the client connects, and the process answering runs as the user, checked before hello. Every refusal is service_untrusted, and nothing is sent. The cases that need a second user run as root on Linux (requires root); port 135, the RPC endpoint mapper of every Windows, is a port of another user's process.",
+ "cases": [
+  {
+   "name": "the runtime directory is open to others",
+   "platforms": [
+    "linux",
+    "macos"
+   ],
+   "script": {},
+   "tamper": [
+    {
+     "chmod": {
+      "path": ".",
+      "mode": "755"
+     }
+    }
+   ],
+   "action": {
+    "do": "connect"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "service_untrusted",
+      "reason": "mode"
+     }
+    },
+    "notSent": [
+     "hello"
+    ],
+    "connections": 0
+   }
+  },
+  {
+   "name": "the runtime directory is open to its group",
+   "platforms": [
+    "linux",
+    "macos"
+   ],
+   "script": {},
+   "tamper": [
+    {
+     "chmod": {
+      "path": ".",
+      "mode": "750"
+     }
+    }
+   ],
+   "action": {
+    "do": "get",
+    "ref": "db.main"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "service_untrusted",
+      "reason": "mode"
+     }
+    },
+    "notSent": [
+     "hello",
+     "get"
+    ],
+    "connections": 0
+   }
+  },
+  {
+   "name": "the runtime directory is a link to a directory",
+   "platforms": [
+    "linux",
+    "macos"
+   ],
+   "script": {},
+   "tamper": [
+    {
+     "link": true
+    }
+   ],
+   "action": {
+    "do": "connect"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "service_untrusted",
+      "reason": "owner"
+     }
+    },
+    "notSent": [
+     "hello"
+    ],
+    "connections": 0
+   }
+  },
+  {
+   "name": "client.sock is open to others",
+   "platforms": [
+    "linux",
+    "macos"
+   ],
+   "script": {},
+   "tamper": [
+    {
+     "chmod": {
+      "path": "client.sock",
+      "mode": "666"
+     }
+    }
+   ],
+   "action": {
+    "do": "get",
+    "ref": "db.main"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "service_untrusted",
+      "reason": "mode"
+     }
+    },
+    "notSent": [
+     "hello",
+     "get"
+    ],
+    "connections": 0
+   }
+  },
+  {
+   "name": "client.sock is no socket",
+   "platforms": [
+    "linux",
+    "macos"
+   ],
+   "noService": true,
+   "tamper": [
+    {
+     "write": {
+      "path": "client.sock",
+      "text": ""
+     }
+    }
+   ],
+   "action": {
+    "do": "connect"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "service_untrusted",
+      "reason": "owner"
+     }
+    }
+   }
+  },
+  {
+   "name": "no runtime directory: not_running",
+   "noService": true,
+   "tamper": [
+    {
+     "remove": "."
+    }
+   ],
+   "action": {
+    "do": "connect"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "not_running"
+     }
+    }
+   }
+  },
+  {
+   "name": "the runtime directory belongs to another user",
+   "platforms": [
+    "linux"
+   ],
+   "requires": [
+    "root"
+   ],
+   "script": {},
+   "tamper": [
+    {
+     "chown": {
+      "path": ".",
+      "user": "other"
+     }
+    }
+   ],
+   "action": {
+    "do": "connect"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "service_untrusted",
+      "reason": "owner"
+     }
+    },
+    "notSent": [
+     "hello"
+    ],
+    "connections": 0
+   }
+  },
+  {
+   "name": "client.sock belongs to another user",
+   "platforms": [
+    "linux"
+   ],
+   "requires": [
+    "root"
+   ],
+   "script": {},
+   "tamper": [
+    {
+     "chown": {
+      "path": "client.sock",
+      "user": "other"
+     }
+    }
+   ],
+   "action": {
+    "do": "connect"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "service_untrusted",
+      "reason": "owner"
+     }
+    },
+    "notSent": [
+     "hello"
+    ],
+    "connections": 0
+   }
+  },
+  {
+   "name": "the process answering runs as another user",
+   "platforms": [
+    "linux"
+   ],
+   "requires": [
+    "root"
+   ],
+   "serviceUser": "other",
+   "script": {},
+   "tamper": [
+    {
+     "chown": {
+      "path": ".",
+      "user": "self"
+     }
+    },
+    {
+     "chown": {
+      "path": "client.sock",
+      "user": "self"
+     }
+    }
+   ],
+   "action": {
+    "do": "get",
+    "ref": "db.main"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "service_untrusted",
+      "reason": "peer_user"
+     }
+    },
+    "notSent": [
+     "hello",
+     "get"
+    ],
+    "connections": 1
+   }
+  },
+  {
+   "name": "the port belongs to a process of another user",
+   "platforms": [
+    "windows"
+   ],
+   "noService": true,
+   "tamper": [
+    {
+     "write": {
+      "path": "client.port",
+      "text": "135\n"
+     }
+    },
+    {
+     "write": {
+      "path": "client.token",
+      "text": "ZGVtby10b2tlbi0wMDAwMDAwMDAwMDAwMDAwMDAwMDA=\n"
+     }
+    }
+   ],
+   "action": {
+    "do": "connect"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "service_untrusted",
+      "reason": "peer_user"
+     }
+    }
+   }
+  }
+ ]
+}

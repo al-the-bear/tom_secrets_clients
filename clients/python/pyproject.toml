@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tom-secrets-client"
-version = "0.1.0"
+version = "0.2.0"
 description = "The Python client of the Tom Secrets Manager: finds the local secrets service, speaks its client protocol (frames, hello, get, getMany, getFile) and parses and formats secret references."
 readme = "README.md"
 license = { text = "BSD-3-Clause" }

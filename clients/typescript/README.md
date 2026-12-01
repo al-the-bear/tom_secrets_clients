@@ -16,8 +16,9 @@ and returns the value.
 
 This library is the program's side of that. It finds the service in the
 runtime directory of the OS user, connects over a Unix socket (on Windows a
-localhost port), and sends `get`, `getMany` and `getFile` requests. It never
-opens a vault and never resolves a reference: the service does both.
+localhost port), checks that the user's own service answers, and sends
+`get`, `getMany` and `getFile` requests. It never opens a vault and never
+resolves a reference: the service does both.
 
 One package serves both languages. It is written in TypeScript and ships as
 CommonJS with its type declarations, so TypeScript, plain JavaScript
@@ -106,6 +107,7 @@ Calls may overlap on the one connection.
 | `environment` | `process.env` | Where `TSM_RUNTIME_DIR` and the OS variables are read from. |
 | `operatingSystem` | this process's | `linux`, `macos` or `windows`. |
 | `connectTimeoutMs` | `10000` | How long connecting and the service's `welcome` may take. |
+| `inspector` | this OS's | What is measured of the endpoint (Who answers). |
 
 `GetOptions` (for `get`), `GetFileOptions` (for `getFile`) and
 `RequestOptions` (for `getMany`):
@@ -201,6 +203,8 @@ malformed one fails without a round trip, and so do a field named twice
 | `errorKindFromWire(kind)`, `sourceFromWire(name)` | Map protocol names to the library's types. |
 | `defaultField`, `maxReferenceBytes`, `maxGetMany` | `Password`, 1024, 256. |
 | `clientFeatures` | The optional features named in every `hello`: `binary`, `getFile`. |
+| `systemClientInspector` | The `ClientInspector` of this OS. |
+| `peerNotHeld` | The reading of a peer the service has not accepted yet. |
 | `protocolVersion`, `clientVersion` | The protocol version spoken (1) and this library's version. |
 
 ## Errors
@@ -210,7 +214,8 @@ Every failure is a `SecretsError` (an `Error`) with:
 - `kind`, a `SecretsErrorKind`: the protocol's kinds `locked`, `denied`,
   `not_found`, `ambiguous`, `needs_unlock`, `unavailable`, `offline`,
   `token_expired`, `malformed`, `timeout`, `rate_limited`, `unsupported`,
-  `internal`, plus `not_running` (no service found, or the connection lost);
+  `internal`, plus `not_running` (no service found, or the connection lost)
+  and `service_untrusted` (what answers is not the user's own service);
 - `message`, for people; never a value, token or key;
 - `details` (`reason`, `candidates`, `retryAfterMs`, ...) and the shortcut
   `reason`.
@@ -258,6 +263,52 @@ The library looks for the service in the runtime directory of the OS user:
   with every service start.
 - Pass `environment` to the client to look elsewhere than `process.env`.
 
+## Who answers
+
+Before the client sends anything, `hello` included, it checks that what
+answers is the user's own service. A check that fails ends the connection
+and throws `service_untrusted`, with `reason`:
+
+| `reason` | What is wrong |
+| --- | --- |
+| `owner` | The runtime directory or `client.sock` is another user's, a link, |
+| | no directory or no socket, or cannot be read. |
+| `mode` | The runtime directory or `client.sock` is open to group or others. |
+| `peer_user` | The process answering runs as another user, or its user |
+| | cannot be measured. |
+
+```text
+SecretsError(service_untrusted, mode): not this user's secrets service:
+the runtime directory is open to others (mode 755) (/tmp/tsm-1000);
+nothing was sent
+```
+
+- **The files** (Linux, macOS), before connecting: `fs.lstatSync` (a link
+  is not followed) of the runtime directory and of `client.sock`. Each is
+  what it should be itself, belongs to `process.getuid()` and gives group
+  and others nothing. A missing one is `not_running`.
+- **The process answering**, once connected. Node.js reads no peer
+  credentials of a socket, so the client asks the OS's own tools, without a
+  shell:
+
+| OS | Tools | What they tell |
+| --- | --- | --- |
+| macOS | `/usr/sbin/lsof` | The peer address of the client's socket, and |
+| | | which process of the user holds it (about 0.15 s). |
+| Linux | `ss -xpn` (iproute2), | The peer's inode and the process holding it, |
+| | `/proc/<pid>/status` | then that process's real uid. |
+| Windows | `netstat -ano`, | The process owning the service's end of the |
+| | `tasklist /V`, `whoami` | TCP connection, its user against the own. |
+
+The tools run once per connection, not per request: a connection is kept
+and reused. Until the service has accepted the connection, no process
+holds its end; on Linux and macOS the reading is then taken again after
+20, 40, 80, ... ms, waiting on timers, within about 1 s in all. A process
+of another user is refused at once. A host without the tools (Linux
+without iproute2's `ss`) cannot measure the peer, and every connection
+fails with `peer_user`. A `service_untrusted` is never read from the service: one
+that sends it is `internal`.
+
 ## Further documentation
 
 | Document | What is there |
@@ -278,12 +329,13 @@ npm run build   # dist/
 
 ## Status
 
-Version 0.1.0, protocol version 1 with the features `binary` and `getFile`.
+Version 0.2.0, protocol version 1 with the features `binary` and `getFile`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames) and
 against a scripted service on a local socket (values, `getFile` with its
-chunks and checks); the conformance suite runs it against the fake service
-from TypeScript and from JavaScript.
+chunks and checks, the checks of who answers); the parsers of the OS tools
+are tested with recorded output of each OS. The conformance suite runs it
+against the fake service from TypeScript and from JavaScript.
 
 ## Licence
 

@@ -1069,11 +1069,15 @@ Why an endpoint is not trusted (`details.reason` of `service_untrusted`).
 | `tomSecretsExpectedServiceExecutables` | `Set<String> tomSecretsExpectedServiceExecutables({String? ownExecutable, Map<String, String>? environment, Iterable<String> configured, String? operatingSystem, TomSecretsSystemInstall? Function() systemInstall, TomSecretsUserInstall? Function() userInstall})` | The service executables an admin expects, as real paths: beside it, in its distribution's tools folder, `TSM_SERVICE`, the system install's (`systemInstall`, default `TomSecretsSystemInstall.read`), the user's own install's (`userInstall`, default `TomSecretsUserInstall.read`), and those configured |
 | `tomSecretsUntrustedAdvice` | `String tomSecretsUntrustedAdvice(String? reason)` | What the user can do about an endpoint refused for that reason |
 | `tomSecretsServicePeerOf` | `TomSecretsServicePeer? tomSecretsServicePeerOf(Socket socket)` | The process at the other end of a connection this process opened |
-| `tomSecretsStatFiles` | `Map<String, TomSecretsFileFacts> tomSecretsStatFiles(List<String> paths)` | Owner, mode and type of each path itself, read with `stat`'s raw mode |
+| `tomSecretsStatFiles` | `Map<String, TomSecretsFileFacts> tomSecretsStatFiles(List<String> paths)` | Owner, mode and type of each path itself (`tomSecretsLstat`); a path that cannot be read is left out |
+| `tomSecretsLstat` | `TomSecretsFileFacts? tomSecretsLstat(String path)` | Owner, mode and type of the path itself, through the C library's `lstat` (the `stat` command where its layout is not known); null when it cannot be read |
+| `tomSecretsPeerUser` | `Object? tomSecretsPeerUser(Socket socket)` | The OS user of the process at the other end of a connection this process opened: `SO_PEERCRED`, `LOCAL_PEERCRED`, on Windows the TCP owner's token SID; null when the OS names none |
 | `tomSecretsParseStat` | `TomSecretsFileFacts? tomSecretsParseStat(String line)` | A line `<uid> <raw mode in hex>` as the facts |
 | `tomSecretsOwnUser` | `Object? tomSecretsOwnUser()` | This process's OS user: a number, or a SID string on Windows |
 | `tomSecretsRealExecutable` | `String tomSecretsRealExecutable(String path)` | The path with its links resolved, or as it is when it does not exist |
 | `tomSecretsWindowsTcpOwner` | `int? tomSecretsWindowsTcpOwner({required int localPort, required int remotePort})` | Windows: the PID owning that end of a localhost TCP connection |
+| `tomSecretsWindowsProcessSid` | `String? tomSecretsWindowsProcessSid(int pid)` | Windows: the user SID of the process's token, as a string |
+| `tomSecretsWindowsProcessImage` | `String? tomSecretsWindowsProcessImage(int pid)` | Windows: the process's image path |
 | `tomSecretsChallengeInput` | `Uint8List tomSecretsChallengeInput(String label, List<int> serviceNonce, List<int> adminNonce, int serviceStart)` | The MAC input: the label's ASCII, both 32-byte nonces, the service start as 8 bytes big-endian |
 | `tomSecretsChallengeMac` | `Uint8List tomSecretsChallengeMac(List<int> adminKey, String label, List<int> serviceNonce, List<int> adminNonce, int serviceStart)` | HMAC-SHA256 of the challenge input under the admin key |
 | `tomSecretsConstantTimeEquals` | `bool tomSecretsConstantTimeEquals(List<int> a, List<int> b)` | Equality in time independent of where the lists differ |

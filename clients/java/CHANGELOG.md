@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.0
+
+- The client checks who answers before it sends anything, `hello`
+  included (protocol.md 3.3). On Linux and macOS the runtime directory and
+  `client.sock` must be a directory and a socket themselves, the user's
+  and closed to group and others (read without following a link), and the
+  process answering must run as the user (`SO_PEERCRED`, on macOS
+  `LOCAL_PEERCRED`). On Windows the owner of the service's end of the
+  localhost connection must be the user, read with `netstat`, `tasklist`
+  and `whoami`.
+- A new kind `SecretsException.Kind.SERVICE_UNTRUSTED` (`reason()`
+  `owner`, `mode`, `peer_user`); like `NOT_RUNNING` it is never read from
+  a service, which sending it gets `INTERNAL`.
+- `hello` sends the version 0.2.0.
+
 ## 0.1.0
 
 - `SecretsException`'s details are not serialized (a deserialized

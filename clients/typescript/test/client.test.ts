@@ -8,14 +8,14 @@
 // in full; demo data only.
 
 import * as assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import * as net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
 import { decodePayload, FrameReader, jsonFrame, maxRequestPayload, type Message } from '../src/frames';
-import { SecretsClient, SecretsError } from '../src/index';
+import { SecretsClient, SecretsError, systemClientInspector } from '../src/index';
 
 const dirs: string[] = [];
 after(() => {
@@ -86,13 +86,15 @@ test('Unix socket: hello names the client; get reads; a drop is not_running and 
   const dir = scratch();
   const service = new DemoService();
   await service.listen({ path: join(dir, 'client.sock') });
+  // The socket is the user's alone, as the service makes it (protocol.md 3.2).
+  chmodSync(join(dir, 'client.sock'), 0o600);
   const client = new SecretsClient({ clientName: 'demo', environment: { TSM_RUNTIME_DIR: dir }, operatingSystem: 'linux' });
   try {
     const v = await client.get('demo/App/Login', { field: 'UserName' });
     assert.equal(v.text, 'demo-value');
     assert.equal(client.welcome?.host, 'demo-host');
     const hello = service.received[0]!;
-    assert.deepEqual(hello['client'], { name: 'demo', version: '0.1.0', language: 'typescript' });
+    assert.deepEqual(hello['client'], { name: 'demo', version: '0.2.0', language: 'typescript' });
     assert.deepEqual(hello['features'], ['binary', 'getFile']);
     assert.equal(hello['token'], undefined);
     assert.deepEqual(service.received[1], { op: 'get', ref: 'demo/App/Login', field: 'UserName', id: 1 });
@@ -124,6 +126,8 @@ test('Windows: the port and token files, re-read at every connect', async () => 
     clientName: 'demo',
     environment: { TSM_RUNTIME_DIR: dir },
     operatingSystem: 'windows',
+    // The Windows rules on any OS: the peer measured as the user's own.
+    inspector: { ...systemClientInspector, ownUser: () => 'demo\\user', peerUser: () => 'DEMO\\User' },
   });
   try {
     await client.open();
@@ -141,7 +145,10 @@ test('Windows: the port and token files, re-read at every connect', async () => 
 
 test('no service: not_running; local refusals never reach a service', async () => {
   const dir = scratch();
-  const client = new SecretsClient({ environment: { TSM_RUNTIME_DIR: dir }, operatingSystem: 'linux' });
+  // Linux's layout where its files can be measured; on Windows its own
+  // (there lstat names no owner, which the file check refuses).
+  const layout = process.platform === 'win32' ? 'windows' : 'linux';
+  const client = new SecretsClient({ environment: { TSM_RUNTIME_DIR: dir }, operatingSystem: layout });
   await assert.rejects(client.get('demo.key'), (e: unknown) => e instanceof SecretsError && e.kind === 'not_running');
   await assert.rejects(client.get('a//b'), (e: unknown) => e instanceof SecretsError && e.kind === 'malformed' && e.reason === 'empty_segment');
   await assert.rejects(

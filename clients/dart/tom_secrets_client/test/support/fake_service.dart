@@ -127,6 +127,10 @@ final class FakeService {
         InternetAddress(socket.path, type: InternetAddressType.unix),
         0,
       );
+      // The user's alone, as the real service makes them (protocol.md 3.2)
+      // and a client checks (3.3).
+      closeToOthers(directory.path, directory: true);
+      closeToOthers(socket.path);
     }
     final service = FakeService._(server, directory, onRequest);
     server.listen((socket) {
@@ -181,4 +185,33 @@ final class FakeService {
     final socket = File('${directory.path}/client.sock');
     if (socket.existsSync()) socket.deleteSync();
   }
+}
+
+/// [path] closed to group and others (0700 for a [directory], else 0600),
+/// as the real service leaves its runtime directory and sockets.
+void closeToOthers(String path, {bool directory = false}) {
+  if (Platform.isWindows) return;
+  Process.runSync('chmod', [directory ? '700' : '600', path]);
+}
+
+/// An inspector for a test that runs Windows' layout ([operatingSystem]
+/// `windows`) on another OS: the files as this OS sees them, and the peer
+/// taken for this process's user, which a TCP connection here cannot show.
+final class WindowsLayoutInspector implements TomSecretsClientInspector {
+  /// The inspector.
+  const WindowsLayoutInspector();
+
+  static const _system = TomSecretsSystemClientInspector();
+
+  @override
+  bool exists(String path) => _system.exists(path);
+
+  @override
+  TomSecretsFileFacts? lstat(String path) => _system.lstat(path);
+
+  @override
+  Object? ownUser() => 'S-1-5-21-test';
+
+  @override
+  Object? peerUser(Socket socket) => 'S-1-5-21-test';
 }

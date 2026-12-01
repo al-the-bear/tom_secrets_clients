@@ -12,6 +12,7 @@ import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -34,7 +35,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * <p>They check the library against every vector of protocol/vectors/ that
  * a client computes (references, discovery, port files, frames), values,
- * and the client against a small service on a Unix socket. The full
+ * who answers (recorded facts and tool output, and this OS's own), and the
+ * client against a small service on a Unix socket. The full
  * behaviour is the conformance suite's.
  */
 public final class AllTests {
@@ -153,8 +155,10 @@ public final class AllTests {
     public static void main(String[] args) throws Exception {
         vectorTests();
         valueTests();
+        PeerCheckTests.run();
         if (!"windows".equals(Discovery.currentOperatingSystem())) {
             clientTests();
+            PeerCheckTests.endpointTests();
         }
         System.out.println(passed + " passed, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
@@ -376,16 +380,27 @@ public final class AllTests {
             this.features = List.of(features);
             server = ServerSocketChannel.open(StandardProtocolFamily.UNIX);
             server.bind(UnixDomainSocketAddress.of(dir.resolve("client.sock")));
+            // The socket is the user's alone, as the service makes it (3.2).
+            Files.setPosixFilePermissions(dir.resolve("client.sock"), PosixFilePermissions.fromString("rw-------"));
             Thread t = new Thread(this::accept);
             t.setDaemon(true);
             t.start();
         }
 
         SecretsClient client() {
-            return new SecretsClient(ClientOptions.builder()
+            return new SecretsClient(options().build());
+        }
+
+        ClientOptions.Builder options() {
+            return ClientOptions.builder()
                     .clientName("unit-test")
-                    .environment(Map.of("TSM_RUNTIME_DIR", dir.toString()))
-                    .build());
+                    .environment(Map.of("TSM_RUNTIME_DIR", dir.toString()));
+        }
+
+        int connections() {
+            synchronized (peers) {
+                return peers.size();
+            }
         }
 
         void accept() {

@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 /// The one error type of the library and its kinds (protocol.md section 10,
-/// plus `not_running`, section 3).
+/// plus `not_running` and `service_untrusted`, section 3).
 library;
 
-/// What went wrong: the protocol's error kinds plus [notRunning].
+/// What went wrong: the protocol's error kinds plus [notRunning] and
+/// [serviceUntrusted].
 enum TomSecretsErrorKind {
   /// The service is locked and no unlock came in time, or `wait` was false.
   locked('locked'),
@@ -50,9 +51,17 @@ enum TomSecretsErrorKind {
   /// kind this library does not know (section 8).
   internal('internal'),
 
-  /// No service: no socket or port file, an unreadable port file, a refused
-  /// connection, or a connection that dropped. Sent by nobody.
-  notRunning('not_running');
+  /// No service: no runtime directory, no socket or port file, an
+  /// unreadable port file, a refused connection, or a connection that
+  /// dropped. Sent by nobody.
+  notRunning('not_running'),
+
+  /// Something that is not this user's own is where the service would be
+  /// (protocol.md 3.3): the runtime directory or `client.sock` belongs to
+  /// another user, is a link or is open to others, or the process answering
+  /// runs as another user. `details['reason']`: `owner`, `mode` or
+  /// `peer_user`. Nothing was sent. Sent by nobody.
+  serviceUntrusted('service_untrusted');
 
   const TomSecretsErrorKind(this.wireName);
 
@@ -63,7 +72,9 @@ enum TomSecretsErrorKind {
   /// (section 8: the most general kind known).
   static TomSecretsErrorKind fromWire(Object? kind) {
     for (final k in values) {
-      if (k.wireName == kind && k != notRunning) return k;
+      if (k.wireName == kind && k != notRunning && k != serviceUntrusted) {
+        return k;
+      }
     }
     return internal;
   }

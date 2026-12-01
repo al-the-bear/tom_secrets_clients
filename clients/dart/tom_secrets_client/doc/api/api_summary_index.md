@@ -55,10 +55,12 @@ manager app, `tsm` and the service.
 | `TomSecretsLocation` | Where the service's endpoints are. | [→](api_summary_client.md#tomsecretslocation) |
 | `TomSecretsEndpoints` | The runtime directory and its endpoint files. | [→](api_summary_client.md#tomsecretsendpoints) |
 | `TomSecretsNoRuntimeDirectory` | No runtime directory can be named (Windows without `LOCALAPPDATA` and `USERPROFILE`): the service is `notRunning`. | [→](api_summary_client.md#tomsecretsnoruntimedirectory) |
+| `TomSecretsClientInspector` | What a client measures of the endpoint before it sends anything (protocol.md 3.3). | [→](api_summary_client.md#tomsecretsclientinspector) |
+| `TomSecretsSystemClientInspector` | The client inspector of this OS. | [→](api_summary_client.md#tomsecretssystemclientinspector) |
 | `TomSecretsFrame` | One frame read from a connection. | [→](api_summary_client.md#tomsecretsframe) |
 | `TomSecretsFrameReader` | Splits a byte stream into frames, checking every length against `maxPayload` before the payload is read and refusing a frame type that is neither JSON nor (with `binaryAllowed`) binary. | [→](api_summary_client.md#tomsecretsframereader) |
 | `TomSecretsFrameException` | A frame or payload that breaks the framing rules; the connection is closed. | [→](api_summary_client.md#tomsecretsframeexception) |
-| `TomSecretsErrorKind` | What went wrong: the protocol's error kinds plus `notRunning`. | [→](api_summary_client.md#tomsecretserrorkind) |
+| `TomSecretsErrorKind` | What went wrong: the protocol's error kinds plus `notRunning` and `serviceUntrusted`. | [→](api_summary_client.md#tomsecretserrorkind) |
 | `TomSecretEncoding` | How the service sent a value. | [→](api_summary_client.md#tomsecretencoding) |
 | `TomSecretSource` | Where a value came from. | [→](api_summary_client.md#tomsecretsource) |
 | `TomSecretsPending` | Why a request waits. | [→](api_summary_client.md#tomsecretspending) |
@@ -198,6 +200,7 @@ manager app, `tsm` and the service.
 | `TomSecretsAlreadyStarted` | Admin | [→](api_summary_admin.md#tomsecretsalreadystarted) |
 | `TomSecretsClient` | Client | [→](api_summary_client.md#tomsecretsclient) |
 | `TomSecretsClientException` | Client | [→](api_summary_client.md#tomsecretsclientexception) |
+| `TomSecretsClientInspector` | Client | [→](api_summary_client.md#tomsecretsclientinspector) |
 | `TomSecretsEndpoints` | Client | [→](api_summary_client.md#tomsecretsendpoints) |
 | `TomSecretsErrorKind` | Client | [→](api_summary_client.md#tomsecretserrorkind) |
 | `TomSecretsFrame` | Client | [→](api_summary_client.md#tomsecretsframe) |
@@ -207,6 +210,7 @@ manager app, `tsm` and the service.
 | `TomSecretsLocation` | Client | [→](api_summary_client.md#tomsecretslocation) |
 | `TomSecretsNoRuntimeDirectory` | Client | [→](api_summary_client.md#tomsecretsnoruntimedirectory) |
 | `TomSecretSource` | Client | [→](api_summary_client.md#tomsecretsource) |
+| `TomSecretsSystemClientInspector` | Client | [→](api_summary_client.md#tomsecretssystemclientinspector) |
 | `TomSecretsPairingHandover` | Admin | [→](api_summary_admin.md#tomsecretspairinghandover) |
 | `TomSecretsPairingModeException` | Admin | [→](api_summary_admin.md#tomsecretspairingmodeexception) |
 | `TomSecretsPairingReport` | Admin | [→](api_summary_admin.md#tomsecretspairingreport) |

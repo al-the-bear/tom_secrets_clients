@@ -18,7 +18,10 @@
 //! ```
 //!
 //! The client blocks; the `tokio` feature adds [`tokio::Client`] for async
-//! code. Every failure is an [`Error`], one variant per protocol kind. A
+//! code. Before it sends anything the client checks who answers
+//! ([`trust`]): the runtime directory, its socket and the user of the
+//! process answering are the user's own, else [`Error::ServiceUntrusted`].
+//! Every failure is an [`Error`], one variant per protocol kind. A
 //! [`Value`] never prints its secret, and dropping it overwrites its buffer.
 //! The library is written from the protocol document (protocol.md), takes
 //! no dependency without the `tokio` feature, and logs nothing.
@@ -36,6 +39,7 @@ mod sha256;
 mod time;
 #[cfg(feature = "tokio")]
 pub mod tokio;
+pub mod trust;
 mod value;
 
 pub use client::{

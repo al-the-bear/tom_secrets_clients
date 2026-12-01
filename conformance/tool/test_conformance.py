@@ -95,5 +95,46 @@ class ChildOutput(unittest.TestCase):
         child.stdout.close()
 
 
+class Tamper(unittest.TestCase):
+    """The steps a case applies to its runtime directory (protocol.md 3.3)."""
+
+    def setUp(self):
+        self.rt = c.ROOT / 'ztmp' / 'rt' / 'selftest'
+        c.remove_runtime(self.rt)
+        self.rt.mkdir(parents=True)
+
+    def tearDown(self):
+        c.remove_runtime(self.rt)
+
+    @unittest.skipIf(c.PLATFORM == 'windows', 'modes and links are POSIX')
+    def test_mode_link_write_remove(self):
+        import os
+        import stat
+        c.tamper(self.rt, [{'chmod': {'path': '.', 'mode': '755'}},
+                           {'write': {'path': 'client.sock', 'text': ''}}])
+        self.assertEqual(stat.S_IMODE(os.lstat(self.rt).st_mode), 0o755)
+        self.assertTrue((self.rt / 'client.sock').is_file())
+        c.tamper(self.rt, [{'link': True}])
+        self.assertTrue(self.rt.is_symlink())
+        self.assertTrue((self.rt / 'client.sock').is_file())
+        # A link left in the runtime directory's place is removed with what
+        # it points to, so the next case starts from nothing.
+        c.remove_runtime(self.rt)
+        self.assertFalse(self.rt.exists() or self.rt.is_symlink())
+        self.assertFalse(self.rt.with_name('selftest-real').exists())
+        self.rt.mkdir()
+        c.tamper(self.rt, [{'remove': '.'}])
+        self.assertFalse(self.rt.exists())
+
+    def test_an_unknown_step_stops_the_run(self):
+        with self.assertRaises(SystemExit):
+            c.tamper(self.rt, [{'paint': 'blue'}])
+
+    def test_root_cases_need_root_on_linux(self):
+        case = {'requires': ['root']}
+        self.assertEqual(c.missing_requirements(case), [] if c.is_root() else ['root'])
+        self.assertEqual(c.missing_requirements({}), [])
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -23,6 +23,11 @@ export 'src/client.dart'
 export 'src/discovery.dart';
 export 'src/errors.dart';
 export 'src/frames.dart';
+export 'src/peer_check.dart'
+    show
+        TomSecretsClientInspector,
+        TomSecretsFileFacts,
+        TomSecretsSystemClientInspector;
 export 'src/reference.dart';
 export 'src/value.dart';
 export 'src/version.dart';

@@ -15,6 +15,7 @@ import 'package:crypto/crypto.dart' as crypto;
 import 'discovery.dart';
 import 'errors.dart';
 import 'frames.dart';
+import 'peer_check.dart';
 import 'reference.dart';
 import 'value.dart';
 import 'version.dart';
@@ -82,15 +83,20 @@ final class TomSecretsClient {
   ///   (default the process's; `TSM_RUNTIME_DIR` names the directory for
   ///   containers and tests).
   /// - [connectTimeout]: how long connecting and the `welcome` may take.
+  /// - [inspector]: what the client measures of the endpoint before it sends
+  ///   anything (protocol.md 3.3); default this OS's. For tests that run
+  ///   another OS's layout ([operatingSystem]) on this one.
   TomSecretsClient({
     String? clientName,
     this.clientToken,
     Map<String, String>? environment,
     String? operatingSystem,
     this.connectTimeout = const Duration(seconds: 10),
+    TomSecretsClientInspector? inspector,
   }) : clientName = clientName ?? _executableName(),
        _environment = environment ?? Platform.environment,
-       _operatingSystem = operatingSystem ?? Platform.operatingSystem;
+       _operatingSystem = operatingSystem ?? Platform.operatingSystem,
+       _inspector = inspector ?? const TomSecretsSystemClientInspector();
 
   /// Creates a client and connects it, so a missing service shows at once
   /// (`not_running`).
@@ -100,6 +106,7 @@ final class TomSecretsClient {
     Map<String, String>? environment,
     String? operatingSystem,
     Duration connectTimeout = const Duration(seconds: 10),
+    TomSecretsClientInspector? inspector,
   }) async {
     final client = TomSecretsClient(
       clientName: clientName,
@@ -107,6 +114,7 @@ final class TomSecretsClient {
       environment: environment,
       operatingSystem: operatingSystem,
       connectTimeout: connectTimeout,
+      inspector: inspector,
     );
     await client.open();
     return client;
@@ -126,6 +134,7 @@ final class TomSecretsClient {
   final Duration connectTimeout;
   final Map<String, String> _environment;
   final String _operatingSystem;
+  final TomSecretsClientInspector _inspector;
 
   _Connection? _connection;
   Future<_Connection>? _connecting;
@@ -547,18 +556,27 @@ final class TomSecretsClient {
           timeout: connectTimeout,
         );
       } else {
-        final path = location.clientSocket!;
-        if (FileSystemEntity.typeSync(path) == FileSystemEntityType.notFound) {
-          throw _notRunning('no client.sock in ${location.directory}');
-        }
+        // Who answers (protocol.md 3.3): the directory and the socket are
+        // this user's alone, before anything is opened.
+        tomSecretsCheckClientFiles(location, _inspector);
         socket = await Socket.connect(
-          InternetAddress(path, type: InternetAddressType.unix),
+          InternetAddress(
+            location.clientSocket!,
+            type: InternetAddressType.unix,
+          ),
           0,
           timeout: connectTimeout,
         );
       }
     } on SocketException {
       throw _notRunning('the connection was refused');
+    }
+    try {
+      // ... and the process answering runs as this user, before `hello`.
+      tomSecretsCheckClientPeer(socket, _inspector);
+    } on Object {
+      socket.destroy();
+      rethrow;
     }
     final connection = _Connection(socket);
     try {

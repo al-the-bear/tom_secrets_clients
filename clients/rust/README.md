@@ -27,9 +27,9 @@ times are its own), and it logs nothing.
 
 ```toml
 [dependencies]
-tom-secrets-client = "0.1"
+tom-secrets-client = "0.2"
 # or, for the async client:
-tom-secrets-client = { version = "0.1", features = ["tokio"] }
+tom-secrets-client = { version = "0.2", features = ["tokio"] }
 ```
 
 Rust 1.70 or later on Linux, macOS or Windows; the `tokio` feature needs the
@@ -106,6 +106,7 @@ device.
 | `environment` | the process's environment | Where `TSM_RUNTIME_DIR` and the OS variables are read from. |
 | `operating_system` | this process's | `linux`, `macos` or `windows`. |
 | `connect_timeout` | 10 s | How long connecting and the service's `welcome` may take. |
+| `inspector` | `SystemInspector` | Who answers ([below](#who-answers)). |
 
 `GetOptions` (fields, or the builder methods of the same names):
 
@@ -180,6 +181,7 @@ malformed one fails without a round trip, and so do a field named twice
 | `read_port_file(text)` | The port of a Windows port file. |
 | `json` | The strict JSON reader and the compact writer the crate uses. |
 | `frames` | Frame encoding and the frame reader. |
+| `trust` | The checks of who answers: `Inspector`, `SystemInspector`. |
 | `DEFAULT_FIELD`, `MAX_REFERENCE_BYTES`, `MAX_GET_MANY` | `Password`, 1024, 256. |
 | `PROTOCOL_VERSION`, `CLIENT_FEATURES`, `CLIENT_VERSION` | The protocol version spoken (1), the features `hello` offers, and this crate's version. |
 
@@ -197,14 +199,18 @@ the service's wait with `GetOptions::timeout` instead.
 Every failure is an `Error`, one variant per kind, each holding an
 `ErrorInfo { message, details }`: `Locked`, `Denied`, `NotFound`,
 `Ambiguous`, `NeedsUnlock`, `Unavailable`, `Offline`, `TokenExpired`,
-`Malformed`, `Timeout`, `RateLimited`, `Unsupported`, `Internal`, and
-`NotRunning` (no service found, or the connection lost). A call the program
-gets wrong (a `get_many` of no references) is `Error::InvalidArgument`.
+`Malformed`, `Timeout`, `RateLimited`, `Unsupported`, `Internal`,
+`NotRunning` (no service found, or the connection lost) and
+`ServiceUntrusted` (something that is not the user's own answers in the
+service's place; nothing was sent). A call the program gets wrong (a
+`get_many` of no references) is `Error::InvalidArgument`.
 
 - `kind()` gives the `ErrorKind` (`as_str()` is the protocol's name,
   `not_found`), `info()` the message and details, `reason()` the shortcut
   for `details.reason`.
 - The message is for people; it never holds a value, token or key.
+- `NotRunning` and `ServiceUntrusted` are the library's own: a service
+  that sends either kind is answered with `Internal`.
 - An unknown kind from a later service is `Internal`, and so is a service
   that breaks the protocol (an answer frame over 1 MiB, an unknown frame
   type or a malformed payload closes the connection).
@@ -231,6 +237,40 @@ The library looks for the service in the runtime directory of the OS user:
   changes with every service start.
 - Pass `environment` to look elsewhere than the process's environment.
 
+### Who answers
+
+A value the service answers is used as a secret, so before the client sends
+anything, `hello` included, it checks that what answers is the user's own:
+
+1. On Linux and macOS, before it connects: the runtime directory and
+   `client.sock`, read with `lstat` (a link is not followed), are a
+   directory and a socket themselves, belong to the process's user
+   (`getuid`) and give group and others nothing (`mode & 0o077 == 0`).
+2. Once connected: the process answering runs as the process's user. Linux
+   reads it with `getsockopt(SO_PEERCRED)`, macOS with `getpeereid`.
+   Windows finds the row of the TCP connection whose local port is the
+   service's and whose remote port is the client's
+   (`GetExtendedTcpTable`), and compares the user SID of its owning
+   process's token with its own.
+
+The calls are declared in the crate (`extern "C"`, on Windows
+`extern "system"` into `iphlpapi`, `kernel32` and `advapi32`); there is no
+`libc` dependency. A missing directory or socket is `NotRunning`. A check
+that fails closes the connection and is `ServiceUntrusted`, whose
+`reason()` is `owner` (another owner, no directory or socket, or
+unreadable), `mode` (open to group or others) or `peer_user` (another user
+answers, or its user cannot be measured):
+
+```text
+tsm: service_untrusted (mode): not this user's secrets service: the
+runtime directory is open to others (mode 755) (/tmp/tsm-501); nothing was
+sent
+```
+
+`ClientOptions::inspector` replaces the measuring (`trust::Inspector`); a
+test passes recorded facts. The checks themselves are
+`trust::check_client_files` and `trust::check_client_peer`.
+
 ## Further documentation
 
 | Document | What is there |
@@ -250,7 +290,7 @@ cargo test --all-features
 
 ## Status
 
-Version 0.1.0, protocol version 1 with the features `binary` and `getFile`.
+Version 0.2.0, protocol version 1 with the features `binary` and `getFile`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames) and
 against a small service on a local socket, the tokio client included; the

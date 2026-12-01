@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.30
+
+- The client checks who answers before it sends anything (protocol.md
+  3.3): on Linux and macOS the runtime directory and `client.sock` are a
+  directory and a socket themselves, the user's and closed to others
+  (`lstat` through the C library), and the process answering runs as the
+  user (`SO_PEERCRED`, `LOCAL_PEERCRED`; on Windows the owner of the TCP
+  connection's other end and its token's SID). A new kind
+  `TomSecretsErrorKind.serviceUntrusted` (`reason` `owner`, `mode`,
+  `peer_user`); a missing runtime directory is `notRunning`.
+  `TomSecretsClientInspector` replaces what is measured, for tests.
+- The admin library measures with the same code (`peer_check.dart`):
+  `tomSecretsStatFiles` reads with `lstat` instead of the `stat` command
+  where the C library's layout is known. The advice for an untrusted
+  service fits a client's refusal too.
+
 ## 0.2.29
 
 - The device settings as `key=value` (protocol.md 6.3):

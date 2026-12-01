@@ -22,8 +22,9 @@ service does both.
 
 It is C99, distributed as source with CMake: the static library `tsm`
 (target `tsm::tsm`), header `tsm/tsm.h`. It links only the C library,
-threads (pthreads; Windows threads) and sockets (`ws2_32` on Windows); its
-strict JSON, SHA-256 and RFC 3339 times are its own. It logs nothing.
+threads (pthreads; Windows threads) and sockets, and on Windows the system's
+`ws2_32`, `iphlpapi` and `advapi32`; its strict JSON, SHA-256 and RFC 3339
+times are its own. It logs nothing.
 
 ## Installation
 
@@ -40,7 +41,7 @@ or fetch a release by its tag (CMake 3.18 or later):
 include(FetchContent)
 FetchContent_Declare(tsm
   GIT_REPOSITORY https://github.com/al-the-bear/tom_secrets_clients.git
-  GIT_TAG clients/c/v0.2.0
+  GIT_TAG clients/c/v0.3.0
   SOURCE_SUBDIR clients/c)
 FetchContent_MakeAvailable(tsm)
 target_link_libraries(my_program PRIVATE tsm::tsm)
@@ -224,19 +225,23 @@ A failing call returns its `tsm_error_kind`: the protocol's kinds
 `TSM_ERR_NEEDS_UNLOCK`, `TSM_ERR_UNAVAILABLE`, `TSM_ERR_OFFLINE`,
 `TSM_ERR_TOKEN_EXPIRED`, `TSM_ERR_MALFORMED`, `TSM_ERR_TIMEOUT`,
 `TSM_ERR_RATE_LIMITED`, `TSM_ERR_UNSUPPORTED`, `TSM_ERR_INTERNAL`, plus
-`TSM_ERR_NOT_RUNNING` (no service found, or the connection lost) and the
-library's own `TSM_ERR_INVALID_ARGUMENT` and `TSM_ERR_NO_MEMORY`.
+`TSM_ERR_NOT_RUNNING` (no service found, or the connection lost),
+`TSM_ERR_SERVICE_UNTRUSTED` (what answers is not this user's service; see
+[Who answers](#who-answers)) and the library's own
+`TSM_ERR_INVALID_ARGUMENT` and `TSM_ERR_NO_MEMORY`. The codes are ABI: a
+new kind is appended, never renumbered.
 
 `tsm_last_error(c)` gives the calling thread's last error (of any client;
 `c` may be NULL): `kind`, `message` (for people; never a value, token or
 key), `reason` (or NULL) and `retry_after_ms` (or -1). It stays valid until
 the thread's next failing call.
 
-An unknown kind from a later service is `TSM_ERR_INTERNAL`, and so is a
-service that breaks the protocol (an answer frame over 1 MiB, an unknown
-frame type or a malformed payload closes the connection). Denied, ambiguous
-and not found are never retried; rate limits are waited out only with
-`wait_on_rate_limit`.
+An unknown kind from a later service is `TSM_ERR_INTERNAL`, and so are
+`not_running` and `service_untrusted` sent by a service (no one sends
+them), and a service that breaks the protocol (an answer frame over 1 MiB,
+an unknown frame type or a malformed payload closes the connection).
+Denied, ambiguous and not found are never retried; rate limits are waited
+out only with `wait_on_rate_limit`.
 
 ## Configuration
 
@@ -256,6 +261,40 @@ The library looks for the service in the runtime directory of the OS user:
   directory to stay under it.
 - On Windows the client token is re-read at every connect, because it
   changes with every service start.
+
+### Who answers
+
+A program takes what it is answered as its secret, so before the library
+sends anything, `hello` included, it checks that the endpoint is its
+user's own (protocol.md 3.3):
+
+- **Linux and macOS, before connecting:** `lstat` (a link is not
+  followed) of the runtime directory and of `client.sock`. Each must be
+  what it should be itself (a directory; a socket), belong to the
+  process's user (`getuid`) and give group and others nothing (mode 0700
+  and 0600). A missing directory or socket is `TSM_ERR_NOT_RUNNING`.
+- **Once connected:** the process answering runs as the same user:
+  `SO_PEERCRED` on Linux, `getpeereid` on macOS. On Windows, the process
+  owning the service's end of the localhost connection
+  (`GetExtendedTcpTable`: the row whose local port is the service's and
+  whose remote port is the client's) and its token's user SID, compared
+  with the process's own (`EqualSid`). A peer that cannot be measured
+  fails the check. Windows has no file checks.
+
+A check that fails closes the connection and returns
+`TSM_ERR_SERVICE_UNTRUSTED`; `tsm_last_error` gives the `reason` (`owner`:
+another owner, a link or no directory or socket, or unreadable; `mode`:
+open to group or others; `peer_user`: the process answering runs as
+another user) and a message saying what is wrong and that nothing was
+sent:
+
+```text
+not this user's secrets service: the runtime directory is open to others
+(mode 755) (/run/user/1000/tsm); nothing was sent
+```
+
+Unlike `TSM_ERR_NOT_RUNNING`, it is not a stopped service: something that
+is not the user's own sits in the service's place.
 
 ## Further documentation
 
@@ -284,17 +323,19 @@ deep in the file system, with a build folder below it, can exceed that
 
 ## Status
 
-Version 0.2.0, protocol version 1 with the features `binary`, `getFile`
-and `passkey`.
+Version 0.3.0, protocol version 1 with the features `binary`, `getFile`
+and `passkey`; it checks who answers before it sends anything.
 The tests check the library against every vector of the protocol document
-that a client computes (references, discovery, port files, frames) and
-against a small service on a local socket; the conformance suite runs it
-against the fake service. It builds with warnings as errors and passes its
-tests and every conformance table on macOS (Apple clang), Linux (gcc 13 and
-clang 18) and Windows (MSVC 2022, `/W4 /WX`; the conformance case for the
-Windows endpoint included). The tests also pass under AddressSanitizer and
-UBSan (with LeakSanitizer on Linux) and ThreadSanitizer, and the
-conformance tables under AddressSanitizer and UBSan.
+that a client computes (references, discovery, port files, frames), the
+checks of who answers on recorded facts and on a real runtime directory
+and socket, and against a small service on a local socket; the
+conformance suite runs it against the fake service. It builds with
+warnings as errors and passes its tests and every conformance table on
+macOS (Apple clang), Linux (gcc 13 and clang 18) and Windows (MSVC 2022,
+`/W4 /WX`; the conformance case for the Windows endpoint included). The
+tests also pass under AddressSanitizer and UBSan (with LeakSanitizer on
+Linux) and ThreadSanitizer, and the conformance tables under
+AddressSanitizer and UBSan.
 
 ## Licence
 

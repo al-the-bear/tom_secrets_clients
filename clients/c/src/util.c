@@ -192,7 +192,7 @@ tsm_error_kind tsm_no_memory(void) { return tsm_set_error(TSM_ERR_NO_MEMORY, NUL
 static const char *const kind_names[] = {
     "ok",       "locked",   "denied",  "not_found",    "ambiguous",   "needs_unlock",
     "unavailable", "offline", "token_expired", "malformed", "timeout", "rate_limited",
-    "unsupported", "internal", "not_running", "invalid_argument", "no_memory"};
+    "unsupported", "internal", "not_running", "invalid_argument", "no_memory", "service_untrusted"};
 
 const char *tsm_error_kind_name(tsm_error_kind kind) {
     if ((int)kind < 0 || (size_t)kind >= sizeof kind_names / sizeof kind_names[0]) {

@@ -20,6 +20,14 @@
 /// recorded facts.
 library;
 
+export '../peer_check.dart'
+    hide
+        TomSecretsClientInspector,
+        TomSecretsSystemClientInspector,
+        tomSecretsCheckClientFiles,
+        tomSecretsCheckClientPeer,
+        tomSecretsUntrustedError;
+
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
@@ -27,7 +35,7 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
-import '../discovery.dart';
+import '../peer_check.dart';
 import 'distribution.dart';
 import 'runtime.dart';
 import 'system_install.dart';
@@ -35,49 +43,26 @@ import 'user_install.dart';
 import 'service_identity.dart';
 import 'windows_acl.dart';
 
-/// The admin error kind of an endpoint that is not this user's service.
-const String tomSecretsServiceUntrusted = 'service_untrusted';
-
-/// Why an endpoint is not trusted (`details.reason`).
-enum TomSecretsUntrustedReason {
-  /// The runtime directory or the socket belongs to another user, or is no
-  /// directory / socket.
-  owner('owner'),
-
-  /// The runtime directory or the socket is open to others.
-  mode('mode'),
-
-  /// The process answering runs as another user, or cannot be measured.
-  peerUser('peer_user'),
-
-  /// The process answering is not the service executable expected here.
-  peerExecutable('peer_executable');
-
-  const TomSecretsUntrustedReason(this.wireName);
-
-  /// The reason as `details.reason` carries it.
-  final String wireName;
-}
-
 /// What the user can do about an endpoint refused for [reason] (a
 /// `details.reason` of `service_untrusted`), in a sentence or two; the
 /// refusal's message says what is wrong.
 String tomSecretsUntrustedAdvice(String? reason) => switch (reason) {
   'owner' =>
     'Another user\'s directory or file is where this user\'s service '
-        'would be. Do not enter the master password. Point '
-        'XDG_RUNTIME_DIR (or TSM_RUNTIME_DIR) at a directory of your own, '
-        'or have the one named removed, then start the service again.',
+        'would be. Nothing was sent. Do not enter the master password. '
+        'Point XDG_RUNTIME_DIR (or TSM_RUNTIME_DIR) at a directory of your '
+        'own, or have the one named removed, then start the service again.',
   'mode' =>
-    'Others can reach the service\'s directory or socket. Close them to '
-        'others and run this again: chmod 700 on the runtime directory and '
-        'chmod 600 on its sockets (a service older than 0.25.7 left its '
-        'sockets open inside its closed directory); on Windows only you '
-        'and SYSTEM in the directory\'s access list.',
+    'Others can reach the service\'s directory or socket. Nothing was '
+        'sent. Close them to others and run this again: chmod 700 on the '
+        'runtime directory and chmod 600 on its sockets; on Windows only '
+        'you and SYSTEM in the directory\'s access list.',
   'peer_user' =>
     'A process of another user answers where this user\'s service would. '
-        'Do not enter the master password. Find out what runs under the '
-        'process id named, and start your own service once it is gone.',
+        'Nothing was sent. Do not enter the master password. Find out what '
+        'runs there (the process id named, or `ss -xp` on Linux, `lsof -U` '
+        'on macOS, `netstat -ano` on Windows) and start your own service '
+        'once it is gone.',
   'unpinned' =>
     'This program has not met this service before. Compare the words above '
         'with the ones the service\'s machine shows in the manager app '
@@ -103,10 +88,6 @@ const String tomSecretsKeyChangedAdvice =
     'its data directory, remove the old pin (`tsm trust --remove`) and '
     'compare the new words; if you did not, something else answers in its '
     'place: do not enter the master password.';
-
-/// A file as the check reads it: its owner's numeric id, its permission
-/// bits and what it is.
-typedef TomSecretsFileFacts = ({int owner, int mode, String type});
 
 /// The process at the other end of the admin connection.
 final class TomSecretsServicePeer {
@@ -172,12 +153,6 @@ final class TomSecretsEndpointFacts {
   final TomSecretsServicePeer? peer;
 }
 
-/// A verdict against an endpoint: the reason and a sentence for the user.
-typedef TomSecretsUntrusted = ({
-  TomSecretsUntrustedReason reason,
-  String message,
-});
-
 /// Why the endpoint of [facts] is not this user's service, or null when it
 /// is: its files ([tomSecretsJudgeEndpointFiles]), then the process
 /// answering ([tomSecretsJudgeServicePeer]).
@@ -221,46 +196,6 @@ TomSecretsUntrusted? tomSecretsJudgeEndpointFiles(
       final why = tomSecretsJudgeFile(what, file, type, facts.ownUser);
       if (why != null) return why;
     }
-  }
-  return null;
-}
-
-/// Why [file] (the [what], on Linux or macOS) is not [ownUser]'s alone, or
-/// null when it is: it is a [type] itself (no link to one), belongs to the
-/// user and gives group and others nothing.
-TomSecretsUntrusted? tomSecretsJudgeFile(
-  String what,
-  TomSecretsFileFacts? file,
-  String type,
-  Object? ownUser,
-) {
-  if (file == null) {
-    return (
-      reason: TomSecretsUntrustedReason.owner,
-      message: 'the $what cannot be read',
-    );
-  }
-  if (file.type != type) {
-    return (
-      reason: TomSecretsUntrustedReason.owner,
-      message: 'the $what is no $type (${file.type})',
-    );
-  }
-  if (ownUser == null || file.owner != ownUser) {
-    return (
-      reason: TomSecretsUntrustedReason.owner,
-      message:
-          'the $what belongs to user ${file.owner}, not to this user '
-          '($ownUser)',
-    );
-  }
-  if (file.mode & 0x3F != 0) {
-    return (
-      reason: TomSecretsUntrustedReason.mode,
-      message:
-          'the $what is open to others (mode '
-          '${(file.mode & 0x1FF).toRadixString(8)})',
-    );
   }
   return null;
 }
@@ -484,55 +419,6 @@ final class TomSecretsServiceTrust {
       tomSecretsJudgeServicePeer(facts, executables: expected);
 }
 
-/// This process's OS user: a number on Linux and macOS, a SID string on
-/// Windows; null when it cannot be read.
-Object? tomSecretsOwnUser() {
-  try {
-    return Platform.isWindows ? _windowsSid(pid) : currentUid();
-  } on Object {
-    return null;
-  }
-}
-
-/// Owner, permission bits and type (`directory`, `socket`, `link`, `file`,
-/// `other`) of each of [paths] itself (a link is not followed), read with
-/// `stat`; a path that cannot be read is left out.
-Map<String, TomSecretsFileFacts> tomSecretsStatFiles(List<String> paths) {
-  final out = <String, TomSecretsFileFacts>{};
-  for (final path in paths) {
-    // Why synchronous: see data_directory.dart. One call per path: a path
-    // that is missing fails alone. The raw mode in hex, not the type in
-    // words: those follow the user's language.
-    final result = Process.runSync(
-      'stat',
-      Platform.isMacOS ? ['-f', '%u %Xp', path] : ['-c', '%u %f', path],
-    );
-    if (result.exitCode != 0) continue;
-    final parsed = tomSecretsParseStat((result.stdout as String).trim());
-    if (parsed != null) out[path] = parsed;
-  }
-  return out;
-}
-
-/// A line `<uid> <raw mode in hex>` of `stat` (`st_mode`: the file type
-/// and the permission bits) as the facts, or null.
-TomSecretsFileFacts? tomSecretsParseStat(String line) {
-  final parts = line.split(RegExp(r'\s+'));
-  if (parts.length != 2) return null;
-  final owner = int.tryParse(parts[0]);
-  final raw = int.tryParse(parts[1], radix: 16);
-  if (owner == null || raw == null) return null;
-  // S_IFMT: S_IFDIR 0x4000, S_IFSOCK 0xC000, S_IFLNK 0xA000, S_IFREG 0x8000.
-  final type = switch (raw & 0xF000) {
-    0x4000 => 'directory',
-    0xC000 => 'socket',
-    0xA000 => 'link',
-    0x8000 => 'file',
-    _ => 'other',
-  };
-  return (owner: owner, mode: raw & 0xFFF, type: type);
-}
-
 /// The process at the other end of [socket], a connection this process
 /// opened; null when the OS names none.
 TomSecretsServicePeer? tomSecretsServicePeerOf(Socket socket) {
@@ -580,10 +466,10 @@ TomSecretsServicePeer? tomSecretsServicePeerOf(Socket socket) {
       remotePort: socket.port,
     );
     if (peer == null) return null;
-    final path = _windowsExe(peer);
+    final path = tomSecretsWindowsProcessImage(peer);
     return TomSecretsServicePeer(
       pid: peer,
-      user: _windowsSid(peer),
+      user: tomSecretsWindowsProcessSid(peer),
       executable: path == null ? null : tomSecretsRealExecutable(path),
     );
   }
@@ -604,145 +490,5 @@ String? _macPath(int pid) {
     return n <= 0 ? null : utf8.decode(buf.asTypedList(n));
   } finally {
     calloc.free(buf);
-  }
-}
-
-// ── Windows ──────────────────────────────────────────────────────────────
-
-const int _processQueryLimitedInformation = 0x1000;
-
-DynamicLibrary get _kernel32 => DynamicLibrary.open('kernel32.dll');
-DynamicLibrary get _advapi32 => DynamicLibrary.open('advapi32.dll');
-
-int _openProcess(int access, int pid) =>
-    _kernel32.lookupFunction<
-      IntPtr Function(Uint32, Int32, Uint32),
-      int Function(int, int, int)
-    >('OpenProcess')(access, 0, pid);
-
-void _closeHandle(int handle) =>
-    _kernel32.lookupFunction<Int32 Function(IntPtr), int Function(int)>(
-      'CloseHandle',
-    )(handle);
-
-/// Windows: the PID owning the localhost TCP connection end whose local
-/// port is [localPort] and whose remote port is [remotePort]
-/// (`GetExtendedTcpTable`, `TCP_TABLE_OWNER_PID_CONNECTIONS`), or null.
-int? tomSecretsWindowsTcpOwner({
-  required int localPort,
-  required int remotePort,
-}) {
-  final getTable = DynamicLibrary.open('iphlpapi.dll')
-      .lookupFunction<
-        Uint32 Function(
-          Pointer<Void>,
-          Pointer<Uint32>,
-          Int32,
-          Uint32,
-          Uint32,
-          Uint32,
-        ),
-        int Function(Pointer<Void>, Pointer<Uint32>, int, int, int, int)
-      >('GetExtendedTcpTable');
-  const afInet = 2;
-  const ownerPidConnections = 4;
-  final size = calloc<Uint32>();
-  try {
-    getTable(nullptr, size, 0, afInet, ownerPidConnections, 0);
-    final buf = calloc<Uint8>(size.value + 1024);
-    try {
-      size.value += 1024;
-      if (getTable(buf.cast(), size, 0, afInet, ownerPidConnections, 0) != 0) {
-        return null;
-      }
-      final data = ByteData.sublistView(buf.asTypedList(size.value));
-      final count = data.getUint32(0, Endian.little);
-      int port(int dw) => ((dw & 0xff) << 8) | ((dw >> 8) & 0xff);
-      for (var r = 0; r < count; r++) {
-        // MIB_TCPROW_OWNER_PID: state, localAddr, localPort, remoteAddr,
-        // remotePort, owningPid; 24 bytes.
-        final o = 4 + r * 24;
-        if (port(data.getUint32(o + 8, Endian.little)) == localPort &&
-            port(data.getUint32(o + 16, Endian.little)) == remotePort) {
-          return data.getUint32(o + 20, Endian.little);
-        }
-      }
-      return null;
-    } finally {
-      calloc.free(buf);
-    }
-  } finally {
-    calloc.free(size);
-  }
-}
-
-String? _windowsSid(int pid) {
-  final handle = _openProcess(_processQueryLimitedInformation, pid);
-  if (handle == 0) return null;
-  final openToken = _advapi32
-      .lookupFunction<
-        Int32 Function(IntPtr, Uint32, Pointer<IntPtr>),
-        int Function(int, int, Pointer<IntPtr>)
-      >('OpenProcessToken');
-  final getInfo = _advapi32
-      .lookupFunction<
-        Int32 Function(IntPtr, Int32, Pointer<Void>, Uint32, Pointer<Uint32>),
-        int Function(int, int, Pointer<Void>, int, Pointer<Uint32>)
-      >('GetTokenInformation');
-  final toString = _advapi32
-      .lookupFunction<
-        Int32 Function(Pointer<Void>, Pointer<Pointer<Utf16>>),
-        int Function(Pointer<Void>, Pointer<Pointer<Utf16>>)
-      >('ConvertSidToStringSidW');
-  final localFree = _kernel32
-      .lookupFunction<
-        Pointer<Void> Function(Pointer<Void>),
-        Pointer<Void> Function(Pointer<Void>)
-      >('LocalFree');
-  final token = calloc<IntPtr>();
-  final buf = calloc<Uint8>(256);
-  final length = calloc<Uint32>();
-  final text = calloc<Pointer<Utf16>>();
-  try {
-    if (openToken(handle, 0x0008, token) == 0) return null; // TOKEN_QUERY
-    try {
-      // TokenUser (1): TOKEN_USER {SID_AND_ATTRIBUTES {PSID, attributes}}.
-      if (getInfo(token.value, 1, buf.cast(), 256, length) == 0) return null;
-      final sid = buf.cast<Pointer<Void>>().value;
-      if (toString(sid, text) == 0) return null;
-      final result = text.value.toDartString();
-      localFree(text.value.cast());
-      return result;
-    } finally {
-      _closeHandle(token.value);
-    }
-  } finally {
-    _closeHandle(handle);
-    calloc
-      ..free(token)
-      ..free(buf)
-      ..free(length)
-      ..free(text);
-  }
-}
-
-String? _windowsExe(int pid) {
-  final handle = _openProcess(_processQueryLimitedInformation, pid);
-  if (handle == 0) return null;
-  final query = _kernel32
-      .lookupFunction<
-        Int32 Function(IntPtr, Uint32, Pointer<Utf16>, Pointer<Uint32>),
-        int Function(int, int, Pointer<Utf16>, Pointer<Uint32>)
-      >('QueryFullProcessImageNameW');
-  final buf = calloc<Uint16>(32768);
-  final size = calloc<Uint32>()..value = 32768;
-  try {
-    if (query(handle, 0, buf.cast(), size) == 0) return null;
-    return buf.cast<Utf16>().toDartString(length: size.value);
-  } finally {
-    _closeHandle(handle);
-    calloc
-      ..free(buf)
-      ..free(size);
   }
 }

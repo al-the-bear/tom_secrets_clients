@@ -40,6 +40,8 @@ class FakeService:
         self.path = os.path.join(directory, "client.sock")
         self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.listener.bind(self.path)
+        # The user's alone, as the service makes it (protocol.md 3.2, 3.3).
+        os.chmod(self.path, 0o600)
         self.listener.listen(8)
         self.hellos = []
         threading.Thread(target=self._accept, daemon=True).start()

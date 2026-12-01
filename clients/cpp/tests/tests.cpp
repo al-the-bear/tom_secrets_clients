@@ -4,8 +4,8 @@
 // The C++ client's tests (ctest; run from the module's folder): the
 // reference vectors through tsm::Reference, the error mapping, and the
 // client against a small service on a Unix socket (not on Windows): values,
-// get_many, get_file, progress, rate limits, errors as exceptions, RAII and
-// moves. The protocol itself is the C library's tests' and the conformance
+// get_many, get_file, progress, rate limits, errors as exceptions, RAII,
+// moves, and who answers (a runtime directory open to others is refused). The protocol itself is the C library's tests' and the conformance
 // suite's.
 #include <atomic>
 #include <cstdio>
@@ -149,6 +149,9 @@ static void test_references() {
 
 static void test_errors() {
     CHECK(std::string(tsm::to_string(tsm::ErrorKind::NotFound)) == "not_found", "kind names");
+    CHECK(std::string(tsm::to_string(tsm::ErrorKind::ServiceUntrusted)) == "service_untrusted" &&
+              tsm_error_kind_from_wire("service_untrusted") == TSM_ERR_INTERNAL,
+          "service_untrusted is never read from the wire");
     tsm::Client c(tsm::ClientOptions{std::nullopt, std::nullopt, std::string("/nonexistent/tsm-cpp"), std::string("linux")});
     auto e = raises([&] { (void)c.get("db.main"); });
     CHECK(e && e->kind() == tsm::ErrorKind::NotRunning, "not running");
@@ -191,7 +194,9 @@ struct Service {
             std::exit(1);
         }
         std::memcpy(a.sun_path, path.c_str(), path.size() + 1);
-        if (bind(listener, reinterpret_cast<sockaddr *>(&a), sizeof a) != 0 || listen(listener, 16) != 0) {
+        // The socket is the user's alone, as the service makes it (3.2).
+        if (bind(listener, reinterpret_cast<sockaddr *>(&a), sizeof a) != 0 || chmod(path.c_str(), 0600) != 0 ||
+            listen(listener, 16) != 0) {
             std::printf("FAIL bind %s\n", path.c_str());
             std::exit(1);
         }
@@ -404,6 +409,22 @@ static void test_client() {
         CHECK(other.get("after.move").text() == std::string_view("secret-of-after.move"), "moved client");
     }
 }
+
+static void test_trust() {
+    Service s("[]");
+    chmod(s.dir.c_str(), 0755);
+    auto e = raises([&] { (void)tsm::Client::connect(s.options()); });
+    CHECK(e && e->kind() == tsm::ErrorKind::ServiceUntrusted && e->reason() == std::string("mode") &&
+              std::string(e->what()).find("nothing was sent") != std::string::npos,
+          std::string("directory 0755: ") + (e ? e->what() : "no error"));
+    {
+        std::lock_guard<std::mutex> lock(s.mu);
+        CHECK(s.hellos == 0 && s.peers.empty(), "nothing sent");
+    }
+    chmod(s.dir.c_str(), 0700);
+    tsm::Client c = tsm::Client::connect(s.options());
+    CHECK(c.welcome().has_value(), "directory 0700: used");
+}
 #endif
 
 int main() {
@@ -411,6 +432,7 @@ int main() {
     test_errors();
 #ifndef _WIN32
     test_client();
+    test_trust();
 #endif
     std::printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;

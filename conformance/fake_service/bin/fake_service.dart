@@ -10,8 +10,12 @@
 // on Windows - a localhost port with client.port and client.token), prints
 // `ready` on standard output, follows the script, and when its standard input
 // closes writes everything it received to the record file and exits.
+//
+// Like the real service, it makes its socket the user's alone (protocol.md
+// 3.2): it runs under the umask 077, which a client checks (3.3).
 
 import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
 
 import 'package:tom_secrets_fake_service/fake_service.dart';
@@ -36,6 +40,12 @@ Future<void> main(List<String> args) async {
       '[--transport unix|tcp]',
     );
     exit(64);
+  }
+  if (!Platform.isWindows) {
+    DynamicLibrary.process()
+        .lookupFunction<Uint32 Function(Uint32), int Function(int)>('umask')(
+      0x3F,
+    ); // 077
   }
   final script =
       jsonDecode(File(scriptPath).readAsStringSync()) as Map<String, Object?>;

@@ -41,6 +41,8 @@ import java.util.function.Consumer;
  *
  * <p>One connection, opened by the first call (or {@link #open}); after
  * {@code NOT_RUNNING} or a dropped connection the next call connects again.
+ * Before it sends anything it checks who answers (protocol.md 3.3): what is
+ * not this user's service fails as {@code SERVICE_UNTRUSTED}.
  * It is thread-safe: calls from several threads overlap on the one
  * connection. The library logs nothing: no value, token or payload.
  */
@@ -50,7 +52,7 @@ public final class SecretsClient implements AutoCloseable {
     /** The most references one {@code getMany} carries. */
     public static final int MAX_GET_MANY = 256;
     /** This library's version, sent in {@code hello}. */
-    public static final String CLIENT_VERSION = "0.1.0";
+    public static final String CLIENT_VERSION = "0.2.0";
     /** The optional features (section 8) this library takes: binary frames and {@code getFile}. */
     public static final List<String> CLIENT_FEATURES = List.of("binary", "getFile");
 
@@ -59,6 +61,7 @@ public final class SecretsClient implements AutoCloseable {
     private final Map<String, String> environment;
     private final String operatingSystem;
     private final Duration connectTimeout;
+    private final PeerCheck.Inspector inspector;
     private final Object connecting = new Object();
     private volatile Connection connection;
 
@@ -69,6 +72,7 @@ public final class SecretsClient implements AutoCloseable {
         environment = options.environment != null ? options.environment : System.getenv();
         operatingSystem = options.operatingSystem != null ? options.operatingSystem : Discovery.currentOperatingSystem();
         connectTimeout = options.connectTimeout != null ? options.connectTimeout : Duration.ofSeconds(10);
+        inspector = options.inspector != null ? options.inspector : PeerCheck.SYSTEM;
     }
 
     /** A client with the defaults, connected at once, so a missing service shows right away. */
@@ -333,15 +337,22 @@ public final class SecretsClient implements AutoCloseable {
                 token = Discovery.stripLineEnd(raw);
                 channel = SocketChannel.open(new InetSocketAddress("127.0.0.1", port.getAsInt()));
             } else {
-                if (!Files.exists(Path.of(location.clientSocket()))) {
-                    throw SecretsException.notRunning("no client.sock in " + location.directory());
-                }
+                // Who answers (protocol.md 3.3): the directory and the socket
+                // are this user's alone, before anything is opened.
+                PeerCheck.checkFiles(location, inspector);
                 channel = SocketChannel.open(StandardProtocolFamily.UNIX);
-                channel.connect(UnixDomainSocketAddress.of(location.clientSocket()));
+                try {
+                    channel.connect(UnixDomainSocketAddress.of(location.clientSocket()));
+                } catch (IOException e) {
+                    channel.close();
+                    throw e;
+                }
             }
         } catch (IOException e) {
             throw SecretsException.notRunning("the connection was refused");
         }
+        // ... and the process answering runs as this user, before hello.
+        PeerCheck.checkPeer(channel, inspector);
         Connection c = new Connection(channel);
         Map<String, Object> client = new TreeMap<>();
         client.put("name", clientName);

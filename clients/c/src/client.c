@@ -583,14 +583,29 @@ static tsm_error_kind connect_once(tsm_client *client, connection **out) {
             free(token);
             return tsm_not_running("the connection was refused");
         }
+        /* Who answers (3.3): the process owning the port is this user's. */
+        rc = tsm_check_client_peer(sock, port);
+        if (rc != TSM_OK) {
+            tsm_socket_close(sock);
+            tsm_wipe(token, strlen(token));
+            free(token);
+            return rc;
+        }
     } else {
-        char why[1200];
-        if (!tsm_file_exists(location.client_socket)) {
-            snprintf(why, sizeof why, "no client.sock in %s", location.directory);
-            return tsm_not_running(why);
+        /* Who answers (3.3): the runtime directory and client.sock are this
+         * user's alone, before connecting ... */
+        rc = tsm_check_client_files(location.directory, location.client_socket);
+        if (rc != TSM_OK) {
+            return rc;
         }
         if (tsm_socket_connect_unix(location.client_socket, &sock) != 0) {
             return tsm_not_running("the connection was refused");
+        }
+        /* ... and the process answering runs as this user, before hello. */
+        rc = tsm_check_client_peer(sock, 0);
+        if (rc != TSM_OK) {
+            tsm_socket_close(sock);
+            return rc;
         }
     }
     c = (connection *)calloc(1, sizeof *c);

@@ -28,7 +28,7 @@ dependencies, its strict JSON included, and logs nothing.
 <dependency>
   <groupId>net.kyaw.tom</groupId>
   <artifactId>tom-secrets-client</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
 </dependency>
 ```
 
@@ -183,16 +183,19 @@ checked exception) with:
   `DENIED`, `NOT_FOUND`, `AMBIGUOUS`, `NEEDS_UNLOCK`, `UNAVAILABLE`,
   `OFFLINE`, `TOKEN_EXPIRED`, `MALFORMED`, `TIMEOUT`, `RATE_LIMITED`,
   `UNSUPPORTED`, `INTERNAL`, plus `NOT_RUNNING` (no service found, or the
-  connection lost); `wireName()` is the protocol's name (`not_found`);
+  connection lost) and `SERVICE_UNTRUSTED` (what answers is not the user's
+  own service, see [Who answers](#who-answers)); `wireName()` is the
+  protocol's name (`not_found`);
 - `getMessage()`, for people; never a value, token or key;
 - `details()` (`reason`, `candidates`, `retryAfterMs`, ...) and the shortcut
   `reason()`.
 
 A call the program gets wrong (a `getMany` of no references) is an
 `IllegalArgumentException`. An unknown kind from a later service is
-`INTERNAL`, and so is a service that breaks the protocol (an answer frame
-over 1 MiB, an unknown frame type or a malformed payload closes the
-connection). `DENIED`, `AMBIGUOUS` and `NOT_FOUND` are never retried;
+`INTERNAL`, and so are `not_running` and `service_untrusted` from a
+service (no service sends them) and a service that breaks the protocol (an
+answer frame over 1 MiB, an unknown frame type or a malformed payload
+closes the connection). `DENIED`, `AMBIGUOUS` and `NOT_FOUND` are never retried;
 `RATE_LIMITED` is waited out only with `waitOnRateLimit()`.
 
 ## Configuration
@@ -214,6 +217,44 @@ The library looks for the service in the runtime directory of the OS user:
 - On Windows the client token is re-read at every connect, because it
   changes with every service start.
 - Pass `environment` to look elsewhere than the process's environment.
+
+### Who answers
+
+Before it sends anything, `hello` included, the client checks that what
+answers is its user's own service (protocol.md 3.3):
+
+- **Linux, macOS, the files**: the runtime directory and `client.sock`
+  are a directory and a socket themselves (no link), the user's, and
+  closed to group and others. They are read with
+  `Files.readAttributes(path, "unix:mode,uid", NOFOLLOW_LINKS)` and
+  compared with the process's uid (`UnixSystem` of the JDK module
+  `jdk.security.auth`).
+- **Linux, macOS, the peer**: the process answering runs as the user,
+  read with `SO_PEERCRED` of `jdk.net.ExtendedSocketOptions`
+  (`LOCAL_PEERCRED` on macOS).
+- **Windows, the peer**: the process owning the service's end of the
+  localhost connection runs as the user: `netstat -ano -p TCP` names its
+  PID, `tasklist /V` its user, compared without case with `whoami`.
+
+- Java 16 has no foreign-function call, so on Windows the client runs the
+  OS's own tools (from `System32`, no shell, 10 s each). Each connection
+  runs `netstat` and `tasklist /V` (the slow one, often several hundred
+  milliseconds), the first also `whoami`; a `SecretsClient` connects once
+  and keeps its connection.
+- A check that fails closes the connection before a byte is sent and
+  throws `SERVICE_UNTRUSTED`, with `reason()` `owner` (another owner, a
+  link, no directory or socket, or unreadable), `mode` (open to group or
+  others) or `peer_user` (the process answering runs as another user, or
+  cannot be measured):
+
+  ```text
+  not this user's secrets service: the runtime directory is open to
+  others (mode 755) (/tmp/tsm-1000); nothing was sent
+  ```
+
+- A missing runtime directory or socket stays `NOT_RUNNING`. On a shared
+  host without `XDG_RUNTIME_DIR`, another user who made `/tmp/tsm-<uid>`
+  first cannot hand the program a value of his choosing.
 
 ## Further documentation
 
@@ -247,7 +288,7 @@ mvn -Prelease deploy              # signed and uploaded (server id central)
 
 ## Status
 
-Version 0.1.0, protocol version 1 with the features `binary` and `getFile`.
+Version 0.2.0, protocol version 1 with the features `binary` and `getFile`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames) and
 against a small service on a local socket; the conformance suite runs it

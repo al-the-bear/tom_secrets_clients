@@ -10,7 +10,9 @@ from typing import Any, Mapping, Optional
 
 class ErrorKind(str, enum.Enum):
     """What went wrong: the protocol's kinds plus ``NOT_RUNNING``, which the
-    library reports when it finds no service or loses the connection."""
+    library reports when it finds no service or loses the connection, and
+    ``SERVICE_UNTRUSTED``, which it reports when what answers in the
+    service's place is not the user's own (protocol.md 3.3)."""
 
     LOCKED = "locked"
     DENIED = "denied"
@@ -26,13 +28,17 @@ class ErrorKind(str, enum.Enum):
     UNSUPPORTED = "unsupported"
     INTERNAL = "internal"
     NOT_RUNNING = "not_running"
+    SERVICE_UNTRUSTED = "service_untrusted"
 
     @classmethod
     def from_wire(cls, kind: Any) -> "ErrorKind":
         """The kind an ``error`` message names: an unknown kind (from a later
-        service) is ``INTERNAL``; ``not_running`` is never the service's to
-        send."""
-        if isinstance(kind, str) and kind != cls.NOT_RUNNING.value:
+        service) is ``INTERNAL``; ``not_running`` and ``service_untrusted``
+        are never the service's to send, and are ``INTERNAL`` too."""
+        if isinstance(kind, str) and kind not in (
+            cls.NOT_RUNNING.value,
+            cls.SERVICE_UNTRUSTED.value,
+        ):
             try:
                 return cls(kind)
             except ValueError:

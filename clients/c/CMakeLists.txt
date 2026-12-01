@@ -4,7 +4,7 @@
 # The C client of the Tom Secrets Manager: the static library tsm (target
 # tsm::tsm), its tests (ctest) and, as a subproject, nothing else.
 cmake_minimum_required(VERSION 3.16)
-project(tom_secrets_client_c VERSION 0.2.0 LANGUAGES C)
+project(tom_secrets_client_c VERSION 0.3.0 LANGUAGES C)
 
 option(TSM_WERROR "Treat warnings as errors" OFF)
 option(TSM_BUILD_TESTS "Build the tests" ${PROJECT_IS_TOP_LEVEL})
@@ -14,6 +14,7 @@ add_library(tsm STATIC
   src/discovery.c
   src/frames.c
   src/json.c
+  src/peer_check.c
   src/platform.c
   src/reference.c
   src/util.c
@@ -25,7 +26,8 @@ target_include_directories(tsm
 set_target_properties(tsm PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 
 if(WIN32)
-  target_link_libraries(tsm PUBLIC ws2_32)
+  # Who answers (protocol.md 3.3): the TCP table and the process token.
+  target_link_libraries(tsm PUBLIC ws2_32 iphlpapi advapi32)
   target_compile_definitions(tsm PRIVATE WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
 else()
   find_package(Threads REQUIRED)

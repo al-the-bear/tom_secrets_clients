@@ -30,6 +30,8 @@
   - [TomSecretsLocation](#tomsecretslocation)
   - [TomSecretsEndpoints](#tomsecretsendpoints)
   - [TomSecretsNoRuntimeDirectory](#tomsecretsnoruntimedirectory)
+  - [TomSecretsClientInspector](#tomsecretsclientinspector)
+  - [TomSecretsSystemClientInspector](#tomsecretssystemclientinspector)
   - [TomSecretsFrame](#tomsecretsframe)
   - [TomSecretsFrameReader](#tomsecretsframereader)
   - [TomSecretsFrameException](#tomsecretsframeexception)
@@ -107,6 +109,7 @@ TomSecretsClient({
   Map<String, String>? environment,
   String? operatingSystem,
   Duration connectTimeout = const Duration(seconds: 10),
+  TomSecretsClientInspector? inspector,
 })
 ```
 
@@ -116,6 +119,9 @@ TomSecretsClient({
   every `hello`.
 - `environment`, `operatingSystem`: where the service is looked for
   (default the process's).
+- `inspector`: what the client measures of the endpoint before it sends
+  anything (protocol.md 3.3); default this OS's. For tests that run another
+  OS's layout.
 
 #### Static Properties
 
@@ -127,7 +133,7 @@ TomSecretsClient({
 
 | Method | Return Type | Description |
 | --- | --- | --- |
-| `connect({String? clientName, String? clientToken, Map<String, String>? environment, String? operatingSystem, Duration connectTimeout})` | `Future<TomSecretsClient>` | Creates a client and connects it, so a missing service shows at once (`notRunning`) |
+| `connect({String? clientName, String? clientToken, Map<String, String>? environment, String? operatingSystem, Duration connectTimeout, TomSecretsClientInspector? inspector})` | `Future<TomSecretsClient>` | Creates a client and connects it, so a missing service shows at once (`notRunning`) |
 
 #### Properties
 
@@ -723,6 +729,40 @@ const TomSecretsNoRuntimeDirectory(String reason)
 
 ---
 
+### TomSecretsClientInspector
+
+What a client measures of the endpoint it is about to use (protocol.md
+3.3). `TomSecretsSystemClientInspector` is the default; a test replaces it.
+
+**Abstract interface class.**
+
+#### Methods
+
+| Method | Return Type | Description |
+| --- | --- | --- |
+| `exists(String path)` | `bool` | Whether the path exists (a link counts, whatever it points to) |
+| `lstat(String path)` | `TomSecretsFileFacts?` | The facts of the path itself (`owner`, `mode`, `type`), or null when it cannot be read |
+| `ownUser()` | `Object?` | This process's OS user (a number, or a SID string on Windows) |
+| `peerUser(Socket socket)` | `Object?` | The OS user of the process at the other end of the connection, or null |
+
+---
+
+### TomSecretsSystemClientInspector
+
+The inspector of this OS: `lstat` through the C library, `SO_PEERCRED`
+(Linux), `LOCAL_PEERCRED` (macOS), the owner of the TCP connection's other
+end and its token's SID (Windows).
+
+**Implements:** `TomSecretsClientInspector`
+
+#### Constructors
+
+```dart
+const TomSecretsSystemClientInspector()
+```
+
+---
+
 ### TomSecretsFrame
 
 One frame read from a connection.
@@ -799,7 +839,8 @@ TomSecretsFrameException(String message)
 
 ### TomSecretsErrorKind
 
-What went wrong: the protocol's error kinds plus `notRunning`.
+What went wrong: the protocol's error kinds plus `notRunning` and
+`serviceUntrusted`.
 
 #### Values
 
@@ -818,7 +859,8 @@ What went wrong: the protocol's error kinds plus `notRunning`.
 | `rateLimited` | The identity is held back (`details['retryAfterMs']`) |
 | `unsupported` | An unknown request or protocol, or a feature the service does not offer |
 | `internal` | A failure of the service, a service that broke the protocol, or an unknown kind |
-| `notRunning` | No service: no socket or port file, an unreadable port file, a refused or dropped connection; sent by nobody |
+| `notRunning` | No service: no runtime directory, no socket or port file, an unreadable port file, a refused or dropped connection; sent by nobody |
+| `serviceUntrusted` | Something not this user's own is where the service would be (protocol.md 3.3; `details['reason']` `owner`, `mode`, `peer_user`); nothing was sent; sent by nobody |
 
 #### Properties
 

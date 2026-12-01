@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.0
+
+- Who answers (protocol.md 3.3): before it sends anything, `hello`
+  included, the client checks on Linux and macOS that the runtime directory
+  and `client.sock` themselves (no link followed) belong to the process's
+  uid and give group and others nothing, and once connected that the
+  process answering runs as the same user (`SO_PEERCRED` on Linux,
+  `LOCAL_PEERCRED` on macOS, on Windows the owner of the TCP connection's
+  other end and its token's user SID). The standard library only.
+- The error kind `KindServiceUntrusted` with `Reason()` `owner`, `mode` or
+  `peer_user` (`ReasonOwner`, `ReasonMode`, `ReasonPeerUser`); a service
+  that sends it is `KindInternal`.
+- `WithInspector`, `Inspector`, `SystemInspector` and `FileFacts`: the
+  measuring, replaceable in tests.
+
 ## 0.1.0
 
 - The client endpoint of the Tom Secrets Manager protocol, version 1, for

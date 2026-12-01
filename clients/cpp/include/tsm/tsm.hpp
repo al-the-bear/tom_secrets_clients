@@ -45,8 +45,10 @@ inline constexpr std::size_t max_get_many = TSM_MAX_GET_MANY;
 inline constexpr const char *default_field = TSM_DEFAULT_FIELD;
 
 /// What went wrong: the protocol's kinds (protocol.md section 10),
-/// NotRunning (no service found, or the connection lost), and the library's
-/// own InvalidArgument and NoMemory.
+/// NotRunning (no service found, or the connection lost), ServiceUntrusted
+/// (what answers is not this user's service: reason() "owner", "mode" or
+/// "peer_user", protocol.md 3.3; nothing was sent), and the library's own
+/// InvalidArgument and NoMemory.
 enum class ErrorKind {
     Locked = TSM_ERR_LOCKED,
     Denied = TSM_ERR_DENIED,
@@ -64,6 +66,7 @@ enum class ErrorKind {
     NotRunning = TSM_ERR_NOT_RUNNING,
     InvalidArgument = TSM_ERR_INVALID_ARGUMENT,
     NoMemory = TSM_ERR_NO_MEMORY,
+    ServiceUntrusted = TSM_ERR_SERVICE_UNTRUSTED,
 };
 
 /// The protocol's name of a kind ("not_found").

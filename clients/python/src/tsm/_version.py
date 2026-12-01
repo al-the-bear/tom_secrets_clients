@@ -2,4 +2,4 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """The library's version, sent in `hello`."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

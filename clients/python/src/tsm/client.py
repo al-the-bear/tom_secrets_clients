@@ -18,7 +18,7 @@ import os
 import threading
 from typing import Any, Coroutine, List, Mapping, Optional, Sequence, TypeVar
 
-from . import aio
+from . import aio, trust
 from .value import (
     ProgressCallback,
     SecretFile,
@@ -43,6 +43,7 @@ class Client:
         environment: Optional[Mapping[str, str]] = None,
         operating_system: Optional[str] = None,
         connect_timeout: float = 10.0,
+        inspector: Optional[trust.Inspector] = None,
     ) -> None:
         self._options = dict(
             client_name=client_name,
@@ -50,6 +51,7 @@ class Client:
             environment=environment,
             operating_system=operating_system,
             connect_timeout=connect_timeout,
+            inspector=inspector,
         )
         self._lock = threading.Lock()
         self._pid = -1

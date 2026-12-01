@@ -4,9 +4,11 @@
  *
  * The library's tests (ctest; run from the module's folder): every vector
  * of protocol/vectors/ that a client computes (references, discovery, port
- * files, frames), JSON, values, SHA-256, times, and the client against a
- * small service on a Unix socket (not on Windows). The full behaviour is the
- * conformance suite's. Exits 1 when a check fails.
+ * files, frames), JSON, values, SHA-256, times, who answers (3.3) on
+ * recorded facts, and the client against a small service on a Unix socket
+ * (not on Windows), its runtime directory and socket checked as they are.
+ * The full behaviour is the conformance suite's. Exits 1 when a check
+ * fails.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -431,8 +433,78 @@ static void test_algorithms(void) {
           "times refused");
     CHECK(tsm_error_kind_from_wire("brand_new") == TSM_ERR_INTERNAL &&
               tsm_error_kind_from_wire("not_running") == TSM_ERR_INTERNAL &&
+              tsm_error_kind_from_wire("service_untrusted") == TSM_ERR_INTERNAL &&
               tsm_error_kind_from_wire("denied") == TSM_ERR_DENIED,
           "kinds from the wire");
+}
+
+/* Who answers (protocol.md 3.3), on recorded facts: the judgement of the
+ * runtime directory and client.sock, the Windows TCP row of the service's
+ * end of a connection, and the error. */
+static void test_trust_facts(void) {
+    tsm_file_facts dir = {501, 0700, TSM_FILE_DIRECTORY};
+    tsm_file_facts f;
+    char why[200];
+    const char *reason;
+    static const tsm_tcp_row rows[] = {
+        /* the client's own end: local is the client's port */
+        {50123, 49000, 1, 1, 400},
+        /* the service's end of another client's connection */
+        {49000, 50999, 1, 1, 300},
+        /* the service's end of this connection */
+        {49000, 50123, 1, 1, 200},
+    };
+    static const tsm_tcp_row not_loopback[] = {{49000, 50123, 0, 1, 200}};
+    static const tsm_tcp_row twice[] = {{49000, 50123, 1, 1, 200}, {49000, 50123, 1, 1, 201}};
+
+    CHECK(tsm_judge_file("runtime directory", &dir, TSM_FILE_DIRECTORY, 501, why, sizeof why) == NULL,
+          "own directory 0700");
+    f = dir;
+    f.mode = 0755;
+    reason = tsm_judge_file("runtime directory", &f, TSM_FILE_DIRECTORY, 501, why, sizeof why);
+    CHECK(reason && !strcmp(reason, "mode") && strstr(why, "mode 755"), "directory 0755: %s", why);
+    f.mode = 0750;
+    reason = tsm_judge_file("runtime directory", &f, TSM_FILE_DIRECTORY, 501, why, sizeof why);
+    CHECK(reason && !strcmp(reason, "mode"), "directory 0750");
+    f.mode = 0701;
+    reason = tsm_judge_file("runtime directory", &f, TSM_FILE_DIRECTORY, 501, why, sizeof why);
+    CHECK(reason && !strcmp(reason, "mode"), "directory 0701");
+    f = dir;
+    f.owner = 0;
+    reason = tsm_judge_file("runtime directory", &f, TSM_FILE_DIRECTORY, 501, why, sizeof why);
+    CHECK(reason && !strcmp(reason, "owner") && strstr(why, "user 0"), "another owner: %s", why);
+    f = dir;
+    f.type = TSM_FILE_LINK;
+    f.mode = 0777;
+    reason = tsm_judge_file("runtime directory", &f, TSM_FILE_DIRECTORY, 501, why, sizeof why);
+    CHECK(reason && !strcmp(reason, "owner") && strstr(why, "link"), "a link: %s", why);
+    reason = tsm_judge_file("runtime directory", &dir, TSM_FILE_DIRECTORY, -1, why, sizeof why);
+    CHECK(reason && !strcmp(reason, "owner"), "own user unknown");
+    reason = tsm_judge_file("client socket", NULL, TSM_FILE_SOCKET, 501, why, sizeof why);
+    CHECK(reason && !strcmp(reason, "owner") && strstr(why, "cannot be read"), "unreadable");
+    f.owner = 501;
+    f.mode = 0600;
+    f.type = TSM_FILE_REGULAR;
+    reason = tsm_judge_file("client socket", &f, TSM_FILE_SOCKET, 501, why, sizeof why);
+    CHECK(reason && !strcmp(reason, "owner") && strstr(why, "no socket"), "a file for the socket: %s", why);
+    f.type = TSM_FILE_SOCKET;
+    CHECK(tsm_judge_file("client socket", &f, TSM_FILE_SOCKET, 501, why, sizeof why) == NULL, "own socket 0600");
+
+    CHECK(tsm_tcp_owner(rows, 3, 49000, 50123) == 200, "the service's row");
+    CHECK(tsm_tcp_owner(rows, 3, 49000, 50124) == -1, "no row");
+    CHECK(tsm_tcp_owner(rows, 0, 49000, 50123) == -1, "no table");
+    CHECK(tsm_tcp_owner(not_loopback, 1, 49000, 50123) == -1, "not loopback");
+    CHECK(tsm_tcp_owner(twice, 2, 49000, 50123) == -1, "two rows");
+
+    CHECK(tsm_untrusted("peer_user", "the process answering runs as user 0", NULL) == TSM_ERR_SERVICE_UNTRUSTED &&
+              tsm_last_error(NULL)->kind == TSM_ERR_SERVICE_UNTRUSTED &&
+              !strcmp(tsm_last_error(NULL)->reason, "peer_user") &&
+              strstr(tsm_last_error(NULL)->message, "nothing was sent"),
+          "the error: %s", tsm_last_error(NULL)->message);
+    CHECK(!strcmp(tsm_error_kind_name(TSM_ERR_SERVICE_UNTRUSTED), "service_untrusted") &&
+              !strcmp(tsm_error_kind_name(TSM_ERR_NO_MEMORY), "no_memory") && TSM_ERR_NO_MEMORY == 16 &&
+              TSM_ERR_SERVICE_UNTRUSTED == 17,
+          "kind name, codes unchanged");
 }
 
 static tsm_json *value_message(long long id, const char *value) {
@@ -711,7 +783,7 @@ static void accept_loop(void *arg) {
 
 /* The services of the run: static, as their detached threads may still be
  * ending when a test moves on. */
-static service services[4];
+static service services[8];
 
 static service *service_start(const char *features) {
     static int counter;
@@ -746,7 +818,9 @@ static service *service_start(const char *features) {
         exit(1);
     }
     memcpy(a.sun_path, s->path, strlen(s->path) + 1);
-    if (bind(s->listener, (struct sockaddr *)&a, sizeof a) != 0 || listen(s->listener, 16) != 0) {
+    /* The socket is the user's alone, as the service makes it (3.2). */
+    if (bind(s->listener, (struct sockaddr *)&a, sizeof a) != 0 || chmod(s->path, 0600) != 0 ||
+        listen(s->listener, 16) != 0) {
         printf("FAIL bind %s\n", s->path);
         exit(1);
     }
@@ -987,6 +1061,104 @@ static void test_passkeys(void) {
     tsm_client_free(c);
     service_stop(s);
 }
+
+static int service_count(service *s, int *connections) {
+    int hellos;
+    tsm_mutex_lock(&s->mu);
+    hellos = s->hellos;
+    *connections = s->peer_count;
+    tsm_mutex_unlock(&s->mu);
+    return hellos;
+}
+
+/* Who answers (protocol.md 3.3) against a real endpoint of this OS: the
+ * runtime directory and client.sock as lstat sees them, and the user of the
+ * process answering. */
+static void test_trust(void) {
+    service *s = service_start("[]");
+    tsm_client_options o = TSM_CLIENT_OPTIONS_INIT;
+    tsm_client *c = NULL;
+    tsm_file_facts f;
+    tsm_socket sock;
+    int connections, hellos;
+    char link[300], missing[300], file_dir[300], file_sock[320];
+    const tsm_error *e;
+
+    CHECK(tsm_lstat(s->dir, &f) == 0 && f.type == TSM_FILE_DIRECTORY && f.owner == (long long)getuid() &&
+              (f.mode & 077) == 0,
+          "lstat the directory");
+    CHECK(tsm_lstat(s->path, &f) == 0 && f.type == TSM_FILE_SOCKET && f.mode == 0600, "lstat the socket");
+    CHECK(tsm_check_client_files(s->dir, s->path) == TSM_OK, "own files: %s", tsm_last_error(NULL)->message);
+
+    /* The runtime directory open to others: refused, nothing sent. */
+    o.client_name = "unit-test";
+    chmod(s->dir, 0755);
+    o.runtime_dir = s->dir;
+    o.operating_system = "linux";
+    e = tsm_last_error(NULL);
+    CHECK(tsm_connect(&c, &o) == TSM_ERR_SERVICE_UNTRUSTED && c == NULL && e->reason &&
+              !strcmp(e->reason, "mode") && strstr(e->message, "nothing was sent"),
+          "directory 0755: %s", e->message);
+    hellos = service_count(s, &connections);
+    CHECK(hellos == 0 && connections == 0, "nothing sent: %d hellos, %d connections", hellos, connections);
+
+    /* 0700 again: it is used. */
+    chmod(s->dir, 0700);
+    CHECK(tsm_connect(&c, &o) == TSM_OK, "directory 0700: %s", tsm_last_error(NULL)->message);
+    tsm_client_free(c);
+    c = NULL;
+    hellos = service_count(s, &connections);
+    CHECK(hellos == 1, "one hello: %d", hellos);
+
+    /* client.sock open to others. */
+    chmod(s->path, 0666);
+    CHECK(tsm_connect(&c, &o) == TSM_ERR_SERVICE_UNTRUSTED && !strcmp(e->reason, "mode"), "socket 0666: %s",
+          e->message);
+    chmod(s->path, 0600);
+
+    /* The runtime directory reached through a link. */
+    snprintf(link, sizeof link, "%.250s-link", s->dir);
+    unlink(link);
+    CHECK(symlink(s->dir, link) == 0, "symlink");
+    o.runtime_dir = link;
+    CHECK(tsm_connect(&c, &o) == TSM_ERR_SERVICE_UNTRUSTED && !strcmp(e->reason, "owner") &&
+              strstr(e->message, "link"),
+          "a link: %s", e->message);
+    unlink(link);
+    hellos = service_count(s, &connections);
+    CHECK(hellos == 1 && connections == 1, "nothing more sent: %d hellos, %d connections", hellos, connections);
+
+    /* The peer of a connection to the socket this test serves is this
+     * user. */
+    CHECK(tsm_socket_connect_unix(s->path, &sock) == 0, "connect");
+    CHECK(tsm_socket_peer_uid(sock) == (long long)getuid(), "peer uid %lld", tsm_socket_peer_uid(sock));
+    CHECK(tsm_check_client_peer(sock, 0) == TSM_OK, "peer check: %s", tsm_last_error(NULL)->message);
+    tsm_socket_close(sock);
+
+    /* A missing directory or socket is not_running; a file for the socket
+     * is no socket. */
+    snprintf(missing, sizeof missing, "%.250s-none", s->dir);
+    o.runtime_dir = missing;
+    CHECK(tsm_connect(&c, &o) == TSM_ERR_NOT_RUNNING, "no directory");
+    snprintf(file_dir, sizeof file_dir, "%.250s-file", s->dir);
+    snprintf(file_sock, sizeof file_sock, "%s/client.sock", file_dir);
+    CHECK(mkdir(file_dir, 0700) == 0, "mkdir");
+    o.runtime_dir = file_dir;
+    CHECK(tsm_connect(&c, &o) == TSM_ERR_NOT_RUNNING, "no socket");
+    {
+        FILE *w = fopen(file_sock, "w");
+        if (w) {
+            fclose(w);
+        }
+        chmod(file_sock, 0600);
+    }
+    CHECK(tsm_connect(&c, &o) == TSM_ERR_SERVICE_UNTRUSTED && !strcmp(e->reason, "owner") &&
+              strstr(e->message, "no socket"),
+          "a file: %s", e->message);
+    unlink(file_sock);
+    rmdir(file_dir);
+    service_stop(s);
+}
 #endif
 
 int main(void) {
@@ -996,9 +1168,11 @@ int main(void) {
     test_json();
     test_algorithms();
     test_values();
+    test_trust_facts();
 #ifndef _WIN32
     test_client();
     test_passkeys();
+    test_trust();
 #endif
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;

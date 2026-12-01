@@ -32,7 +32,7 @@ or fetch a release by its tag (CMake 3.18 or later):
 include(FetchContent)
 FetchContent_Declare(tsm_cpp
   GIT_REPOSITORY https://github.com/al-the-bear/tom_secrets_clients.git
-  GIT_TAG clients/cpp/v0.1.0
+  GIT_TAG clients/cpp/v0.2.0
   SOURCE_SUBDIR clients/cpp)
 FetchContent_MakeAvailable(tsm_cpp)
 target_link_libraries(my_program PRIVATE tsm::cpp)
@@ -163,18 +163,45 @@ Every failure is a `tsm::Error` (a `std::runtime_error`) with:
 - `kind()`, an `ErrorKind`: the protocol's kinds `Locked`, `Denied`,
   `NotFound`, `Ambiguous`, `NeedsUnlock`, `Unavailable`, `Offline`,
   `TokenExpired`, `Malformed`, `Timeout`, `RateLimited`, `Unsupported`,
-  `Internal`, plus `NotRunning` (no service found, or the connection lost)
-  and the library's own `InvalidArgument` and `NoMemory`; `to_string(kind)`
-  gives the protocol's name (`not_found`);
+  `Internal`, plus `NotRunning` (no service found, or the connection
+  lost), `ServiceUntrusted` (what answers is not this user's service; see
+  [Who answers](#who-answers)) and the library's own `InvalidArgument` and
+  `NoMemory`; `to_string(kind)` gives the protocol's name (`not_found`);
 - `what()`, for people; never a value, token or key;
 - `reason()` (details.reason) and `retry_after()` (a rate limit's
   `retryAfterMs`).
 
-An unknown kind from a later service is `Internal`, and so is a service that
+An unknown kind from a later service is `Internal`, and so are
+`not_running` and `service_untrusted` sent by a service, and a service that
 breaks the protocol. `Denied`, `Ambiguous` and `NotFound` are never retried;
 `RateLimited` is waited out only with `wait_on_rate_limit`. Where the service
 is looked for (`TSM_RUNTIME_DIR`, the runtime directories, the Windows port
 and token) is the C client's: see its [README](../c/README.md#configuration).
+
+## Who answers
+
+Before it sends anything, `hello` included, the C client underneath checks
+that the endpoint is the user's own (protocol.md 3.3): on Linux and macOS
+the runtime directory and `client.sock` with `lstat` (a directory and a
+socket themselves, the user's, mode 0700 and 0600), and once connected the
+user of the process answering (`SO_PEERCRED` on Linux, `getpeereid` on
+macOS; on Windows the owner of the service's end of the TCP connection and
+its token's user SID). A check that fails throws a `tsm::Error` of kind
+`ServiceUntrusted`, `reason()` `owner`, `mode` or `peer_user`, and a
+`what()` that says what is wrong and that nothing was sent:
+
+```cpp
+try {
+    auto c = tsm::Client::connect();
+} catch (const tsm::Error &e) {
+    if (e.kind() == tsm::ErrorKind::ServiceUntrusted) {
+        // not a stopped service: something else sits in its place
+        std::cerr << e.what() << " [" << e.reason().value_or("") << "]\n";
+    }
+}
+```
+
+How each check is made is the [C client's](../c/README.md#who-answers).
 
 ## Further documentation
 
@@ -200,12 +227,14 @@ one of them is compiled as C++20 to check the designated-initializer call.
 
 ## Status
 
-Version 0.1.0, over the C client in this repository (0.2.0; the release tag
-`clients/cpp/v0.1.0` pairs with `clients/c/v0.1.0`) (protocol version 1, features
-`binary` and `getFile`). The tests check the reference vectors through
+Version 0.2.0, over the C client in this repository (0.3.0; the release
+tag `clients/cpp/v0.2.0` pairs with `clients/c/v0.3.0`) (protocol version
+1, features `binary` and `getFile`); it checks who answers before it sends
+anything. The tests check the reference vectors through
 `tsm::Reference`, the error mapping, and the client against a small service
 on a local socket (values, `get_many`, `get_file`, progress, rate limits,
-moves, concurrency); they also pass under AddressSanitizer, UBSan and
+moves, concurrency, a runtime directory open to others refused with
+nothing sent); they also pass under AddressSanitizer, UBSan and
 ThreadSanitizer. The conformance suite runs it against the fake service.
 It builds with warnings as errors and passes its tests and every
 conformance table on macOS (Apple clang), Linux (gcc 13 and clang 18) and

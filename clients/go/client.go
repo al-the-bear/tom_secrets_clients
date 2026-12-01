@@ -25,7 +25,7 @@ const (
 	// MaxGetMany is the most references one GetMany carries.
 	MaxGetMany = 256
 	// ClientVersion is this library's version, sent in hello.
-	ClientVersion = "0.1.0"
+	ClientVersion = "0.2.0"
 )
 
 // ClientFeatures are the optional features (section 8) this library takes:
@@ -59,6 +59,7 @@ type clientOptions struct {
 	environment     map[string]string
 	operatingSystem string
 	connectTimeout  time.Duration
+	inspector       Inspector
 }
 
 // Option configures a [Client].
@@ -169,6 +170,9 @@ func New(options ...Option) *Client {
 	}
 	if o.operatingSystem == "" {
 		o.operatingSystem = CurrentOperatingSystem()
+	}
+	if o.inspector == nil {
+		o.inspector = SystemInspector()
 	}
 	return &Client{opts: o}
 }
@@ -490,8 +494,10 @@ func (c *Client) connect(ctx context.Context) (*connection, error) {
 		token = stripLineEnd(raw)
 		netConn, err = dialer.DialContext(dialCtx, "tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 	} else {
-		if _, statErr := os.Stat(location.ClientSocket); statErr != nil {
-			return nil, notRunning("no client.sock in " + location.Directory)
+		// Who answers (protocol.md 3.3): the directory and the socket are
+		// this user's alone, before anything is opened.
+		if e := checkClientFiles(location, o.inspector); e != nil {
+			return nil, e
 		}
 		netConn, err = dialer.DialContext(dialCtx, "unix", location.ClientSocket)
 	}
@@ -503,6 +509,11 @@ func (c *Client) connect(ctx context.Context) (*connection, error) {
 			return nil, notRunning("the connection timed out")
 		}
 		return nil, notRunning("the connection was refused")
+	}
+	// ... and the process answering runs as this user, before hello.
+	if e := checkClientPeer(netConn, o.inspector); e != nil {
+		netConn.Close()
+		return nil, e
 	}
 	conn := newConnection(netConn)
 	hello := message{

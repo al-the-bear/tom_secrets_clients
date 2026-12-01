@@ -64,6 +64,31 @@ void main() {
       expect(utf8.decode(base64.decode(r.text)), 'demo-api-token');
     });
 
+    test('a runtime directory that is not this user\'s alone is not '
+        'used: get and run exit 12 with what is wrong and what to do, '
+        'and send nothing (protocol.md 3.3)', () async {
+      await running();
+      final dir = demo.runtime.directory;
+      Process.runSync('chmod', ['755', dir]);
+      addTearDown(() => Process.runSync('chmod', ['700', dir]));
+      for (final args in [
+        ['get', 'primary/Db/Main'],
+        ['run', '--map', 'DB=primary/Db/Main', '--', 'true'],
+      ]) {
+        final r = await demo.tsm(args);
+        expect(r.code, 12, reason: '$args: $r');
+        expect(r.out, isEmpty);
+        expect(r.err, contains('tsm: service_untrusted: '));
+        expect(r.err, contains('the runtime directory is open to others'));
+        expect(r.err, contains('reason mode'));
+        expect(r.err, contains('Nothing was sent'));
+        expect(r.err, contains('chmod 700'));
+      }
+      Process.runSync('chmod', ['700', dir]);
+      final r = await demo.tsm(['get', 'primary/Db/Main']);
+      expect(r.text, 'demo-db-pw');
+    }, testOn: '!windows');
+
     test('the exit codes tell the cases apart', () async {
       var r = await demo.tsm(['get', 'primary/Db/Main']);
       expect(r.code, 3, reason: 'not_running');
