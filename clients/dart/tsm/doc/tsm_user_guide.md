@@ -1214,7 +1214,8 @@ On Windows it stops and removes the user's service, takes its account's
 right back, gives the runtime directory back to the user alone and removes
 the account's profile (Windows keeps that loaded until it restarts, and
 `tsm` says so; it holds no secret); with the last user the programs and
-the record go too.
+the record go too, and `%ProgramData%\Tom Secrets Manager` when nothing is
+left in it.
 
 ## Keys, GitHub and the history
 

@@ -363,6 +363,19 @@ List<TsmInstallStep> tsmWindowsSystemUninstallPlan({
         },
         optional: true,
       ),
+      TsmInstallStep.action(
+        'remove the install\'s folder when nothing is left in it',
+        'remove $folder\\logs and $folder when empty',
+        () async {
+          // A user's data folder or log kept (no --purge) stays, and so
+          // does the folder holding it.
+          for (final path in ['$folder\\logs', folder]) {
+            final dir = Directory(path);
+            if (dir.existsSync() && dir.listSync().isEmpty) dir.deleteSync();
+          }
+        },
+        optional: true,
+      ),
     ] else
       TsmInstallStep.write(
         'write the record without ${entry.name}',

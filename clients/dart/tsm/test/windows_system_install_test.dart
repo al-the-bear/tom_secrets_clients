@@ -239,6 +239,11 @@ void main() {
       environment: _env,
     ).map((s) => s.toString()).toList();
     expect(purged, contains('remove ${entry.dataDirectory}'));
+    expect(
+      purged.last,
+      r'remove C:\ProgramData\Tom Secrets Manager\logs and '
+      r'C:\ProgramData\Tom Secrets Manager when empty',
+    );
     final shared = tsmWindowsSystemUninstallPlan(
       entry: entry,
       install: TomSecretsSystemInstall(

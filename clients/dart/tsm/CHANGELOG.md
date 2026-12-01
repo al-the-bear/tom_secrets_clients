@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.25
+
+- `tsm uninstall --system` on Windows removes `%ProgramData%\Tom Secrets
+  Manager` with the last user when nothing is left in it (a data folder or
+  log kept without `--purge` stays).
+
 ## 0.2.24
 
 - The Windows system install: `tsm install --system [--user NAME]` and
