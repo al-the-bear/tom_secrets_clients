@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-/// `tsm install --system` and `tsm uninstall --system` on Linux (tsm_d11):
+/// `tsm install --system` and `tsm uninstall --system` on Linux:
 /// the service installed for every user of a shared server, root's and
 /// set-group-ID to `tsm-identity`, which alone reaches the directory of the
 /// identity keys. The steps are plain commands, listed before they run, so

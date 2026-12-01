@@ -1445,7 +1445,7 @@ Future<int> tsmKubeCredential(TsmContext c, TsmArgs a) async {
 }
 
 /// [name] in the folder of tsm's executable, or null when tsm runs from
-/// its source (nothing beside the Dart VM is used, tsm_d23).
+/// its source (nothing beside the Dart VM is used).
 String? _beside(TsmContext c, String name) =>
     switch (c.io.executableDirectory) {
       final dir? => '$dir${Platform.pathSeparator}$name',
@@ -1453,7 +1453,7 @@ String? _beside(TsmContext c, String name) =>
     };
 
 /// `tsm install --system [--service EXE] [--plan]`: installs the service
-/// for every user of this Linux machine (tsm_d11): root's and
+/// for every user of this Linux machine: root's and
 /// set-group-ID to `tsm-identity`, which alone reaches the identity keys.
 /// Run as root. `--plan` lists the steps and changes nothing.
 Future<int> tsmInstall(TsmContext c, TsmArgs a) async {
@@ -1564,7 +1564,7 @@ Future<int> _runSystemSteps(
 }
 
 /// `tsm install [--service EXE] [--app EXE] [--no-login] [--plan]`: the
-/// service installed on its own for this user (tsm_d12), started at login.
+/// service installed on its own for this user, started at login.
 Future<int> _userInstall(TsmContext c, TsmArgs a) async {
   final env = c.io.environment;
   final os = Platform.operatingSystem;

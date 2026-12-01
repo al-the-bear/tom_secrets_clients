@@ -322,7 +322,7 @@ final class TsmContext {
       io.err.writeln('tsm: $tomSecretsKeyChangedAdvice');
     }
     // A service installed on its own admits its own tsm and the programs
-    // its record names (tsm_d12): another copy of tsm is told which to use.
+    // its record names: another copy of tsm is told which to use.
     if (kind == 'denied' && details['reason'] == 'wrong_executable') {
       final installed = io.userInstall();
       if (installed != null) {

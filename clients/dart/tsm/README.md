@@ -135,7 +135,8 @@ About `run`:
 | --- | --- |
 | `pair [<host:port>] <code> [--relay RELAY [--token-env VAR] [--relay-api URL]] [--device NAME] [--device-key MODE] [--link ADDRESS:PORT] [--service EXE]` | Sets this machine up by pairing with a machine whose Pairing screen shows the address and the code; then asks for the master password, starts the service and unlocks it. With `--relay` the pairing goes through that relay (after the address, or alone): a GitHub repository (`github:OWNER/REPO`, with this machine's own token read from the variable `--token-env` names), a relay server (`tsm:URL`, its instance token optional) or a magic-wormhole server (`wormhole:URL`, no token). |
 | `start [--unlock] [--bootstrap FILE] [--service EXE] [--key-file F]` | Starts the service (prints `started`, or `already running`); with `--unlock` it unlocks it too. |
-| `unlock [--key-file F]` | Unlocks with the master password; `--key-file` gives the primary vault's key file when this machine's keychain does not hold it. |
+| `unlock [--key-file F]` | Unlocks with the master password; `--key-file` gives the primary vault's key file when this machine's keychain does not hold it. Without GitHub and without a copy of the primary vault on this machine the unlock is refused (`offline` or `token_expired`, reason `no_copy`). |
+| `trust [<words> \| --list \| --remove [--host H]]` | Shows the identity the service presents; with its eight words (or its fingerprint, or a file holding its key) pins it; `--list` lists the pins, `--remove` removes this machine's (with `--host` every pin of that host). |
 | `lock` | Locks: drops every secret from memory. |
 | `stop` | Locks and stops the service, waits until it is gone (its `service.json` removed, at most 10 seconds), and removes its admin key from the keychain. |
 | `reload` | Fetches every store now. |
@@ -177,7 +178,7 @@ reachable`, `token expired: enter a new one`) and flags a copy older than
 | --- | --- |
 | `install [--app EXE] [--no-login] [--service EXE] [--plan]` | Installs the service on its own for you (macOS, Linux, Windows): the tools copied into your install folder, started there at login (a LaunchAgent, a systemd user unit, the Run key), so it keeps running when the app quits, is ended or is updated; `--app` names a manager app it admits. |
 | `uninstall [--plan]` | Removes your install and its start at login (on Windows stop the service first). |
-| `install --system [--service EXE] [--plan]` | As root: installs the service for every user, root's and set-group-ID to `tsm-identity`, which alone reaches each user's identity key (`/var/lib/tom-secrets-manager/identity`); `--plan` lists the commands and changes nothing. |
+| `install --system [--service EXE] [--plan]` | On Linux, as root (`sudo tsm install --system`): installs the service for every user, root's and set-group-ID to `tsm-identity`, which alone reaches each user's identity key (`/var/lib/tom-secrets-manager/identity`); `--plan` lists the commands and changes nothing. |
 | `uninstall --system [--purge] [--plan]` | As root: removes it; the identity keys stay unless `--purge`. |
 
 The system-installed service runs as the user who starts it, drops the group
@@ -200,11 +201,11 @@ The user's other programs cannot read the key or the service's memory.
 `approve-code` and `allow` run only on a device whose manager app has
 switched command-line approvals on.
 
-### Vault repositories
+### Device settings and vault repositories
 
 | Command | What it does |
 | --- | --- |
-| `settings [get [key]]`, `settings set key=value ...` | Prints this machine's device settings; changes them after asking for the master password. |
+| `settings [get [key]] [--json]`, `settings set key=value ...` | Prints this machine's device settings; changes them after asking for the master password (for example `offlineCache=true`, which keeps the last fetched file of each `github:` vault on this machine; off by default: the vaults are held in memory only). |
 | `compact <owner/name>` | Cuts the history of a `github:` vault repository now, keeping the repository's own retention. |
 
 ### GitHub sign-in
@@ -273,7 +274,7 @@ code 13). The checks are run by the service executable beside `tsm`.
 | 9 | `timeout` or `rate_limited` |
 | 10 | `unsupported` |
 | 11 | `internal`, `needs_unlock`, `unavailable`, `offline`, `token_expired` |
-| 12 | `service_untrusted`: the admin endpoint is not this user's service, or is not pinned yet; nothing was sent |
+| 12 | `service_untrusted`: the admin endpoint is not this user's service, or its identity key is unpinned; nothing was sent |
 | 13 | `service_key_changed`: the service presents another identity key than the one pinned; nothing was sent |
 
 Values and listings go to standard output only. Messages, prompts and progress
@@ -286,10 +287,13 @@ stores the service named.
 | --- | --- |
 | `TSM_RUNTIME_DIR` | The runtime directory, where the service's endpoints are (containers, tests). Default: `$XDG_RUNTIME_DIR/tsm/` on Linux, `$TMPDIR/tsm/` on macOS, else `/tmp/tsm-<uid>/`; on Windows `%LOCALAPPDATA%\TomSecretsManager\run\`. |
 | `TSM_DATA_DIR` | The data directory, which holds `bootstrap.yaml`. Default: `~/Library/Application Support/TomSecretsManager` on macOS, `%LOCALAPPDATA%\TomSecretsManager` on Windows, `$XDG_DATA_HOME/tom-secrets-manager` (else `~/.local/share/tom-secrets-manager`) elsewhere. |
+| `TSM_CONFIG_DIR` | The folder of the pin file `services`, the service identities `tsm` trusts. Default: `$XDG_CONFIG_HOME/tsm` (else `~/.config/tsm`); on Windows `%APPDATA%\tsm`. |
 | `TSM_SERVICE` | The service executable `start` and `pair` run, unless `--service` names one. Default: `tom_secrets_service` beside `tsm`. |
 
 `tsm` and the service must agree on the runtime directory: set
-`TSM_RUNTIME_DIR` for both or for neither.
+`TSM_RUNTIME_DIR` for both or for neither. The data directory is the
+user's alone (mode 0700; on Windows an ACL for the user and SYSTEM): a
+looser one is tightened, one another user owns is refused.
 
 Every variable, file and setting of the product is in the
 [configuration reference](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/configuration.md).
@@ -354,7 +358,7 @@ TSM_UPDATE_TRANSCRIPTS=1 dart test test/transcripts_test.dart
 
 ## Status
 
-Version 0.2.15. The unit suite runs `tsm` against the service in-process; the
+Version 0.2.22. The unit suite runs `tsm` against the service in-process; the
 integration suite (tag `integration`) runs the built service binary and is
 left out of the default test run.
 

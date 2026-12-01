@@ -159,7 +159,16 @@ void main() {
           .map((m) => m[1]!)
           .where((k) => !const {'or'}.contains(k))
           .toSet();
-      expect(kinds, containsAll(['usage', 'not_running', 'token_expired']));
+      expect(
+        kinds,
+        containsAll([
+          'usage',
+          'not_running',
+          'token_expired',
+          'service_untrusted',
+          'service_key_changed',
+        ]),
+      );
       final section = sections['## Exit codes and troubleshooting']!;
       for (final kind in kinds) {
         expect(section, contains(kind), reason: kind);

@@ -294,14 +294,26 @@ message('claim', 'admin', 'a2s', 'A',
         client=ref('clientInfo'), features=ADMIN_FEATURES)
 message('claimed', 'admin', 's2a', 'A', 'The new admin key after a successful claim.',
         ['adminKey'], adminKey=ref('base64_32'))
-message('ok', 'admin', 's2a', 'A', 'An admin request succeeded and has nothing to return.',
+message('ok', 'admin', 's2a', 'A', 'An admin request succeeded; the members its request '
+        'names in section 6.3 come with it, else nothing.',
         ['id'], also=['link'], id=ref('id'),
-        revision={'description': 'save only: the revision the file has now (section 6.4).',
-                  'type': 'string'},
+        revision={'description': 'save, vault.move, vault.add, vault.create, '
+                  'vault.recipients.set, history.resolve: the revision the file has now '
+                  '(section 6.4).', 'type': 'string'},
         merged={'description': 'save only: the app\'s copy was merged with what was there; '
                 'the app reads the file again (section 6.4).', 'const': True},
         pending={'description': 'save only: the remote could not take the file and it waits '
-                 'in memory as a change not written (section 6.4).', 'const': True})
+                 'in memory as a change not written (section 6.4).', 'const': True},
+        store={'description': 'vault.add, vault.create: the store listed (section 6.3).',
+               **ref('storeName')},
+        location={'description': 'vault.move, vault.add, vault.create: the vault\'s locator '
+                  'now (section 6.3).', 'type': 'string'},
+        name={'description': '[C] inbox.put: the package name, <date>-<random>.age '
+              '(section 6.4).', 'type': 'string'},
+        conflicts={'description': 'history.resolve: the conflict records the merge wrote '
+                   '(section 6.3).', 'type': 'integer', 'minimum': 0},
+        nextUnlock={'description': 'settings.set, link.settings.set: the settings that apply '
+                    'at the next unlock (section 6.3).', 'type': 'array', 'items': STR})
 SEALED = {'description': 'Sealed under the connection\'s bundle key like a bundle, the '
           'associated data naming the message and the field (section 6.4).',
           'type': 'object', 'required': ['nonce', 'ciphertext'],
@@ -887,7 +899,8 @@ message('approval_needed', 'admin', 's2a', 'A', 'A request needs an approval.',
                        'properties': {'rpId': STR, 'userName': STR, 'url': STR}})
 message('approval_closed', 'admin', 's2a', 'A', 'A prompt was answered or ended elsewhere.',
         ['approvalId', 'outcome'], also=['link'], approvalId=STR,
-        outcome={'enum': ['approved', 'denied', 'timeout', 'abandoned', 'no_approver']})
+        outcome={'enum': ['approved', 'denied', 'timeout', 'abandoned', 'no_approver',
+                          'unreachable']})
 message('devicechange_needed', 'admin', 's2a', 'C',
         'A paired host asks this device to approve a device change (section 9.4).',
         ['approvalId', 'host', 'change'], also=['link'], approvalId=STR, host=STR,

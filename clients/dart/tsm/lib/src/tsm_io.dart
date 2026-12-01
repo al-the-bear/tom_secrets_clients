@@ -40,7 +40,7 @@ const Set<String> tsmDartExecutableNames = {
 /// is the Dart VM's (tsm runs from its source): the folder beside it is the
 /// Dart SDK's `bin/`, where tsm neither looks for its tools nor writes its
 /// links. A `tsm` written there through a link once replaced the SDK's
-/// `dartvm` and stopped every Dart process on the machine (tsm_d23).
+/// `dartvm` and stopped every Dart process on the machine.
 String? tsmExecutableDirectoryOf(String resolvedExecutable) {
   final cut = resolvedExecutable.lastIndexOf(RegExp(r'[/\\]'));
   final name = resolvedExecutable.substring(cut + 1).toLowerCase();

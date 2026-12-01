@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-/// `tsm install` and `tsm uninstall` for one user (tsm_d12): the
+/// `tsm install` and `tsm uninstall` for one user: the
 /// command-line tools copied into the user's install folder
 /// (`tomSecretsUserInstallDirectory`), and `tsm start` from there at every
 /// login, so the service keeps running when the app quits, is ended or is

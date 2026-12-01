@@ -1,8 +1,8 @@
 # tom_secrets_client
 
 The Dart client of the Tom Secrets Manager: finds the local secrets service,
-speaks its client protocol (frames, hello, get, getMany, getFile, match, propose, the passkey messages) and parses
-and formats secret references.
+speaks its client protocol (frames, hello, get, getMany, getFile, match,
+propose, the passkey messages) and parses and formats secret references.
 
 ## Overview
 
@@ -22,8 +22,9 @@ The package has two libraries:
 - `package:tom_secrets_client/admin.dart` is the admin side of the local
   protocol, for the manager app, the command line `tsm` and the service
   itself: the admin endpoint with its mutual challenge, the runtime
-  directory, starting the service, the pairing mode, the data directory and
-  the keychain names. A program that only reads secrets needs none of it.
+  directory, the checks of who answers, starting the service, the pairing
+  mode, the data directory, the device settings keys and the keychain
+  names. A program that only reads secrets needs none of it.
 
 ## Installation
 
@@ -35,13 +36,13 @@ or in `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  tom_secrets_client: ^0.2.19
+  tom_secrets_client: ^0.2.29
 ```
 
-Dart SDK `^3.10.0`. The dependencies are `crypto` (SHA-256 and
-HMAC-SHA256) and `cryptography` (AES-256-GCM of the OS unlock's key bundle,
-in the admin library). A secrets service must run on the machine for a call to
-succeed; without one every call fails as `notRunning`.
+Dart SDK `^3.10.0`. The dependencies are `crypto` (SHA-256 and HMAC-SHA256),
+`cryptography` (AES-256-GCM of the OS unlock's key bundle, in the admin library)
+and `ffi` (the admin's check of who answers). A secrets service must run on the
+machine for a call to succeed; without one every call fails as `notRunning`.
 
 ## Features
 
@@ -89,12 +90,13 @@ succeed; without one every call fails as `notRunning`.
 
 | Feature | What it does |
 | --- | --- |
-| Admin client | The admin endpoint's mutual HMAC-SHA256 challenge, `claim` with the master password, requests by id, `unlock`, the event stream; requests and answers over the frame limits (a large vault's `save` and `vaultFileData`) as chunked members (protocol.md 2.7) |
+| Admin client | The admin endpoint's mutual HMAC-SHA256 challenge, `claim` with the master password sealed to a one-time key the service signed, requests by id, fields sealed under the connection's bundle key (the quick unlock's PIN and token, a settings change's password), `unlock`, the event stream; requests and answers over the frame limits (a large vault's `save` and `vaultFileData`) as chunked members (protocol.md 2.7) |
+| Who answers | Before `auth` or `claim`: the runtime directory, socket and peer are this user's and the expected service executable (`TomSecretsServiceTrust`); the service proves the identity key pinned for it (`TomSecretsIdentityTrust`, pins in `tomSecretsPinFile()`, eight words) |
 | Runtime directory | Creates and checks the user-only directory, the single-instance lock, `service.json`, the endpoint files |
 | Starting the service | Starts the service detached and hands it the admin key on its standard input |
 | Pairing mode | Drives the service's pairing mode, as `tsm pair` does on a headless machine |
 | Keyring | Keeps the admin keys in the OS keychain with an index of their starts |
-| Paths | The data directory, the bootstrap file and the distribution layout |
+| Paths | The data directory (made the user's alone), the bootstrap file, the pin file and the distribution layout |
 
 ## Quick start
 
@@ -442,7 +444,10 @@ listed. Whoever stops the service calls `forget(start)`.
 
 `tomSecretsDataDirectory()` is where the product keeps its data for one OS
 user (see [Configuration](#configuration)); `tomSecretsBootstrapPath()` is
-`bootstrap.yaml` in it.
+`bootstrap.yaml` in it. `tomSecretsPrepareDataDirectory()` makes it the
+user's alone: a missing one is created with mode 0700 (on Windows an access
+list for the user and SYSTEM), a looser one is tightened (`chmod -R go=`),
+and one another user owns throws `TomSecretsDataDirectoryException`.
 
 #### The distribution layout
 
@@ -512,6 +517,7 @@ Enterprise Server; a relay server (`tsm:<url>`) and a magic-wormhole server
 | `LOCALAPPDATA`, `USERPROFILE` | Windows: the runtime directory is `%LOCALAPPDATA%\TomSecretsManager\run\` (`client.port`, `client.token`, `admin.port`) |
 | `TSM_DATA_DIR` | The data directory, overriding the OS default |
 | `HOME`, `XDG_DATA_HOME` | The default data directory: `~/Library/Application Support/TomSecretsManager` on macOS, `$XDG_DATA_HOME/tom-secrets-manager` or `~/.local/share/tom-secrets-manager` on Linux; `%LOCALAPPDATA%\TomSecretsManager` on Windows |
+| `TSM_CONFIG_DIR` | The folder of the pin file `services` (`tomSecretsPinFile()`), overriding `$XDG_CONFIG_HOME/tsm` or `~/.config/tsm` (on Windows `%APPDATA%\tsm`) |
 
 `TomSecretsClient`, `TomSecretsRuntime.current`, `tomSecretsDataDirectory`
 and `tomSecretsBootstrapPath` take `environment` and `operatingSystem`
@@ -612,7 +618,7 @@ service.
 
 ## Status
 
-Version 0.2.19, speaking protocol version 1. The suite runs from the package
+Version 0.2.29, speaking protocol version 1. The suite runs from the package
 folder with `testkit :test` (or `dart test`) and needs no running service:
 the client tests talk to a scripted fake service over a Unix socket, or a
 localhost port with a client token as on Windows; the vector tests check the

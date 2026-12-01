@@ -1029,6 +1029,7 @@ Why an endpoint is not trusted (`details.reason` of `service_untrusted`).
 | `tomSecretsSettingKeys` | `List<TomSecretsSettingKey>` | The device settings a person may change, in the order they are shown (the quick unlock's switch is not among them) |
 | `tomSecretsAdminLabel` | `String` | The admin's challenge label, `tsm-admin-v1` |
 | `tomSecretsServiceLabel` | `String` | The service's challenge label, `tsm-service-v1` |
+| `tomSecretsIdentityHelperHandover` | `String` | The marker of the identity helper's handover line, `identityHelper` (the service executable's helper mode, which runs the post-quantum primitives for `tsm`) |
 | `tomSecretsKeyBytes` | `int` | The length of an admin key and of a nonce (32) |
 | `tomSecretsAdminKeyIndexHandle` | `String` | The keychain handle of the index of kept starts, `tsm.admin.index` |
 | `tomSecretsKeychainService` | `String` | The service name of the product's items in the OS keychain, `tom-secrets-manager` |

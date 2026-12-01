@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-/// The service installed on its own for one user (`tsm install`, tsm_d12):
+/// The service installed on its own for one user (`tsm install`):
 /// the command-line tools (`bin/`, `lib/`) copied out of the app's
 /// distribution or a tools archive into a folder of the user's, started at
 /// login, so the service keeps running when the app quits, is ended or is

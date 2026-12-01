@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.22
+
+- `tsm --help` lists the exit codes 12 (`service_untrusted` or
+  `service_impostor`) and 13 (`service_key_changed`).
+- The user guide and the README describe tsm after the identity key, the
+  installs, the device settings and the device changes.
+
 ## 0.2.21
 
 - Run from its source under the Dart VM (`dart run bin/tsm.dart`), tsm has

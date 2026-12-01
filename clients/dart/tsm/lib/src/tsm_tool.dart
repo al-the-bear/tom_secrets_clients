@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.21';
+const String tsmVersion = '0.2.22';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -75,7 +75,8 @@ final ToolDefinition tsmTool = ToolDefinition(
       'Exit codes: 0 success (for run, the command\'s own), 2 usage, '
       '3 not_running, 4 locked, 5 denied, 6 not_found, 7 ambiguous, '
       '8 malformed, 9 timeout or rate_limited, 10 unsupported, 11 internal, '
-      'needs_unlock, unavailable, offline or token_expired.\n'
+      'needs_unlock, unavailable, offline or token_expired, '
+      '12 service_untrusted or service_impostor, 13 service_key_changed.\n'
       'The admin key is kept in the OS keychain between invocations; where '
       'none answers (an SSH session) each admin command asks for the master '
       'password and claims the service.',

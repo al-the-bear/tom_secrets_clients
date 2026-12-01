@@ -22,7 +22,8 @@
         "denied",
         "timeout",
         "abandoned",
-        "no_approver"
+        "no_approver",
+        "unreachable"
       ]
     }
   },

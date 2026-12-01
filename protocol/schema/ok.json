@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/ok.json",
   "title": "ok",
-  "description": "An admin request succeeded and has nothing to return. Endpoint: admin, link; direction: s2a; phase A. Unknown members are ignored by the reader (protocol.md section 8).",
+  "description": "An admin request succeeded; the members its request names in section 6.3 come with it, else nothing. Endpoint: admin, link; direction: s2a; phase A. Unknown members are ignored by the reader (protocol.md section 8).",
   "type": "object",
   "required": [
     "op",
@@ -16,7 +16,7 @@
       "$ref": "common.json#/$defs/id"
     },
     "revision": {
-      "description": "save only: the revision the file has now (section 6.4).",
+      "description": "save, vault.move, vault.add, vault.create, vault.recipients.set, history.resolve: the revision the file has now (section 6.4).",
       "type": "string"
     },
     "merged": {
@@ -26,6 +26,30 @@
     "pending": {
       "description": "save only: the remote could not take the file and it waits in memory as a change not written (section 6.4).",
       "const": true
+    },
+    "store": {
+      "description": "vault.add, vault.create: the store listed (section 6.3).",
+      "$ref": "common.json#/$defs/storeName"
+    },
+    "location": {
+      "description": "vault.move, vault.add, vault.create: the vault's locator now (section 6.3).",
+      "type": "string"
+    },
+    "name": {
+      "description": "[C] inbox.put: the package name, <date>-<random>.age (section 6.4).",
+      "type": "string"
+    },
+    "conflicts": {
+      "description": "history.resolve: the conflict records the merge wrote (section 6.3).",
+      "type": "integer",
+      "minimum": 0
+    },
+    "nextUnlock": {
+      "description": "settings.set, link.settings.set: the settings that apply at the next unlock (section 6.3).",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     }
   },
   "x-tsm": {

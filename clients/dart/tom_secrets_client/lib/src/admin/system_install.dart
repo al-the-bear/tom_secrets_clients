@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 /// The system install of the service on a shared Linux server
-/// (`tsm install --system`, tsm_d11): the service installed root-owned and
+/// (`tsm install --system`): the service installed root-owned and
 /// set-group-ID to [tomSecretsSystemGroup], which alone reaches the
 /// directory of the identity keys, and the record of the install the
 /// programs of every user read to find and expect that service.

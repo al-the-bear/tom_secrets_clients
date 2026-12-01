@@ -23,8 +23,8 @@ can never reach an admin operation by mistake:
 
 | Endpoint | Who | Messages |
 | --- | --- | --- |
-| client | any program of the service's OS user | `hello`, `get`, `getMany`; **[B]** `getFile`, `match`, `propose` |
-| admin | the manager app and `tsm` | the challenge (`challenge`, `auth`, `authed`, `claim`), then the admin requests of section 6 |
+| client | any program of the service's OS user | `hello`, `get`, `getMany`; **[B]** `getFile`, `match`, `propose`; **[C]** `passkeys`, `passkeyGet`, `passkeyCreate` |
+| admin | the manager app and `tsm` | the challenge (`challenge`, `identify`, `identity`, `auth`, `authed`, `claim`, `claimed`), then the admin requests of section 6 |
 
 A third, the **approval link** between a host's service and the manager apps
 of the user's other devices, runs over its own handshake (section 9).
@@ -35,7 +35,8 @@ runtime directory on Linux and macOS, the named pipe `\\.\pipe\tsm-ssh-agent`
 on Windows. `ssh` finds it through `SSH_AUTH_SOCK` or `IdentityAgent`. What it
 answers and how its signatures are approved is 7.6.
 
-Clients only read. Nothing on the client endpoint changes a store.
+Clients read. The one client message that writes is **[C]** `passkeyCreate`,
+which the user confirms in the app first (5.8).
 
 ## 2. Framing
 
@@ -92,19 +93,21 @@ or answer over its limit, by chunked members (2.7).
 | a length over the limit | closes the connection |
 | an unknown frame type, or type `1` where binary frames were not negotiated (section 8) | closes the connection |
 | a malformed JSON payload (2.2) | the service answers `error` with kind `malformed` (no `id`) and closes the connection; a client closes the connection |
-| a client's first frame that is not `hello`, or an admin's first frame that is neither `auth` nor `claim` | as a malformed payload |
+| a client's first frame that is not `hello`, or an admin's first frame that is not `identify`, `auth` or `claim` | as a malformed payload |
 
 `vectors/frames.json` lists these cases (`invalid`) with the outcome
 expected.
 
 ### 2.5 Binary chunks [B]
 
-A binary frame (type `1`) carries part of a `getFile` answer. Its payload is
-the request `id` as 8 bytes, unsigned, big-endian, followed by the chunk
-(at most 1 MiB minus 8 bytes). The chunks of one answer follow its `file`
-message in order and are ended by its `end` message, whose `sha256` is the
-SHA-256 of all chunks joined. Binary frames are sent only on a connection
-where both sides announced the feature `binary` (section 8).
+On the client endpoint a binary frame (type `1`) carries part of a
+`getFile` answer. Its payload is the request `id` as 8 bytes, unsigned,
+big-endian, followed by the chunk (at most 1 MiB minus 8 bytes). The chunks
+of one answer follow its `file` message in order and are ended by its `end`
+message, whose `sha256` is the SHA-256 of all chunks joined. Binary frames
+are sent there only on a connection where both sides announced the feature
+`binary` (section 8). On the admin endpoint binary frames carry chunked
+members (2.7), under the feature `chunked`.
 
 ### 2.6 Requests, answers and ids
 
@@ -232,8 +235,8 @@ port files with the port each yields.
 A reference names a secret: an entry and one of its fields, optionally with
 dimension values. Every component that handles references — the service, the
 client libraries, `tsm`, the editor, the Tom servers' provider
-(`tom_secrets_provider`) — parses and formats them by this section. A client never resolves a reference; it
-sends it and the service answers.
+(`tom_secrets_provider`) — parses and formats them by this section. A
+client never resolves a reference; it sends it and the service answers.
 
 ### 4.1 Grammar
 
@@ -288,10 +291,10 @@ hexdigit    = digit | "a" … "f" | "A" … "F" ;
 
 A reserved character inside a group name, title, field or value is written
 as `%` and the two hex digits of each of its UTF-8 bytes: `/` `%2F`, `#`
-`%23`, `[` `%5B`, `]` `%5D`, `,` `%2C`, `:` `%3A`, `%` `%25`. Percent-encoding
-rather than a backslash keeps a reference splittable at its last `#` by
-`tom_core_server`'s secret references. Any other character may also be escaped; the canonical
-form (4.5) escapes only what it must.
+`%23`, `[` `%5B`, `]` `%5D`, `,` `%2C`, `:` `%3A`, `%` `%25`.
+Percent-encoding rather than a backslash keeps a reference splittable at its
+last `#` by `tom_core_server`'s secret references. Any other character may
+also be escaped; the canonical form (4.5) escapes only what it must.
 
 ### 4.4 Reserved prefixes
 
@@ -463,8 +466,7 @@ bundle `attachment:certificate.p12`, else its certificate
 `attachment:certificate.pem`; a `pgp-key` entry its secret key
 `attachment:private-key.asc`, else its public key
 `attachment:public-key.asc`. Every other entry, and `get`, answer
-`Password` as before; a field the request or the reference names always
-wins.
+`Password`; a field the request or the reference names always wins.
 
 **Who `match` and `propose` answer.** The service tells them by the
 client's measured executable (7.1), never by what `hello` says:
@@ -497,8 +499,9 @@ the page (its host, or its registrable domain); a frame of another site
 matches nothing. A candidate carries `entryId`, the entry as a uuid
 reference (`<store>/~<32 hex>`, section 4) the browser host reads for a
 fill (a `match` again, then `getMany` of `UserName`, `Password` and, when
-the form has a one-time-code field, `totp`), the title, the user name, the entry's URL that matched as
-written, and `hasTotp` (the entry carries a TOTP secret); never a password
+the form has a one-time-code field, `totp`), the title, the user name, the
+entry's URL that matched as written, and `hasTotp` (the entry carries a TOTP
+secret); never a password
 or another value. Every `match` is audited (`refs` `match <host>`, the
 outcome and the candidates' entries). A locked service waits for an unlock
 as `get` does. With `userName` (a string) only that user's logins are
@@ -550,9 +553,9 @@ rule (only entries whose URL's host is the page's):
 browser host and the helpers only when an `allow` grant names the client
 (any secret). A helper's proposal (git's `store`, DP-52) of a credential
 a login of the vaults matching `url` (5.7) holds already, user name and
-password, is answered `accepted` with `known` `true` and not passed on;
-then passes the login to every attached manager app as the event
-`proposal` (6.5), keeps nothing, and answers `accepted`; with no app
+password, is answered `accepted` with `known` `true` and not passed on.
+Otherwise the service passes the login to every attached manager app as the
+event `proposal` (6.5), keeps nothing, and answers `accepted`; with no app
 attached it answers `unavailable` (reason `no_app`). A locked service waits
 for an unlock as `get` does. Every `propose` is audited without the values.
 
@@ -641,7 +644,8 @@ the plugin's operation-signing key, which the plugin verifies.
 
 **`passkeys`** answers the passkeys (entries holding `KPEX_PASSKEY_*`
 fields) of the personal and shared vaults whose relying party is `rpId`;
-with `allowCredentials` (credential ids) only those. A candidate is covered
+with `allowCredentials` (credential ids, strings, else `malformed`, reason
+`credentials`) only those. A candidate is covered
 as a `match` candidate is: an `allow` grant of the browser host names the
 entry, its store or `all`, or a `once` of the browser prompt holds it. When
 none is covered but the vaults hold passkeys of `rpId`, the approvers are
@@ -656,7 +660,8 @@ browser host made (32 bytes, else `malformed`, reason `client_data`). The
 authenticator data holds the relying party's hash, the flags user present,
 user verified, backup eligible and backed up, and the counter 0, as a
 synced passkey's do. `signature` is ES256 (DER) or Ed25519 by the key's
-kind. `userHandle` is answered when the passkey has one. It needs no
+kind. `userHandle` is answered when the passkey has one. A key that cannot
+sign is `unavailable` (reason `key`). It needs no
 prompt: the user picked the passkey in the extension's own list, or in
 Windows' dialog, which the page cannot reach. Audited
 (`passkey <rpId>`).
@@ -674,7 +679,9 @@ unanswered, `denied` (reason `refused`, `timeout`).
 2. A passkey of the vaults whose credential id is in `excludeCredentials`
    (the site holds it already) is `denied` (reason `excluded`), before any
    prompt.
-3. `userId` is the user handle, 1 to 64 bytes.
+3. `userId` is the user handle, 1 to 64 bytes. A request without it,
+   `userName` or `algorithms` (a list of integers) is `malformed` (reason
+   `passkey`).
 4. Once confirmed, the service makes the key pair and keeps the passkey in
    a personal or shared vault this machine serves and may write. It goes
    into the vault holding a passkey of that site and user, else one with a
@@ -794,13 +801,20 @@ got from its starter), or the admin has claimed it (6.2):
      and no admin offers a way to go on with it: the pin is removed by
      hand, and the new key compared like a first one.
 
-   A service that does not offer `identity` (one older than the identity
-   key) is `service_untrusted`, reason `no_identity`. A signature that does
-   not verify is `service_impostor`. An admin with no means to check
-   reports `unpinned` and sends nothing: no service is trusted unchecked.
+   A service that does not offer `identity` is `service_untrusted`, reason
+   `no_identity`. An `identity` answer whose members cannot be read is
+   `service_untrusted`, reason `peer_user`. A signature that does not
+   verify, or a key or one-time key of the wrong length, is
+   `service_impostor`. An admin with no means to check reports `unpinned`
+   and sends nothing: no service is trusted unchecked.
 4. The admin answers `auth {adminNonce, mac, client, features}` (the
    features it takes of those offered):
-   `mac = HMAC-SHA256(adminKey, "tsm-admin-v1" || serviceNonce || adminNonce || serviceStart)`.
+
+   ```text
+   mac = HMAC-SHA256(adminKey, "tsm-admin-v1" || serviceNonce
+                     || adminNonce || serviceStart)
+   ```
+
 5. The service answers `authed {mac2}`: the same HMAC under the label
    `tsm-service-v1`.
 
@@ -857,9 +871,11 @@ the identity exchange before it asks the user for the password
 
 ### 6.3 Requests and answers
 
-After `authed` (or `claimed`), every admin request carries an `id`. A request
-that succeeds with nothing to return is answered `ok {id}`; a failure is
-`error` (section 10).
+After `authed` (or `claimed`), every admin request carries an `id`. A
+request that succeeds is answered `ok {id}`, with the members its row names
+(`revision`, `merged`, `pending`, `store`, `location`, `name`, `conflicts`,
+`nextUnlock`), or with a named result message; a failure is `error`
+(section 10).
 
 | Request | Answer | What |
 | --- | --- | --- |
@@ -869,18 +885,18 @@ that succeeds with nothing to return is answered `ok {id}`; a failure is
 | `unlock {id, pin{nonce, ciphertext}}` / `unlock {id, quick{nonce, ciphertext}}` | `ok`, or `error` `denied` (reason `bad_pin` with `attemptsLeft`, `pin_wiped` (the fifth wrong PIN wiped the sealed keys), `quick_expired` (the age limit), `no_quick_unlock` (nothing sealed: a restart, "Lock completely"), `bad_token`, `rekeyed` (the keys sealed no longer open the primary), `bad_bundle` (the field does not open on this connection), `wrong_executable` (not the manager app)), `unsupported` (a connection that claimed the service) | the quick unlock (6.4): the PIN or the biometric's token, sealed under the connection's bundle key, opens the primary's keys the service holds sealed in its memory, and unlocks as `unlock` with the password does |
 | `quickUnlock.set {id, pin{nonce, ciphertext}}` | `ok`, or `error` `malformed` (reason `pin`: fewer than 6 characters), `denied` (reason `password_first`: no unlock with the master password in this run, or one older than the age limit; `wrong_executable`), `locked` | seal the primary's keys under the PIN (replacing a PIN set before) and turn the PIN's switch on in the device settings (6.4) |
 | `quickUnlock.token {id}` | `quickToken {id, token{nonce, ciphertext}}` | seal the primary's keys under a new random token and answer it sealed, for the app to keep behind the biometric (6.4); refused like `quickUnlock.set` |
-| `quickUnlock.remove {id, pin?, token?}` | `ok` | forget the PIN (its switch off) and/or the token (6.4) |
+| `quickUnlock.remove {id, pin?, token?}` | `ok`, or `error` `locked` (`pin` while locked), `denied` (reason `wrong_executable`), `unsupported` (a connection that claimed the service) | forget the PIN (`pin` `true`; its switch off) and/or the token (`token` `true`) (6.4) |
 | `lock {id, completely?}` | `ok` | lock: clear every secret from memory; with `completely` the quick unlock ends too |
 | `shutdown {id}` | `ok`, then the connection closes | lock and stop |
-| `status {id}` | `statusReport {id, locked, lockMode, protocol, service{version, start}, identity{fingerprint, words, since, kept}, stores[{name, state, source, fetchedAt?, notPushed, rewritten?{head}, keyChanged?, reason?}], keepsUnwritten?, offlineCacheRemoved?, admins, hardening, expiring?[{kind, key, vault?, expiresAt, daysLeft}], links?[{device, role, state, via?, reason?}], agent?, github?{state, login?}}` | the service's state; `identity` is the service's identity key (6.1): its fingerprint, its words, when it was made and where its secret is kept (`kept`: `keychain` the macOS keychain item that trusts the service's signature, `dpapi` Windows' DPAPI, `system` a Linux system install's directory, `file` the key file); `lockMode` is the service's lock mode (DP-14): `a` never relocks, `b` relocks on idle, `c` (phase B) on idle or screen lock; a store's `state` is `current`, `offline`, `token_expired`, `needs_unlock` or `unavailable`; its `source` is as in 5.2 (`github`, `file` or `cache`); `notPushed` counts its changes not yet written to GitHub; `rewritten` names the head of a branch rewritten without a compaction awaiting `history.resolve` (6.4); **[C]** `keyChanged` (with `needs_unlock`, `source` `cache`) marks a store served read-only from a copy under its old key, because another device re-keyed it and its new key is not listed here yet (6.4); a store's `reason` says why an `unavailable` store waits for its remote while no copy of it is held (`offline`, `token_expired`); `keepsUnwritten` (while unlocked) whether a save the remote cannot take waits in memory (6.4); `offlineCacheRemoved` when this start applied the in-memory default to device settings stored before it and deleted their offline cache (the app tells the user once); `hardening` names the protections achieved at start, each `true` or `false`: `noCoreDumps` (no core file; on Windows the error mode against crash dumps), `notDumpable` (Linux: not dumpable, so no debugger of the same user attaches), `privateFiles` (Linux and macOS: umask 077, every file the service writes 0600), `memoryAccessDenied` (Windows: the process DACL refuses `PROCESS_VM_READ` and `PROCESS_VM_WRITE` to all but SYSTEM); `expiring` lists the keys due for a reminder now (part-key-rotation), each with its `kind`, its `vault` when it has one, `expiresAt` and the whole `daysLeft` (negative once expired): `github_token` (key `github-token:<owner>/<repository>`, from the device setting's warning period, default 14 days, before the expiry GitHub reports for the token, or before the expiry recorded with the token when it was entered while GitHub has reported none), `vault_keys` (key `vault-keys:<vault>`, a vault's key file and repository key, from 30 days before their due date: for a further vault the Expires of its entry in the primary, for the primary its metadata's `tsm.keys-due`), `approver_key` and `link_key` (keys `approver-key:<device>` and `link-key:<device>`, this device's approver and approval-link key pairs and those of the peers it recorded, from 30 days before their rotation age of 24 months is over, counted from their creation, their recording at pairing, a key change or a new link key), **[B]** `github_app` (key `github-app:<device>`, this device's GitHub App sign-in, from the warning period of the GitHub token before its refresh token runs out unused); **[C]** `member_key` (key `member-key:<the first 16 characters of its fingerprint>`, the user's member key, from 30 days before its rotation age, `memberKeyAgeMonths`, default 24 months, counted from its entry's creation, is over); **[C]** `certificate` and `pgp_key` (keys `certificate:<vault>/<title>` and `pgp-key:<vault>/<title>`, with `vault`, a typed certificate or PGP key entry of an open vault whose Expires is set (a certificate's notAfter, a PGP key's own expiry), from 30 days before it); `tsm status` shows it where no app is attached; **[B]** `agent` is the ssh-agent's endpoint (`{socket}` or `{pipe}`) while it runs; **[B]** `github` is the GitHub App sign-in's `state` (as `github.app`) and the signed-in user's `login`; **[C]** `links` (while unlocked) are the approval links (9.7): `role` `host` for a host this device approves for, `approver` for an approver of this host; `state` `connected`, `waiting` (a relay channel open, the other side not there), `connecting` or `unreachable`; `via` `address` (the VPN or the LAN) or `relay`; `reason` what failed (a relay that refuses the link, e.g. without the instance token, reads as an unreachable link with the relay's reason) |
+| `status {id}` | `statusReport {id, locked, lockMode, protocol, service{version, start}, quickUnlock{pin, pinArmed, token, attemptsLeft, until?}, identity{fingerprint, words, since, kept}, stores[{name, state, source, fetchedAt?, notPushed, rewritten?{head}, keyChanged?, reason?}], keepsUnwritten?, offlineCacheRemoved?, admins, hardening, expiring?[{kind, key, vault?, expiresAt, daysLeft}], links?[{device, role, state, via?, reason?}], agent?, github?{state, login?}}` | the service's state; `quickUnlock` is the quick unlock's state (6.4); `identity` is the service's identity key (6.1): its fingerprint, its words, when it was made and where its secret is kept (`kept`: `keychain` the macOS keychain item that trusts the service's signature, `dpapi` Windows' DPAPI, `system` a Linux system install's directory, `file` the key file); `lockMode` is the service's lock mode (DP-14): `a` never relocks, `b` relocks on idle, `c` (phase B) on idle or screen lock; a store's `state` is `current`, `offline`, `token_expired`, `needs_unlock` or `unavailable`; its `source` is as in 5.2 (`github`, `file` or `cache`); `notPushed` counts its changes not yet written to GitHub; `rewritten` names the head of a branch rewritten without a compaction awaiting `history.resolve` (6.4); **[C]** `keyChanged` (with `needs_unlock`, `source` `cache`) marks a store served read-only from a copy under its old key, because another device re-keyed it and its new key is not listed here yet (6.4); a store's `reason` says why an `unavailable` store waits for its remote while no copy of it is held (`offline`, `token_expired`); `keepsUnwritten` (while unlocked) whether a save the remote cannot take waits in memory (6.4); `offlineCacheRemoved` when this start applied the in-memory default to device settings stored before it and deleted their offline cache (the app tells the user once); `hardening` names the protections achieved at start, each `true` or `false`: `noCoreDumps` (no core file; on Windows the error mode against crash dumps), `notDumpable` (Linux: not dumpable, so no debugger of the same user attaches), `privateFiles` (Linux and macOS: umask 077, every file the service writes 0600), `memoryAccessDenied` (Windows: the process DACL refuses `PROCESS_VM_READ` and `PROCESS_VM_WRITE` to all but SYSTEM); `expiring` lists the keys due for a reminder now (part-key-rotation), each with its `kind`, its `vault` when it has one, `expiresAt` and the whole `daysLeft` (negative once expired): `github_token` (key `github-token:<owner>/<repository>`, from the device setting's warning period, default 14 days, before the expiry GitHub reports for the token, or before the expiry recorded with the token when it was entered while GitHub has reported none), `vault_keys` (key `vault-keys:<vault>`, a vault's key file and repository key, from 30 days before their due date: for a further vault the Expires of its entry in the primary, for the primary its metadata's `tsm.keys-due`), `approver_key` and `link_key` (keys `approver-key:<device>` and `link-key:<device>`, this device's approver and approval-link key pairs and those of the peers it recorded, from 30 days before their rotation age of 24 months is over, counted from their creation, their recording at pairing, a key change or a new link key), **[B]** `github_app` (key `github-app:<device>`, this device's GitHub App sign-in, from the warning period of the GitHub token before its refresh token runs out unused); **[C]** `member_key` (key `member-key:<the first 16 characters of its fingerprint>`, the user's member key, from 30 days before its rotation age, `memberKeyAgeMonths`, default 24 months, counted from its entry's creation, is over); **[C]** `certificate` and `pgp_key` (keys `certificate:<vault>/<title>` and `pgp-key:<vault>/<title>`, with `vault`, a typed certificate or PGP key entry of an open vault whose Expires is set (a certificate's notAfter, a PGP key's own expiry), from 30 days before it); `tsm status` shows it where no app is attached; **[B]** `agent` is the ssh-agent's endpoint (`{socket}` or `{pipe}`) while it runs; **[B]** `github` is the GitHub App sign-in's `state` (as `github.app`) and the signed-in user's `login`; **[C]** `links` (while unlocked) are the approval links (9.7): `role` `host` for a host this device approves for, `approver` for an approver of this host; `state` `connected`, `waiting` (a relay channel open, the other side not there), `connecting` or `unreachable`; `via` `address` (the VPN or the LAN) or `relay`; `reason` what failed (a relay that refuses the link, e.g. without the instance token, reads as an unreachable link with the relay's reason) |
 | `reload {id}` | `ok`, or `error` `offline` / `token_expired` | fetch every store now and reopen those whose file moved; on a failed fetch the stores stay on the copy held or cached, and the error's `stores` names them (`token_expired` when GitHub refused a token, else `offline`) |
-| `vaultKeys {id, stores?}` | `vaultKeySet {id, stores[{store, location, served?, keys}], unserved?[{store, location}]}` | the keys of the open vaults, for the app's editing path (6.4); **[B]** a vault the service opened with an OS unlock's bundle carries `keys.compositeKey` (base64) in place of `password` and `keyFile`; **[C]** during a guided rotation's migration period `keys.previousOuterKey` (base64) names the old repository key the `.tsmx` file keeps a slot for, which every write keeps (6.4); `stores` may also name a vault the primary lists that this machine does not serve (`served` false); `unserved` lists those vaults, without keys; **[C]** `slots{self, devices[]}`: this device's slot secret (base64, written from its bytes) and the slot public keys a format-2 write carries (6.6), so the app opens and writes a format-2 file |
+| `vaultKeys {id, stores?}` | `vaultKeySet {id, stores[{store, location, served?, keys}], unserved?[{store, location}], slots?{self, devices[]}}` | the keys of the open vaults, for the app's editing path (6.4); **[B]** a vault the service opened with an OS unlock's bundle carries `keys.compositeKey` (base64) in place of `password` and `keyFile`; **[C]** during a guided rotation's migration period `keys.previousOuterKey` (base64) names the old repository key the `.tsmx` file keeps a slot for, which every write keeps (6.4); `stores` may also name a vault the primary lists that this machine does not serve (`served` false); `unserved` lists those vaults, without keys; **[C]** `slots{self, devices[]}`: this device's slot secret (base64, written from its bytes) and the slot public keys a format-2 write carries (6.6), so the app opens and writes a format-2 file |
 | `vaultFile {id, store}` | `vaultFileData {id, store, location, revision, served?, bytes}`, or `error` `not_found` (neither an open store nor a vault the primary lists), `needs_unlock` (a vault not served whose listed keys do not open it), `unavailable` (one that cannot be read), `offline` / `token_expired` (`stores`), `unsupported` reason `too_large` | the copy of a store the service holds, for the app's editing path (6.4): an open store, or a vault not served, which the service then reads and holds for editing |
 | `save {id, store, bytes, baseRevision?, keys?{password, keyFile?, outerKey?, previousOuterKey?}, recipients?}` | `ok {revision, merged?, pending?}` | hand an edited store file to the service, which writes it (6.4); a re-keyed file is taken as 6.4 says, `keys` carrying the primary's own new keys (a further vault's save with `keys` is `malformed`, reason `keys`); **[B]** after an OS unlock `keys` may carry the primary's `compositeKey` (base64, 32 bytes) in place of `password` and `keyFile`, with `keyFile` beside it for the keychain; **[C]** `recipients` (base64), a shared vault's recipients file written beside the re-keyed vault in the same commit (a member removed, 6.4); with a save that is not re-keyed `malformed` (reason `recipients`) |
 | `vault.move {id, store, location, bytes, baseRevision?, keys{password, keyFile?, outerKey?}}` | `ok {id, location, revision}`, or `error` `malformed` (reason `location`: not the store's locator with `.tsmx` added or removed; `keys`: an outer-encrypted file without its repository key, or a plain one with one; `bytes`; `move`), `denied` (reason `stale_base`, `target_exists`, `branch_moving`, `wrong_executable`), `not_found` (no open store), `offline` / `token_expired` (`stores`) | add or remove a store's outer encryption, which moves it to its locator with `.kdbx.tsmx` or `.kdbx` (6.4); **[B]** the primary's `keys` may carry its `compositeKey` in place of `password` and `keyFile`, as for `save`; accepted only from the manager app's executable |
-| `vault.remove {id, store, keepKeys?, deleteFile?, cutHistory?}` | `vaultRemoved {id, store, location, historyCut, historyError?}`, or `error` `not_found` (no such vault), `malformed` (reason `store`: the primary; `cutHistory`: without `deleteFile`), `offline` / `token_expired` (the file could not be deleted; nothing changed), `denied` (`wrong_executable`) | take a further vault off the primary's list (6.4): with `deleteFile` its file (and a shared vault's recipients file) is deleted first, a `github:` vault in one commit; with `cutHistory` the repository's history is then cut to its current state as `compact` with a retention of 0 does, so no commit keeps the file (the other vaults of that repository keep only their current state too; a cut that fails is said in `historyError`, the vault is removed all the same); with `keepKeys` its entry moves to the primary's `.tom-secrets/removed-vaults`, else it is deleted for good; the vault is served no more |
-| `vault.add {id, store, location, keys?{password?, keyFile?, outerKey?}, githubToken?}` | `ok {id, store, location, revision}`, or `error` `malformed` (reasons as `vault.create`, and `keys`: none given and none kept for the location), `denied` (`bad_password`: the keys do not open the file), `not_found` (reason `file`: no vault file there), `offline` / `token_expired` | list an existing vault file as a further vault (6.4), opened with `keys` or the keys kept when it was removed from that location; the kept keys are dropped, the vault is served |
-| `vault.candidates {id}` | `vaultCandidates {id, vaults[{location, name, keysKept}], unreachable[]}` | the vaults that could be added (6.4): those removed with their keys kept, then the vault files (`*.kdbx`, `*.kdbx.tsmx`) in the repositories and folders of the listed vaults that no listed vault is at, `name` a suggestion; `unreachable` the repositories GitHub did not answer for |
+| `vault.remove {id, store, keepKeys?, deleteFile?, cutHistory?}` | `vaultRemoved {id, store, location, historyCut, historyError?}`, or `error` `not_found` (no such vault), `malformed` (reason `remove`: no `store`, or a flag that is not a boolean; `store`: the primary; `cutHistory`: without `deleteFile`), `offline` / `token_expired` (the file could not be deleted; nothing changed), `denied` (`wrong_executable`), `locked` | take a further vault off the primary's list (6.4): with `deleteFile` its file (and a shared vault's recipients file) is deleted first, a `github:` vault in one commit; with `cutHistory` the repository's history is then cut to its current state as `compact` with a retention of 0 does, so no commit keeps the file (the other vaults of that repository keep only their current state too; a cut that fails is said in `historyError`, the vault is removed all the same); with `keepKeys` its entry moves to the primary's `.tom-secrets/removed-vaults`, else it is deleted for good; the vault is not served; accepted only from the manager app's executable |
+| `vault.add {id, store, location, keys?{password?, keyFile?, outerKey?}, githubToken?}` | `ok {id, store, location, revision}`, or `error` `malformed` (reason `add`: no `store` or `location`, `keys` not an object; the reasons of `vault.create`; `keys`: none given and none kept for the location), `denied` (`bad_password`: the keys do not open the file; `wrong_executable`), `not_found` (reason `file`: no vault file there), `offline` / `token_expired`, `locked` | list an existing vault file as a further vault (6.4), opened with `keys` or the keys kept when it was removed from that location; the kept keys are dropped, the vault is served; accepted only from the manager app's executable |
+| `vault.candidates {id}` | `vaultCandidates {id, vaults[{location, name, keysKept}], unreachable[]}`, or `error` `denied` (reason `wrong_executable`), `locked` | the vaults that could be added (6.4): those removed with their keys kept, then the vault files (`*.kdbx`, `*.kdbx.tsmx`) in the repositories and folders of the listed vaults that no listed vault is at, `name` a suggestion; `unreachable` the repositories GitHub did not answer for; accepted only from the manager app's executable |
 | `vault.create {id, store, location, bytes, keys{password?, keyFile?, outerKey?}, githubToken?, keysDue?, recipients?}` | `ok {id, store, location, revision}`, or `error` `malformed` (reason `store`: not a store name, or one the primary names already; `location`: not a vault locator, or the primary's or a listed vault's; `keys`: an outer-encrypted file without its repository key, or a plain one with one; `bytes`: no base64, or a file that does not open with `keys` or whose metadata cannot be read; `githubToken`: a token for a vault that is not a `github:` vault outside the primary's repository; `create`), `denied` (reason `target_exists`, `wrong_executable`), `offline` / `token_expired` (`stores`) | create a further vault beside the primary: the service writes the new file where it lives and lists it in the primary (6.4); **[C]** with `recipients` (base64) a shared vault: `keys` without `password`, the recipients file written beside it after it is listed (a failure there answers `offline` / `token_expired` reason `recipients` with the vault created; the app writes the file with `vault.recipients.set`); accepted only from the manager app's executable |
 | **[C]** `vault.recipients {id, store?, location?, githubToken?}` | `recipientsData {id, store?, location, revision, bytes}`, or `error` `not_found` (no store of that name; reason `no_recipients`: the vault has no recipients file), `malformed` (reason `recipients`: neither or both of `store` and `location`; `location`), `denied` (reason `wrong_executable`), `offline` / `token_expired` | read a shared vault's recipients file beside it (6.4): of a store the service names, or of the vault at `location` not listed yet (joining it), read with `githubToken` for that repository when given, which the service uses for this read only; accepted only from the manager app's executable |
 | **[C]** `vault.recipients.set {id, store, bytes, baseRevision?}` | `ok {id, revision}`, or `error` `not_found`, `denied` (reason `stale_base`: the file moved since `baseRevision`, or one is there when none was given; `branch_moving`; `wrong_executable`), `offline` / `token_expired` | write a shared vault's recipients file alone (a member added, 6.4); accepted only from the manager app's executable |
@@ -896,11 +912,11 @@ that succeeds with nothing to return is answered `ok {id}`; a failure is
 | `pair.identity {id, relay?}` | `pairIdentity {id, device, approverKey{ed25519, mlDsa65}, linkKey{x25519, mlKem768}, linkAddress?, linkRelay?, linkId?, serviceKey, slotKey?}` | this device's public keys for a pairing (9.8), with `serviceKey`, the service's public identity key (6.1, base64); **[C]** `slotKey`, its slot public key (6.6, base64); **[C]** with `relay` (a relay server, `tsm:<url>`) they name it as `linkRelay` with a fresh `linkId`: the approval link may go through it; accepted only from the manager app's executable |
 | `pair.record {id, device, tokenKey, approver?{approverKey, linkKey?}, host?{linkKey, address?}, record?{platform?, keyIds[], serviceKey?, slotKey?}, link?{relay, linkId}}` | `ok`, or `error` `malformed` (reason `pair`: no approver and no host, a token key not 32 bytes, this device itself, a `link` that is no relay server and link id) | keep what a pairing gave (9.8): `approver` records the peer as an approver of this host (its grants and link handshakes are accepted, its approval-code tokens checked with `tokenKey`), `host` records it as a host this device approves for; every key is dated now; a device paired again replaces what was recorded; with `record` the device record goes into the primary (`.tom-secrets/devices`: platform, the time, the device that paired it, the key ids it received, its approver key id and key dates); **[C]** `link` is the relay link both sides agreed on (9.8), kept with the host and the approver, a channel per direction; **[C]** `record.slotKey`, the new device's slot public key (6.6), goes into its record with its approver public key, and every format-2 vault this machine holds is written again with a slot for it; accepted only from the manager app's executable |
 | **[C]** `relay.token.set {id, relay, token?}` | `ok`, or `error` `malformed` (reason `relay`: no relay server), `unavailable` (reason `no_keychain`, `keychain`) | keep `token` as the instance token of the relay server `relay` (`tsm:<url>`) in the OS keychain, for the approval link through it (9.8); no or an empty token removes it; the links through the relay are opened again; accepted only from the manager app's executable |
-| **[C]** `relay.put {id, relay, members[], bytes}` | `relayPut {id, name}`, or `error` `malformed` (reason `relay`), `unavailable` (reason `relay`, `relay`: the relay refused it, e.g. without the instance token or past its limits, the message saying why) | put the share `bytes` (an `age` package) into the mailbox of each of `members` (member ids) on the relay server `relay`, under one new package name (`<date>-<random>.age`) kept 30 days, with the instance token the keychain keeps for the relay (part-relay: a shared vault whose mailbox relay, `tsm.mailbox-relay`, is a relay server); the recipients read, fetch and delete their items themselves with their member key's proof (the relay's API); accepted only from the manager app's executable |
+| **[C]** `relay.put {id, relay, members[], bytes}` | `relayPut {id, name}`, or `error` `malformed` (reason `relay`), `unavailable` (reason `relay` with `details.relay`, the relay server: it refused the package, e.g. without the instance token or past its limits, the message saying why) | put the share `bytes` (an `age` package) into the mailbox of each of `members` (member ids) on the relay server `relay`, under one new package name (`<date>-<random>.age`) kept 30 days, with the instance token the keychain keeps for the relay (part-relay: a shared vault whose mailbox relay, `tsm.mailbox-relay`, is a relay server); the recipients read, fetch and delete their items themselves with their member key's proof (the relay's API); accepted only from the manager app's executable |
 | **[C]** `relay.token.list {id, relays[]}` | `relayTokens {id, relays{<relay>: bool}}` | which of `relays` have an instance token kept; a token is never answered; accepted only from the manager app's executable |
 | **[C]** `device.change {id, action, device, outerKey?, password?}` | `deviceChange {id, changeId, state, approvers[]}`, or `error` `denied` (reason `password_needed`: no other trusted device approves it and no `password` came; `bad_password`, `bad_bundle`), `not_found` (no paired device), `malformed` (reason `device_change`: this device itself, a device not revoked forgotten, a slot key that cannot be read) | prepare a device change (9.4): `action` `revoke` (the device approves nothing any more, and every format-2 vault is written again without its slot), `slot` (set the device's slot public key `outerKey` by hand) or `forget` (a revoked device's record and pairing removed). With an approver this host recorded at pairing other than `device`, the change waits for one of them (`state` `pending`, `approvers` named; `devicechange_needed` on the link, 9.7) and is carried out once approved; the outcome comes as `device_change`. Without one, `password` (the master password, sealed under the bundle key, 6.4) approves it here (`state` `done`); a `password` where an approver exists is not used. Accepted only from the manager app's executable |
-| **[C]** `device.change.cancel {id, changeId}` | `ok`, or `error` `not_found` | drop a device change that waits for an approval |
-| **[C]** `device.changes {id}` | `deviceChanges {id, changes[{id, action, device, outerKey?, preparedBy, created, approvers[]}]}` | the device changes this device prepared that wait for an approval |
+| **[C]** `device.change.cancel {id, changeId}` | `ok`, or `error` `not_found` | drop a device change that waits for an approval; accepted only from the manager app's executable |
+| **[C]** `device.changes {id}` | `deviceChanges {id, changes[{id, action, device, outerKey?, preparedBy, created, approvers[]}]}` | the device changes this device prepared that wait for an approval; accepted only from the manager app's executable |
 | **[C]** `devicechange.approve {id, approvalId, decision}` | `ok`, or `error` `not_found`, the host's own error, `unavailable` (reason `link`) | answer a device change a paired host asks this device to approve (`devicechange_needed`, its qualified `approvalId`): `decision` `approve` signs it with this device's approver key (`tsm-devicechange-v1`, 9.4) and sends it over the link; `never` refuses it. Accepted only from the manager app's executable |
 | **[B]** `github.app {id}` | `githubApp {id, state, clientId?, signedInClientId?, login?, accessExpiresAt?, refreshExpiresAt?, userCode?, verificationUri?}` | the device's GitHub App sign-in (part-key-rotation §3, DP-83): `state` `not_configured` (the primary names no App and the device is not signed in), `signed_out`, `pending` (a device flow waits for its code; `userCode`, `verificationUri`), `signed_in`, `sign_in_again` (GitHub refused the refresh token: 6 months unused, or the App's authorization revoked); `clientId` the App the primary names; never a token |
 | **[B]** `github.app.configure {id, clientId}` | `ok`, or `error` `malformed` (reason `clientId`), `denied` (reason `wrong_executable`), `locked` | write the client id of the user's GitHub App into the primary's metadata (`tsm.github-app-client-id`; `""` removes it); every device learns it with the primary; accepted only from the manager app's executable |
@@ -918,14 +934,14 @@ that succeeds with nothing to return is answered `ok {id}`; a failure is
 | `history.resolve {id, store, take}` | `ok {id, revision, conflicts}`, or `error` `not_found` (no rewritten branch waits on that store), `offline` / `token_expired` (`stores`), `denied` (reason `history_rewritten` when rewritten again, `branch_moving`, or `wrong_executable`), `malformed` (reason `history`) | answer a branch rewritten without a compaction (6.4): `take` `remote` takes the remote file as it is and drops the refused edit; `merge` merges the held copy over the remote file (nothing taken as deleted) and commits it on top of the rewritten head, `conflicts` counting the records it wrote; accepted only from the manager app's executable |
 | `token.set {id, repository, token}` | `tokenSet {id, repository, where, expiresAt?}`, or `error` `denied` (reason `token_refused` when GitHub answers 401, `token_no_access` when the token does not see the repository, `token_read_only` when it may not write there, `wrong_executable`), `not_found` (no vault in that repository), `offline` (GitHub could not be reached), `unsupported` (reason `no_keychain`: nowhere to keep the token of the primary's own repository), `malformed` (reason `token`) | renew the GitHub token of a vault repository (`owner/name`, part-key-rotation §3); accepted only from the manager app's executable. The service first checks the token: it reads the repository and its default branch, creates the branch `tsm-token-check-<12 hex digits>` at the default branch's head and deletes it again (a vault repository's only workflow runs on a schedule or by hand, so the branch starts nothing), and takes the expiry GitHub reports (`GitHub-Authentication-Token-Expiration`). Then it replaces the token where the old one lives — the device keychain (`tsm.github-token.<owner>:<repository>`, its expiry in `tsm.github-token-expiry.<owner>:<repository>`, `where` `keychain`), else the primary's vault entries that keep a token for that repository (never for the primary's own repository; `where` `primary`, the primary written) — and fetches every store again; a repository with no token yet takes the keychain, else the vault list. `expiresAt` is the expiry GitHub reported, absent for a token without one. The token is never logged |
 | `settings.get {id}` | `deviceSettings {id, device, cliApprovals, stores[]}` | the device settings (`device`: `serviceLock{mode, idleSeconds, maxUnlockedSeconds?, lockOnSleep}` with `mode` `never` (a), `idle` (b) or **[B]** `osUnlock` (c), `appLock`, `defaultEnvironment?`, `servedStores?` (absent: every store), `refreshMinutes` (0: no refresh), `offlineCache`, `keyExpiryWarningDays`, `approvalTimeoutSeconds`, `codeTimeoutSeconds`, `approvalLink?`, and the rotation ages and reminder start of DP-85: `otherKeyWarningDays` (30), `keyPairAgeMonths` (24), `primaryKeyAgeMonths` (24), `vaultKeyAgeMonths` (12), **[C]** `memberKeyAgeMonths` (24)), whether command-line approvals are on, and the stores the primary names (the primary first); `locked` while locked |
-| `settings.set {id, device, password?}` | `ok {id, nextUnlock[]}`, or `error` `malformed` (reason `settings`), `not_found` (reason `store`), `denied` (reason `password_needed`, `bad_password`, `bad_bundle`) | write the whole device settings. The manager app's executable writes them as it is; any other admin (`tsm`) proves the master password: `password` sealed under the bundle key (6.4) and compared with the primary's held keys (a wrong one counts as a failed authentication and waits as `auth` does), or the connection claimed the service (6.2). A served store the primary does not list is refused. The lock policy, the refresh, the timeouts, the cache and the reminder period apply at once, `nextUnlock` names those that apply at the next unlock (`servedStores`, `defaultEnvironment`, `approvalLink`). The quick unlock's switch is not written (it follows the PIN) |
+| `settings.set {id, device, password?}` | `ok {id, nextUnlock[]}`, or `error` `malformed` (reason `settings`), `not_found` (reason `store`), `denied` (reason `password_needed`, `bad_password`, `bad_bundle`), `locked` | write the whole device settings. The manager app's executable writes them as it is; any other admin (`tsm`) proves the master password: `password` sealed under the bundle key (6.4) and compared with the primary's held keys (a wrong one counts as a failed authentication and waits as `auth` does), or the connection claimed the service (6.2). A served store the primary does not list is refused. The lock policy, the refresh, the timeouts, the cache and the reminder period apply at once, `nextUnlock` names those that apply at the next unlock (`servedStores`, `defaultEnvironment`, `approvalLink`). The quick unlock's switch is not written (it follows the PIN) |
 | **[C]** `link.settings.get {id, host}` | `deviceSettings {id, host, device, cliApprovals, stores[]}`, or `error` `unavailable` (reason `link`: no session to `host`), the host's own error | the device settings of a paired host this device approves for, read over its approval link (9.7); the manager app only |
 | **[C]** `link.settings.set {id, host, device}` | `ok {id, nextUnlock[]}`, or `error` `unavailable` (reason `link`), the host's own error with `details.host` (e.g. `not_found`, reason `store`) | write a paired host's device settings over its approval link (9.7); the manager app only |
 | `audit.query {id, from, to, subject?, ref?}` | `auditRecords {id, records[{time, host, identity, refs, outcome, grantId?, approver?, entries?, ssh?}]}` | the audit log; `outcome` is `allowed`, `denied:<reason>`, an error kind, or for a lookup `matched` / `proposed`; `entries` the UUIDs of the entries decided; **[B]** `ssh` an ssh-agent signature's `{key, keyType, title?, host?, hostNames?, forwarded, purpose, namespace?}` (7.6) |
 | `approvals.list {id}` | `approvalList {id, approvals[]}` | the requests waiting on this host (`tsm approvals`), each as its `approval_needed` event reads without `op`: `approvalId`, `host`, `identity`, `refs`, `resolved`, `approvalCode?`, … (6.5, 7.2) |
 | `keys {id}` | `keyList {id, keys[{kind, key, vault?, expiresAt, daysLeft, reminding, own?}]}` | every key the service knows a due date of (`tsm keys`), reminding or not: the keys of `statusReport.expiring` (same `kind` and `key`) with `reminding` true for those due a reminder now; `own` true marks this device's own approver and link key pairs, which `keys.rotate` rotates |
 | `keys.rotate {id, approver?, link?, identity?}` | `keysRotated {id, approverKeyId?, resigned, delivered[], pending[], identity?{key, fingerprint, words}}`, or `error` `malformed` (reason `keys`: all false), `denied` (reason `wrong_executable`), `unsupported` (reason `system_install`: `identity` on a system-installed service, whose key only an administrator replaces) | rotate this device's own key pairs by hand (part-key-rotation §4; the approver and the link pair by default, as an approver device does); accepted only from the manager app's executable. `identity` (default false): a new identity key for the service (6.1); the old key signs it, the statement is kept with the key and presented in every identity exchange, so an admin that pinned the old key pins the new one at its next connection, and this device's record in the primary names the new key. `approver`: a new hybrid approver pair (Ed25519 + ML-DSA-65); every grant and revocation this device signed is signed again with it, in every host's group of the primary vault, and its key-change statement (9.4, signed by the old and the new pair) is written into the group of every host it approves for, where a host the link does not reach takes it at its next refresh (`resigned` counts the objects signed again). `link`: a new approval-link pair; the previous one stays in use for 14 days for the hosts the new key has not reached (this device connects to them with it) and for the approvers that connect here (this device's link answers them under it). Both are then sent to every recorded host with a link address over a session under the keys that host knows (`keychange`, `linkKey`, 9.7): `delivered` names the hosts that took them, `pending` those not reached; the new link key is sent to them again at each refresh, at most every 15 minutes |
-| `compact {id, repository, retentionDays?}` | `compacted {id, repository, compacted, oldHead, newHead, kept}`, or `error` `not_found` (no open vault in it), `offline` / `token_expired` (`stores`), `denied` reason `branch_moving`, `malformed` reason `retentionDays` | cut the history of a `github:` vault repository (`owner/name`) now (`tsm compact`): the cut the compaction workflow makes, with the repository's own `.tsm/compaction.yaml` retention, or `retentionDays` instead (0 after a key change, 6.4), pushed by this device; `compacted` false when there was nothing to cut |
+| `compact {id, repository, retentionDays?}` | `compacted {id, repository, compacted, oldHead, newHead, kept}`, or `error` `not_found` (no open vault in it), `offline` / `token_expired` (`stores`), `denied` reason `branch_moving`, `malformed` reason `repository` (not `owner/name`) or `retentionDays`, `locked` | cut the history of a `github:` vault repository (`owner/name`) now (`tsm compact`): the cut the compaction workflow makes, with the repository's own `.tsm/compaction.yaml` retention, or `retentionDays` instead (0 after a key change, 6.4), pushed by this device; `compacted` false when there was nothing to cut |
 
 ### 6.4 Editing and key material
 
@@ -939,9 +955,10 @@ service's own copy, it needs no access to the store itself (no GitHub token,
 no clone) and edits the same copy the service serves, from its offline copy
 too. A file whose `vaultFileData` exceeds the answer limit (2.3) travels as
 chunked members (2.7); an admin without the feature is refused it
-(`unsupported`, reason `too_large`, `details.size` its byte count). A `save`
-over the request limit is sent the same way. A store's `keys` object carries what
-opens it, each member when the store has one: `password` (its master
+(`unsupported`, reason `too_large`, `details.size` its byte count). A
+`save` over the request limit is sent the same way. A store's `keys` object
+carries what opens it, each member when the store has one: `password` (its
+master
 password), `keyFile` (the key file's bytes, base64) and `outerKey` (the
 repository's outer key of a `.tsmx` file, base64). They travel only in
 `vaultKeySet` over an authenticated admin connection; `location` is where
@@ -983,8 +1000,9 @@ A `github:` store is written as one commit on its branch, by this device
 (`<device>@tsm.invalid`), through the vault unit: when the branch moved since
 the copy the service holds, the new head is read and the app's copy merged
 three-way with it, the held copy as the base, and the commit tried again; the
-result goes into the offline cache when the device keeps one. A branch rewritten without a compaction
-refuses the save (`denied`, reason `history_rewritten`), and so does a branch
+result goes into the offline cache when the device keeps one. A branch
+rewritten without a compaction refuses the save (`denied`, reason
+`history_rewritten`), and so does a branch
 that moved during every attempt (reason `branch_moving`). After a refused save
 on a rewritten branch the store reports the state (`statusReport.stores[]` and
 `store_state` carry `rewritten: {head}`), the service holds the refused edit
@@ -1080,18 +1098,50 @@ device settings name the stores it serves and not this one; then it is a
 vault not served here, editable through `vaultKeys` and `vaultFile`.
 `store_changed` names the primary and the new store.
 
+**A removed vault and adding it again** (`vault.remove`, `vault.add`,
+`vault.candidates`). `vault.remove` takes a further vault off the primary's
+list; the primary itself is never removed (`malformed`, reason `store`).
+With `deleteFile` the vault's file, and a shared vault's recipients file
+beside it, is deleted first (a `github:` vault in one commit); a file that
+cannot be deleted answers `offline` / `token_expired` and nothing changes.
+With `cutHistory` (only with `deleteFile`) the repository's history is then
+cut to its current state, as `compact` with a retention of 0 does, so no
+commit keeps the file; the other vaults of that repository keep only their
+current state too. A cut that fails is named in `historyError`, and the
+vault is removed all the same. With `keepKeys` the vault's entry moves to
+the primary's `.tom-secrets/removed-vaults`, else it is deleted. The
+primary is written, `store_changed` names it, and the vault is not served.
+
+`vault.candidates` lists what could be listed again: the vaults removed with
+their keys kept (`keysKept` true), then the vault files (`*.kdbx`,
+`*.kdbx.tsmx`) in the repositories and folders of the listed vaults that no
+listed vault is at (`keysKept` false), each with a suggested `name`;
+`unreachable` names the repositories GitHub did not answer for.
+`vault.add` lists the file at `location` as the further vault `store`, under
+the rules of `vault.create` for `store`, `location` and `githubToken`: the
+file must be there (`not_found`, reason `file`) and open with `keys`, or
+with the keys kept when a vault was removed from that location (`denied`,
+reason `bad_password`; `malformed`, reason `keys`, when none are given or
+kept). The kept keys are then dropped, the primary is written, and
+`store_changed` names the primary and the vault, which is served.
+
 **[C] A shared vault's recipients file** (part-sharing). A shared vault is
 opened by a key file alone, and, when outer encrypted, its repository key;
 both are kept in `<vault>.keys.age` beside the vault file (`team.kdbx` and
 `team.kdbx.tsmx` → `team.keys.age`), an `age` v1 file encrypted to every
 member's hybrid recipient (`age1pq1…`, X25519 + ML-KEM-768). Its plaintext
-is UTF-8 JSON
-`{"format": "tsm-shared-vault-keys/1", "vault": <store>, "keyFile": <base64>, "repositoryKey"?: <base64>, "members": [{"name", "recipient"}]}`,
-so any member can write it again. The service never opens it: the app
-reads it (`vault.recipients`), decrypts it with the user's member key, and
-lists the vault in the primary with those keys like any further vault; a
-member's app that finds a listed shared vault no longer opening reads the
-file again and lists the new keys. Writing:
+is UTF-8 JSON, so any member can write it again:
+
+```text
+{"format": "tsm-shared-vault-keys/1", "vault": <store>,
+ "keyFile": <base64>, "repositoryKey"?: <base64>,
+ "members": [{"name", "recipient"}]}
+```
+
+The service never opens it: the app reads it (`vault.recipients`), decrypts
+it with the user's member key, and lists the vault in the primary with those
+keys like any further vault; a member's app that finds a listed shared vault
+no longer opening reads the file again and lists the new keys. Writing:
 
 - **created:** `vault.create` with `recipients`, written after the vault
   is listed (a second commit for a `github:` vault);
@@ -1175,7 +1225,7 @@ period). When the current file of a further vault no longer opens with the
 keys this device holds (another device or member re-keyed it), the service
 keeps serving the copy it holds, or, after a new unlock, the offline copy
 that the held keys still open: read-only, `state` `needs_unlock`, `source`
-`cache`, `keyChanged` true. Clients still read it (`get` answers as before);
+`cache`, `keyChanged` true. Clients still read it (`get` answers from it);
 a `save` is refused (`needs_unlock`, reason `key_changed`), so nothing is
 ever written under the old key. Once the primary lists the new keys (the app
 takes them up from a shared vault's recipients file, or by pairing), the next
@@ -1186,7 +1236,12 @@ sealed. The bundle is the vault's composite key (the 32 bytes KDBX derives
 its key from: SHA-256 of the password's and the key file's hashes) and, for a
 vault with the outer encryption, its repository key, never the password
 text; its plaintext is the UTF-8 JSON object
-`{"v": 1, "compositeKey": <base64, 32 bytes>, "outerKey"?: <the repository key as kept>}`.
+
+```text
+{"v": 1, "compositeKey": <base64, 32 bytes>,
+ "outerKey"?: <the repository key as kept>}
+```
+
 The composite key opens the vault with or without a key file and stays valid
 across saves; a re-keyed vault no longer opens with it. The service holds it
 in place of the password, and hands it to the app's editing path as
@@ -1223,9 +1278,9 @@ admin that is not the manager app is `denied`, reason `wrong_executable`.
   sealed like a bundle (above), under the connection's bundle key, with
   the associated data `tsm-field:<op>.<field>` (UTF-8) followed by
   `serviceStart` as 8 bytes big-endian: `unlock.pin`, `unlock.quick`,
-  `quickUnlock.set.pin`, `quickToken.token` (the label of the request,
-  `quickUnlock.token.token`). A field that does not open is `denied`, reason
-  `bad_bundle`, and counts as a failed authentication.
+  `quickUnlock.set.pin` and `quickUnlock.token.token` (the token in the
+  answer `quickToken`, labelled by its request). A field that does not open
+  is `denied`, reason `bad_bundle`, and counts as a failed authentication.
 - **What ends it.** The fifth wrong PIN in a row (`pin_wiped`; a right one
   resets the count), `lock {completely}`, the end of the process, a primary
   re-keyed while the service ran (checked at each lock: the keys held are
@@ -1246,7 +1301,7 @@ After `subscribe` the service pushes events on that connection (no `id`):
 | --- | --- | --- |
 | `unlock_needed` | `identity?` | a client waits for an unlock |
 | `approval_needed` | `approvalId, host, identity, refs[], resolved[{store, path, kind}], hostHint?, approvalCode?, wantClientToken?, ssh?, confirmOnly?, pick?, url?, browser?, passkey?, passkeyCreate?` | a request needs an approval (7.2); `wantClientToken` when the client asked for a client token (7.4); **[B]** `ssh` and `confirmOnly` for an ssh-agent signature (7.6); `pick` and `url` for a helper's pick prompt (5.5); `browser` and `url` for a browser prompt (5.5); **[C]** `passkey` for a browser prompt of passkeys, `passkeyCreate` `{rpId, userName, url}` (with `confirmOnly`, no entries) for a new passkey (5.8) |
-| `approval_closed` | `approvalId, outcome` (`approved`, `denied`, `timeout`, `abandoned`, `no_approver`) | a prompt was answered or ended elsewhere |
+| `approval_closed` | `approvalId, outcome` (`approved`, `denied`, `timeout`, `abandoned`, `no_approver`, `unreachable`: a paired host's prompt whose link ended, 7.2) | a prompt was answered or ended elsewhere |
 | `locked`, `unlocked` | — | the service locked or unlocked |
 | `store_changed` | `store, revision?` | a store was reopened with new content |
 | `store_state` | `store, state, source, fetchedAt?, notPushed, rewritten?{head}, keyChanged?` | a store's state or source changed (at a refresh, a `reload`, an unlock of the store), or its branch was found rewritten without a compaction (`rewritten`, 6.4) or the rewrite answered; **[C]** `keyChanged` as in `statusReport` |
@@ -1298,8 +1353,8 @@ nonces), for the slots and the content alike, and a rewrite keeps it.
 The outer key a vault's keys carry (`keys.outerKey`, the primary's entry)
 is a text of comma-separated items: repository keys (base64, the newest
 first) and **[C]** `rec:<recovery public key>`, which makes a write go to
-format 2; the app's move back adds `fmt:1`. Format 1 files are read as
-before.
+format 2; `fmt:1` makes a write go to format 1 with the repository keys.
+A reader opens both formats.
 
 ## 7. Approvals and grants
 
@@ -1354,8 +1409,9 @@ decision as grants it signs and writes into the host's group, sent as
 `grant` to apply at once and followed by `approve`, an `always` with a
 client token as its `exe-token` grant with `clientToken` and `approvalId`
 (7.4), which answers the request. A host it cannot reach answers
-`unavailable` with `host`. `approvals.list` stays this host's. Unanswered within the approval timeout the request ends
-`timeout`; with no approver connected it falls back to the approval code
+`unavailable` with `host`. `approvals.list` stays this host's. Unanswered
+within the approval timeout the request ends `timeout`; with no approver
+connected it falls back to the approval code
 (7.5) and ends `denied` (reason `no_approver`) when no token comes in time.
 
 ### 7.3 Grants
@@ -1378,9 +1434,10 @@ Matching: the most specific subject wins (exe-from, then exe, script or
 exe-token, then folder, then interpreter); for one subject a reference beats a
 store and a store beats `all`; a `never` grant beats an `allow` grant of the
 same specificity. A value request is decided only by value grants and an
-ssh-agent request only by agent grants (`ssh-key …`, 7.6); a service that does
-not know a subject or secret form never matches it. A service accepts a grant only when its signatures verify
-against an approver key it recorded at pairing (section 9).
+ssh-agent request only by agent grants (`ssh-key …`, 7.6); a service that
+does not know a subject or secret form never matches it. A service accepts a
+grant only when its signatures verify against an approver key it recorded at
+pairing (section 9).
 
 ### 7.4 Client tokens
 
@@ -1486,10 +1543,10 @@ it). Private keys never leave the service.
 - `protocol` is an integer, `1` for this document. It is raised only for an
   incompatible change. `hello` and `challenge` carry it; a service that does
   not speak a client's version answers `unsupported` and closes.
-- Additive changes are announced as **features** in `welcome.features`;
-  both sides ignore members they do not know, so a new optional member needs
-  no feature, and a new message or frame type does. Feature names defined so
-  far:
+- Additive changes of the client endpoint are announced as **features** in
+  `welcome.features`; both sides ignore members they do not know, so a new
+  optional member needs no feature, and a new client message or frame type
+  does. The client features:
 
   | Feature | What it adds |
   | --- | --- |
@@ -1503,11 +1560,22 @@ it). Private keys never leave the service.
   and names in `hello.features` the features it takes; the service sends
   binary frames only to a client whose `hello.features` names `binary`. A
   phase-A service ignores `hello.features` and offers none; a phase-B
-  service offers the first four, a phase-C service `passkey` too. This is the version handshake: the integer
-  `protocol` stays `1` for every additive change, and a client finds out
-  what a service speaks from `welcome.features`. A client asking a
-  phase-A service for a phase-B message gets `unsupported` (an unknown
-  `op`), never a silent answer.
+  service offers the first four, a phase-C service `passkey` too. This is
+  the version handshake: the integer `protocol` stays `1` for every
+  additive change, and a client finds out what a service speaks from
+  `welcome.features`. A client asking a phase-A service for a phase-B
+  message gets `unsupported` (an unknown `op`), never a silent answer.
+- The admin endpoint's features are offered in `challenge.features` and
+  taken in `auth.features` or `claim.features`:
+
+  | Feature | What it adds |
+  | --- | --- |
+  | `chunked` | chunked members (2.7) |
+  | `identity` | the identity exchange (`identify`, `identity`, 6.1); offered only |
+
+  An admin message needs no feature: the manager app and `tsm` are
+  released with their service, and an admin request a service does not know
+  is answered `unsupported` (an unknown `op`) like any other.
 - An unknown `op` on an open connection is answered `error` `unsupported`
   with `details.op` and the connection stays open.
 - A value of an enumerated member that a receiver does not know (a new error
@@ -1664,10 +1732,11 @@ The service redeems a token (`approval.redeem`, `tsm approve <token>`):
 ### 9.7 The approval link
 
 The approval link joins a host's service and the service of a paired
-approver device, on behalf of its manager app (7.2). The approver connects; the host listens on its VPN or LAN address
-only (phase A). The link runs over an `ApprovalChannel`, a bidirectional byte
-stream (`incoming`, `send`, `close`) that a TCP connection implements in
-phase A and the relay in phase C. On the channel every message is a **frame**:
+approver device, on behalf of its manager app (7.2). The approver connects;
+the host listens on its VPN or LAN address only (phase A). The link runs
+over an `ApprovalChannel`, a bidirectional byte stream (`incoming`, `send`,
+`close`) that a TCP connection implements in phase A and the relay in
+phase C. On the channel every message is a **frame**:
 its length as 4 bytes big-endian, then its bytes; a frame over 1 MiB closes
 the link. The first two frames are the handshake, every later frame one
 transport message.
@@ -1762,8 +1831,9 @@ a service of type `_tsm-pair._tcp`, named by its device, with the TXT keys
 `v` (`1`), `n` (the code's number) and `a` (the window's addresses, comma
 separated); the receiving side browses and takes the one window whose
 number the user typed, else (none or several, or over the VPN, which mDNS
-does not cross) the user types the address. The receiving side connects. The window takes the first connection only and closes after
-that one attempt, right or wrong. The frames are the approval link's (4-byte
+does not cross) the user types the address. The receiving side connects.
+The window takes the first connection only and closes after that one
+attempt, right or wrong. The frames are the approval link's (4-byte
 length, at most 1 MiB, 9.7), so a phase-C relay carries them unchanged.
 
 1. The receiving side (SPAKE2's A) sends `{"op":"hello","version":1,
@@ -1856,8 +1926,9 @@ answer, or when the host has none. The handshake and the messages of 9.7
 run over the channel unchanged. A relay in token mode refuses a link
 without its instance token, which the app keeps per relay in the keychain
 through the service (`relay.token.set`); `tsm pair --relay tsm:<url>
---token-env <VAR>` hands it to a machine set up by pairing. An older peer
-names no relay link and pairs as before.
+--token-env <VAR>` hands it to a machine set up by pairing. A pairing in
+which neither side names a relay link agrees on none, and the link uses the
+address only.
 
 ### 9.9 Test vectors
 
@@ -1886,26 +1957,28 @@ An `error` has `kind`, `message` (for people; never a value, a token or a
 key) and optional `details`. Every library maps the kinds to its own error
 type and adds `not_running` (section 3). An admin library adds
 `service_untrusted` (6.0 and 6.1; `details.reason`: `owner`, `mode`,
-`peer_user`, `peer_executable`, `unpinned` with `details.words`,
-`fingerprint` and `key`, `no_identity`), `service_key_changed` (6.1;
-`details.pinned` and `details.presented`, the words) and `service_impostor`
-(a signature of the identity exchange that does not verify, or a wrong
-`mac2`, 6.1). None of them is a message: no one sends them.
+`peer_user` (also an `identity` answer that cannot be read),
+`peer_executable`, `unpinned` with `details.words`, `fingerprint` and
+`key`, `no_identity`), `service_key_changed` (6.1; `details.pinned` and
+`details.presented`, the words), `service_impostor` (a signature of the
+identity exchange that does not verify, a key of the wrong length, or a
+wrong `mac2`, 6.1) and `closed` (the connection ended while a request
+waited). None of them is a message: no one sends them.
 
 | Kind | Meaning | `details` |
 | --- | --- | --- |
-| `locked` | the service is locked and no unlock came in time, or `wait` was `false` | — |
-| `denied` | the client may not have this, or a connection is refused | `reason`: `never` (a never grant), `refused` (at the prompt), `no_approver`, `unidentifiable` (the identity could not be measured), `reserved_field` (a passkey field), `not_allowed_op` (`match` / `propose` from a client that is not the browser host or a helper, 5.5, or a `propose` without a grant; **[C]** a passkey request from a client that is neither the browser host nor the passkey plugin, or a `get` / `getMany` / `getFile` / `match` / `propose` from the passkey plugin, 5.8), `system_vault` (a system vault's value asked by the browser host, 5.5), `bad_token` (Windows `hello.token`, or an approval token that matches no waiting request, 9.6), `bad_mac`, `bad_password`, `password_needed` (a `settings.set` from an admin other than the app without the master password, 6.3), `bad_seal` (a claim that does not open, 6.2), `bad_bundle`, `bad_pin`, `pin_wiped`, `quick_expired`, `no_quick_unlock`, `bad_token`, `rekeyed`, `password_first` (the quick unlock, 6.4), `wrong_executable` (admin), `other_user` (a peer of another OS user), `stale_base` (a `save` of a revision the file has moved past, a re-keyed `save` whose branch moved, or **[C]** a `vault.recipients.set` over a recipients file that moved, 6.4), `history_rewritten` (a `save` to a branch rewritten without a compaction; the app decides, 6.4), `branch_moving` (a `save` whose branch moved during every attempt, or a `vault.move` whose branch moved meanwhile; save again), `target_exists` (a `vault.move` to a place a file is at already, 6.4), `token_refused`, `token_no_access`, `token_read_only` (a `token.set` whose token GitHub refuses, which does not see the repository, or which may not write there, 6.3); **[C]** `exists` (a `relay.create` of a file that is there, 6.4), `not_github` (a `relay.*` request for a store that is not in a GitHub repository, 6.4) |
-| `not_found` | no candidate, or the winning entry lacks the field; for admin requests no store of that name | `dimensions` (the request's values), `entry` (`{store, path, uuid}`, when the field is missing), `field`; **[C]** `reason` `no_recipients` (a `vault.recipients` of a vault without a recipients file, 6.4), `inbox` (an `inbox.read` of a package that is gone, 6.4) |
+| `locked` | the service is locked and no unlock came in time, or `wait` was `false`; for an admin request, the service is locked | — |
+| `denied` | the client may not have this, or a connection is refused | `reason`: `never` (a never grant), `refused` (at the prompt), `no_approver`, `unidentifiable` (the identity could not be measured), `reserved_field` (a passkey field), `not_allowed_op` (`match` / `propose` from a client that is not the browser host or a helper, 5.5, or a `propose` without a grant; **[C]** a passkey request from a client that is neither the browser host nor the passkey plugin, or a `get` / `getMany` / `getFile` / `match` / `propose` from the passkey plugin, 5.8), `system_vault` (a system vault's value asked by the browser host, 5.5), `bad_token` (Windows `hello.token`, or an approval token that matches no waiting request, 9.6), `bad_mac`, `bad_password`, `password_needed` (a `settings.set` from an admin other than the app without the master password, 6.3), `bad_seal` (a claim that does not open, 6.2), `bad_bundle`, `bad_pin`, `pin_wiped`, `quick_expired`, `no_quick_unlock`, `rekeyed`, `password_first` (the quick unlock, 6.4; a token that does not open is `bad_token`), `wrong_executable` (admin), `other_user` (a peer of another OS user), `stale_base` (a write over a file that moved: a `save` of a revision the file has moved past, a re-keyed `save` whose branch moved, a `vault.move` whose old file is not the copy held, or **[C]** a `vault.recipients.set` over a recipients file that moved, an `inbox.put` over a package of that name, 6.4), `history_rewritten` (a `save` to a branch rewritten without a compaction, or a `history.resolve` of a branch rewritten again; the app decides, 6.4), `branch_moving` (a write whose branch moved during every attempt or meanwhile: `save`, `vault.move`, `history.resolve`, `compact`, **[C]** `vault.recipients.set`, `inbox.put`, `inbox.delete`; write again), `target_exists` (a `vault.move` or `vault.create` to a place a file is at already, 6.4), `token_refused`, `token_no_access`, `token_read_only` (a `token.set` whose token GitHub refuses, which does not see the repository, or which may not write there, 6.3); **[C]** `exists` (a `relay.create` of a file that is there, 6.4), `not_github` (a `relay.*` request for a store that is not in a GitHub repository, 6.4), `rp_id` (a relying party that is not the page's, 5.8), `not_matched` (a `passkeyGet` of no candidate), `excluded` (a `passkeyCreate` of a passkey the vaults hold), `timeout` (a `passkeyCreate` not confirmed in time) |
+| `not_found` | no candidate, or the winning entry lacks the field; for admin requests no store of that name | `dimensions` (the request's values), `entry` (`{store, path, uuid}`, when the field is missing), `field`; **[C]** `reason` `no_recipients` (a `vault.recipients` of a vault without a recipients file, 6.4), `inbox` (an `inbox.read` of a package that is gone, 6.4); `file` (a `vault.add` with no vault file there, 6.4); `store` (a `settings.set` naming a store the primary does not list, 6.3); **[B]** `no_github_app` (a `github.signIn` with no App named, 6.3) |
 | `ambiguous` | several candidates rank equal | `candidates`: `[{store, path, uuid}]`, never values |
-| `needs_unlock` | the store holding the answer could not be reopened since its key changed | `store` |
-| `unavailable` | the store holding the answer could not be fetched and has no offline copy; for `propose`, no app is attached | `store`, `reason` (`no_cache`, `no_app`) |
-| `offline` | admin only: a `reload` whose fetch failed for a network reason, a `save` that cannot be taken while offline (6.4), or an `unlock` whose primary cannot be fetched while the device keeps no copy of it | `stores`; `reason` `no_copy` (the `unlock`) |
-| `token_expired` | admin only: as `offline`, because GitHub answered 401 or 403 or the token is past its expiry | `stores` |
-| `malformed` | a frame, a reference, a binding or a request cannot be read | `reason` (section 4.6, 4.7, or `duplicate_id`, `frame`, `unsealed` (a claim in the clear, 6.2), `pin` (a quick-unlock PIN of fewer than 6 characters, or one that is not UTF-8, 6.4); for admin requests the member that cannot be read, e.g. `password`, `stores`, and `bytes` for a `save` whose file is no base64 or does not open with the store's keys, 6.4; **[C]** `relay` for a `relay.*` request without a store or a path below `relay/`, or a file over 1 MiB) |
+| `needs_unlock` | the store holding the answer could not be reopened since its key changed; **[C]** a `save` of a store served from its copy under the old key | `store`; **[C]** `reason` `key_changed` (6.4) |
+| `unavailable` | the store holding the answer could not be fetched and has no offline copy; for `propose`, no app is attached; for an admin request, something it needs is not there (6.3) | `store`, `reason` (`no_cache`, `no_app`; **[C]** `no_vault`, `offline` (a `passkeyCreate`, 5.8), `key` (a `passkeyGet` whose key cannot sign), `link` (no session to a paired host), `no_keychain`, `keychain`, `relay` with `relay`, 6.3) |
+| `offline` | admin only: a `reload` whose fetch failed for a network reason, a `save` that cannot be taken while offline (6.4), or an `unlock` whose primary cannot be fetched while the device keeps no copy of it | `stores`; `reason` `no_copy` (the `unlock`), **[C]** `recipients` (as for `token_expired`) |
+| `token_expired` | admin only: as `offline`, because GitHub answered 401 or 403 or the token is past its expiry | `stores`; `reason` `no_copy` (the `unlock`), **[C]** `recipients` (a `vault.create` whose recipients file was not written, the vault created) |
+| `malformed` | a frame, a reference, a binding or a request cannot be read | `reason` (section 4.6, 4.7, or `duplicate_id`, `frame`, `unsealed` (a claim in the clear, 6.2), `pin` (a quick-unlock PIN of fewer than 6 characters, or one that is not UTF-8, 6.4); **[B]** `url`, `propose` (5.5); **[C]** `client_data`, `credentials`, `passkey` (5.8); for admin requests the member that cannot be read, e.g. `password`, `stores`, `repository`, `retentionDays`, and `bytes` for a `save` whose file is no base64 or does not open with the store's keys, 6.4, or the request's own name where its members do not fit (`add`, `remove`, `bundle`, `history`, `move`, `create`, `inbox`, `pair`, `settings`, `device_change`); **[C]** `relay` for a `relay.*` request without a store or a path below `relay/`, or a file over 1 MiB) |
 | `timeout` | an approval was not answered in time | — |
 | `rate_limited` | the identity is held back (section 11) | `retryAfterMs`; `reason`: `requests` (the token bucket), `connections` (a connection over the caps, answered at its `hello` and closed), `held_back` (three refusals at prompts), `too_many_prompts` |
-| `unsupported` | an unknown `op`, or a protocol the service does not speak; a `token.set` whose token has nowhere to be kept | `op`, or `protocols`; `reason` `no_keychain` |
+| `unsupported` | an unknown `op`, a protocol the service does not speak, or a feature not announced; for admin requests something this service or connection cannot do (6.3) | `op`, `protocols` or `features`; `reason` `no_keychain`, `too_large` (with `size`), `system_install`, **[C]** `algorithm` |
 | `internal` | a failure of the service | `code`, never a value |
 
 ## 11. Rate limits
@@ -1927,11 +2000,18 @@ defaults):
 - [`schema/`](schema/): 141 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
-  its endpoint (`link` for the approval link), direction (`a2h` approver to
-  host, `h2a`, `both` on the link) and phase, and `alsoOn` the further
-  endpoints a message is used on unchanged. A schema's `$id` is where it is published,
-  `https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/<op>.json`,
-  so a validator resolves the `$ref`s into `common.json` from there.
+  its endpoint (`client`, `admin`, `link` for the approval link, `any` for
+  `error`), direction (`c2s` client to service, `s2c`, `a2s` admin to
+  service, `s2a`; on the link `a2h` approver to host, `h2a`, `both`) and
+  phase, and `alsoOn` the further endpoints a message is used on unchanged.
+  A schema's `$id` is where it is published, so a validator resolves the
+  `$ref`s into `common.json` from there:
+
+  ```text
+  https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/
+    main/protocol/schema/<op>.json
+  ```
+
 - [`vectors/frames.json`](vectors/frames.json): a frame for every message, as
   hex with its decoded JSON, a phase-B binary chunk, and the invalid frames of
   2.4 with their outcome.
@@ -1984,7 +2064,8 @@ part-service) leaves these open; this document fixes them:
 
 1. The frame length counts the payload only; the limits apply to the payload.
 2. Every JSON message names itself in `op`, answers included; the answers of
-   admin requests are `ok` or a named result message.
+   admin requests are `ok` (with the members a request's row names) or a
+   named result message.
 3. A request `id` is an integer from 1 to 2^53 − 1; a duplicate open `id` is
    `malformed` (`duplicate_id`).
 4. **Store names** follow part-structure's rule `[a-z0-9][a-z0-9_-]*` (a
@@ -2068,8 +2149,8 @@ part-service) leaves these open; this document fixes them:
       (`address:port`, a VPN or LAN address, never every interface);
     - the audit log keeps one record per resolved item:
       `{time, host, identity, refs, outcome, grantId?, approver?, entries}`,
-      `outcome` being `allowed`, `denied:<reason>`, `timeout`,
-      `rate_limited` or `locked`.
+      `outcome` being `allowed`, `denied:<reason>`, an error kind,
+      `matched`, `proposed` or `settings` (6.3, 9.7).
 25. Client tokens (7.4, DP-20): the approving device makes the token and
     its id (derived from the token, so the host checks that a grant names
     the token it is sent); the attached app sends it in `approve`, a remote
@@ -2080,9 +2161,8 @@ part-service) leaves these open; this document fixes them:
 26. The app edits the copy of a store the service holds (`vaultFile`, 6.4),
     not a copy it fetches itself: the `revision` it saves against is then
     always one the service accepts, the app needs no GitHub token or clone,
-    and editing works while a store is served from its offline copy. Until
-    phase B's binary chunks, such a file is limited to what one answer frame
-    holds.
+    and editing works while a store is served from its offline copy. A file
+    over the answer limit travels as chunked members (2.7).
 27. A key rotation (6.4) writes the new keys into the primary before the
     re-keyed vault, and the service takes a further vault's new keys from
     the primary rather than from the save: the primary is the one place a
@@ -2152,9 +2232,10 @@ part-service) leaves these open; this document fixes them:
     editing path takes `keys.compositeKey` (with the key file the keychain
     holds beside it) and hands it back in the primary's `save` and
     `vault.move` keys; a re-key that keeps the password but changes the key
-    file needs the password typed, and the next unlock writes a new bundle. Lock mode (c)
-    (`osUnlock`) relocks the service like (b) on idle; the attached app,
-    which senses the screen lock, sends `lock` then.
+    file needs the password typed, and the next unlock writes a new
+    bundle. Lock mode (c) (`osUnlock`) relocks the service like (b) on
+    idle; the attached app, which senses the screen lock, sends `lock`
+    then.
 39. The browser host gets its grant by a prompt at its first `match` that
     nothing covers (DP-44): an extension can only ask by listing, and a
     grant made by hand or by switching the browser on in the app would not
@@ -2206,11 +2287,12 @@ part-service) leaves these open; this document fixes them:
 47. The approval link through a relay server is agreed at pairing, not
     configured later (part-relay): the relay and a random link id travel
     with the public keys the pairing exchanges anyway, so no further message
-    is needed and an older peer simply names none; each direction has its
-    own channel, so a host's channel and its approver's never meet a third
-    side; the address stays first and the relay is only the way when it
-    does not answer; the instance token is the app's to keep, in the
-    keychain through the service, never in a file or the primary.
+    is needed and a peer that names none links over the address only;
+    each direction has its own channel, so a host's channel and its
+    approver's never meet a third side; the address stays first and the
+    relay is only the way when it does not answer; the instance token is
+    the app's to keep, in the keychain through the service, never in a file
+    or the primary.
 48. The browser's passkeys are signed by the service, never handed over
     (part-browser, DP-120): the browser host gets names and credential ids
     to list and a signature for the one the user picked, so a page, an
@@ -2231,8 +2313,8 @@ part-service) leaves these open; this document fixes them:
     service hold more than one 64 KiB frame.
 50. The receiving device names its own platform in the pairing's `done`
     answer, so the device record says what each paired device is without a
-    message of its own; the field is optional, so an older device simply
-    names none and its record leaves the platform empty, and a value that
+    message of its own; the field is optional, so a device that names
+    none leaves the platform of its record empty, and a value that
     is no lower-case name is dropped rather than recorded.
 51. Vaults are kept in memory only by default: the device setting
     `offlineCache` is off unless the user turns it on, so a stolen or copied
@@ -2241,13 +2323,14 @@ part-service) leaves these open; this document fixes them:
     the copies it holds through an outage. Without a cache, a save the
     remote cannot take waits in memory and is merged and written at the
     next refresh that reaches it, as the phone does, at the price of losing
-    it if the service stops first; the app says so. Settings stored before
-    the default carry no marker and take it once.
+    it if the service stops first; the app says so. Device settings without
+    the default's marker take the default once, and
+    `statusReport.offlineCacheRemoved` reports the cache deleted.
 52. An admin checks who answers before it sends an `auth` or a `claim`
     (6.0): the endpoint's files are the user's alone, the process answering
     runs as the user and is the service executable expected. A claim hands
     over the master password and cannot run the challenge, so without the
-    check it went to whatever answered: another user's process on a shared
+    check it would go to whatever answered: another user's process on a shared
     host that took `/tmp/tsm-<uid>` first, or any local process on the
     Windows port a dead service left in its port file. The checks are the
     ones the service makes of its peers, turned round. The reasons are
@@ -2285,8 +2368,8 @@ part-service) leaves these open; this document fixes them:
     right after reading the key, so it still runs as the user, and nothing
     else of the per-user model changes. No privileged helper signs for the
     service: anyone could ask it. The Windows form needs the whole service
-    under an account of its own, a second deployment model, and is not part
-    of protocol 1's first release.
+    under an account of its own, a second deployment model, which this
+    document does not specify.
 55. The quick unlock keeps the primary's keys sealed in the running
     service's memory, never on a disk: a PIN is short, so its strength is
     the attempt limit (5) of a process that holds the only salt, not its
