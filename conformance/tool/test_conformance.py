@@ -95,6 +95,19 @@ class ChildOutput(unittest.TestCase):
         child.stdout.close()
 
 
+class Output(unittest.TestCase):
+    def test_a_case_name_the_console_cannot_encode_is_escaped(self):
+        # A Windows console is often cp1252: `-v` prints case names such as
+        # an emoji reference, which must not end the run.
+        import io
+        raw = io.BytesIO()
+        out = io.TextIOWrapper(raw, encoding='cp1252')
+        c.tolerant_output(out)
+        print('  ok    rust references: parse fleet/\U0001f600', file=out)
+        out.flush()
+        self.assertIn(b'\\U0001f600', raw.getvalue())
+
+
 class Tamper(unittest.TestCase):
     """The steps a case applies to its runtime directory (protocol.md 3.3)."""
 

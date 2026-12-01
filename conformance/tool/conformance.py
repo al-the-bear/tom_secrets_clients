@@ -619,6 +619,15 @@ def cmd_all(args) -> int:
     return status
 
 
+def tolerant_output(stream) -> None:
+    """Lets [stream] write what its encoding cannot (a Windows console's
+    cp1252 and a case name with an emoji) as backslash escapes instead of
+    ending the run."""
+    reconfigure = getattr(stream, 'reconfigure', None)
+    if reconfigure is not None:
+        reconfigure(errors='backslashreplace')
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest='command', required=True)
@@ -639,6 +648,8 @@ def main() -> int:
     every = sub.add_parser('all')
     every.add_argument('--runner', action='append')
     args = parser.parse_args()
+    tolerant_output(sys.stdout)
+    tolerant_output(sys.stderr)
     return {'run': cmd_run, 'gen': cmd_gen, 'coverage': cmd_coverage,
             'parity': cmd_parity, 'all': cmd_all}[args.command](args)
 
