@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.27
+
+- The manager app's own service (protocol.md 6.7), which opens no endpoint:
+  `tsm status` answers `runs inside the manager app` (`--json`:
+  `inApp: true`), and the admin commands say that the service runs inside
+  the manager app and that programs need `tsm install`.
+
 ## 0.2.26
 
 - `tsm status` shows this device's key by its id (`device   key <id>`);

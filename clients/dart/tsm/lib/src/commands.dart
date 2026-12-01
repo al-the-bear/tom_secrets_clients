@@ -996,10 +996,16 @@ const Duration tsmStaleAfter = Duration(days: 7);
 /// reminder.
 Future<int> tsmStatus(TsmContext c, TsmArgs a) async {
   if ((await c.runtime.readInfo()) == null) {
+    final inApp = await c.runtime.inAppRunning();
     if (a.flag('json')) {
-      _json(c, {'running': false});
+      _json(c, {'running': false, if (inApp) 'inApp': true});
     } else {
-      c.io.outln('not running');
+      c.io.outln(
+        inApp
+            ? 'runs inside the manager app (no endpoint: programs need '
+                  'tsm install)'
+            : 'not running',
+      );
     }
     return TsmExit.of('not_running');
   }

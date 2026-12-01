@@ -369,6 +369,13 @@ command starts; a binary value mapped to a variable is `malformed`
 On a desktop the manager app starts and unlocks the service. On a server,
 `tsm` does it.
 
+By default the manager app runs a service of its own inside the app: it
+opens no endpoint, so neither programs nor `tsm` reach it. `tsm status`
+then answers `runs inside the manager app`, and the admin commands say
+that the service runs inside the manager app and exit 3. For programs
+(`tsm get`, `tsm run`, ssh, git) and for `tsm`, run a service of its own
+([`tsm install`](#tsm-install)); it may run beside the app's.
+
 ### `tsm start`
 
 Starts the service; its admin key is kept in the keychain.
@@ -499,6 +506,9 @@ store    team  current  file  fetched just now
 
 Errors: with no service running, `status` prints `not running` (with
 `--json`, `{"running": false}`) and exits 3, so a script can check it.
+While only the manager app's own service runs, it prints `runs inside the
+manager app (no endpoint: programs need tsm install)` (with `--json`,
+`{"running": false, "inApp": true}`) and exits 3.
 
 ### `tsm reload`
 
@@ -1023,7 +1033,9 @@ folder. Installed, it runs from a place of its own, in one of two forms:
 
 - **For you, on its own** (macOS, Linux, Windows): the tools copied into a
   folder of yours, the service started there at every login. It keeps
-  running when the app quits, is ended or is updated. On Windows this
+  running when the app quits, is ended or is updated, and it is the one
+  that serves your programs: the manager app's own service opens no
+  endpoint. On Windows this
   matters most: the app's package ends the processes it started, so a
   service the app started ends with the app.
 - **For every user of a shared Linux server** (the system install, as

@@ -186,6 +186,14 @@ final class TsmContext {
   /// (a wrong one).
   void forgetPassword() => _password = null;
 
+  /// Why no service answers: none runs, or the manager app's own service
+  /// runs, which opens no endpoint (protocol.md 6.7).
+  Future<String> notRunningMessage() async => await runtime.inAppRunning()
+      ? 'the service runs inside the manager app: manage it there; for '
+            'programs to reach it, install a service of its own '
+            '(tsm install)'
+      : 'the service is not running';
+
   /// Connects to the admin endpoint: with the admin key the keychain keeps
   /// for this start of the service, else by `claim` with the master
   /// password, keeping the new key in the keychain where there is one.
@@ -194,7 +202,7 @@ final class TsmContext {
     final info = await rt.readInfo();
     final start = info?['start'];
     if (start is! int) {
-      throw TsmFailure(TsmExit.of('not_running'), 'the service is not running');
+      throw TsmFailure(TsmExit.of('not_running'), await notRunningMessage());
     }
     final keyring = await adminKeyring();
     if (keyring != null) {

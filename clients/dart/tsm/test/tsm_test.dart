@@ -455,6 +455,25 @@ void main() {
       expect(r.text, 'not running\n');
     });
 
+    test('the manager app\'s own service, which opens no endpoint: tsm says '
+        'so, and that programs need a service of its own', () async {
+      // An in-app service holds the in-app lock (protocol.md 6.7); in this
+      // process, as the app's child would in its own.
+      await Directory(demo.runtimeDirectory).create(recursive: true);
+      final inApp = demo.runtime;
+      await inApp.acquireInApp();
+      addTearDown(inApp.releaseInApp);
+      var r = await demo.tsm(['status']);
+      expect(r.code, 3);
+      expect(r.text, contains('runs inside the manager app'));
+      r = await demo.tsm(['status', '--json']);
+      expect(jsonDecode(r.text), {'running': false, 'inApp': true});
+      r = await demo.tsm(['lock']);
+      expect(r.code, 3);
+      expect(r.err, contains('the service runs inside the manager app'));
+      expect(r.err, contains('tsm install'));
+    });
+
     test('an admin endpoint that is not this user\'s service gets no claim: '
         'exit 12, what is wrong and what to do on standard error, and the '
         'master password is never asked for (protocol.md 6.0)', () async {
