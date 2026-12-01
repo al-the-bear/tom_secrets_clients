@@ -91,7 +91,12 @@ final class TsmContext {
   /// one `TSM_SERVICE` names, or [namedService].
   TomSecretsServiceTrust get serviceTrust => TomSecretsServiceTrust(
     executables: tomSecretsExpectedServiceExecutables(
-      ownExecutable: '${io.executableDirectory}${Platform.pathSeparator}tsm',
+      // From its source: no service beside the Dart VM is expected (the
+      // SDK's bin/ is never looked in), only TSM_SERVICE and the installs.
+      ownExecutable: switch (io.executableDirectory) {
+        final dir? => '$dir${Platform.pathSeparator}tsm',
+        null => tsmNoExecutable,
+      },
       environment: io.environment,
       configured: [?namedService],
       systemInstall: io.systemInstall,

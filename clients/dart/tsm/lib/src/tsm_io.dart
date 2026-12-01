@@ -25,6 +25,40 @@ import 'package:tom_secrets_client/admin.dart'
         TomSecretsUserInstall,
         tomSecretsKeychainService;
 
+/// The names of the Dart SDK's own executables: tsm running under one of
+/// them runs from its source (`dart run bin/tsm.dart`, a test).
+const Set<String> tsmDartExecutableNames = {
+  'dart',
+  'dartvm',
+  'dartaotruntime',
+  'dart.exe',
+  'dartvm.exe',
+  'dartaotruntime.exe',
+};
+
+/// The directory of tsm's executable [resolvedExecutable], or null when it
+/// is the Dart VM's (tsm runs from its source): the folder beside it is the
+/// Dart SDK's `bin/`, where tsm neither looks for its tools nor writes its
+/// links. A `tsm` written there through a link once replaced the SDK's
+/// `dartvm` and stopped every Dart process on the machine (tsm_d23).
+String? tsmExecutableDirectoryOf(String resolvedExecutable) {
+  final cut = resolvedExecutable.lastIndexOf(RegExp(r'[/\\]'));
+  final name = resolvedExecutable.substring(cut + 1).toLowerCase();
+  if (tsmDartExecutableNames.contains(name)) return null;
+  return cut <= 0
+      ? (cut == 0 ? '/' : '.')
+      : resolvedExecutable.substring(0, cut);
+}
+
+/// The executable tsm names as its own when it runs from its source: a path
+/// in no folder, so nothing beside it is looked for.
+const String tsmNoExecutable = '/nonexistent/tsm';
+
+/// What tsm says when it needs the folder of its own executable but runs
+/// from its source.
+const String tsmFromSource =
+    'tsm runs from its source (dart run): it has no folder of its own';
+
 /// tsm's input and output.
 final class TsmIo {
   /// The streams and services tsm uses.
@@ -93,7 +127,9 @@ final class TsmIo {
             : null;
         return keychain;
       },
-      executableDirectory: File(Platform.resolvedExecutable).parent.path,
+      executableDirectory: tsmExecutableDirectoryOf(
+        Platform.resolvedExecutable,
+      ),
       runCommand: tsmRunInheriting,
       // The help and the runner's own messages, their markup rendered.
       messages: ConsoleMarkdownSink(stderr),
@@ -124,8 +160,11 @@ final class TsmIo {
   /// D-Bus session, ...).
   final Future<TomSecretStore?> Function() keychain;
 
-  /// The directory of tsm's executable, where the service's is looked for.
-  final String executableDirectory;
+  /// The directory of tsm's executable, where the service's is looked for
+  /// and the helpers' links go; null when tsm runs from its source under
+  /// the Dart VM ([tsmExecutableDirectoryOf]): nothing then reads or writes
+  /// beside the VM.
+  final String? executableDirectory;
 
   /// Reads who answers on the admin endpoint (protocol.md 6.0).
   final TomSecretsEndpointInspector endpointInspector;

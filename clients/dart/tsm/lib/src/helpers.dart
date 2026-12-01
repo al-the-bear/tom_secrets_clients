@@ -147,9 +147,12 @@ Future<int> tsmIntegrations(TsmContext c, TsmArgs a) async {
   final integrations = TomSecretsIntegrations(
     home: home,
     agentEndpoint: c.runtime.agentEndpoint,
-    tsmExecutable:
-        '${c.io.executableDirectory}${windows ? r'\' : '/'}'
-        'tsm${windows ? '.exe' : ''}',
+    // Unknown when tsm runs from its source: no helper link is then made
+    // (it would go beside the Dart VM).
+    tsmExecutable: switch (c.io.executableDirectory) {
+      final dir? => '$dir${windows ? r'\' : '/'}tsm${windows ? '.exe' : ''}',
+      null => null,
+    },
     operatingSystem: windows ? 'windows' : Platform.operatingSystem,
     path: env['PATH'],
   );
@@ -205,7 +208,11 @@ Future<int> tsmIntegrations(TsmContext c, TsmArgs a) async {
         throw TsmFailure.usage('integrations status, install or uninstall');
     }
   } on StateError catch (e) {
-    throw TsmFailure.usage(e.message);
+    throw TsmFailure.usage(
+      c.io.executableDirectory == null && e.message == 'tsm is not known here'
+          ? '$tsmFromSource for the helper link: run the built tsm'
+          : e.message,
+    );
   }
   if (a.flag('json')) {
     c.io.outln(jsonEncode([for (final s in states) s.toJson()]));

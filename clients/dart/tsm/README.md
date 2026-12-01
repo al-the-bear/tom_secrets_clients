@@ -26,7 +26,10 @@ for both sides of that:
 layer: it speaks the client protocol to the service, and the admin protocol
 for the administering commands. It is a native executable, because the
 service identifies a client by its executable: a `tsm` run by `dart run`
-shows up as the Dart VM.
+shows up as the Dart VM. Run from its source, `tsm` has no folder of its
+own: it looks for no service beside the Dart VM (`--service` or
+`TSM_SERVICE` names one) and makes no helper links there
+(`integrations install git` and `docker` need the built `tsm`).
 
 ## Installation
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.21
+
+- Run from its source under the Dart VM (`dart run bin/tsm.dart`), tsm has
+  no folder of its own (`tsmExecutableDirectoryOf`): it no longer takes
+  the Dart SDK's `bin/` for the folder beside tsm, so `integrations install
+  git|docker` makes no link there and `start`, `install` and `pair` look
+  for no service there (`--service` or `TSM_SERVICE` names it).
+- The integration tests give the `tsm` that links the test's own Dart VM a
+  folder nothing is written into, and replace a link without writing
+  through it: a link to the VM once had a built `tsm` copied over the SDK's
+  `dartvm`. They check the SDK's `bin/` and the VM's signature before and
+  after.
+
 ## 0.2.20
 
 - `tsm settings` prints this machine's device settings (`get [key]`,

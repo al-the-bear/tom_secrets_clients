@@ -21,6 +21,7 @@ import 'system_install.dart';
 import 'user_install.dart';
 import 'tsm_tool.dart' show tsmVersion;
 import 'tsm_context.dart';
+import 'tsm_io.dart' show tsmFromSource;
 
 /// The options and positional arguments a command was given.
 final class TsmArgs {
@@ -422,8 +423,14 @@ Future<String?> _serviceExecutable(TsmContext c, TsmArgs a) async {
       c.io.environment['TSM_SERVICE'] ??
       c.io.systemInstall()?.serviceExecutable ??
       c.io.userInstall()?.serviceExecutable ??
-      '${c.io.executableDirectory}${Platform.pathSeparator}'
-          'tom_secrets_service$exe';
+      _beside(c, 'tom_secrets_service$exe');
+  if (service == null) {
+    c.io.err.writeln(
+      'tsm: no service executable: $tsmFromSource; give '
+      '--service or TSM_SERVICE',
+    );
+    return null;
+  }
   if (!await File(service).exists()) {
     c.io.err.writeln('tsm: no service executable at $service');
     return null;
@@ -1437,6 +1444,14 @@ Future<int> tsmKubeCredential(TsmContext c, TsmArgs a) async {
   }
 }
 
+/// [name] in the folder of tsm's executable, or null when tsm runs from
+/// its source (nothing beside the Dart VM is used, tsm_d23).
+String? _beside(TsmContext c, String name) =>
+    switch (c.io.executableDirectory) {
+      final dir? => '$dir${Platform.pathSeparator}$name',
+      null => null,
+    };
+
 /// `tsm install --system [--service EXE] [--plan]`: installs the service
 /// for every user of this Linux machine (tsm_d11): root's and
 /// set-group-ID to `tsm-identity`, which alone reaches the identity keys.
@@ -1447,7 +1462,14 @@ Future<int> tsmInstall(TsmContext c, TsmArgs a) async {
   final source =
       a.option('service') ??
       c.io.environment['TSM_SERVICE'] ??
-      '${c.io.executableDirectory}/tom_secrets_service';
+      _beside(c, 'tom_secrets_service');
+  if (source == null) {
+    c.io.err.writeln(
+      'tsm: no service executable: $tsmFromSource; give '
+      '--service or TSM_SERVICE',
+    );
+    return TsmExit.of('not_found');
+  }
   if (!await File(source).exists()) {
     c.io.err.writeln('tsm: no service executable at $source');
     return TsmExit.of('not_found');
@@ -1550,8 +1572,14 @@ Future<int> _userInstall(TsmContext c, TsmArgs a) async {
   final source =
       a.option('service') ??
       env['TSM_SERVICE'] ??
-      '${c.io.executableDirectory}${Platform.pathSeparator}'
-          'tom_secrets_service$exe';
+      _beside(c, 'tom_secrets_service$exe');
+  if (source == null) {
+    c.io.err.writeln(
+      'tsm: no service executable: $tsmFromSource; give '
+      '--service or TSM_SERVICE',
+    );
+    return TsmExit.of('not_found');
+  }
   if (!await File(source).exists()) {
     c.io.err.writeln('tsm: no service executable at $source');
     return TsmExit.of('not_found');
@@ -1566,9 +1594,10 @@ Future<int> _userInstall(TsmContext c, TsmArgs a) async {
   );
   // This tsm, unless it is the installed one: the installed service admits
   // it, so the release's tsm that installed it also unlocks and stops it.
-  final self = '${c.io.executableDirectory}${Platform.pathSeparator}tsm$exe';
+  final self = _beside(c, 'tsm$exe');
   final installing =
-      File(self).existsSync() &&
+      self != null &&
+          File(self).existsSync() &&
           !File(self).absolute.path.startsWith(
             '${Directory(directory).absolute.path}${Platform.pathSeparator}',
           )

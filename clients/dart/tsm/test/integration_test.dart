@@ -42,6 +42,7 @@ import 'package:tom_secrets_service/tom_secrets_service.dart'
 import 'package:tom_secrets_tsm/tom_secrets_tsm.dart' show tsmRunInheriting;
 
 import 'support/demo.dart';
+import 'support/sdk_guard.dart';
 
 /// The root of the service package this package resolves (its dev
 /// dependency `tom_secrets_service`, from pub.dev).
@@ -80,7 +81,15 @@ void main() {
   /// The check for the admin connections the tests open themselves.
   late TomSecretsServiceTrust builtService;
 
+  /// The Dart SDK's bin/ and its VM's signature before the tests: the
+  /// tests link `tsm` to this process's VM, so they check it is left as it
+  /// was (tsm_d23).
+  late Map<String, TsmSdkEntry> sdkBefore;
+  late String? vmSignature;
+
   setUpAll(() async {
+    sdkBefore = tsmSdkBinSnapshot();
+    vmSignature = await tsmVmSignature();
     build = Directory.systemTemp.createTempSync('tsm_service_build');
     final source = Directory('${build.path}${Platform.pathSeparator}source')
       ..createSync();
@@ -110,7 +119,11 @@ void main() {
     );
   });
 
-  tearDownAll(() => deleteWhenFree(build));
+  tearDownAll(() async {
+    await deleteWhenFree(build);
+    expect(tsmSdkBinSnapshot(), sdkBefore, reason: 'the Dart SDK\'s bin/');
+    expect(await tsmVmSignature(), vmSignature);
+  });
 
   test('tsm starts and unlocks the real service; tsm and the client read '
       'through it, wait on it, lose it and find it again', () async {
@@ -338,13 +351,16 @@ void main() {
     // The test process administers the service it starts: a `tsm` beside
     // the service that resolves to this process's executable.
     final self = tomSecretsIdentityOf(tomSecretsProcessInfo(pid)!);
-    final beside = Link('${File(serviceExe).parent.path}/tsm');
-    if (!beside.existsSync()) beside.createSync(self.exe);
+    // tsm beside the service as this process: a copy of the service's
+    // bundle where `tsm` links this process's executable (the Dart VM).
+    // Nothing is ever written into that folder (tsm_d23).
+    final adminExe = await _besideThisProcess(build, serviceExe, self.exe);
+    final adminBin = File(adminExe).parent.path;
     final demo = await Demo.create();
     File(demo.bootstrapPath).deleteSync();
     final keychain = TomInMemorySecretStore();
     Future<TsmRun> tsm(List<String> args) =>
-        demo.tsm(args, keychain: keychain, executableDirectory: serviceBin);
+        demo.tsm(args, keychain: keychain, executableDirectory: adminBin);
     addTearDown(() async {
       await tsm(['stop']);
       await _gone(demo);
@@ -381,7 +397,7 @@ void main() {
       '127.0.0.1:${window.port}',
       code.text,
       '--service',
-      serviceExe,
+      adminExe,
       '--device',
       'bigbeast',
       '--device-key',
@@ -426,7 +442,7 @@ void main() {
       '127.0.0.1:${window.port}',
       code.text,
       '--service',
-      serviceExe,
+      adminExe,
     ]);
     expect(again.code, 5);
     expect(again.err, contains('set up already'));
@@ -445,13 +461,16 @@ void main() {
       return;
     }
     final self = tomSecretsIdentityOf(tomSecretsProcessInfo(pid)!);
-    final beside = Link('${File(serviceExe).parent.path}/tsm');
-    if (!beside.existsSync()) beside.createSync(self.exe);
+    // tsm beside the service as this process: a copy of the service's
+    // bundle where `tsm` links this process's executable (the Dart VM).
+    // Nothing is ever written into that folder (tsm_d23).
+    final adminExe = await _besideThisProcess(build, serviceExe, self.exe);
+    final adminBin = File(adminExe).parent.path;
     final demo = await Demo.create();
     File(demo.bootstrapPath).deleteSync();
     final keychain = TomInMemorySecretStore();
     Future<TsmRun> tsm(List<String> args) =>
-        demo.tsm(args, keychain: keychain, executableDirectory: serviceBin);
+        demo.tsm(args, keychain: keychain, executableDirectory: adminBin);
     addTearDown(() async {
       await tsm(['stop']);
       await _gone(demo);
@@ -508,7 +527,7 @@ void main() {
       '--relay-api',
       'http://127.0.0.1:${bridge.port}',
       '--service',
-      serviceExe,
+      adminExe,
       '--device',
       'bigbeast',
       '--device-key',
@@ -767,11 +786,17 @@ Future<String> _placeTsm(Directory build, String serviceExe) async {
     expect(built.exitCode, 0, reason: '${built.stdout}\n${built.stderr}');
   }
   final bin = File(serviceExe).parent.path;
-  // Replaced, not written over: a file being run cannot be opened for
-  // writing (Linux: text file busy).
-  final placed = File('$bin/tsm');
-  if (placed.existsSync()) placed.deleteSync();
-  File('${tsmOut.path}/bundle/bin/tsm').copySync(placed.path);
+  // Replaced, never written through: a file being run cannot be opened for
+  // writing (Linux: text file busy), and a link would be followed onto
+  // its target (a link to the Dart VM once wrote tsm over the SDK's dartvm,
+  // tsm_d23). The link itself is deleted.
+  final placed = '$bin/tsm';
+  tsmRefuseSdkTarget(placed);
+  if (FileSystemEntity.typeSync(placed, followLinks: false) !=
+      FileSystemEntityType.notFound) {
+    File(placed).deleteSync();
+  }
+  File('${tsmOut.path}/bundle/bin/tsm').copySync(placed);
   Process.runSync('chmod', ['755', '$bin/tsm']);
   final lib = Directory('${tsmOut.path}/bundle/lib');
   if (lib.existsSync()) {
@@ -783,6 +808,41 @@ Future<String> _placeTsm(Directory build, String serviceExe) async {
     }
   }
   return bin;
+}
+
+/// The service of [serviceExe] copied with its bundle into a folder of its
+/// own, with `tsm` beside it a link to [exe] (this process's executable,
+/// the Dart VM under `dart test`): the service then admits this process as
+/// the `tsm` beside it. Made once per [build]; answers the copy's service
+/// executable. Nothing writes into this folder after: a write to its `tsm`
+/// would go through the link into the Dart SDK (tsm_d23).
+Future<String> _besideThisProcess(
+  Directory build,
+  String serviceExe,
+  String exe,
+) async {
+  final bundle = File(serviceExe).parent.parent;
+  final copy = Directory('${build.path}/as_this_process/bundle');
+  final copied = '${copy.path}/bin/${File(serviceExe).uri.pathSegments.last}';
+  if (File(copied).existsSync()) return copied;
+  for (final e in bundle.listSync(recursive: true)) {
+    final relative = e.path.substring(bundle.path.length + 1);
+    final target = '${copy.path}/$relative';
+    // Only the service and its libraries: never a tsm placed beside it.
+    if (relative.split('/').last.startsWith('tsm') ||
+        relative.split('/').last.contains('credential-tsm')) {
+      continue;
+    }
+    if (e is Directory) {
+      Directory(target).createSync(recursive: true);
+    } else if (e is File) {
+      File(target).parent.createSync(recursive: true);
+      e.copySync(target);
+    }
+  }
+  Process.runSync('chmod', ['755', copied]);
+  Link('${copy.path}/bin/tsm').createSync(exe);
+  return copied;
 }
 
 /// Waits until the service's runtime files are gone.
