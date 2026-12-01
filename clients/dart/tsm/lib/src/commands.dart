@@ -1005,6 +1005,17 @@ Future<int> tsmStatus(TsmContext c, TsmArgs a) async {
   }
   return _withAdmin(c, (admin) async {
     final report = await admin.request('status');
+    if (a.flag('device-key')) {
+      final key = report['slotKey'];
+      if (key is! String) {
+        c.io.err.writeln(
+          'tsm: no device key yet: the service makes it at its first unlock',
+        );
+        return TsmExit.of('not_found');
+      }
+      c.io.outln(key);
+      return TsmExit.ok;
+    }
     if (a.flag('json')) {
       _json(c, {
         for (final e in report.entries)
@@ -1021,6 +1032,11 @@ Future<int> tsmStatus(TsmContext c, TsmArgs a) async {
     // The words the other devices show for this machine's service.
     final identity = report['identity'];
     if (identity is Map) c.io.outln('identity ${identity['words']}');
+    // [C] Its key for its slot in the vaults with per-device keys, by its
+    // id; whole with --device-key (another device's Pairing screen).
+    if (report['slotKeyId'] case final String id) {
+      c.io.outln('device   key $id  (tsm status --device-key prints it whole)');
+    }
     // The ssh-agent's endpoint [B]: what SSH_AUTH_SOCK or IdentityAgent
     // names (protocol.md 7.6).
     final agent = report['agent'];

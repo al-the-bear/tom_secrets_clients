@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.25';
+const String tsmVersion = '0.2.26';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -460,8 +460,17 @@ final ToolDefinition tsmTool = ToolDefinition(
     _command(
       'status',
       'The service, its stores with their state and the age of their copy, '
-          'and the keys due a reminder.',
-      options: const [_json],
+          'and the keys due a reminder; --device-key prints this device\'s '
+          'key alone, for another device\'s Pairing screen.',
+      options: const [
+        _json,
+        OptionDefinition.flag(
+          name: 'device-key',
+          description:
+              'Print only this device\'s key (its slot public key), which '
+              'another device sets for it by hand.',
+        ),
+      ],
     ),
     _command(
       'keys',

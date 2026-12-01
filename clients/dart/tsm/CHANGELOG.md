@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.26
+
+- `tsm status` shows this device's key by its id (`device   key <id>`);
+  `tsm status --device-key` prints the whole key alone, to paste into
+  another device's Pairing screen ("Set its device key…").
+
 ## 0.2.25
 
 - `tsm uninstall --system` on Windows removes `%ProgramData%\Tom Secrets

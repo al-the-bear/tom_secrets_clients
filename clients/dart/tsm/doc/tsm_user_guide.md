@@ -457,17 +457,20 @@ keys due a reminder.
 
 ```text
 tsm status [--json]
+tsm status --device-key
 ```
 
 | Option | Meaning |
 | --- | --- |
 | `--json` | Print JSON instead of lines. |
+| `--device-key` | Print only this device's key, whole (see below). |
 
 <!-- transcript status -->
 ```text
 $ tsm status
 service  running, unlocked, lock mode b, version 0.26.2
 identity harbor-violet-cedar-lantern-maple-orbit-pebble-quill
+device   key 3f9c0a5e1b7d2468  (tsm status --device-key prints it whole)
 agent    /run/user/1000/tsm/agent.sock  (SSH_AUTH_SOCK or IdentityAgent for ssh)
 store    primary  current  file  fetched just now
 store    team  current  file  fetched just now
@@ -475,6 +478,14 @@ store    team  current  file  fetched just now
 
 - `identity` is the service's identity as words (see
   [`tsm trust`](#tsm-trust)); `tsm status --json` has its fingerprint too.
+- `device` is this device's key by its id: its slot in the vaults with
+  per-device keys is made for it. When another device lists this one with
+  "no device key yet" (a device paired before it had one, or a phone set
+  up by hand), run `tsm status --device-key` here, which prints the whole
+  key and nothing else, and paste it there on the Pairing screen ("Set its
+  device key…"). The manager app shows the same id there once it is set.
+  Before the service's first unlock there is none: `--device-key` then
+  says `tsm: no device key yet` (exit 6).
 - `agent` is the service's ssh-agent: `tsm integrations install ssh` points
   `ssh` at it (see [`tsm integrations`](#tsm-integrations)), or by hand
   `export SSH_AUTH_SOCK=<that path>`.

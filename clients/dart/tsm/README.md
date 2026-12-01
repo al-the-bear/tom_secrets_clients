@@ -164,7 +164,8 @@ About `run`:
 
 | Command | What it does |
 | --- | --- |
-| `status [--json]` | The service (locked or unlocked, lock mode, version), each store with its state, source and the age of its copy, and the keys a reminder is due for. Prints `not running` and exits 3 when no service runs. |
+| `status [--json]` | The service (locked or unlocked, lock mode, version, this device's key by its id), each store with its state, source and the age of its copy, and the keys a reminder is due for. Prints `not running` and exits 3 when no service runs. |
+| `status --device-key` | This device's key (its slot public key) alone, to paste into another device's Pairing screen ("Set its device key…"). |
 | `keys [--json]` | Every key with its due date; `*` marks those a reminder is due for. |
 | `audit [--since T] [--until T] [--subject S] [--ref R] [--json]` | The audit log: time, outcome, references and the client. Default: the last 7 days; times in ISO 8601. |
 

@@ -261,6 +261,10 @@ const transcriptServiceVersion = '0.26.2';
 /// The words a transcript shows for the demo service's identity.
 const transcriptWords = 'harbor-violet-cedar-lantern-maple-orbit-pebble-quill';
 
+/// The id a transcript shows for the demo device's key (its slot public
+/// key).
+const transcriptDeviceKeyId = '3f9c0a5e1b7d2468';
+
 /// The session that stops the service.
 const stopSession = <String, List<Step>>{
   'stop': [
@@ -346,6 +350,10 @@ String normalize(String text, Map<String, String> paths, DateTime today) {
       .replaceAll(
         RegExp(r'^fingerprint [0-9a-f]{64}$', multiLine: true),
         'fingerprint ${'5c1e' * 16}',
+      )
+      .replaceAll(
+        RegExp(r'^device   key [0-9a-f]{16}  ', multiLine: true),
+        'device   key $transcriptDeviceKeyId  ',
       );
   final shift = transcriptToday.difference(
     DateTime.utc(today.year, today.month, today.day),

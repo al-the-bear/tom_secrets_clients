@@ -16,7 +16,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:tom_core_storage/settings.dart' show TomInMemorySecretStore;
 import 'package:tom_secrets_core/tom_secrets_core.dart'
-    show TomSecretsServiceIdentityKey;
+    show TomSecretsServiceIdentityKey, TomSecretsSlotPublicKey;
 import 'package:tom_secrets_service/tom_secrets_service.dart';
 import 'package:tom_secrets_tsm/tom_secrets_tsm.dart' show tsmPairingAddress;
 
@@ -419,6 +419,22 @@ void main() {
               as Map;
       expect(json['locked'], isFalse);
       expect((json['stores'] as List).length, 2);
+      // This device's key (its slot public key): by its id in the status,
+      // whole with --device-key, for another device's Pairing screen.
+      final id = TomSecretsSlotPublicKey.fromBase64(
+        json['slotKey'] as String,
+      ).keyIdHex;
+      expect(json['slotKeyId'], id);
+      expect(
+        r.text,
+        contains('device   key $id  (tsm status --device-key prints it whole)'),
+      );
+      final whole = await demo.tsm([
+        'status',
+        '--device-key',
+      ], keychain: keychain);
+      expect(whole.code, 0);
+      expect(whole.text, '${json['slotKey']}\n');
       r = await demo.tsm(['lock'], keychain: keychain);
       expect(r.text, 'locked\n');
       expect(service.isLocked, isTrue);
