@@ -237,6 +237,10 @@ anything, `hello` included, it checks that the service is its user's own
 | The process answering | macOS | `getsockopt` `LOCAL_PEERCRED`: its uid is the user's |
 | The process answering | Windows | `ctypes`: `GetExtendedTcpTable` names the process owning the other end of the connection; its token's user SID is the user's |
 
+On Windows the account `NT SERVICE\TomSecrets-<user SID>` of a system
+install (`tsm install --system`) answers for the user too: its SID,
+`S-1-5-80-...`, is derived from the service's name (`windows_service_sid`).
+
 A runtime directory or `client.sock` that does not exist is `NOT_RUNNING`.
 A check that fails ends the connection before a byte is sent and raises
 `SERVICE_UNTRUSTED`, whose `reason` says why:
@@ -275,7 +279,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests
 
 ## Status
 
-Version 0.2.0, protocol version 1 with the features `binary` and `getFile`.
+Version 0.2.1, protocol version 1 with the features `binary` and `getFile`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames) and
 against a small service on a local socket, a fork included, and the checks

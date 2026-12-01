@@ -208,7 +208,7 @@ is the same endpoint: the same messages, the same measurement of the peer
 | `client.port` | Windows | the client endpoint's localhost TCP port |
 | `client.token` | Windows | the client token of this service start |
 | `admin.port` | Windows | the admin endpoint's localhost TCP port |
-| `agent.sock` | Linux, macOS | **[B]** the ssh-agent endpoint, a Unix domain socket (7.6); on Windows the agent is the named pipe `\\.\pipe\tsm-ssh-agent`, whose ACL admits only the service's user and SYSTEM |
+| `agent.sock` | Linux, macOS | **[B]** the ssh-agent endpoint, a Unix domain socket (7.6); on Windows the agent is the named pipe `\\.\pipe\tsm-ssh-agent` (a system install's `\\.\pipe\tsm-ssh-agent-<the user's SID>`), whose ACL admits only the service's user and SYSTEM |
 | `service.lock` | all | the single-instance lock (not for clients) |
 | `service.json` | all | `{pid, start, protocol, client, admin, agent?}`: the service's PID, its start (milliseconds since the epoch), the protocol version and the endpoints (`{socket}` or `{port}`; **[B]** the ssh-agent's `{socket}` or `{pipe}` while it runs); no secret, for diagnostics |
 
@@ -218,8 +218,10 @@ is the same endpoint: the same messages, the same measurement of the peer
   optionally followed by one line end. It changes with every service start,
   so a library re-reads it at every connect and sends it as `hello.token`.
 - The directory is the user's alone (mode 0700; on Windows an ACL of the user
-  and SYSTEM). The service checks its owner and mode at every start, the
-  directory itself and never what a link there points to.
+  and SYSTEM, and under a system install the account of the user's system
+  service, which writes the files but owns nothing). The service checks its
+  owner and mode at every start, the directory itself and never what a link
+  there points to.
 - The sockets are the user's alone (mode 0600), whatever the umask the
   service started under.
 
@@ -250,7 +252,19 @@ included:
    process owning the other end of the TCP connection
    (`GetExtendedTcpTable`: the row whose local port is the service's and
    whose remote port is the client's) and its token's user SID. It is the
-   client's own user. A peer that cannot be measured fails the check.
+   client's own user, or on Windows the account of that user's own system
+   service (below). A peer that cannot be measured fails the check.
+
+**A Windows system install** runs the user's service under an account of
+its own, `NT SERVICE\TomSecrets-<the user's SID>`, a virtual account only
+an administrator creates (with the service). Its SID follows from the
+name: `S-1-5-80-` and the SHA-1 of the name in upper case, UTF-16LE, read
+as five little-endian 32-bit numbers. A library computes it from its own
+user's SID and accepts that account as answering for the user; a
+library that reads no token (Node.js, Java) accepts the process whose
+owner the OS's tools name `TomSecrets-<its own SID>`. Nothing else
+changes: the runtime directory is the user's, and the files are checked
+as above.
 
 A library reaches these the way its language allows: the runtime's own
 call, a foreign-function call into the OS, or, where the language has
@@ -743,19 +757,21 @@ that the endpoint is its own user's service. It checks, in this order:
    and gives group and others nothing (0700); `admin.sock` is a socket,
    belongs to the user and gives group and others nothing (0600). On
    Windows the runtime directory's access list grants only the user and
-   SYSTEM.
+   SYSTEM, and the account of the user's own system service (3.3).
 2. **The user of the process answering**, once connected: `SO_PEERCRED` on
    Linux, `LOCAL_PEERPID` and `LOCAL_PEERCRED` on macOS; on Windows the
    process owning the other end of the TCP connection
    (`GetExtendedTcpTable`: the row whose local port is the service's and
    whose remote port is the admin's) and its token's SID. It is the admin's
-   own user.
+   own user, or the account of that user's own system service (3.3).
 3. **The executable of that process** (`/proc/<pid>/exe`, `proc_pidpath`,
    `QueryFullProcessImageNameW`), as a real path: the service executable
    the admin expects. That is `tom_secrets_service` beside the admin's own
    executable or in its distribution's tools folder (`tsm/bin`), or the one
-   its configuration names (`TSM_SERVICE`, `tsm start --service`). Windows
-   paths compare without case. An admin that serves the endpoint itself
+   its configuration names (`TSM_SERVICE`, `tsm start --service`), or the
+   one a system install put in its programs' folder (the record only
+   administrators or root may write names it). Windows paths compare
+   without case. An admin that serves the endpoint itself
    (the same process) passes.
 
 A check that fails ends the connection, and the library reports
@@ -924,7 +940,7 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | `quickUnlock.remove {id, pin?, token?}` | `ok`, or `error` `locked` (`pin` while locked), `denied` (reason `wrong_executable`), `unsupported` (a connection that claimed the service) | forget the PIN (`pin` `true`; its switch off) and/or the token (`token` `true`) (6.4) |
 | `lock {id, completely?}` | `ok` | lock: clear every secret from memory; with `completely` the quick unlock ends too |
 | `shutdown {id}` | `ok`, then the connection closes | lock and stop |
-| `status {id}` | `statusReport {id, locked, lockMode, protocol, service{version, start}, quickUnlock{pin, pinArmed, token, attemptsLeft, until?}, identity{fingerprint, words, since, kept}, stores[{name, state, source, fetchedAt?, notPushed, rewritten?{head}, keyChanged?, reason?}], keepsUnwritten?, offlineCacheRemoved?, admins, hardening, expiring?[{kind, key, vault?, expiresAt, daysLeft}], links?[{device, role, state, via?, reason?}], agent?, github?{state, login?}}` | the service's state; `quickUnlock` is the quick unlock's state (6.4); `identity` is the service's identity key (6.1): its fingerprint, its words, when it was made and where its secret is kept (`kept`: `keychain` the macOS keychain item that trusts the service's signature, `dpapi` Windows' DPAPI, `system` a Linux system install's directory, `file` the key file); `lockMode` is the service's lock mode (DP-14): `a` never relocks, `b` relocks on idle, `c` (phase B) on idle or screen lock; a store's `state` is `current`, `offline`, `token_expired`, `needs_unlock` or `unavailable`; its `source` is as in 5.2 (`github`, `file` or `cache`); `notPushed` counts its changes not yet written to GitHub; `rewritten` names the head of a branch rewritten without a compaction awaiting `history.resolve` (6.4); **[C]** `keyChanged` (with `needs_unlock`, `source` `cache`) marks a store served read-only from a copy under its old key, because another device re-keyed it and its new key is not listed here yet (6.4); a store's `reason` says why an `unavailable` store waits for its remote while no copy of it is held (`offline`, `token_expired`); `keepsUnwritten` (while unlocked) whether a save the remote cannot take waits in memory (6.4); `offlineCacheRemoved` when this start applied the in-memory default to device settings stored before it and deleted their offline cache (the app tells the user once); `hardening` names the protections achieved at start, each `true` or `false`: `noCoreDumps` (no core file; on Windows the error mode against crash dumps), `notDumpable` (Linux: not dumpable, so no debugger of the same user attaches), `privateFiles` (Linux and macOS: umask 077, every file the service writes 0600), `memoryAccessDenied` (Windows: the process DACL refuses `PROCESS_VM_READ` and `PROCESS_VM_WRITE` to all but SYSTEM); `expiring` lists the keys due for a reminder now (part-key-rotation), each with its `kind`, its `vault` when it has one, `expiresAt` and the whole `daysLeft` (negative once expired): `github_token` (key `github-token:<owner>/<repository>`, from the device setting's warning period, default 14 days, before the expiry GitHub reports for the token, or before the expiry recorded with the token when it was entered while GitHub has reported none), `vault_keys` (key `vault-keys:<vault>`, a vault's key file and repository key, from 30 days before their due date: for a further vault the Expires of its entry in the primary, for the primary its metadata's `tsm.keys-due`), `approver_key` and `link_key` (keys `approver-key:<device>` and `link-key:<device>`, this device's approver and approval-link key pairs and those of the peers it recorded, from 30 days before their rotation age of 24 months is over, counted from their creation, their recording at pairing, a key change or a new link key), **[B]** `github_app` (key `github-app:<device>`, this device's GitHub App sign-in, from the warning period of the GitHub token before its refresh token runs out unused); **[C]** `member_key` (key `member-key:<the first 16 characters of its fingerprint>`, the user's member key, from 30 days before its rotation age, `memberKeyAgeMonths`, default 24 months, counted from its entry's creation, is over); **[C]** `certificate` and `pgp_key` (keys `certificate:<vault>/<title>` and `pgp-key:<vault>/<title>`, with `vault`, a typed certificate or PGP key entry of an open vault whose Expires is set (a certificate's notAfter, a PGP key's own expiry), from 30 days before it); `tsm status` shows it where no app is attached; **[B]** `agent` is the ssh-agent's endpoint (`{socket}` or `{pipe}`) while it runs; **[B]** `github` is the GitHub App sign-in's `state` (as `github.app`) and the signed-in user's `login`; **[C]** `links` (while unlocked) are the approval links (9.7): `role` `host` for a host this device approves for, `approver` for an approver of this host; `state` `connected`, `waiting` (a relay channel open, the other side not there), `connecting` or `unreachable`; `via` `address` (the VPN or the LAN) or `relay`; `reason` what failed (a relay that refuses the link, e.g. without the instance token, reads as an unreachable link with the relay's reason) |
+| `status {id}` | `statusReport {id, locked, lockMode, protocol, service{version, start}, quickUnlock{pin, pinArmed, token, attemptsLeft, until?}, identity{fingerprint, words, since, kept}, stores[{name, state, source, fetchedAt?, notPushed, rewritten?{head}, keyChanged?, reason?}], keepsUnwritten?, offlineCacheRemoved?, admins, hardening, expiring?[{kind, key, vault?, expiresAt, daysLeft}], links?[{device, role, state, via?, reason?}], agent?, github?{state, login?}}` | the service's state; `quickUnlock` is the quick unlock's state (6.4); `identity` is the service's identity key (6.1): its fingerprint, its words, when it was made and where its secret is kept (`kept`: `keychain` the macOS keychain item that trusts the service's signature, `dpapi` Windows' DPAPI, `system` a system install's directory (Linux: the group's, Windows: the data folder of the service's own account), `file` the key file); `lockMode` is the service's lock mode (DP-14): `a` never relocks, `b` relocks on idle, `c` (phase B) on idle or screen lock; a store's `state` is `current`, `offline`, `token_expired`, `needs_unlock` or `unavailable`; its `source` is as in 5.2 (`github`, `file` or `cache`); `notPushed` counts its changes not yet written to GitHub; `rewritten` names the head of a branch rewritten without a compaction awaiting `history.resolve` (6.4); **[C]** `keyChanged` (with `needs_unlock`, `source` `cache`) marks a store served read-only from a copy under its old key, because another device re-keyed it and its new key is not listed here yet (6.4); a store's `reason` says why an `unavailable` store waits for its remote while no copy of it is held (`offline`, `token_expired`); `keepsUnwritten` (while unlocked) whether a save the remote cannot take waits in memory (6.4); `offlineCacheRemoved` when this start applied the in-memory default to device settings stored before it and deleted their offline cache (the app tells the user once); `hardening` names the protections achieved at start, each `true` or `false`: `noCoreDumps` (no core file; on Windows the error mode against crash dumps), `notDumpable` (Linux: not dumpable, so no debugger of the same user attaches), `privateFiles` (Linux and macOS: umask 077, every file the service writes 0600), `memoryAccessDenied` (Windows: the process DACL refuses `PROCESS_VM_READ` and `PROCESS_VM_WRITE` to all but SYSTEM); `expiring` lists the keys due for a reminder now (part-key-rotation), each with its `kind`, its `vault` when it has one, `expiresAt` and the whole `daysLeft` (negative once expired): `github_token` (key `github-token:<owner>/<repository>`, from the device setting's warning period, default 14 days, before the expiry GitHub reports for the token, or before the expiry recorded with the token when it was entered while GitHub has reported none), `vault_keys` (key `vault-keys:<vault>`, a vault's key file and repository key, from 30 days before their due date: for a further vault the Expires of its entry in the primary, for the primary its metadata's `tsm.keys-due`), `approver_key` and `link_key` (keys `approver-key:<device>` and `link-key:<device>`, this device's approver and approval-link key pairs and those of the peers it recorded, from 30 days before their rotation age of 24 months is over, counted from their creation, their recording at pairing, a key change or a new link key), **[B]** `github_app` (key `github-app:<device>`, this device's GitHub App sign-in, from the warning period of the GitHub token before its refresh token runs out unused); **[C]** `member_key` (key `member-key:<the first 16 characters of its fingerprint>`, the user's member key, from 30 days before its rotation age, `memberKeyAgeMonths`, default 24 months, counted from its entry's creation, is over); **[C]** `certificate` and `pgp_key` (keys `certificate:<vault>/<title>` and `pgp-key:<vault>/<title>`, with `vault`, a typed certificate or PGP key entry of an open vault whose Expires is set (a certificate's notAfter, a PGP key's own expiry), from 30 days before it); `tsm status` shows it where no app is attached; **[B]** `agent` is the ssh-agent's endpoint (`{socket}` or `{pipe}`) while it runs; **[B]** `github` is the GitHub App sign-in's `state` (as `github.app`) and the signed-in user's `login`; **[C]** `links` (while unlocked) are the approval links (9.7): `role` `host` for a host this device approves for, `approver` for an approver of this host; `state` `connected`, `waiting` (a relay channel open, the other side not there), `connecting` or `unreachable`; `via` `address` (the VPN or the LAN) or `relay`; `reason` what failed (a relay that refuses the link, e.g. without the instance token, reads as an unreachable link with the relay's reason) |
 | `reload {id}` | `ok`, or `error` `offline` / `token_expired` | fetch every store now and reopen those whose file moved; on a failed fetch the stores stay on the copy held or cached, and the error's `stores` names them (`token_expired` when GitHub refused a token, else `offline`) |
 | `vaultKeys {id, stores?}` | `vaultKeySet {id, stores[{store, location, served?, keys}], unserved?[{store, location}], slots?{self, devices[]}}` | the keys of the open vaults, for the app's editing path (6.4); **[B]** a vault the service opened with an OS unlock's bundle carries `keys.compositeKey` (base64) in place of `password` and `keyFile`; **[C]** during a guided rotation's migration period `keys.previousOuterKey` (base64) names the old repository key the `.tsmx` file keeps a slot for, which every write keeps (6.4); `stores` may also name a vault the primary lists that this machine does not serve (`served` false); `unserved` lists those vaults, without keys; **[C]** `slots{self, devices[]}`: this device's slot secret (base64, written from its bytes) and the slot public keys a format-2 write carries (6.6), so the app opens and writes a format-2 file |
 | `vaultFile {id, store}` | `vaultFileData {id, store, location, revision, served?, bytes}`, or `error` `not_found` (neither an open store nor a vault the primary lists), `needs_unlock` (a vault not served whose listed keys do not open it), `unavailable` (one that cannot be read), `offline` / `token_expired` (`stores`), `unsupported` reason `too_large` | the copy of a store the service holds, for the app's editing path (6.4): an open store, or a vault not served, which the service then reads and holds for editing |
@@ -1400,7 +1416,11 @@ The service measures each connecting process once, when the connection is
 accepted, and never trusts what a client says about itself: the peer's PID
 (`SO_PEERCRED` on Linux, `LOCAL_PEERPID` on macOS, the owner of the
 localhost TCP connection on Windows), then its executable, arguments,
-working directory, start time and parent. A process of another OS user is
+working directory, start time and parent. The OS user is the process's
+token's user; a Windows system install's service, whose account may not
+open another user's token, reads the owner of the process object instead,
+which is its token's owner, and which a process of another user who is no
+administrator cannot set to the user's SID. A process of another OS user is
 refused (`denied`, reason `other_user`), and so is one that cannot be
 measured or changed under the measurement (`unidentifiable`): the service
 answers the refusal and closes the connection once the client's first frame
@@ -2404,9 +2424,8 @@ part-service) leaves these open; this document fixes them:
     `tsm-identity`, which alone reaches the keys; the service drops it
     right after reading the key, so it still runs as the user, and nothing
     else of the per-user model changes. No privileged helper signs for the
-    service: anyone could ask it. The Windows form needs the whole service
-    under an account of its own, a second deployment model, which this
-    document does not specify.
+    service: anyone could ask it. On Windows a group does not suffice: the
+    whole service runs under an account of its own (decision 59).
 55. The quick unlock keeps the primary's keys sealed in the running
     service's memory, never on a disk: a PIN is short, so its strength is
     the attempt limit (5) of a process that holds the only salt, not its
@@ -2448,3 +2467,20 @@ part-service) leaves these open; this document fixes them:
     took, is covered too. The executable is not checked: a client does not
     know which service its user runs, and a process of the user's own can
     read the user's secrets anyway.
+59. A Windows system install runs each user's service as a Windows service
+    of its own under the virtual account `NT SERVICE\TomSecrets-<the
+    user's SID>`, so the user's own programs reach neither its memory nor
+    its files: its data folder (the identity key, its key store in place of
+    the Credential Manager, the bootstrap) grants only that account and
+    SYSTEM. The name binds the account to the user, and its SID follows
+    from the name, so every client computes the one account it accepts
+    without reading a record or an access list in nine languages; only an
+    administrator can create a service of that name. The user's runtime
+    directory stays the place clients look, with the account added to its
+    access list. A small native host is the Windows service (the service
+    control manager's interface needs threads of its own) and runs the
+    service as its child; nobody holds the admin key it hands over, so
+    every admin claims the service with the master password. The service
+    has the debug privilege to measure the user's programs and grants the
+    user the right to read its own token, so the measurement holds both
+    ways.

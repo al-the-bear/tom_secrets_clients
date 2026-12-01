@@ -864,6 +864,7 @@ tsm pair <host:port> <code> [--device NAME] [--link ADDRESS:PORT]
          [--device-key MODE] [--service EXE]
 tsm pair [<host:port>] <code> --relay RELAY [--token-env VAR]
          [--relay-api URL] [...]
+tsm pair --system [--user NAME] <host:port> <code> [...]
 ```
 
 | Option | Meaning |
@@ -875,6 +876,8 @@ tsm pair [<host:port>] <code> --relay RELAY [--token-env VAR]
 | `--token-env` | The environment variable holding the relay's token (never the token itself): with a GitHub relay this machine's own GitHub token for the repository (needed), with a relay server the relay's instance token for the approval link through it (optional), with a wormhole server refused. |
 | `--relay-api` | With a GitHub relay: the GitHub API's URL, for GitHub Enterprise Server (default `https://api.github.com`). |
 | `--service` | The service executable (default: `TSM_SERVICE`, else the service of `tsm install --system`, else the one `tsm install` installed for you, else `tom_secrets_service` beside `tsm`). |
+| `--system` | Windows: set up the system-installed service ([`tsm install --system`](#tsm-install)), as an administrator, with the installed `tsm`. |
+| `--user` | Windows, with `--system`: the user whose service it is (default: you). |
 
 **To pair on the LAN or over the VPN:**
 
@@ -959,6 +962,23 @@ the code. On the new machine, give the code and the relay:
 With an address too, the address is tried first and the relay only when
 nothing answers there.
 
+**To set up a Windows system install** ([`tsm install
+--system`](#tsm-install)), the administrator pairs it with the installed
+`tsm`, in an elevated prompt:
+
+```powershell
+& "$env:ProgramFiles\Tom Secrets Manager\bin\tsm.exe" pair --system `
+    10.0.0.5:47900 7-guitar-orbit --user alice
+```
+
+The pairing writes into the service's data folder, which the
+administrators hold for that time and then give back to the service's
+account. `tsm` prints `set up (...)`, the service's identity words
+(`identity <words>`) and what the user does next: start it (`tsm start`),
+compare those words (`tsm status`, `tsm trust`) and claim it with the
+master password (`tsm unlock`). Without `--user` it is the administrator's
+own service, which `tsm` starts and unlocks at once.
+
 Errors:
 
 <!-- transcript pair-set-up -->
@@ -979,6 +999,11 @@ tsm: this machine is set up already (/home/demo/.local/share/tom-secrets-manager
 - A relay, token variable or `--link` that does not fit is refused before
   anything is sent (exit 2); a failure of the pairing mode itself is
   exit 11.
+- With `--system`: not elevated, `tsm: run it as an administrator (an
+  elevated prompt)`, and another `tsm` than the installed one, `tsm: run
+  the installed tsm, which the service admits: ...` (both exit 5); no
+  install for that user, `tsm: no system install serves <name>: tsm install
+  --system first` (exit 6); not on Windows, a usage error (exit 2).
 
 ## Installing the service
 
@@ -1000,6 +1025,12 @@ folder. Installed, it runs from a place of its own, in one of two forms:
   variables, so no other program of the user can read the key or pose as
   the service. Without it the key is a file in the user's data directory,
   which the user's other programs can read.
+- **For one user of a Windows machine** (the system install, as an
+  administrator): the service runs as a Windows service of its own under
+  the account `NT SERVICE\TomSecrets-<the user's SID>`, whose data folder
+  (the identity key, the setup, a key store in place of the Credential
+  Manager) only that account and SYSTEM reach. The user's programs reach
+  neither that folder nor the service's memory.
 
 The system-installed service uses the user's default directories: the data
 directory `~/.local/share/tom-secrets-manager` and the runtime directory
@@ -1015,12 +1046,15 @@ Linux machine (as root).
 ```text
 tsm install [--app EXE] [--no-login] [--service EXE] [--plan]
 tsm install --system [--service EXE] [--plan]
+tsm install --system [--user NAME] [--app EXE] [--service EXE] [--plan]
+                                                    (Windows)
 ```
 
 | Option | Meaning |
 | --- | --- |
-| `--system` | For every user of this Linux machine, as root. |
-| `--app` | A manager app the installed service admits as an admin (its executable); the app names itself when it installs. |
+| `--system` | For every user of this Linux machine, as root; on Windows a Windows service of its own for one user, as an administrator. |
+| `--user` | Windows, with `--system`: the user whose service it is (default: you). The user must have signed in once. |
+| `--app` | A manager app the installed service admits as an admin (its executable); the app names itself when it installs. On Windows with `--system` too: an app installed elsewhere (its MSIX package), kept for every user's service. |
 | `--no-login` | Do not start it at login. |
 | `--service` | The service executable to install (default: `TSM_SERVICE`, else `tom_secrets_service` beside `tsm`). |
 | `--plan` | List the steps; change nothing. |
@@ -1097,13 +1131,58 @@ Limits of the system install:
   (`tsm trust`).
 - Root reads every key, as root reads everything on the machine.
 
+**For one user of a Windows machine (`--system`).** From the unpacked
+`tom_secrets_tsm-<version>-windows-x64` archive, in an elevated prompt:
+
+```powershell
+.\bin\tsm.exe install --system --user alice
+```
+
+It copies `bin\` and `lib\` to `%ProgramFiles%\Tom Secrets Manager`
+(writable by administrators only), registers the Windows service
+`TomSecrets-<alice's SID>` (started at boot under the account
+`NT SERVICE\TomSecrets-<alice's SID>`, restarted when it fails; alice may
+start, stop and query it), grants that account `SeDebugPrivilege` (with
+which the service measures alice's programs), makes the data folder
+`%ProgramData%\Tom Secrets Manager\<alice's SID>` that account's and
+SYSTEM's alone, lets the account write alice's runtime directory, and
+writes the record `%ProgramData%\Tom Secrets Manager\system.json`.
+`--plan` lists the steps and changes nothing; `tsm` prints `installed in
+... for alice (the Windows service ...)` and the `tsm pair --system`
+command that sets the service up ([`tsm pair`](#tsm-pair)). Each user
+gets their own service: run it once per user.
+
+The service admits as admins the `tsm` beside it and the manager apps
+named with `--app` (kept in `install.json` in the programs' folder, for
+every user's service), with the browser host and the passkey plugin of
+their tools folder. Name the manager app the users run; for the MSIX
+package its folder is
+`(Get-AppxPackage -AllUsers *TomSecrets*).InstallLocation`, and the
+service admits the same package in a later version too:
+
+```powershell
+$app = (Get-AppxPackage -AllUsers *TomSecrets*).InstallLocation
+.\bin\tsm.exe install --system --user alice --app "$app\tom_secrets_app.exe"
+```
+
+From then on alice's `tsm start` and app start that service through the
+service control manager and expect it. Nobody holds its admin key: alice's
+`tsm unlock` and app claim it with the master password after each start,
+and compare its identity words first (`tsm status`, `tsm trust`). Unlike
+the Linux system install, the service replaces its own key in its own
+folder (the manager app's Keys). Updating is the same command with
+the new release: the service is stopped, the programs replaced and the
+service started again.
+
 Errors: `no service executable at …` (exit 6, `not_found`) when there is
 nothing to install; a step that fails is named (`tsm: …`, exit 11; on
 Windows a running service holds its files: `tsm stop` first); with
 `--system`, `tsm: run it as root (sudo), or give --plan to see the steps`
-(exit 5) when not run as root, and `unsupported` (exit 10) on macOS (there
-the login keychain keeps the key for the service's signature alone) and on
-Windows (`the system install is for Linux servers`).
+(exit 5) when not run as root, on Windows `tsm: run it as an administrator
+(an elevated prompt), or give --plan to see the steps` (exit 5), a
+`--user` that is no account or never signed in (exit 6), and
+`unsupported` (exit 10) on macOS (there the login keychain keeps the key
+for the service's signature alone).
 
 ### `tsm uninstall`
 
@@ -1113,12 +1192,14 @@ Removes your install of the service and its start at login, or with
 ```text
 tsm uninstall [--plan]
 tsm uninstall --system [--purge] [--plan]
+tsm uninstall --system [--user NAME] [--purge] [--plan]   (Windows)
 ```
 
 | Option | Meaning |
 | --- | --- |
-| `--system` | The system install, as root. |
-| `--purge` | With `--system`: also remove the users' identity keys and the group. |
+| `--system` | The system install, as root; on Windows a user's system-installed service, as an administrator. |
+| `--user` | Windows, with `--system`: the user whose service it is (default: you). |
+| `--purge` | With `--system`: also remove the users' identity keys and the group; on Windows the service's data folder (its keys and identity) and its log. |
 | `--plan` | List the steps; change nothing. |
 
 A service started from your install keeps running until `tsm stop`. On
@@ -1128,6 +1209,12 @@ Windows stop it first: Windows does not delete a program that runs, and
 Without `--purge` the system install's identity keys stay, so a later
 install keeps every user's identity. With it, each user's next service has
 a new key, which their programs must trust again.
+
+On Windows it stops and removes the user's service, takes its account's
+right back, gives the runtime directory back to the user alone and removes
+the account's profile (Windows keeps that loaded until it restarts, and
+`tsm` says so; it holds no secret); with the last user the programs and
+the record go too.
 
 ## Keys, GitHub and the history
 

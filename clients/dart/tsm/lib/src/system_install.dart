@@ -216,8 +216,12 @@ Future<String?> tsmRunInstallSteps(
     if (step.action != null) {
       try {
         await step.action!();
-      } on FileSystemException catch (e) {
-        final why = '${step.what}: ${e.message} ${e.path ?? ''}'.trim();
+      } on Exception catch (e) {
+        final why = switch (e) {
+          FileSystemException(:final message, :final path) =>
+            '${step.what}: $message ${path ?? ''}'.trim(),
+          _ => '${step.what}: $e',
+        };
         if (step.optional) {
           say('  (not done: $why)');
           continue;

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1
+
+- Who answers on Windows: the account `NT SERVICE\TomSecrets-<user SID>`
+  of the user's system-installed service answers for the user too. The own
+  SID is read with `whoami /user`; the peer's name after the backslash is
+  compared without case.
+
 ## 0.2.0
 
 - The client checks who answers before it sends anything, `hello`

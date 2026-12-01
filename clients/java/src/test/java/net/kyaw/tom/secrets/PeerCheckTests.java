@@ -180,6 +180,43 @@ final class PeerCheckTests {
             peer("desktop-demo\\demo user", "N/A", false);
             peer("desktop-demo\\demo user", "DESKTOP-DEMO\\Other", false);
         });
+        test("trust: the account of the user's own system service", () -> {
+            // Recorded on a Windows 11 host with `sc.exe showsid <name>`.
+            equal(PeerCheck.windowsServiceSid("TomSecrets-S-1-5-21-1-2-3-1001"),
+                    "S-1-5-80-1989296341-3306808546-3483565353-2078259209-1693255722", "service SID");
+            equal(PeerCheck.windowsServiceSid("TomSecrets-Test"),
+                    "S-1-5-80-4026132741-3332152011-3658474992-3533662938-1448646264", "test SID");
+            equal(PeerCheck.windowsServiceSid("tomsecrets-test"), PeerCheck.windowsServiceSid("TomSecrets-Test"),
+                    "upper-cased first");
+            String sid = "S-1-5-21-1-2-3-1001";
+            String me = "desktop-demo\\demo user";
+            equal(PeerCheck.windowsServiceName(sid), "TomSecrets-S-1-5-21-1-2-3-1001", "service name");
+            check(PeerCheck.peerIsOwn(me, "DESKTOP-DEMO\\Demo User", sid), "the own user");
+            check(PeerCheck.peerIsOwn(me, "NT SERVICE\\TomSecrets-S-1-5-21-1-2-3-1001", sid), "the own service");
+            check(PeerCheck.peerIsOwn(me, "NT-DIENST\\tomsecrets-s-1-5-21-1-2-3-1001", sid),
+                    "a localized domain, another case");
+            check(PeerCheck.peerIsOwn(me, PeerCheck.windowsServiceSid(PeerCheck.windowsServiceName(sid)), sid),
+                    "the service's SID");
+            check(!PeerCheck.peerIsOwn(me, "NT SERVICE\\TomSecrets-S-1-5-21-1-2-3-1002", sid),
+                    "another user's service");
+            check(!PeerCheck.peerIsOwn(me, "NT SERVICE\\TomSecrets-S-1-5-21-1-2-3-1001", null), "no own SID");
+            check(!PeerCheck.peerIsOwn(me, "TomSecrets-S-1-5-21-1-2-3-1001", sid), "no backslash");
+            check(!PeerCheck.peerIsOwn(me, "NT AUTHORITY\\SYSTEM", sid), "SYSTEM");
+            check(!PeerCheck.peerIsOwn(me, null, sid), "no peer");
+            check(!PeerCheck.peerIsOwn(null, me, sid), "no own user");
+            peer(me, "NT SERVICE\\TomSecrets-S-1-5-21-1-2-3-1001", sid, true);
+            peer(me, "NT SERVICE\\TomSecrets-S-1-5-21-1-2-3-1002", sid, false);
+            peer(me, "NT SERVICE\\TomSecrets-S-1-5-21-1-2-3-1001", null, false);
+        });
+        test("trust: whoami /user names the own SID", () -> {
+            equal(PeerCheck.whoamiSid("\"desktop-demo\\demo user\",\"S-1-5-21-1-2-3-1001\"\r\n"),
+                    "S-1-5-21-1-2-3-1001", "English");
+            equal(PeerCheck.whoamiSid("\"desktop-demo\\jürgen\",\"S-1-5-21-4-5-6-1002\"\r\n"),
+                    "S-1-5-21-4-5-6-1002", "German");
+            equal(PeerCheck.whoamiSid(""), null, "empty");
+            equal(PeerCheck.whoamiSid("\"desktop-demo\\demo user\"\r\n"), null, "no SID field");
+            equal(PeerCheck.whoamiSid("\"desktop-demo\\demo user\",\"no sid\"\r\n"), null, "no SID");
+        });
         test("trust: netstat names the service's end", () -> {
             equal(PeerCheck.netstatOwner(NETSTAT_EN, 52000, 61234), 4242L, "English");
             equal(PeerCheck.netstatOwner(NETSTAT_DE, 52000, 61234), 4242L, "German");
@@ -213,9 +250,39 @@ final class PeerCheckTests {
     }
 
     static void peer(Object own, Object peer, boolean trusted) throws Exception {
+        peer(own, peer, null, trusted);
+    }
+
+    static void peer(Object own, Object peer, String ownSid, boolean trusted) throws Exception {
         SocketChannel channel = SocketChannel.open();
         try {
-            PeerCheck.checkPeer(channel, new Recorded(Map.of(), own, peer));
+            Recorded recorded = new Recorded(Map.of(), own, peer);
+            PeerCheck.checkPeer(channel, new PeerCheck.Inspector() {
+                @Override
+                public boolean exists(String path) {
+                    return recorded.exists(path);
+                }
+
+                @Override
+                public PeerCheck.FileFacts lstat(String path) {
+                    return recorded.lstat(path);
+                }
+
+                @Override
+                public Object ownUser() {
+                    return recorded.ownUser();
+                }
+
+                @Override
+                public Object peerUser(SocketChannel c) {
+                    return recorded.peerUser(c);
+                }
+
+                @Override
+                public String ownSid() {
+                    return ownSid;
+                }
+            });
             check(trusted, "trusted " + own + " / " + peer);
             check(channel.isOpen(), "kept open");
         } catch (SecretsException e) {

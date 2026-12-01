@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- Over the C client 0.3.1: on Windows the account of the user's
+  system-installed service (`NT SERVICE\TomSecrets-<user SID>`) answers
+  for the user too.
+
 ## 0.2.0
 
 - Over the C client 0.3.0, which checks who answers before it sends

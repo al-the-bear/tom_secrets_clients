@@ -35,6 +35,7 @@ mod error;
 pub mod frames;
 pub mod json;
 mod reference;
+mod sha1;
 mod sha256;
 mod time;
 #[cfg(feature = "tokio")]

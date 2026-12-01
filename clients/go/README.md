@@ -236,6 +236,10 @@ service's place is its user's own (protocol.md 3.3):
   other end (`GetExtendedTcpTable`) and its token's user SID, compared with
   this process's.
 
+On Windows the account `NT SERVICE\TomSecrets-<user SID>` of a system
+install (`tsm install --system`) answers for the user too: its SID,
+`S-1-5-80-...`, is derived from the service's name with SHA-1.
+
 The standard library does all of it; a peer that cannot be measured fails
 the check. A failure closes the connection and is an `*Error` of kind
 `KindServiceUntrusted`, `Reason()` `ReasonOwner` (`owner`: another owner,
@@ -273,7 +277,7 @@ go test -race ./...
 
 ## Status
 
-Version 0.2.0, protocol version 1 with the features `binary` and `getFile`.
+Version 0.2.1, protocol version 1 with the features `binary` and `getFile`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames), the
 checks of who answers against recorded facts and real endpoints of the OS,

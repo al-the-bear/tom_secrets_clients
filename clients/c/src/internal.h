@@ -121,6 +121,8 @@ tsm_error_kind tsm_no_memory(void);
 /* ---- algorithms ------------------------------------------------------ */
 
 void tsm_sha256(const unsigned char *data, size_t len, unsigned char out[32]);
+/* SHA-1, for the SID of a Windows service's virtual account only. */
+void tsm_sha1(const unsigned char *data, size_t len, unsigned char out[20]);
 /* Decodes standard base64, padding optional; 0 on bad input. */
 int tsm_base64_decode(const char *text, unsigned char **out, size_t *out_len);
 /* An RFC 3339 date-time as ms since the epoch; 0 when it is none. */
@@ -219,6 +221,21 @@ typedef struct tsm_tcp_row {
 /* The PID of the one loopback row whose local port is service_port and
  * whose remote port is client_port; -1 when there is none, or several. */
 long long tsm_tcp_owner(const tsm_tcp_row *rows, size_t count, int service_port, int client_port);
+
+/* The name of the Windows service a system install makes for the user
+ * with the SID user_sid (tsm install --system, protocol.md 3.3), into out:
+ * "TomSecrets-<user SID>". 0 when it does not fit. */
+int tsm_windows_service_name(const char *user_sid, char *out, size_t out_size);
+/* The SID of the virtual account NT SERVICE\<service_name> a Windows
+ * service runs as, into out: S-1-5-80 and the SHA-1 of the upper-cased
+ * name in UTF-16LE, read as five little-endian 32-bit numbers (what
+ * sc showsid shows). The name is ASCII; 0 when it is not, or does not
+ * fit. */
+int tsm_windows_service_sid(const char *service_name, char *out, size_t out_size);
+/* Whether a peer running as the SID peer_sid answers for this process's
+ * user own_sid (protocol.md 3.3): the same SID, or the account of the
+ * service a system install made for that user. */
+int tsm_peer_sid_is_own(const char *peer_sid, const char *own_sid);
 
 #ifndef _WIN32
 /* The uid of the process at the other end of a Unix socket, or -1. */

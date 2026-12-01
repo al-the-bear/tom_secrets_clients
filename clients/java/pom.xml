@@ -8,7 +8,7 @@
 
   <groupId>net.kyaw.tom</groupId>
   <artifactId>tom-secrets-client</artifactId>
-  <version>0.2.0</version>
+  <version>0.2.1</version>
   <packaging>jar</packaging>
 
   <name>Tom Secrets Manager client</name>
@@ -34,7 +34,7 @@
     <url>https://github.com/al-the-bear/tom_secrets_clients/tree/main/clients/java</url>
     <connection>scm:git:https://github.com/al-the-bear/tom_secrets_clients.git</connection>
     <developerConnection>scm:git:git@github.com:al-the-bear/tom_secrets_clients.git</developerConnection>
-    <tag>clients/java/v0.2.0</tag>
+    <tag>clients/java/v0.2.1</tag>
   </scm>
 
   <properties>

@@ -41,7 +41,7 @@ or fetch a release by its tag (CMake 3.18 or later):
 include(FetchContent)
 FetchContent_Declare(tsm
   GIT_REPOSITORY https://github.com/al-the-bear/tom_secrets_clients.git
-  GIT_TAG clients/c/v0.3.0
+  GIT_TAG clients/c/v0.3.1
   SOURCE_SUBDIR clients/c)
 FetchContent_MakeAvailable(tsm)
 target_link_libraries(my_program PRIVATE tsm::tsm)
@@ -278,8 +278,11 @@ user's own (protocol.md 3.3):
   owning the service's end of the localhost connection
   (`GetExtendedTcpTable`: the row whose local port is the service's and
   whose remote port is the client's) and its token's user SID, compared
-  with the process's own (`EqualSid`). A peer that cannot be measured
-  fails the check. Windows has no file checks.
+  with the process's own (`EqualSid`). The account
+  `NT SERVICE\TomSecrets-<user SID>` of a system install answers for the
+  user too: its SID, `S-1-5-80-...`, is derived from the service's name
+  with the library's own SHA-1. A peer that cannot be measured fails the
+  check. Windows has no file checks.
 
 A check that fails closes the connection and returns
 `TSM_ERR_SERVICE_UNTRUSTED`; `tsm_last_error` gives the `reason` (`owner`:
@@ -323,7 +326,7 @@ deep in the file system, with a build folder below it, can exceed that
 
 ## Status
 
-Version 0.3.0, protocol version 1 with the features `binary`, `getFile`
+Version 0.3.1, protocol version 1 with the features `binary`, `getFile`
 and `passkey`; it checks who answers before it sends anything.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames), the

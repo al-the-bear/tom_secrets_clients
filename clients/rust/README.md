@@ -251,7 +251,10 @@ anything, `hello` included, it checks that what answers is the user's own:
    Windows finds the row of the TCP connection whose local port is the
    service's and whose remote port is the client's
    (`GetExtendedTcpTable`), and compares the user SID of its owning
-   process's token with its own.
+   process's token with its own. The account
+   `NT SERVICE\TomSecrets-<user SID>` of a system install answers for the
+   user too: its SID, `S-1-5-80-...`, is derived from the service's name
+   (`trust::windows_service_sid`, with the crate's own SHA-1).
 
 The calls are declared in the crate (`extern "C"`, on Windows
 `extern "system"` into `iphlpapi`, `kernel32` and `advapi32`); there is no
@@ -290,7 +293,7 @@ cargo test --all-features
 
 ## Status
 
-Version 0.2.0, protocol version 1 with the features `binary` and `getFile`.
+Version 0.2.1, protocol version 1 with the features `binary` and `getFile`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames) and
 against a small service on a local socket, the tokio client included; the

@@ -16,6 +16,7 @@ own (``inspector=``).
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import os
 import socket
 import stat
@@ -197,6 +198,39 @@ def check_client_files(endpoints: Endpoints, inspector: Inspector) -> None:
             raise untrusted(why[0], why[1], path)
 
 
+def windows_service_name(user_sid: str) -> str:
+    """The name of the Windows service a system install makes for the user
+    with the SID ``user_sid`` (``tsm install --system``, protocol.md 3.3):
+    one per user, which only an administrator can create."""
+    return f"TomSecrets-{user_sid}"
+
+
+def windows_service_sid(service_name: str) -> str:
+    """The SID of the virtual account ``NT SERVICE\\<service_name>`` a
+    Windows service runs as: ``S-1-5-80`` and the SHA-1 of the upper-cased
+    name in UTF-16LE, read as five little-endian 32-bit numbers (what ``sc
+    showsid`` shows)."""
+    digest = hashlib.sha1(service_name.upper().encode("utf-16-le")).digest()
+    return "S-1-5-80-" + "-".join(str(n) for n in struct.unpack("<5I", digest))
+
+
+def peer_is_own(peer: Optional[User], own: Optional[User]) -> bool:
+    """Whether a peer running as ``peer`` answers for this process's user
+    ``own`` (protocol.md 3.3): the same user, or on Windows the account of
+    the service a system install made for that user
+    (:func:`windows_service_name`)."""
+    if peer is None or own is None:
+        return False
+    if peer == own:
+        return True
+    return (
+        isinstance(own, str)
+        and isinstance(peer, str)
+        and own.startswith("S-1-5-")
+        and peer == windows_service_sid(windows_service_name(own))
+    )
+
+
 def check_client_peer(sock: Any, inspector: Inspector) -> None:
     """Check 2 of protocol.md 3.3, once connected and before ``hello``: the
     process answering on ``sock`` runs as this process's user. Raises
@@ -204,7 +238,7 @@ def check_client_peer(sock: Any, inspector: Inspector) -> None:
     read."""
     own = inspector.own_user()
     peer = inspector.peer_user(sock)
-    if peer is not None and own is not None and peer == own:
+    if peer_is_own(peer, own):
         return
     raise untrusted(
         REASON_PEER_USER,

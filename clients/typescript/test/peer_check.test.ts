@@ -30,10 +30,14 @@ import {
   lsofPeerAddress,
   netstatOwner,
   parseSs,
+  peerIsOwn,
   procStatusUid,
   tasklistUser,
+  whoamiSid,
+  windowsOwnSid,
   windowsOwnUser,
   windowsPeerUser,
+  windowsServiceName,
   type FileFacts,
   type PeerReading,
 } from '../src/peer_check';
@@ -391,6 +395,54 @@ test('Windows: the peer user from netstat and tasklist, the own from whoami', ()
   assert.equal(windowsOwnUser(run), 'demo-pc\\alex');
   assert.equal(windowsPeerUser({ remotePort: 135, localPort: 1 } as net.Socket, run), undefined);
   assert.equal(windowsPeerUser(socket, () => undefined), undefined);
+});
+
+test('whoami /user: the own SID, in English and German', () => {
+  // `whoami /user /fo csv /nh`: no header; the fields do not follow the language.
+  assert.equal(whoamiSid('"demo-pc\\alex","S-1-5-21-1-2-3-1001"\r\n'), 'S-1-5-21-1-2-3-1001');
+  assert.equal(whoamiSid('"demo-pc\\jürgen","S-1-5-21-4-5-6-1002"\r\n'), 'S-1-5-21-4-5-6-1002');
+  assert.equal(whoamiSid(''), undefined);
+  assert.equal(whoamiSid('"demo-pc\\alex"\r\n'), undefined);
+  assert.equal(whoamiSid('"demo-pc\\alex","not a sid"\r\n'), undefined);
+  const calls: string[][] = [];
+  const run = (file: string, args: readonly string[]) => {
+    calls.push([file, ...args]);
+    return '"demo-pc\\alex","S-1-5-21-1-2-3-1001"\r\n';
+  };
+  assert.equal(windowsOwnSid(run), 'S-1-5-21-1-2-3-1001');
+  assert.deepEqual(calls[0]!.slice(1), ['/user', '/fo', 'csv', '/nh']);
+  assert.equal(windowsOwnSid(() => undefined), undefined);
+});
+
+test('Windows: the account of the user\'s own system service answers for the user', async () => {
+  const sid = 'S-1-5-21-1-2-3-1001';
+  assert.equal(windowsServiceName(sid), 'TomSecrets-S-1-5-21-1-2-3-1001');
+  assert.ok(peerIsOwn('DEMO-PC\\Alex', 'demo-pc\\alex', sid));
+  assert.ok(peerIsOwn('NT SERVICE\\TomSecrets-S-1-5-21-1-2-3-1001', 'demo-pc\\alex', sid));
+  // The domain may be localized and the case differ.
+  assert.ok(peerIsOwn('NT-DIENST\\tomsecrets-s-1-5-21-1-2-3-1001', 'demo-pc\\alex', sid));
+  assert.ok(!peerIsOwn('NT SERVICE\\TomSecrets-S-1-5-21-1-2-3-1002', 'demo-pc\\alex', sid), 'another user\'s service');
+  assert.ok(!peerIsOwn('NT SERVICE\\TomSecrets-S-1-5-21-1-2-3-1001', 'demo-pc\\alex'), 'no own SID');
+  assert.ok(!peerIsOwn('TomSecrets-S-1-5-21-1-2-3-1001', 'demo-pc\\alex', sid), 'no backslash');
+  assert.ok(!peerIsOwn('NT AUTHORITY\\SYSTEM', 'demo-pc\\alex', sid));
+  assert.ok(!peerIsOwn(undefined, 'demo-pc\\alex', sid));
+  assert.ok(!peerIsOwn('demo-pc\\alex', undefined, sid));
+  assert.ok(peerIsOwn(501, 501));
+  assert.ok(!peerIsOwn(0, 501));
+  const socket = new net.Socket();
+  const inspector: ClientInspector = {
+    ...factsInspector({}),
+    ownUser: () => 'demo-pc\\alex',
+    ownSid: () => sid,
+    peerUser: () => 'NT SERVICE\\TomSecrets-S-1-5-21-1-2-3-1001',
+  };
+  await checkClientPeer(socket, inspector);
+  await assert.rejects(
+    checkClientPeer(socket, { ...inspector, peerUser: () => 'NT SERVICE\\TomSecrets-S-1-5-21-1-2-3-1002' }),
+    untrusted('peer_user'),
+  );
+  await assert.rejects(checkClientPeer(socket, { ...inspector, ownSid: () => undefined }), untrusted('peer_user'));
+  socket.destroy();
 });
 
 // ── A real endpoint on this OS ─────────────────────────────────────────────

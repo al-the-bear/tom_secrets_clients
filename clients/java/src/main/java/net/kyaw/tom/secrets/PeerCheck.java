@@ -14,6 +14,8 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.UserPrincipal;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -63,6 +65,15 @@ final class PeerCheck {
          * the form {@link #ownUser} has; null when it cannot be measured.
          */
         Object peerUser(SocketChannel channel);
+
+        /**
+         * Windows: this process's user SID ({@code S-1-5-21-...}), which
+         * names the service a system install makes for the user ({@link
+         * #windowsServiceName}); null elsewhere or when unreadable.
+         */
+        default String ownSid() {
+            return null;
+        }
     }
 
     /** The inspector of the OS this process runs on. */
@@ -124,14 +135,17 @@ final class PeerCheck {
     static void checkPeer(SocketChannel channel, Inspector inspector) throws SecretsException {
         Object own;
         Object peer;
+        String ownSid;
         try {
             own = inspector.ownUser();
             peer = inspector.peerUser(channel);
+            ownSid = inspector.ownSid();
         } catch (RuntimeException e) {
             own = null;
             peer = null;
+            ownSid = null;
         }
-        if (own != null && peer != null && sameUser(own, peer)) {
+        if (peerIsOwn(own, peer, ownSid)) {
             return;
         }
         try {
@@ -150,6 +164,65 @@ final class PeerCheck {
             return ((String) own).toLowerCase(Locale.ROOT).equals(((String) peer).toLowerCase(Locale.ROOT));
         }
         return Objects.equals(own, peer);
+    }
+
+    /**
+     * The name of the Windows service a system install makes for the user
+     * with the SID {@code userSid} ({@code tsm install --system}, protocol.md
+     * 3.3): one per user, which only an administrator can create. It runs as
+     * the virtual account {@code NT SERVICE\\<name>}.
+     */
+    static String windowsServiceName(String userSid) {
+        return "TomSecrets-" + userSid;
+    }
+
+    /**
+     * The SID of the virtual account {@code NT SERVICE\\<serviceName>} a
+     * Windows service runs as: {@code S-1-5-80} and the SHA-1 of the
+     * upper-cased name in UTF-16LE, read as five little-endian 32-bit
+     * numbers (what {@code sc showsid} shows).
+     */
+    static String windowsServiceSid(String serviceName) {
+        byte[] digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-1")
+                    .digest(serviceName.toUpperCase(Locale.ROOT).getBytes(StandardCharsets.UTF_16LE));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("no SHA-1", e);
+        }
+        StringBuilder sid = new StringBuilder("S-1-5-80");
+        for (int i = 0; i < 5; i++) {
+            long n = (digest[4 * i] & 0xFFL) | (digest[4 * i + 1] & 0xFFL) << 8
+                    | (digest[4 * i + 2] & 0xFFL) << 16 | (digest[4 * i + 3] & 0xFFL) << 24;
+            sid.append('-').append(n);
+        }
+        return sid.toString();
+    }
+
+    /**
+     * Whether a peer running as {@code peer} answers for this process's
+     * user {@code own} (protocol.md 3.3): the same user ({@link #sameUser}),
+     * or on Windows the account of the service a system install made for
+     * the user with the SID {@code ownSid}: a name whose part after the
+     * backslash is {@link #windowsServiceName} of it, without case (the
+     * domain, {@code NT SERVICE}, may be localized and is not read), or that
+     * account's SID ({@link #windowsServiceSid}).
+     */
+    static boolean peerIsOwn(Object own, Object peer, String ownSid) {
+        if (own == null || peer == null) {
+            return false;
+        }
+        if (sameUser(own, peer)) {
+            return true;
+        }
+        if (!(peer instanceof String) || ownSid == null || !ownSid.startsWith("S-1-5-")) {
+            return false;
+        }
+        String name = (String) peer;
+        String service = windowsServiceName(ownSid);
+        int slash = name.lastIndexOf('\\');
+        return slash >= 0 && name.substring(slash + 1).equalsIgnoreCase(service)
+                || name.equals(windowsServiceSid(service));
     }
 
     /** The file type of a raw {@code st_mode} ({@code S_IFMT}). */
@@ -273,6 +346,23 @@ final class PeerCheck {
         return user.isEmpty() || user.contains("\n") || !user.contains("\\") ? null : user;
     }
 
+    /**
+     * The SID {@code whoami /user /fo csv /nh} names (the second field,
+     * {@code S-1-5-...}), or null. The fields do not follow the user's
+     * language; the header, which does, is left out.
+     */
+    static String whoamiSid(String output) {
+        for (String line : output.split("\r?\n")) {
+            List<String> row = csvRow(line.trim());
+            if (row == null) {
+                continue;
+            }
+            String sid = row.size() < 2 ? "" : row.get(1).trim();
+            return sid.matches("S-1-[0-9]+(-[0-9]+)+") ? sid : null;
+        }
+        return null;
+    }
+
     private static final Duration TOOL_TIMEOUT = Duration.ofSeconds(10);
 
     /** A tool of System32 (no shell), its output, or null when it fails or takes too long. */
@@ -313,6 +403,7 @@ final class PeerCheck {
     private static final class SystemInspector implements Inspector {
         private final boolean windows = "windows".equals(Discovery.currentOperatingSystem());
         private volatile String windowsUser;
+        private volatile String windowsSid;
 
         @Override
         public boolean exists(String path) {
@@ -348,6 +439,20 @@ final class PeerCheck {
                 windowsUser = user;
             }
             return user;
+        }
+
+        @Override
+        public String ownSid() {
+            if (!windows) {
+                return null;
+            }
+            String sid = windowsSid;
+            if (sid == null) {
+                String out = runTool(TOOL_TIMEOUT, "whoami", "/user", "/fo", "csv", "/nh");
+                sid = out == null ? null : whoamiSid(out);
+                windowsSid = sid;
+            }
+            return sid;
         }
 
         @Override

@@ -423,6 +423,16 @@ static void test_algorithms(void) {
         snprintf(h + 2 * n, 3, "%02x", d[n]);
     }
     CHECK(strcmp(h, "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0") == 0, "sha256 million");
+    for (i = 0; i < 3; i++) {
+        static const char *const sha1_sums[3] = {"da39a3ee5e6b4b0d3255bfef95601890afd80709",
+                                                 "a9993e364706816aba3e25717850c26c9cd0d89d",
+                                                 "84983e441c3bd26ebaae4aa1f95129e5e54670f1"};
+        tsm_sha1((const unsigned char *)v[i].text, strlen(v[i].text), d);
+        for (n = 0; n < 20; n++) {
+            snprintf(h + 2 * n, 3, "%02x", d[n]);
+        }
+        CHECK(strcmp(h, sha1_sums[i]) == 0, "sha1 %lu", (unsigned long)i);
+    }
     CHECK(tsm_base64_decode("AAEC/w==", &data, &n) && n == 4 && data[3] == 0xff, "base64");
     free(data);
     CHECK(!tsm_base64_decode("A", &data, &n) && !tsm_base64_decode("AA===", &data, &n), "base64 refused");
@@ -444,7 +454,7 @@ static void test_algorithms(void) {
 static void test_trust_facts(void) {
     tsm_file_facts dir = {501, 0700, TSM_FILE_DIRECTORY};
     tsm_file_facts f;
-    char why[200];
+    char why[200], sid[96], name[96];
     const char *reason;
     static const tsm_tcp_row rows[] = {
         /* the client's own end: local is the client's port */
@@ -495,6 +505,33 @@ static void test_trust_facts(void) {
     CHECK(tsm_tcp_owner(rows, 0, 49000, 50123) == -1, "no table");
     CHECK(tsm_tcp_owner(not_loopback, 1, 49000, 50123) == -1, "not loopback");
     CHECK(tsm_tcp_owner(twice, 2, 49000, 50123) == -1, "two rows");
+
+    /* The account of the user's own system service (Windows): recorded on a
+     * Windows 11 host with `sc.exe showsid <name>`. */
+    CHECK(tsm_windows_service_sid("TomSecrets-S-1-5-21-1-2-3-1001", sid, sizeof sid) &&
+              !strcmp(sid, "S-1-5-80-1989296341-3306808546-3483565353-2078259209-1693255722"),
+          "service SID: %s", sid);
+    CHECK(tsm_windows_service_sid("TomSecrets-Test", sid, sizeof sid) &&
+              !strcmp(sid, "S-1-5-80-4026132741-3332152011-3658474992-3533662938-1448646264"),
+          "test SID: %s", sid);
+    CHECK(tsm_windows_service_sid("tomsecrets-test", sid, sizeof sid) &&
+              !strcmp(sid, "S-1-5-80-4026132741-3332152011-3658474992-3533662938-1448646264"),
+          "upper-cased first: %s", sid);
+    CHECK(!tsm_windows_service_sid("TomSecrets-Test", sid, 20), "too small");
+    CHECK(tsm_windows_service_name("S-1-5-21-1-2-3-1001", name, sizeof name) &&
+              !strcmp(name, "TomSecrets-S-1-5-21-1-2-3-1001"),
+          "service name");
+    CHECK(tsm_peer_sid_is_own("S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-1001"), "the own SID");
+    CHECK(tsm_peer_sid_is_own("S-1-5-80-1989296341-3306808546-3483565353-2078259209-1693255722",
+                              "S-1-5-21-1-2-3-1001"),
+          "the own service");
+    CHECK(!tsm_peer_sid_is_own("S-1-5-80-1989296341-3306808546-3483565353-2078259209-1693255722",
+                               "S-1-5-21-1-2-3-1002"),
+          "another user's service");
+    CHECK(!tsm_peer_sid_is_own("S-1-5-18", "S-1-5-21-1-2-3-1001"), "SYSTEM");
+    CHECK(!tsm_peer_sid_is_own(NULL, "S-1-5-21-1-2-3-1001") && !tsm_peer_sid_is_own("S-1-5-21-1-2-3-1001", NULL) &&
+              !tsm_peer_sid_is_own("", ""),
+          "no SID");
 
     CHECK(tsm_untrusted("peer_user", "the process answering runs as user 0", NULL) == TSM_ERR_SERVICE_UNTRUSTED &&
               tsm_last_error(NULL)->kind == TSM_ERR_SERVICE_UNTRUSTED &&

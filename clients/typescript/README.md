@@ -309,6 +309,11 @@ without iproute2's `ss`) cannot measure the peer, and every connection
 fails with `peer_user`. A `service_untrusted` is never read from the service: one
 that sends it is `internal`.
 
+On Windows the account `NT SERVICE\TomSecrets-<user SID>` of a system
+install (`tsm install --system`) answers for the user too: the client reads
+its own SID with `whoami /user` and compares the name after the backslash
+without case.
+
 ## Further documentation
 
 | Document | What is there |
@@ -329,7 +334,7 @@ npm run build   # dist/
 
 ## Status
 
-Version 0.2.0, protocol version 1 with the features `binary` and `getFile`.
+Version 0.2.1, protocol version 1 with the features `binary` and `getFile`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames) and
 against a scripted service on a local socket (values, `getFile` with its

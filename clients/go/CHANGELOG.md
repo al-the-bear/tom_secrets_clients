@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- Who answers on Windows: the account `NT SERVICE\TomSecrets-<user SID>`
+  of the user's system-installed service answers for the user too; its SID
+  is derived from the service's name (`crypto/sha1`).
+
 ## 0.2.0
 
 - Who answers (protocol.md 3.3): before it sends anything, `hello`

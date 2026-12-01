@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.23';
+const String tsmVersion = '0.2.24';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -307,6 +307,19 @@ final ToolDefinition tsmTool = ToolDefinition(
               'tom_secrets_service beside tsm).',
           valueName: 'path',
         ),
+        OptionDefinition.flag(
+          name: 'system',
+          description:
+              'Windows: set up the system-installed service (tsm install '
+              '--system), as an administrator, with the installed tsm.',
+        ),
+        OptionDefinition.option(
+          name: 'user',
+          description:
+              'Windows, with --system: the user whose service it is (default: '
+              'you).',
+          valueName: 'name',
+        ),
       ],
       examples: const [
         'tsm pair 192.168.1.20:47900 7-guitar-orbit',
@@ -360,18 +373,30 @@ final ToolDefinition tsmTool = ToolDefinition(
       'install',
       'Install the service on its own for you, started at login, so it '
           'keeps running when the app quits or is updated; with --system, '
-          'for every user of this Linux machine (as root).',
+          'for every user of this Linux machine (as root), or on Windows '
+          'as a Windows service of its own for you (as an administrator).',
       options: const [
         OptionDefinition.flag(
           name: 'system',
           description:
-              'For every user of this Linux machine (as root): set-group-ID '
-              'to tsm-identity, which alone reaches their identity keys.',
+              'Linux (as root): for every user, set-group-ID to tsm-identity, '
+              'which alone reaches their identity keys. Windows (as an '
+              'administrator): a Windows service under an account of its '
+              'own, whose setup only that account reaches.',
         ),
+        OptionDefinition.option(
+          name: 'user',
+          description:
+              'Windows, with --system: the user whose service it is (default: '
+              'you).',
+          valueName: 'name',
+        ),
+
         OptionDefinition.option(
           name: 'app',
           description:
-              'A manager app the installed service admits (its executable).',
+              'A manager app the installed service admits (its executable); '
+              'on Windows with --system too, kept for every user.',
           valueName: 'path',
         ),
         OptionDefinition.flag(
@@ -394,22 +419,34 @@ final ToolDefinition tsmTool = ToolDefinition(
         'tsm install',
         'tsm install --plan',
         'sudo tsm install --system',
+        'tsm install --system --plan',
       ],
     ),
     _command(
       'uninstall',
       'Remove your install of the service and its start at login; with '
-          '--system the system install (as root), whose identity keys stay '
-          'unless --purge.',
+          '--system the system install (as root, or an administrator on '
+          'Windows), whose identity keys stay unless --purge.',
       options: const [
         OptionDefinition.flag(
           name: 'system',
-          description: 'The system install (as root).',
+          description:
+              'The system install (as root; on Windows as an administrator).',
         ),
         OptionDefinition.flag(
           name: 'purge',
-          description: "Also remove the users' identity keys and the group.",
+          description:
+              "Also remove the users' identity keys and the group (Windows: "
+              "the service's data folder, its keys and identity).",
         ),
+        OptionDefinition.option(
+          name: 'user',
+          description:
+              'Windows, with --system: the user whose service it is (default: '
+              'you).',
+          valueName: 'name',
+        ),
+
         OptionDefinition.flag(
           name: 'plan',
           description: 'List the steps; change nothing.',

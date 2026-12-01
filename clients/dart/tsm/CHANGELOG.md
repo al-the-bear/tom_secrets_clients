@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.24
+
+- The Windows system install: `tsm install --system [--user NAME]` and
+  `tsm uninstall --system [--user NAME] [--purge]` (as an administrator)
+  install and remove a user's service as a Windows service of its own under
+  `NT SERVICE\TomSecrets-<user SID>`, its programs in
+  `%ProgramFiles%\Tom Secrets Manager`, its data folder in
+  `%ProgramData%\Tom Secrets Manager\<user SID>` (the account's and
+  SYSTEM's alone), its record `system.json` beside; `--plan` lists the
+  steps. The uninstall also removes the account's profile where Windows
+  lets it.
+- `tsm pair --system [--user NAME]` sets that service up from the installed
+  `tsm` and prints its identity words; `tsm start` starts it through the
+  service control manager.
+- `tom_secrets_client` 0.2.32.
+
 ## 0.2.23
 
 - `tsm get` and `tsm run` take `tom_secrets_client` 0.2.30, which checks

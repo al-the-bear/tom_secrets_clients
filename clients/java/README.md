@@ -28,7 +28,7 @@ dependencies, its strict JSON included, and logs nothing.
 <dependency>
   <groupId>net.kyaw.tom</groupId>
   <artifactId>tom-secrets-client</artifactId>
-  <version>0.2.0</version>
+  <version>0.2.1</version>
 </dependency>
 ```
 
@@ -234,13 +234,16 @@ answers is its user's own service (protocol.md 3.3):
   (`LOCAL_PEERCRED` on macOS).
 - **Windows, the peer**: the process owning the service's end of the
   localhost connection runs as the user: `netstat -ano -p TCP` names its
-  PID, `tasklist /V` its user, compared without case with `whoami`.
+  PID, `tasklist /V` its user, compared without case with `whoami`. The
+  account `NT SERVICE\TomSecrets-<user SID>` of a system install answers
+  for the user too: the own SID is read with `whoami /user`, and the name
+  after the backslash is compared without case.
 
 - Java 16 has no foreign-function call, so on Windows the client runs the
   OS's own tools (from `System32`, no shell, 10 s each). Each connection
   runs `netstat` and `tasklist /V` (the slow one, often several hundred
-  milliseconds), the first also `whoami`; a `SecretsClient` connects once
-  and keeps its connection.
+  milliseconds), the first also `whoami` twice; a `SecretsClient`
+  connects once and keeps its connection.
 - A check that fails closes the connection before a byte is sent and
   throws `SERVICE_UNTRUSTED`, with `reason()` `owner` (another owner, a
   link, no directory or socket, or unreadable), `mode` (open to group or
@@ -288,7 +291,7 @@ mvn -Prelease deploy              # signed and uploaded (server id central)
 
 ## Status
 
-Version 0.2.0, protocol version 1 with the features `binary` and `getFile`.
+Version 0.2.1, protocol version 1 with the features `binary` and `getFile`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames) and
 against a small service on a local socket; the conformance suite runs it

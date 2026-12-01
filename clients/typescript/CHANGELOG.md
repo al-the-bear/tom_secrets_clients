@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- Who answers on Windows: the account `NT SERVICE\TomSecrets-<user SID>`
+  of the user's system-installed service answers for the user too. The own
+  SID is read with `whoami /user`; `ClientInspector.ownSid`.
+
 ## 0.2.0
 
 - Who answers (protocol.md 3.3): before anything is sent, the runtime

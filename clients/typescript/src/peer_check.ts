@@ -67,6 +67,12 @@ export interface ClientInspector {
   /** This process's OS user: a uid on Linux and macOS, `DOMAIN\user` on Windows. */
   ownUser(): number | string | undefined;
   /**
+   * Windows: this process's user SID (`S-1-5-21-...`), which names the
+   * service a system install makes for the user ([windowsServiceName]);
+   * undefined elsewhere or when it cannot be read.
+   */
+  ownSid?(): string | undefined;
+  /**
    * The OS user of the process at the other end of [socket]: [peerNotHeld]
    * while no process holds it, undefined when it cannot be measured.
    */
@@ -189,6 +195,12 @@ export async function checkClientPeer(
   let delay = wait.firstDelayMs ?? 20;
   let own: number | string | undefined;
   let peer: PeerReading;
+  let ownSid: string | undefined;
+  try {
+    ownSid = inspector.ownSid?.();
+  } catch {
+    ownSid = undefined;
+  }
   for (;;) {
     try {
       own = inspector.ownUser();
@@ -200,7 +212,7 @@ export async function checkClientPeer(
     await sleep(delay);
     delay *= 2;
   }
-  if (peer !== undefined && peer !== peerNotHeld && own !== undefined && sameUser(peer, own)) return;
+  if (peer !== peerNotHeld && peerIsOwn(peer, own, ownSid)) return;
   throw untrustedError({
     reason: 'peer_user',
     message:
@@ -212,9 +224,36 @@ export async function checkClientPeer(
   });
 }
 
-function sameUser(a: number | string, b: number | string): boolean {
-  if (typeof a === 'string' && typeof b === 'string') return a.toLowerCase() === b.toLowerCase();
-  return a === b;
+/**
+ * Windows: the name of the service a system install makes for the user
+ * with the SID [userSid] (`tsm install --system`, protocol.md 3.3): one per
+ * user, which only an administrator can create. It runs as the virtual
+ * account `NT SERVICE\<name>`.
+ */
+export function windowsServiceName(userSid: string): string {
+  return `TomSecrets-${userSid}`;
+}
+
+/**
+ * Whether a peer running as [peer] answers for this process's user [own]
+ * (protocol.md 3.3): the same user (on Windows `DOMAIN\user`, without
+ * case), or on Windows the account of the service a system install made
+ * for the user with the SID [ownSid]: a name whose part after the
+ * backslash is [windowsServiceName] of it, without case. The domain
+ * (`NT SERVICE`) is not read: it may be localized.
+ */
+export function peerIsOwn(
+  peer: number | string | undefined,
+  own: number | string | undefined,
+  ownSid?: string,
+): boolean {
+  if (peer === undefined || own === undefined) return false;
+  if (typeof peer === 'number' || typeof own === 'number') return peer === own;
+  if (peer.toLowerCase() === own.toLowerCase()) return true;
+  if (ownSid === undefined || !ownSid.startsWith('S-1-5-')) return false;
+  const slash = peer.lastIndexOf('\\');
+  if (slash < 0) return false;
+  return peer.substring(slash + 1).toLowerCase() === windowsServiceName(ownSid).toLowerCase();
 }
 
 // ── The OS's own tools ─────────────────────────────────────────────────────
@@ -536,6 +575,26 @@ export function windowsOwnUser(run: CommandRunner = runCommand): string | undefi
   return user === undefined || !user.includes('\\') ? undefined : user;
 }
 
+/**
+ * `whoami /user /fo csv /nh` (Windows): the SID of the user (the second
+ * field, `S-1-5-...`), or undefined. The fields do not follow the user's
+ * language; the header, which does, is left out.
+ */
+export function whoamiSid(output: string): string | undefined {
+  for (const line of output.split(/\r?\n/)) {
+    if (!line.startsWith('"')) continue;
+    const sid = csvFields(line)[1]?.trim();
+    return sid !== undefined && /^S-1-\d+(-\d+)+$/.test(sid) ? sid : undefined;
+  }
+  return undefined;
+}
+
+/** Windows: this process's user SID, read with `whoami /user`. */
+export function windowsOwnSid(run: CommandRunner = runCommand): string | undefined {
+  const output = run(windowsTool('whoami'), ['/user', '/fo', 'csv', '/nh']);
+  return output === undefined ? undefined : whoamiSid(output);
+}
+
 function readOrUndefined(path: string): string | undefined {
   try {
     return readFileSync(path, 'utf8');
@@ -545,6 +604,7 @@ function readOrUndefined(path: string): string | undefined {
 }
 
 let windowsUser: string | undefined;
+let windowsSid: string | undefined;
 
 /** The inspector of this OS. */
 export const systemClientInspector: ClientInspector = Object.freeze({
@@ -567,6 +627,10 @@ export const systemClientInspector: ClientInspector = Object.freeze({
   ownUser(): number | string | undefined {
     if (process.platform === 'win32') return (windowsUser ??= windowsOwnUser());
     return process.getuid?.();
+  },
+  ownSid(): string | undefined {
+    if (process.platform !== 'win32') return undefined;
+    return (windowsSid ??= windowsOwnSid());
   },
   peerUser(socket: net.Socket): PeerReading {
     switch (process.platform) {

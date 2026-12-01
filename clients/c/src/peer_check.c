@@ -31,6 +31,7 @@
 #ifdef _WIN32
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
+#include <sddl.h>
 #else
 #include <errno.h>
 #include <sys/socket.h>
@@ -101,6 +102,62 @@ long long tsm_tcp_owner(const tsm_tcp_row *rows, size_t count, int service_port,
         owner = r->pid;
     }
     return owner > 0 ? owner : -1;
+}
+
+int tsm_windows_service_name(const char *user_sid, char *out, size_t out_size) {
+    int n = snprintf(out, out_size, "TomSecrets-%s", user_sid);
+    return n > 0 && (size_t)n < out_size;
+}
+
+int tsm_windows_service_sid(const char *service_name, char *out, size_t out_size) {
+    size_t i, len = strlen(service_name), at;
+    unsigned char *units, digest[20];
+    int n;
+    if (len > 256 || out_size == 0) {
+        return 0;
+    }
+    units = (unsigned char *)malloc(2 * len + 1);
+    if (!units) {
+        return 0;
+    }
+    for (i = 0; i < len; i++) {
+        unsigned char c = (unsigned char)service_name[i];
+        if (c >= 0x80) {
+            free(units);
+            return 0;
+        }
+        units[2 * i] = (unsigned char)(c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c);
+        units[2 * i + 1] = 0;
+    }
+    tsm_sha1(units, 2 * len, digest);
+    free(units);
+    n = snprintf(out, out_size, "S-1-5-80");
+    if (n < 0 || (size_t)n >= out_size) {
+        return 0;
+    }
+    at = (size_t)n;
+    for (i = 0; i < 5; i++) {
+        unsigned long word = (unsigned long)digest[4 * i] | (unsigned long)digest[4 * i + 1] << 8 |
+                             (unsigned long)digest[4 * i + 2] << 16 | (unsigned long)digest[4 * i + 3] << 24;
+        n = snprintf(out + at, out_size - at, "-%lu", word);
+        if (n < 0 || (size_t)n >= out_size - at) {
+            return 0;
+        }
+        at += (size_t)n;
+    }
+    return 1;
+}
+
+int tsm_peer_sid_is_own(const char *peer_sid, const char *own_sid) {
+    char name[256], service[96];
+    if (!peer_sid || !own_sid || !*peer_sid || !*own_sid) {
+        return 0;
+    }
+    if (strcmp(peer_sid, own_sid) == 0) {
+        return 1;
+    }
+    return strncmp(own_sid, "S-1-5-", 6) == 0 && tsm_windows_service_name(own_sid, name, sizeof name) &&
+           tsm_windows_service_sid(name, service, sizeof service) && strcmp(peer_sid, service) == 0;
 }
 
 /* ---- Windows --------------------------------------------------------- */
@@ -207,6 +264,19 @@ tsm_error_kind tsm_check_client_peer(tsm_socket s, int service_port) {
         CloseHandle(process);
     }
     same = own && peer && EqualSid(own, peer);
+    if (own && peer && !same) {
+        /* The account of the user's own system service (protocol.md 3.3). */
+        LPSTR own_text = NULL, peer_text = NULL;
+        if (ConvertSidToStringSidA(own, &own_text) && ConvertSidToStringSidA(peer, &peer_text)) {
+            same = tsm_peer_sid_is_own(peer_text, own_text);
+        }
+        if (own_text) {
+            LocalFree(own_text);
+        }
+        if (peer_text) {
+            LocalFree(peer_text);
+        }
+    }
     free(own);
     if (same) {
         free(peer);

@@ -112,6 +112,39 @@ class Judgement(unittest.TestCase):
                     "peer_user",
                 )
 
+    def test_the_account_of_the_users_own_system_service(self):
+        # Recorded on a Windows 11 host with `sc.exe showsid <name>`.
+        self.assertEqual(
+            trust.windows_service_sid("TomSecrets-S-1-5-21-1-2-3-1001"),
+            "S-1-5-80-1989296341-3306808546-3483565353-2078259209-1693255722",
+        )
+        self.assertEqual(
+            trust.windows_service_sid("TomSecrets-Test"),
+            "S-1-5-80-4026132741-3332152011-3658474992-3533662938-1448646264",
+        )
+        # The name is upper-cased first, as Windows does.
+        self.assertEqual(trust.windows_service_sid("tomsecrets-test"),
+                         trust.windows_service_sid("TomSecrets-Test"))
+        user = "S-1-5-21-1-2-3-1001"
+        self.assertEqual(trust.windows_service_name(user),
+                         "TomSecrets-S-1-5-21-1-2-3-1001")
+        service = trust.windows_service_sid(trust.windows_service_name(user))
+        other = trust.windows_service_sid(
+            trust.windows_service_name("S-1-5-21-1-2-3-1002"))
+        self.assertTrue(trust.peer_is_own(user, user))
+        self.assertTrue(trust.peer_is_own(service, user))
+        self.assertFalse(trust.peer_is_own(other, user))
+        self.assertFalse(trust.peer_is_own("S-1-5-18", user))
+        self.assertFalse(trust.peer_is_own(None, user))
+        self.assertFalse(trust.peer_is_own(user, None))
+        self.assertTrue(trust.peer_is_own(501, 501))
+        self.assertFalse(trust.peer_is_own(0, 501))
+        trust.check_client_peer(None, Recorded({}, own=user, peer=service))
+        self.assertUntrusted(
+            lambda: trust.check_client_peer(None, Recorded({}, own=user, peer=other)),
+            "peer_user",
+        )
+
     def test_service_untrusted_is_never_read_from_the_wire(self):
         e = tsm.SecretsError.from_error(
             {"op": "error", "kind": "service_untrusted", "message": "x",

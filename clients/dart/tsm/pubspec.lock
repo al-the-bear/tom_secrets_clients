@@ -242,7 +242,7 @@ packages:
     source: hosted
     version: "3.0.0"
   ffi:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: ffi
       sha256: "6d7fd89431262d8f3125e81b50d3847a091d846eafcd4fdb88dd06f36d705a45"
@@ -805,10 +805,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_secrets_client
-      sha256: f3d6fe855bbaaaab629d7c252ba5678517cb06477215abab1686f9f113962ba7
+      sha256: "4d5dc55e3efee324ee4d7e83e697af3369ba8001304e189f066d1ed433a6a150"
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.30"
+    version: "0.2.32"
   tom_secrets_core:
     dependency: "direct dev"
     description:

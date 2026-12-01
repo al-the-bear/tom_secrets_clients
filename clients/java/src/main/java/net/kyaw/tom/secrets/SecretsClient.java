@@ -52,7 +52,7 @@ public final class SecretsClient implements AutoCloseable {
     /** The most references one {@code getMany} carries. */
     public static final int MAX_GET_MANY = 256;
     /** This library's version, sent in {@code hello}. */
-    public static final String CLIENT_VERSION = "0.2.0";
+    public static final String CLIENT_VERSION = "0.2.1";
     /** The optional features (section 8) this library takes: binary frames and {@code getFile}. */
     public static final List<String> CLIENT_FEATURES = List.of("binary", "getFile");
 

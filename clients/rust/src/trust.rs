@@ -192,7 +192,7 @@ pub fn check_client_files(endpoints: &Endpoints, inspector: &dyn Inspector) -> c
 /// either is unknown.
 pub fn check_client_peer(own: Option<&User>, peer: Option<&User>) -> crate::Result<()> {
     match (own, peer) {
-        (Some(own), Some(peer)) if own == peer => Ok(()),
+        (Some(own), Some(peer)) if peer_is_own(peer, own) => Ok(()),
         (_, None) => Err(untrusted(
             UntrustedReason::PeerUser,
             "the user of the process answering cannot be read",
@@ -206,6 +206,47 @@ pub fn check_client_peer(own: Option<&User>, peer: Option<&User>) -> crate::Resu
             ),
             None,
         )),
+    }
+}
+
+/// The name of the Windows service a system install makes for the user
+/// with the SID `user_sid` (`tsm install --system`, protocol.md 3.3): one
+/// per user, which only an administrator can create.
+pub fn windows_service_name(user_sid: &str) -> String {
+    format!("TomSecrets-{user_sid}")
+}
+
+/// The SID of the virtual account `NT SERVICE\<service_name>` a Windows
+/// service runs as: `S-1-5-80` and the SHA-1 of the upper-cased name in
+/// UTF-16LE, read as five little-endian 32-bit numbers (what `sc showsid`
+/// shows).
+pub fn windows_service_sid(service_name: &str) -> String {
+    let bytes: Vec<u8> = service_name
+        .to_uppercase()
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    let digest = crate::sha1::sha1(&bytes);
+    let mut sid = String::from("S-1-5-80");
+    for word in digest.chunks(4) {
+        let n = u32::from_le_bytes([word[0], word[1], word[2], word[3]]);
+        sid.push_str(&format!("-{n}"));
+    }
+    sid
+}
+
+/// Whether a peer running as `peer` answers for this process's user `own`
+/// (protocol.md 3.3): the same user, or on Windows the account of the
+/// service a system install made for that user ([`windows_service_name`]).
+pub fn peer_is_own(peer: &User, own: &User) -> bool {
+    if peer == own {
+        return true;
+    }
+    match (peer, own) {
+        (User::Sid(peer), User::Sid(own)) => {
+            own.starts_with("S-1-5-") && *peer == windows_service_sid(&windows_service_name(own))
+        }
+        _ => false,
     }
 }
 
@@ -734,6 +775,44 @@ mod tests {
         let system = User::Sid("S-1-5-18".into());
         let e = check_client_peer(Some(&sid), Some(&system)).unwrap_err();
         assert!(e.to_string().contains("runs as user S-1-5-18"));
+    }
+
+    #[test]
+    fn the_account_of_the_users_own_system_service() {
+        // Recorded on a Windows 11 host with `sc.exe showsid <name>`.
+        assert_eq!(
+            windows_service_sid("TomSecrets-S-1-5-21-1-2-3-1001"),
+            "S-1-5-80-1989296341-3306808546-3483565353-2078259209-1693255722"
+        );
+        assert_eq!(
+            windows_service_sid("TomSecrets-Test"),
+            "S-1-5-80-4026132741-3332152011-3658474992-3533662938-1448646264"
+        );
+        // The name is upper-cased first, as Windows does.
+        assert_eq!(
+            windows_service_sid("tomsecrets-test"),
+            windows_service_sid("TomSecrets-Test")
+        );
+        assert_eq!(
+            windows_service_name("S-1-5-21-1-2-3-1001"),
+            "TomSecrets-S-1-5-21-1-2-3-1001"
+        );
+        let user = User::Sid("S-1-5-21-1-2-3-1001".into());
+        let service = User::Sid(windows_service_sid(&windows_service_name(
+            "S-1-5-21-1-2-3-1001",
+        )));
+        let other = User::Sid(windows_service_sid(&windows_service_name(
+            "S-1-5-21-1-2-3-1002",
+        )));
+        assert!(peer_is_own(&user, &user));
+        assert!(peer_is_own(&service, &user));
+        assert!(!peer_is_own(&other, &user));
+        assert!(!peer_is_own(&User::Sid("S-1-5-18".into()), &user));
+        assert!(peer_is_own(&User::Uid(501), &User::Uid(501)));
+        assert!(!peer_is_own(&User::Uid(0), &User::Uid(501)));
+        assert!(check_client_peer(Some(&user), Some(&service)).is_ok());
+        let e = check_client_peer(Some(&user), Some(&other)).unwrap_err();
+        assert_eq!(reason(&e), ("service_untrusted", Some("peer_user")));
     }
 
     #[test]

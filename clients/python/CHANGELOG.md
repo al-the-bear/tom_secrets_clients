@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1
+
+- Who answers on Windows: the account `NT SERVICE\TomSecrets-<user SID>`
+  of the user's system-installed service answers for the user too; its SID
+  is derived from the service's name. `trust.windows_service_name`,
+  `trust.windows_service_sid`, `trust.peer_is_own`.
+
 ## 0.2.0
 
 - Who answers (protocol section 3.3): before it sends anything, every

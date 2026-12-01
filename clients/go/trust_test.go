@@ -108,6 +108,10 @@ func TestCheckClientPeerRecorded(t *testing.T) {
 		{"no peer user", recordedInspector{own: "501"}, false},
 		{"the own user not measured", recordedInspector{ownErr: failed, peer: "501"}, false},
 		{"SIDs", recordedInspector{own: "S-1-5-21-1-2-3-1001", peer: "S-1-5-18"}, false},
+		{"the own system service", recordedInspector{own: "S-1-5-21-1-2-3-1001",
+			peer: "S-1-5-80-1989296341-3306808546-3483565353-2078259209-1693255722"}, true},
+		{"another user's system service", recordedInspector{own: "S-1-5-21-1-2-3-1002",
+			peer: "S-1-5-80-1989296341-3306808546-3483565353-2078259209-1693255722"}, false},
 	}
 	for _, c := range cases {
 		e := checkClientPeer(nil, c.inspector)
@@ -116,6 +120,43 @@ func TestCheckClientPeerRecorded(t *testing.T) {
 		}
 		if e != nil && (e.Kind != KindServiceUntrusted || e.Reason() != ReasonPeerUser) {
 			t.Errorf("%s: %v", c.name, e)
+		}
+	}
+}
+
+func TestWindowsServiceSID(t *testing.T) {
+	// Recorded on a Windows 11 host with `sc.exe showsid <name>`.
+	for name, want := range map[string]string{
+		"TomSecrets-S-1-5-21-1-2-3-1001": "S-1-5-80-1989296341-3306808546-3483565353-2078259209-1693255722",
+		"TomSecrets-Test":                "S-1-5-80-4026132741-3332152011-3658474992-3533662938-1448646264",
+		// The name is upper-cased first, as Windows does.
+		"tomsecrets-test": "S-1-5-80-4026132741-3332152011-3658474992-3533662938-1448646264",
+	} {
+		if got := windowsServiceSID(name); got != want {
+			t.Errorf("%s: %s, want %s", name, got, want)
+		}
+	}
+	user := "S-1-5-21-1-2-3-1001"
+	if got := windowsServiceName(user); got != "TomSecrets-S-1-5-21-1-2-3-1001" {
+		t.Errorf("service name %s", got)
+	}
+	service := windowsServiceSID(windowsServiceName(user))
+	other := windowsServiceSID(windowsServiceName("S-1-5-21-1-2-3-1002"))
+	for _, c := range []struct {
+		peer, own string
+		want      bool
+	}{
+		{user, user, true},
+		{service, user, true},
+		{other, user, false},
+		{"S-1-5-18", user, false},
+		{"", user, false},
+		{user, "", false},
+		{"501", "501", true},
+		{"0", "501", false},
+	} {
+		if got := peerIsOwn(c.peer, c.own); got != c.want {
+			t.Errorf("peerIsOwn(%q, %q) = %v", c.peer, c.own, got)
 		}
 	}
 }

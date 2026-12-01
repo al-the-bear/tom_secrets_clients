@@ -13,12 +13,15 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:tom_secrets_client/admin.dart';
 import 'package:tom_secrets_client/tom_secrets_client.dart';
 
 import 'system_install.dart';
 import 'user_install.dart';
+import 'windows_security.dart';
+import 'windows_system_install.dart';
 import 'tsm_tool.dart' show tsmVersion;
 import 'tsm_context.dart';
 import 'tsm_io.dart' show tsmFromSource;
@@ -442,6 +445,15 @@ Future<String?> _serviceExecutable(TsmContext c, TsmArgs a) async {
 /// F]`: starts the service (its admin key kept in the keychain) and with
 /// `--unlock` unlocks it.
 Future<int> tsmStart(TsmContext c, TsmArgs a) async {
+  // Windows system install: the service control manager starts it.
+  if (_windowsSystemEntry(c) case final entry?) {
+    final started = await _report(
+      c,
+      await tomSecretsStartSystemService(entry, c.runtime),
+    );
+    if (started != TsmExit.ok || !a.flag('unlock')) return started;
+    return tsmUnlock(c, a);
+  }
   final env = c.io.environment;
   final bootstrap =
       a.option('bootstrap') ?? tomSecretsBootstrapPath(environment: env);
@@ -456,12 +468,26 @@ Future<int> tsmStart(TsmContext c, TsmArgs a) async {
   return tsmUnlock(c, a);
 }
 
-Future<int> _start(TsmContext c, String service, String bootstrap) async {
-  final result = await tomSecretsStartService(
-    executable: service,
-    bootstrap: bootstrap,
-    environment: c.io.environment,
-  );
+Future<int> _start(TsmContext c, String service, String bootstrap) async =>
+    _report(
+      c,
+      await tomSecretsStartService(
+        executable: service,
+        bootstrap: bootstrap,
+        environment: c.io.environment,
+      ),
+    );
+
+/// The Windows system install's entry of this user, or null (not Windows,
+/// no trusted record, or no service for this user).
+TomSecretsSystemUser? _windowsSystemEntry(TsmContext c) {
+  if (!Platform.isWindows) return null;
+  final install = c.io.systemInstall();
+  if (install == null || !install.windows) return null;
+  return install.userFor(tomSecretsOwnUser());
+}
+
+Future<int> _report(TsmContext c, TomSecretsStartResult result) async {
   switch (result) {
     case TomSecretsStarted(:final adminKey, :final identity):
       final start = (await c.runtime.readInfo())?['start'];
@@ -474,6 +500,11 @@ Future<int> _start(TsmContext c, String service, String bootstrap) async {
       }
     case TomSecretsAlreadyStarted():
       c.io.outln('already running');
+    case TomSecretsStartedBySystem(:final service):
+      // Nobody holds its admin key: the first admin command claims it with
+      // the master password, and its identity is compared by its words
+      // (tsm trust).
+      c.io.outln('started (the Windows service $service)');
     case TomSecretsStartFailed(:final code, :final message):
       c.io.err.writeln('tsm: the service did not start: $code $message');
       return TsmExit.of('internal');
@@ -598,13 +629,99 @@ Future<int> tsmPair(TsmContext c, TsmArgs a) async {
     final problem = tomSecretsApprovalLinkProblem(link);
     if (problem != null) throw TsmFailure.usage(problem);
   }
+  // Windows system install: the service's own setup, in its data folder.
+  final system = a.flag('system') ? _windowsPairTarget(c, a) : null;
+  if (system != null) {
+    // The administrators may write the data folder while it is set up;
+    // afterwards it is the service's account's and SYSTEM's alone again.
+    tsmWindowsEnablePrivileges(tsmWindowsOwnerPrivileges);
+    tsmWindowsSecure(
+      system.entry.dataDirectory,
+      tsmWindowsDataSddl(system.entry.serviceSid, administrators: true),
+    );
+  }
+  try {
+    return await _pairWith(c, a, system, (
+      address: address,
+      relay: relay,
+      code: code,
+      link: link,
+      token: token,
+      relayApi: relayApi,
+    ));
+  } finally {
+    if (system != null) {
+      tsmWindowsSecure(
+        system.entry.dataDirectory,
+        tsmWindowsDataSddl(system.entry.serviceSid),
+        childrenOwner: true,
+      );
+    }
+  }
+}
+
+/// What `tsm pair` was asked.
+typedef _PairArgs = ({
+  (String, int)? address,
+  String? relay,
+  String code,
+  String? link,
+  String? token,
+  String? relayApi,
+});
+
+/// `tsm pair --system` (Windows): the entry of the user whose
+/// system-installed service is set up. Throws [TsmFailure] when this is no
+/// Windows, not elevated, no install serves the user, or this is not the
+/// installed tsm (the service admits only the tsm beside it).
+({TomSecretsSystemUser entry, TomSecretsSystemInstall install})
+_windowsPairTarget(TsmContext c, TsmArgs a) {
+  if (!Platform.isWindows) {
+    throw TsmFailure.usage('--system pairs the Windows system install');
+  }
+  if (!tsmWindowsElevated()) {
+    throw TsmFailure(
+      TsmExit.of('denied'),
+      'run it as an administrator (an elevated prompt)',
+    );
+  }
+  final install = c.io.systemInstall();
+  final user = _windowsUser(c, a);
+  final entry = install?.userFor(user.sid);
+  if (install == null || entry == null) {
+    throw TsmFailure(
+      TsmExit.of('not_found'),
+      'no system install serves ${user.name}: tsm install --system first',
+    );
+  }
+  final bin = '${install.prefix}\\bin';
+  if ((c.io.executableDirectory ?? '').toLowerCase() != bin.toLowerCase()) {
+    throw TsmFailure(
+      TsmExit.of('denied'),
+      'run the installed tsm, which the service admits: '
+      '"$bin\\tsm.exe" pair --system ...',
+    );
+  }
+  return (entry: entry, install: install);
+}
+
+Future<int> _pairWith(
+  TsmContext c,
+  TsmArgs a,
+  ({TomSecretsSystemUser entry, TomSecretsSystemInstall install})? system,
+  _PairArgs p,
+) async {
   final env = c.io.environment;
-  final bootstrap = tomSecretsBootstrapPath(environment: env);
+  final (:address, :relay, :code, :link, :token, :relayApi) = p;
+  final bootstrap =
+      system?.entry.bootstrapPath ?? tomSecretsBootstrapPath(environment: env);
   if (await File(bootstrap).exists()) {
     c.io.err.writeln('tsm: this machine is set up already ($bootstrap)');
     return TsmExit.of('denied');
   }
-  final service = await _serviceExecutable(c, a);
+  final service = system != null
+      ? system.install.serviceExecutable
+      : await _serviceExecutable(c, a);
   if (service == null) return TsmExit.of('not_found');
   final device =
       a.option('device') ??
@@ -613,7 +730,10 @@ Future<int> tsmPair(TsmContext c, TsmArgs a) async {
     executable: service,
     environment: env,
     handover: TomSecretsPairingHandover(
-      dataDirectory: tomSecretsDataDirectory(environment: env),
+      dataDirectory:
+          system?.entry.dataDirectory ??
+          tomSecretsDataDirectory(environment: env),
+      keyStore: system?.entry.keyStorePath,
       address: address?.$1,
       port: address?.$2,
       code: code.trim(),
@@ -626,6 +746,7 @@ Future<int> tsmPair(TsmContext c, TsmArgs a) async {
     ),
   );
   final String written;
+  Uint8List? identity;
   try {
     c.io.err.writeln(switch ((address, relay)) {
       ((final at?, final via?)) =>
@@ -657,6 +778,7 @@ Future<int> tsmPair(TsmContext c, TsmArgs a) async {
       }
     }
     written = path;
+    identity = pairing.identity;
   } on TomSecretsPairingModeException catch (e) {
     c.io.err.writeln('tsm: ${e.code}: ${e.message}');
     return switch (e.code) {
@@ -669,7 +791,30 @@ Future<int> tsmPair(TsmContext c, TsmArgs a) async {
   }
   c.io.outln('set up ($written)');
   if (link != null) c.io.outln('approval link on $link');
-  final started = await _start(c, service, written);
+  final int started;
+  if (system != null) {
+    if (a.option('user') != null) {
+      // Another user's service: they compare its words and unlock it.
+      if (identity != null) {
+        c.io.outln('identity ${tomSecretsIdentityWords(identity)}');
+      }
+      c.io.outln(
+        '${system.entry.name} starts it with tsm start and unlocks it with '
+        'tsm unlock, comparing its identity words',
+      );
+      return TsmExit.ok;
+    }
+    // Said by the process this tsm started: pinned for this user.
+    if (identity != null) {
+      c.io.outln('identity ${await c.pinStarted(identity)}');
+    }
+    started = await _report(
+      c,
+      await tomSecretsStartSystemService(system.entry, c.runtime),
+    );
+  } else {
+    started = await _start(c, service, written);
+  }
   if (started != TsmExit.ok) return started;
   return _withAdmin(c, (admin) async {
     await admin.unlock(await c.password());
@@ -1458,6 +1603,7 @@ String? _beside(TsmContext c, String name) =>
 /// Run as root. `--plan` lists the steps and changes nothing.
 Future<int> tsmInstall(TsmContext c, TsmArgs a) async {
   if (!a.flag('system')) return _userInstall(c, a);
+  if (Platform.isWindows) return _windowsSystemInstall(c, a);
   _systemInstallPlatform();
   final source =
       a.option('service') ??
@@ -1509,6 +1655,7 @@ Future<int> tsmInstall(TsmContext c, TsmArgs a) async {
 /// user's identity).
 Future<int> tsmUninstall(TsmContext c, TsmArgs a) async {
   if (!a.flag('system')) return _userUninstall(c, a);
+  if (Platform.isWindows) return _windowsSystemUninstall(c, a);
   _systemInstallPlatform();
   final link = Link(tomSecretsSystemTsmLink);
   final steps = tsmSystemUninstallPlan(
@@ -1531,9 +1678,162 @@ void _systemInstallPlatform() {
   if (!Platform.isLinux) {
     throw TsmFailure(
       TsmExit.of('unsupported'),
-      'the system install is for Linux servers',
+      'the system install is for Linux and Windows',
     );
   }
+}
+
+/// The `apps` of the install record at [path], or none.
+List<String> _recordedApps(String path) {
+  try {
+    final json = jsonDecode(File(path).readAsStringSync());
+    return [
+      if (json is Map)
+        for (final app in json['apps'] as List? ?? const []) '$app',
+    ];
+  } on Object {
+    return const [];
+  }
+}
+
+/// The Windows user `--user` names (default: this process's user), as the
+/// machine knows them. Throws [TsmFailure] for an account that is not
+/// there or has no profile yet (it never signed in).
+TsmWindowsUser _windowsUser(TsmContext c, TsmArgs a) {
+  final named = a.option('user');
+  final env = c.io.environment;
+  if (named == null) {
+    final sid = tomSecretsOwnUser();
+    final profile = env['USERPROFILE'];
+    if (sid is! String || profile == null) {
+      throw TsmFailure(
+        TsmExit.of('internal'),
+        'this user\'s SID or profile cannot be read',
+      );
+    }
+    return (sid: sid, name: env['USERNAME'] ?? sid, profile: profile);
+  }
+  final sid = tsmWindowsSidOf(named);
+  if (sid == null) {
+    throw TsmFailure(TsmExit.of('not_found'), 'no Windows account $named');
+  }
+  final profile = tsmWindowsProfileOf(sid);
+  if (profile == null) {
+    throw TsmFailure(
+      TsmExit.of('not_found'),
+      '$named has no profile on this machine yet: they sign in once first',
+    );
+  }
+  return (sid: sid, name: named.split(r'\').last, profile: profile);
+}
+
+/// `tsm install --system [--user NAME] [--service EXE] [--plan]` on
+/// Windows, as an administrator: the user's Windows service under its own
+/// account (windows_system_install.dart). Run again, it updates the
+/// programs and restarts the service.
+Future<int> _windowsSystemInstall(TsmContext c, TsmArgs a) async {
+  final named = a.option('service');
+  final tools = named != null
+      ? File(named).parent.path
+      : c.io.executableDirectory;
+  if (tools == null) {
+    c.io.err.writeln(
+      'tsm: no service executable: $tsmFromSource; give --service',
+    );
+    return TsmExit.of('not_found');
+  }
+  for (final program in [
+    'tom_secrets_service.exe',
+    'tsm.exe',
+    tomSecretsServiceHostExecutable,
+  ]) {
+    if (!File('$tools\\$program').existsSync()) {
+      c.io.err.writeln('tsm: no $program in $tools');
+      return TsmExit.of('not_found');
+    }
+  }
+  final user = _windowsUser(c, a);
+  final service = tomSecretsWindowsServiceName(user.sid);
+  final serviceExists =
+      (await Process.run('sc.exe', ['query', service])).exitCode != 1060;
+  final prefix = tomSecretsWindowsSystemPrefix(c.io.environment);
+  // The apps named before (every user's install shares the programs) and
+  // the one --app names.
+  final apps = <String>{
+    ..._recordedApps('$prefix\\$tomSecretsUserInstallRecord'),
+    if (a.option('app') case final app?) File(app).absolute.path,
+  }.toList();
+  final steps = tsmWindowsSystemInstallPlan(
+    tools: tools,
+    version: tsmVersion,
+    now: c.io.clock().toUtc(),
+    user: user,
+    existing: c.io.systemInstall(),
+    serviceExists: serviceExists,
+    environment: c.io.environment,
+    apps: apps,
+  );
+  return _runWindowsSteps(
+    c,
+    a,
+    steps,
+    done: [
+      'installed in $prefix for ${user.name} (the Windows service $service)',
+      if (!serviceExists)
+        'set it up: "$prefix\\bin\\tsm.exe" pair --system '
+            '<host:port> <code>${a.option('user') == null ? '' : ' --user ${a.option('user')}'}',
+    ].join('\n'),
+  );
+}
+
+/// `tsm uninstall --system [--user NAME] [--purge] [--plan]` on Windows.
+Future<int> _windowsSystemUninstall(TsmContext c, TsmArgs a) async {
+  final install = c.io.systemInstall();
+  final user = _windowsUser(c, a);
+  final entry = install?.userFor(user.sid);
+  if (install == null || !install.windows || entry == null) {
+    c.io.err.writeln('tsm: no system install serves ${user.name}');
+    return TsmExit.of('not_found');
+  }
+  return _runWindowsSteps(
+    c,
+    a,
+    tsmWindowsSystemUninstallPlan(
+      entry: entry,
+      install: install,
+      purge: a.flag('purge'),
+      environment: c.io.environment,
+    ),
+    done: 'uninstalled for ${user.name}',
+  );
+}
+
+Future<int> _runWindowsSteps(
+  TsmContext c,
+  TsmArgs a,
+  List<TsmInstallStep> steps, {
+  required String done,
+}) async {
+  if (a.flag('plan')) {
+    for (final step in steps) {
+      c.io.outln(step.toString());
+    }
+    return TsmExit.ok;
+  }
+  if (!tsmWindowsElevated()) {
+    c.io.err.writeln(
+      'tsm: run it as an administrator (an elevated prompt), or give '
+      '--plan to see the steps',
+    );
+    return TsmExit.of('denied');
+  }
+  final failed = await tsmRunInstallSteps(steps, say: c.io.err.writeln);
+  if (failed != null) {
+    c.io.err.writeln('tsm: $failed');
+    return TsmExit.of('internal');
+  }
+  c.io.outln(done);
+  return TsmExit.ok;
 }
 
 Future<int> _runSystemSteps(

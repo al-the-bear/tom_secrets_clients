@@ -9,11 +9,15 @@ package tsm
 // its user. The measuring is the [Inspector]'s, per OS in trust_<os>.go.
 
 import (
+	"crypto/sha1"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io/fs"
 	"net"
+	"strconv"
+	"strings"
+	"unicode/utf16"
 )
 
 // The reasons of a [KindServiceUntrusted] error (details.reason).
@@ -162,11 +166,49 @@ func checkClientPeer(conn net.Conn, inspector Inspector) *Error {
 		return untrusted(ReasonPeerUser, "the user of the process answering cannot be read", "")
 	case ownErr != nil || own == "":
 		return untrusted(ReasonPeerUser, "this process's own user cannot be read", "")
-	case peer != own:
+	case !peerIsOwn(peer, own):
 		return untrusted(ReasonPeerUser, fmt.Sprintf("the process answering runs as user %s, not as this user (%s)",
 			peer, own), "")
 	}
 	return nil
+}
+
+// windowsServiceName is the name of the Windows service a system install
+// makes for the user with the SID userSID (tsm install --system,
+// protocol.md 3.3): one per user, which only an administrator can create.
+func windowsServiceName(userSID string) string { return "TomSecrets-" + userSID }
+
+// windowsServiceSID is the SID of the virtual account NT SERVICE\<name> a
+// Windows service runs as: S-1-5-80 and the SHA-1 of the upper-cased name
+// in UTF-16LE, read as five little-endian 32-bit numbers (what sc showsid
+// shows). Kept apart from Windows so every OS tests it.
+func windowsServiceSID(serviceName string) string {
+	units := utf16.Encode([]rune(strings.ToUpper(serviceName)))
+	bytes := make([]byte, 2*len(units))
+	for i, u := range units {
+		binary.LittleEndian.PutUint16(bytes[2*i:], u)
+	}
+	digest := sha1.Sum(bytes)
+	var b strings.Builder
+	b.WriteString("S-1-5-80")
+	for i := 0; i < 5; i++ {
+		b.WriteByte('-')
+		b.WriteString(strconv.FormatUint(uint64(binary.LittleEndian.Uint32(digest[4*i:])), 10))
+	}
+	return b.String()
+}
+
+// peerIsOwn is whether a peer running as peer answers for this process's
+// user own (protocol.md 3.3): the same user, or on Windows the account of
+// the service a system install made for that user ([windowsServiceName]).
+func peerIsOwn(peer, own string) bool {
+	if peer == "" || own == "" {
+		return false
+	}
+	if peer == own {
+		return true
+	}
+	return strings.HasPrefix(own, "S-1-5-") && peer == windowsServiceSID(windowsServiceName(own))
 }
 
 // tcpTableOwner is the owning PID of the row of a MIB_TCPTABLE_OWNER_PID

@@ -25,7 +25,7 @@ const (
 	// MaxGetMany is the most references one GetMany carries.
 	MaxGetMany = 256
 	// ClientVersion is this library's version, sent in hello.
-	ClientVersion = "0.2.0"
+	ClientVersion = "0.2.1"
 )
 
 // ClientFeatures are the optional features (section 8) this library takes:

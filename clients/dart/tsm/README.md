@@ -178,8 +178,9 @@ reachable`, `token expired: enter a new one`) and flags a copy older than
 | --- | --- |
 | `install [--app EXE] [--no-login] [--service EXE] [--plan]` | Installs the service on its own for you (macOS, Linux, Windows): the tools copied into your install folder, started there at login (a LaunchAgent, a systemd user unit, the Run key), so it keeps running when the app quits, is ended or is updated; `--app` names a manager app it admits. |
 | `uninstall [--plan]` | Removes your install and its start at login (on Windows stop the service first). |
-| `install --system [--service EXE] [--plan]` | On Linux, as root (`sudo tsm install --system`): installs the service for every user, root's and set-group-ID to `tsm-identity`, which alone reaches each user's identity key (`/var/lib/tom-secrets-manager/identity`); `--plan` lists the commands and changes nothing. |
-| `uninstall --system [--purge] [--plan]` | As root: removes it; the identity keys stay unless `--purge`. |
+| `install --system [--user NAME] [--service EXE] [--plan]` | On Linux, as root (`sudo tsm install --system`): installs the service for every user, root's and set-group-ID to `tsm-identity`, which alone reaches each user's identity key (`/var/lib/tom-secrets-manager/identity`). On Windows, as an administrator: installs one user's service (`--user`, default you) as a Windows service under its own account `NT SERVICE\TomSecrets-<user SID>`, whose data folder only that account and SYSTEM reach. `--plan` lists the commands and changes nothing. |
+| `uninstall --system [--user NAME] [--purge] [--plan]` | As root (Windows: an administrator, for one user): removes it; the identity keys stay unless `--purge`. |
+| `pair --system [--user NAME] <host:port> <code>` | Windows, as an administrator, with the installed `tsm`: sets the system-installed service up by pairing and prints its identity words. |
 
 The system-installed service runs as the user who starts it, drops the group
 once it has read that user's key, and uses the user's default directories.
