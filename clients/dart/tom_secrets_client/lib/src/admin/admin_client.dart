@@ -18,6 +18,7 @@ import 'dart:typed_data';
 import '../../tom_secrets_client.dart';
 
 import 'admin_auth.dart';
+import 'byte_channel.dart';
 import 'chunked.dart';
 import 'runtime.dart';
 import 'service_identity.dart';
@@ -47,7 +48,7 @@ final class TomSecretsAdminException implements Exception {
 
 /// An authenticated admin connection.
 final class TomSecretsAdminClient {
-  TomSecretsAdminClient._(this._socket);
+  TomSecretsAdminClient._(this._channel);
 
   /// Connects to the admin endpoint of [runtime] and proves both sides hold
   /// [adminKey]; throws `service_impostor` when the service's `mac2` is
@@ -65,6 +66,42 @@ final class TomSecretsAdminClient {
     admin._takeFeatures(challenge);
     // Who it is, by its pinned key, before the proof of the admin key.
     await admin._identify(challenge, runtime, trust);
+    return admin._authenticate(challenge, adminKey, client);
+  }
+
+  /// Over [channel], the standard input and output of an in-app service
+  /// the caller started (protocol.md 6.7): the service proves it holds
+  /// [identity], the key its ready line named (`service_key_changed`
+  /// otherwise; [crypto] checks the signature), then both sides prove they
+  /// hold [adminKey], the key of the caller's handover. No endpoint, files
+  /// or peer process are checked: nothing but the caller reaches the
+  /// channel.
+  static Future<TomSecretsAdminClient> overChannel(
+    TomSecretsByteChannel channel,
+    List<int> adminKey, {
+    required List<int> identity,
+    required TomSecretsIdentityCrypto crypto,
+    Map<String, Object?> client = const {'name': 'tom_secrets_app'},
+  }) async {
+    final admin = TomSecretsAdminClient._(channel);
+    admin._subscription = channel.input.listen(
+      admin._data,
+      onDone: admin._done,
+      onError: (Object _) => admin._done(),
+    );
+    final challenge = await admin._next();
+    admin._takeFeatures(challenge);
+    await admin._identifyOver(challenge, identity: identity, crypto: crypto);
+    return admin._authenticate(challenge, adminKey, client);
+  }
+
+  /// The `auth` of [adminKey] after [challenge] (protocol.md 6.0, 6.1).
+  Future<TomSecretsAdminClient> _authenticate(
+    Map<String, Object?> challenge,
+    List<int> adminKey,
+    Map<String, Object?> client,
+  ) async {
+    final admin = this;
     final serviceNonce = base64.decode(challenge['serviceNonce']! as String);
     final start = challenge['serviceStart']! as int;
     final adminNonce = tomSecretsRandomBytes();
@@ -196,31 +233,25 @@ final class TomSecretsAdminClient {
   TomSecretsServiceIdentity? get identity => _identity;
   TomSecretsServiceIdentity? _identity;
 
-  /// The identity exchange (protocol.md 6.1): the service signs this
-  /// admin's nonce, its own nonce and start, and a one-time key; the
-  /// signature is checked, and with [judge] the key against the pins.
-  Future<TomSecretsServiceIdentity> _identify(
+  /// The identity exchange of protocol.md 6.1 after [challenge]: the
+  /// service signs this admin's nonce, its own nonce and start, and a
+  /// one-time key; the signature is checked with [crypto]. Answers what it
+  /// presents and the key changes it names; `service_untrusted` or
+  /// `service_impostor` otherwise.
+  Future<(TomSecretsServiceIdentity, List<TomSecretsIdentityChange>)>
+  _exchangeIdentity(
     Map<String, Object?> challenge,
-    TomSecretsRuntime runtime,
-    TomSecretsServiceTrust trust, {
-    bool judge = true,
-  }) async {
-    Never untrusted(String reason, String message, [Map<String, Object?>? d]) {
+    TomSecretsIdentityCrypto crypto,
+  ) async {
+    Never untrusted(String reason, String message) {
       unawaited(close());
       throw TomSecretsAdminException(
         tomSecretsServiceUntrusted,
         message,
-        details: {'reason': reason, ...?d},
+        details: {'reason': reason},
       );
     }
 
-    final identityTrust = trust.identityTrust;
-    if (identityTrust == null) {
-      untrusted(
-        'unpinned',
-        'this program has no means to check the service\'s identity key',
-      );
-    }
     final features = challenge['features'];
     if (features is! List || !features.contains(tomSecretsIdentityFeature)) {
       untrusted(
@@ -251,7 +282,6 @@ final class TomSecretsAdminClient {
       serviceStart: challenge['serviceStart']! as int,
       oneTimeKey: oneTimeKey,
     );
-    final crypto = identityTrust.crypto;
     if (publicKey.length != tomSecretsIdentityKeyLength ||
         oneTimeKey.length != tomSecretsOneTimeKeyLength ||
         !await crypto.verify(
@@ -272,6 +302,58 @@ final class TomSecretsAdminClient {
       transcript: transcript,
     );
     _identity = presented;
+    return (presented, changes);
+  }
+
+  /// The identity exchange over an in-app channel: the service must
+  /// present [identity], the key its ready line named.
+  Future<void> _identifyOver(
+    Map<String, Object?> challenge, {
+    required List<int> identity,
+    required TomSecretsIdentityCrypto crypto,
+  }) async {
+    final (presented, _) = await _exchangeIdentity(challenge, crypto);
+    if (!tomSecretsConstantTimeEquals(presented.publicKey, identity)) {
+      await close();
+      throw TomSecretsAdminException(
+        tomSecretsServiceKeyChanged,
+        'the in-app service presented another identity than its start',
+        details: {'presented': presented.words},
+      );
+    }
+  }
+
+  /// The identity exchange (protocol.md 6.1): the service signs this
+  /// admin's nonce, its own nonce and start, and a one-time key; the
+  /// signature is checked, and with [judge] the key against the pins.
+  Future<TomSecretsServiceIdentity> _identify(
+    Map<String, Object?> challenge,
+    TomSecretsRuntime runtime,
+    TomSecretsServiceTrust trust, {
+    bool judge = true,
+  }) async {
+    Never untrusted(String reason, String message, [Map<String, Object?>? d]) {
+      unawaited(close());
+      throw TomSecretsAdminException(
+        tomSecretsServiceUntrusted,
+        message,
+        details: {'reason': reason, ...?d},
+      );
+    }
+
+    final identityTrust = trust.identityTrust;
+    if (identityTrust == null) {
+      untrusted(
+        'unpinned',
+        'this program has no means to check the service\'s identity key',
+      );
+    }
+    final (presented, changes) = await _exchangeIdentity(
+      challenge,
+      identityTrust.crypto,
+    );
+    final publicKey = presented.publicKey;
+    final crypto = identityTrust.crypto;
     if (!judge) return presented;
     final pins = identityTrust.pins;
     final pinned = await tomSecretsPinsFor(
@@ -333,7 +415,7 @@ final class TomSecretsAdminClient {
     TomSecretsServiceTrust trust,
   ) async {
     final socket = await _connectChecked(runtime, trust);
-    final admin = TomSecretsAdminClient._(socket);
+    final admin = TomSecretsAdminClient._(TomSecretsSocketChannel(socket));
     admin._subscription = socket.listen(
       admin._data,
       onDone: admin._done,
@@ -391,7 +473,7 @@ final class TomSecretsAdminClient {
     return socket;
   }
 
-  final Socket _socket;
+  final TomSecretsByteChannel _channel;
 
   /// The features this client offers the service.
   static const List<String> _features = [tomSecretsChunkedFeature];
@@ -563,19 +645,19 @@ final class TomSecretsAdminClient {
     if (_closed) return;
     try {
       if (frames.length == 1) {
-        _socket.add(frames.single);
+        _channel.add(frames.single);
         return;
       }
       final total = frames.fold<int>(0, (n, f) => n + f.length);
       var sent = 0;
       var unflushed = 0;
       for (final frame in frames) {
-        _socket.add(frame);
+        _channel.add(frame);
         sent += frame.length;
         unflushed += frame.length;
         if (unflushed >= _progressStep || sent == total) {
           // Handed to the OS: the progress is what has left this process.
-          await _socket.flush();
+          await _channel.flush();
           unflushed = 0;
           onProgress?.call(sent, total);
           if (_closed) return;
@@ -721,7 +803,7 @@ final class TomSecretsAdminClient {
   Future<void> close() async {
     _bundleKey?.fillRange(0, _bundleKey!.length, 0);
     await _subscription.cancel();
-    _socket.destroy();
+    _channel.destroy();
     if (!_closed) _done();
   }
 }

@@ -137,6 +137,10 @@ final class TomSecretsRuntime {
   /// `service.json`.
   String get infoFile => _path('service.json');
 
+  /// The lock an in-app service holds while it runs (protocol.md 6.7): it
+  /// opens no endpoint, so this file is how `tsm` and the app know it runs.
+  String get inAppLockFile => _path('in-app.lock');
+
   /// The endpoint files of [transport], every one a start writes.
   List<String> get endpointFiles => switch (transport) {
     TomSecretsTransport.unix => [clientSocket, adminSocket, agentSocket],
@@ -239,6 +243,58 @@ final class TomSecretsRuntime {
     }
     _lock = file;
     _held.add(key);
+  }
+
+  RandomAccessFile? _inAppLock;
+
+  /// Takes the exclusive lock on [inAppLockFile] (an in-app service, which
+  /// holds no `service.lock`, so a standalone service runs beside it); the
+  /// OS releases it when the process dies. Throws [TomSecretsAlreadyRunning]
+  /// when another in-app service holds it.
+  Future<void> acquireInApp() async {
+    final key = File(inAppLockFile).absolute.path;
+    if (_held.contains(key)) throw TomSecretsAlreadyRunning(null);
+    final file = await File(inAppLockFile).open(mode: FileMode.append);
+    try {
+      await file.lock(FileLock.exclusive);
+    } on FileSystemException {
+      await file.close();
+      throw TomSecretsAlreadyRunning(null);
+    }
+    _held.add(key);
+    _inAppLock = file;
+  }
+
+  /// Releases the in-app lock.
+  Future<void> releaseInApp() async {
+    final lock = _inAppLock;
+    _inAppLock = null;
+    if (lock == null) return;
+    _held.remove(File(inAppLockFile).absolute.path);
+    await lock.unlock();
+    await lock.close();
+  }
+
+  /// Whether an in-app service of this user runs now: its lock on
+  /// [inAppLockFile] is held by another process.
+  Future<bool> inAppRunning() async {
+    if (_held.contains(File(inAppLockFile).absolute.path)) return true;
+    if (!await File(inAppLockFile).exists()) return false;
+    final RandomAccessFile file;
+    try {
+      file = await File(inAppLockFile).open(mode: FileMode.append);
+    } on FileSystemException {
+      return false;
+    }
+    try {
+      await file.lock(FileLock.exclusive);
+      await file.unlock();
+      return false;
+    } on FileSystemException {
+      return true;
+    } finally {
+      await file.close();
+    }
   }
 
   /// Releases the lock.

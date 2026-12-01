@@ -357,6 +357,25 @@ The starter generates a fresh 32-byte admin key, starts the service detached
 and hands it one JSON line on its standard input (`TomSecretsHandover`: the
 key, the bootstrap file, the starter's PID). The key never touches a file.
 
+#### The in-app service
+
+```dart
+final started = await tomSecretsStartInAppService(
+  executable: '/opt/tsm/bin/tom_secrets_service',
+  bootstrap: tomSecretsBootstrapPath(),
+  crypto: crypto,
+);
+if (started case TomSecretsInAppStarted(:final service)) {
+  print(await service.admin.request('status'));
+  await service.stop();
+}
+```
+
+The manager app's own service is a child process with no endpoint: the
+admin protocol runs over its standard input and output, which only the app
+holds (protocol.md 6.7). It ends when the app closes its input.
+`TomSecretsRuntime.inAppRunning` tells whether one runs for this user.
+
 #### The admin client
 
 ```dart

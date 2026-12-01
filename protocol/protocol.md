@@ -211,6 +211,7 @@ is the same endpoint: the same messages, the same measurement of the peer
 | `agent.sock` | Linux, macOS | **[B]** the ssh-agent endpoint, a Unix domain socket (7.6); on Windows the agent is the named pipe `\\.\pipe\tsm-ssh-agent` (a system install's `\\.\pipe\tsm-ssh-agent-<the user's SID>`), whose ACL admits only the service's user and SYSTEM |
 | `service.lock` | all | the single-instance lock (not for clients) |
 | `service.json` | all | `{pid, start, protocol, client, admin, agent?}`: the service's PID, its start (milliseconds since the epoch), the protocol version and the endpoints (`{socket}` or `{port}`; **[B]** the ssh-agent's `{socket}` or `{pipe}` while it runs); no secret, for diagnostics |
+| `in-app.lock` | all | held by an in-app service while it runs (6.7), which opens no endpoint; an admin that finds it held and no endpoint says the service runs inside the manager app (not for clients) |
 
 - A **port file** holds the port in decimal, 1 to 65535, without a sign or
   leading zeros, optionally followed by one line end (LF or CR LF).
@@ -1408,6 +1409,48 @@ first) and **[C]** `rec:<recovery public key>`, which makes a write go to
 format 2; `fmt:1` makes a write go to format 1 with the repository keys.
 A reader opens both formats.
 
+### 6.7 The in-app service
+
+The manager app runs a service of its own by default (the **in-app
+service**): the service executable from its distribution, started as its
+child process. It opens no endpoint and no port, neither the admin nor the
+client endpoint, the ssh-agent, the App Group socket nor an approval-link
+listener. Its admin channel is its standard input and output, which only the
+app that started it holds:
+
+1. The app starts the service with its standard input, output and error as
+   pipes, and writes the handover line with `inApp: true` (the bootstrap,
+   the admin key, the starter's PID).
+2. The service answers its status line on its standard output, as a
+   detached start does (`{"status": "ready", "identity"}`, or
+   `{"status": "error", code, message}` and its exit).
+3. From the first byte after that line, the standard output carries the
+   service's admin frames and the standard input the app's, exactly as on
+   the admin endpoint (2, 6.1–6.5): challenge, `identify`, `auth` with the
+   handover's admin key, then requests. The app checks that the identity
+   the service presents is the one its status line named
+   (`service_key_changed` otherwise) and the `mac2` of the admin key, so a
+   process that is not the child the app started gets nothing. Nothing else
+   writes to the standard output; the operational log goes to its file.
+4. The service ends when its standard input ends: the app closed it, or the
+   app ended. An app that stops it closes the channel and ends the process
+   after a grace period.
+
+The in-app service holds the lock `in-app.lock` of the runtime directory
+(3.1) while it runs, and not `service.lock`: a standalone service of the
+same user (a `tsm install` service, a `tsm start`) may run beside it and
+serves the programs, alone, at the endpoints. Both are the same device:
+they use one data directory, one identity key and one device record, and
+write the files they share (the device settings, the logs, the offline
+cache) under a lock, each reading the other's changes. The approval link to
+the paired hosts is kept by the standalone service when one runs. A
+Windows system install's service is another account's and so another
+device (3.3).
+
+`tsm` finds the in-app lock held and no endpoint, and says that the service
+runs inside the manager app: its admin commands manage standalone services
+only.
+
 ## 7. Approvals and grants
 
 ### 7.1 The identity
@@ -2484,3 +2527,14 @@ part-service) leaves these open; this document fixes them:
     has the debug privilege to measure the user's programs and grants the
     user the right to read its own token, so the measurement holds both
     ways.
+60. The manager app's own service is a child process speaking the admin
+    protocol over its standard input and output (6.7), not a service on an
+    endpoint: nothing else on the machine can reach the channel, so there is
+    no endpoint to defend, and the service still runs as its own process,
+    so a fault in it does not end the app and its memory is not the
+    window's. The protocol is the endpoint's unchanged (the identity key
+    against the status line, the admin key against the handover): one
+    implementation, and a child that is not the one started is refused.
+    Programs are served by a standalone service, which may run beside it:
+    both are one device on one data directory, so the vaults, grants and
+    settings are the same whichever runs.

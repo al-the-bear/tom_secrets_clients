@@ -10,6 +10,7 @@ library;
 
 export 'src/admin/admin_auth.dart';
 export 'src/admin/admin_client.dart';
+export 'src/admin/byte_channel.dart';
 export 'src/admin/admin_keyring.dart';
 export 'src/admin/chunked.dart';
 export 'src/admin/browser_hosts.dart';

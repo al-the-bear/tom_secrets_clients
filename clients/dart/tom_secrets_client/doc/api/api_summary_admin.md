@@ -23,6 +23,8 @@
   - [TomSecretsDataDirectoryException](#tomsecretsdatadirectoryexception)
   - [TomSecretsAlreadyRunning](#tomsecretsalreadyrunning)
   - [TomSecretsHandover](#tomsecretshandover)
+  - [TomSecretsByteChannel](#tomsecretsbytechannel)
+  - [TomSecretsInAppService](#tomsecretsinappservice)
   - [TomSecretsStartResult](#tomsecretsstartresult)
   - [TomSecretsStarted](#tomsecretsstarted)
   - [TomSecretsAlreadyStarted](#tomsecretsalreadystarted)
@@ -124,6 +126,7 @@ An authenticated admin connection: requests by id and the pushed events.
 | `connect(TomSecretsRuntime runtime, List<int> adminKey, {Map<String, Object?> client = const {'name': 'tsm'}, TomSecretsServiceTrust trust = const TomSecretsServiceTrust()})` | `Future<TomSecretsAdminClient>` | Connects to the admin endpoint, runs the identity exchange and the mutual challenge; throws `service_untrusted` (before anything is sent) when `trust` finds the endpoint is not this user's service or has no pin for it, `service_key_changed` when it presents another identity key than the pinned one, `service_impostor` when the service's proof is wrong, `denied` when the service refuses the key, `not_running` when no service answers |
 | `claim(TomSecretsRuntime runtime, {required String password, List<int>? keyFile, Map<String, Object?> client = const {'name': 'tsm'}, TomSecretsServiceTrust trust = const TomSecretsServiceTrust()})` | `Future<(TomSecretsAdminClient, Uint8List)>` | Takes the service over with the master password, sealed to the one-time key the pinned service signed; answers the connection and the new admin key. The claim is sent only to an endpoint `trust` accepts (`service_untrusted` or `service_key_changed` otherwise, nothing sent) |
 | `checkService(TomSecretsRuntime runtime, {TomSecretsServiceTrust trust = const TomSecretsServiceTrust()})` | `Future<TomSecretsServiceIdentity>` | Checks that the admin endpoint is this user's service and that its identity key is the one pinned; sends nothing secret: what an admin does before it asks for the master password of a `claim`. Throws `not_running`, `service_untrusted` or `service_key_changed` |
+| `overChannel(TomSecretsByteChannel channel, List<int> adminKey, {required List<int> identity, required TomSecretsIdentityCrypto crypto, Map<String, Object?> client = const {'name': 'tom_secrets_app'}})` | `Future<TomSecretsAdminClient>` | The admin exchange over a byte channel the app holds alone, an in-app service's standard input and output (protocol.md 6.7): the service must present `identity`, the key its status line named (`service_key_changed` otherwise, nothing more sent), and prove the admin key |
 | `presentedIdentity(TomSecretsRuntime runtime, {TomSecretsServiceTrust trust = const TomSecretsServiceTrust()})` | `Future<TomSecretsServiceIdentity>` | The identity the service presents, its signature checked, whatever is pinned: what `tsm trust` compares with the words the user gives |
 
 #### Properties
@@ -492,6 +495,9 @@ joined with the separator of the OS asked for (`\` for `windows`, else
 | `check()` | `Future<void>` | Checks owner and mode; a directory of someone else, or one others can read, is refused |
 | `acquire()` | `Future<void>` | Takes the exclusive single-instance lock; throws `TomSecretsAlreadyRunning` when another service holds it |
 | `release()` | `Future<void>` | Releases the lock |
+| `acquireInApp()` | `Future<void>` | Takes the in-app lock `in-app.lock` (an in-app service, protocol.md 6.7); throws `TomSecretsAlreadyRunning` when another in-app service holds it |
+| `releaseInApp()` | `Future<void>` | Releases the in-app lock |
+| `inAppRunning()` | `Future<bool>` | Whether an in-app service of this user runs: its lock is held |
 | `removeStaleEndpoints()` | `Future<void>` | Deletes the endpoint files a dead instance left (only after `acquire`) |
 | `removeEndpoints()` | `Future<void>` | Deletes the endpoint files and `service.json` (a stop) |
 | `writeInfo({required int start, required Map<String, Object?> client, required Map<String, Object?> admin})` | `Future<void>` | Writes `service.json`: PID, start, protocol, the endpoints; no secret |
@@ -629,12 +635,42 @@ From the JSON line; throws `FormatException` when it lacks `adminKey` or
 | `adminKey` | `Uint8List` | The admin key |
 | `bootstrap` | `String` | The bootstrap file's path |
 | `starterPid` | `int` | The starter's PID |
+| `inApp` | `bool` | An in-app service (protocol.md 6.7): no endpoint, the admin protocol over its standard input and output |
 
 #### Methods
 
 | Method | Return Type | Description |
 | --- | --- | --- |
 | `toLine()` | `String` | The JSON line |
+
+---
+
+### TomSecretsByteChannel
+
+The bytes an admin connection runs over: `input` (a stream), `add`,
+`flush`, `destroy`. `TomSecretsSocketChannel(Socket)` is the admin
+endpoint's socket; `TomSecretsStreamChannel(Stream<List<int>> input,
+IOSink output, {void Function()? onDestroy})` a child process's standard
+output and input, or the service's own standard input and output.
+
+---
+
+### TomSecretsInAppService
+
+An in-app service (protocol.md 6.7) the app started as its child process.
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `process` | `Process` | The child process |
+| `admin` | `TomSecretsAdminClient` | Its admin connection over the process's standard input and output |
+| `identity` | `Uint8List` | The identity key its status line named and it proved |
+| `exitCode` | `Future<int>` | Completes when it ended |
+| `stop({Duration grace = const Duration(seconds: 10)})` | `Future<void>` | Closes the channel (the service ends at the end of its input); kills it after `grace` |
+
+`tomSecretsStartInAppService` answers the sealed `TomSecretsInAppStart`:
+`TomSecretsInAppStarted(service)` or `TomSecretsInAppFailed(code,
+message)` (the status line's error, `start_failed`, `timeout`,
+`service_key_changed`, `service_impostor`).
 
 ---
 
@@ -1171,6 +1207,7 @@ Why an endpoint is not trusted (`details.reason` of `service_untrusted`).
 | `tomSecretsServiceCandidates` | `List<String> tomSecretsServiceCandidates(String appDirectory, {required String operatingSystem})` | Where the app looks for the service, in order: beside itself, then the distribution's tools folder |
 | `tomSecretsDistributionApp` | `String tomSecretsDistributionApp(String serviceDirectory, {required String operatingSystem})` | The app executable of the distribution around a service in `.../tsm/bin`, which the service admits as an admin |
 | `tomSecretsApprovalLinkProblem` | `String? tomSecretsApprovalLinkProblem(String text, {bool anyPort = false})` | Why a text cannot be the device setting `approvalLink`, or null: `host:port` (an IPv6 address in brackets), a port 1–65535 (with `anyPort` also 0), never every interface (`0.0.0.0`, `::`) |
+| `tomSecretsStartInAppService` | `Future<TomSecretsInAppStart> tomSecretsStartInAppService({required String executable, List<String> arguments = const [], required String bootstrap, required TomSecretsIdentityCrypto crypto, Map<String, String>? environment, Map<String, Object?> client = const {'name': 'tom_secrets_app'}, Duration timeout = const Duration(seconds: 60), void Function(String line)? onLog})` | Starts the in-app service as a child process (handover `inApp: true`), reads its status line, then runs the admin exchange over its standard input and output |
 | `tomSecretsStartService` | `Future<TomSecretsStartResult> tomSecretsStartService({required String executable, List<String> arguments = const [], required String bootstrap, Map<String, String>? environment, Duration timeout = const Duration(seconds: 60)})` | Starts the service detached with a fresh admin key handed on its standard input; waits for its answer line |
 | `tomSecretsStartSystemService` | `Future<TomSecretsStartResult> tomSecretsStartSystemService(TomSecretsSystemUser user, TomSecretsRuntime runtime, {Duration timeout = const Duration(seconds: 60), Future<ProcessResult> Function(String, List<String>)? run})` | Windows: `sc.exe start` of the user's system-installed service, then waits for its `service.json`; already running is `TomSecretsAlreadyStarted` |
 | `tomSecretsWindowsSystemFolder` | `String tomSecretsWindowsSystemFolder([Map<String, String>? environment])` | `%ProgramData%\Tom Secrets Manager`: the record and one data folder per user |
