@@ -14,9 +14,8 @@
 /// [transcriptGrantId], and dates that follow from today (keys made at the
 /// start) as if today were [transcriptToday], so a transcript changes only
 /// when tsm's output does. Demo data only.
-// The guide's sessions are macOS and Linux runs (Unix sockets, the agent's
-// socket path); on Windows tsm prints the named pipe and the TCP endpoint.
-@TestOn('mac-os || linux')
+// The guide shows a Linux installation; on macOS and Windows what is the
+// platform's (the paths' separators, the ssh-agent's pipe) is normalized.
 @Timeout(Duration(minutes: 3))
 library;
 
@@ -35,6 +34,9 @@ const guide = 'doc/tsm_user_guide.md';
 
 /// The day the transcripts are written as of.
 final transcriptToday = DateTime.utc(2026, 11, 24);
+
+/// The runtime directory the guide shows.
+const transcriptRuntime = '/run/user/1000/tsm';
 
 /// The id a grant is shown with.
 const transcriptGrantId = 'g-3f9c2a71e0b84d65';
@@ -298,14 +300,25 @@ String replaceTranscript(String text, String name, String body) {
 /// [text] with the scratch [paths] (longest first) replaced by the paths
 /// they stand for, every grant id by [transcriptGrantId], and every date
 /// within three years of [today] moved by the days between [today] and
-/// [transcriptToday].
+/// [transcriptToday]. What is the platform's is written as on the guide's
+/// Linux installation: a scratch path matches with either separator and
+/// what follows it in the same path is written with `/`, and the ssh-agent's
+/// Windows pipe is the runtime directory's socket.
 String normalize(String text, Map<String, String> paths, DateTime today) {
   var out = text;
   final ordered = paths.keys.toList()
     ..sort((a, b) => b.length.compareTo(a.length));
   for (final p in ordered) {
-    out = out.replaceAll(p, paths[p]!);
+    final key = p.split(RegExp(r'[\\/]')).map(RegExp.escape).join(r'[\\/]');
+    out = out.replaceAllMapped(
+      RegExp('$key((?:[\\\\/][^\\s)\'"`,;]*)?)'),
+      (m) => '${paths[p]}${m[1]!.replaceAll(r'\', '/')}',
+    );
   }
+  out = out.replaceAll(
+    r'\\.\pipe\tsm-ssh-agent',
+    '$transcriptRuntime/agent.sock',
+  );
   out = out.replaceAll(RegExp(r'\bg-[0-9a-f]{16}\b'), transcriptGrantId);
   // The service's version is the one the tests resolve: the guide shows
   // one that stands for it.
@@ -397,10 +410,15 @@ final class Installation {
     );
     final home = Directory('${demo.dir}/home')..createSync();
     final bin = Directory('${demo.dir}/bin')..createSync();
-    File('${bin.path}/tsm').writeAsStringSync('');
+    // The helpers are links to tsm, on Windows copies of it: it is there.
+    File(
+      '${bin.path}/tsm${Platform.isWindows ? '.exe' : ''}',
+    ).writeAsStringSync('');
     demo.environmentOverrides = {
       'HOME': home.path,
-      'PATH': '${bin.path}:/usr/bin:/bin',
+      'PATH': Platform.isWindows
+          ? '${bin.path};${Platform.environment['PATH'] ?? ''}'
+          : '${bin.path}:/usr/bin:/bin',
     };
     final installation = Installation._(demo, keychain, bin.path, key);
     expect((await installation.run(const Step(['unlock']))).code, 0);
@@ -423,7 +441,7 @@ final class Installation {
   Map<String, String> get paths => {
     '${demo.dir}/home': '/home/demo',
     bin: '/opt/tsm/bin',
-    demo.runtimeDirectory: '/run/user/1000/tsm',
+    demo.runtimeDirectory: transcriptRuntime,
     demo.dataDirectory: '/home/demo/.local/share/tom-secrets-manager',
     demo.dir: '/home/demo/vaults',
   };
@@ -572,11 +590,22 @@ void main() {
       normalize(
         '/tmp/x/run/agent.sock 2029-02-28 (in 730 days) 2031-06-01 '
         'g-e3f993636f2e892b',
-        {'/tmp/x': '/home/demo/vaults', '/tmp/x/run': '/run/user/1000/tsm'},
+        {'/tmp/x': '/home/demo/vaults', '/tmp/x/run': transcriptRuntime},
         today,
       ),
       '/run/user/1000/tsm/agent.sock 2028-11-23 (in 730 days) 2031-06-01 '
       '$transcriptGrantId',
+    );
+    // Windows: either separator after a scratch path, the agent's pipe.
+    expect(
+      normalize(
+        r'C:\T\x/home\.ssh\config  (Host *) C:\T\x\run\client.sock; '
+        r'agent    \\.\pipe\tsm-ssh-agent  (SSH_AUTH_SOCK)',
+        {r'C:\T\x/home': '/home/demo', r'C:\T\x/run': transcriptRuntime},
+        today,
+      ),
+      '/home/demo/.ssh/config  (Host *) /run/user/1000/tsm/client.sock; '
+      'agent    /run/user/1000/tsm/agent.sock  (SSH_AUTH_SOCK)',
     );
   });
 }
