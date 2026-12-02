@@ -991,16 +991,22 @@ String _age(Duration d) {
 /// `TomSecretsCachedVault.isStaleAt`).
 const Duration tsmStaleAfter = Duration(days: 7);
 
-/// What `tsm status` says of a `rolled_back` store with [rollback]
-/// (`{known, found}`, protocol.md 6.8).
-String _rolledBackNote(Object? rollback) {
+/// What `tsm status` says of the `rolled_back` store [store] with
+/// [rollback] (`{known, found}`, protocol.md 6.8).
+String _rolledBackNote(Object? store, Object? rollback) {
   final versions = switch (rollback) {
     {'known': final int known, 'found': final int found} =>
       ' (version $found, this machine knew $known)',
     _ => '',
   };
-  return 'an older file was put back$versions: answer in the manager app';
+  return 'an older file was put back$versions: '
+      'tsm resolve $store --keep | --take-remote';
 }
+
+/// What `tsm status` says of [store], whose branch was rewritten without a
+/// compaction (protocol.md 6.4).
+String _rewrittenNote(Object? store) =>
+    'its branch was rewritten: tsm resolve $store --keep | --take-remote';
 
 /// `tsm status [--json]`: the service, each store with its state, source
 /// and the age of its copy (and why it is on its copy), and the keys due a
@@ -1083,7 +1089,9 @@ Future<int> tsmStatus(TsmContext c, TsmArgs a) async {
         if (s['state'] == 'offline') 'GitHub not reachable',
         if (s['state'] == 'token_expired') 'token expired: enter a new one',
         // protocol.md 6.8: the copy held is served, nothing is written.
-        if (s['state'] == 'rolled_back') _rolledBackNote(s['rollback']),
+        if (s['state'] == 'rolled_back')
+          _rolledBackNote(s['name'], s['rollback']),
+        if (s['rewritten'] != null) _rewrittenNote(s['name']),
         if (s['source'] == 'cache' && age != null && age > tsmStaleAfter)
           'offline copy older than ${tsmStaleAfter.inDays} days',
       ];
@@ -1515,6 +1523,48 @@ Future<int> tsmRemote(TsmContext c, TsmArgs a) async {
         'remote takes enable, disable, pair, list or revoke, not "$action"',
       );
   }
+}
+
+/// `tsm resolve <store> --keep | --take-remote`: answers a store that waits
+/// for the user (protocol.md 6.4, 6.8) on a machine without the manager
+/// app. Rolled back (an older file put back): `--keep` writes this
+/// machine's copy back over it, `--take-remote` takes the older file.
+/// Rewritten (its branch rewritten without a compaction): `--keep` merges
+/// this machine's copy over the rewritten branch, `--take-remote` takes the
+/// rewritten file. Asks for the master password as `tsm settings set` does.
+Future<int> tsmResolve(TsmContext c, TsmArgs a) async {
+  final store = a.positionalAt(0, 'the store');
+  final keep = a.flag('keep');
+  final takeRemote = a.flag('take-remote');
+  if (keep == takeRemote) {
+    throw TsmFailure.usage('resolve takes one of --keep and --take-remote');
+  }
+  final take = keep ? 'merge' : 'remote';
+  return _withAdmin(c, (admin) async {
+    final Map<String, Object?> answer;
+    if (admin.claimed) {
+      answer = await admin.request('history.resolve', {
+        'store': store,
+        'take': take,
+      });
+    } else {
+      answer = await admin.requestSealed(
+        'history.resolve',
+        fields: {'store': store, 'take': take},
+        sealed: {'password': utf8.encode(await c.password())},
+      );
+    }
+    final conflicts = answer['conflicts'];
+    c.io.outln(
+      keep
+          ? '$store: this machine\'s copy written back'
+          : '$store: the file found taken',
+    );
+    if (conflicts is int && conflicts > 0) {
+      c.io.outln('$conflicts conflict(s) kept as entries to review');
+    }
+    return TsmExit.ok;
+  });
 }
 
 /// `tsm compact <owner/repository>`: cuts the history of a vault

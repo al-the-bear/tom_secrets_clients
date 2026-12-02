@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.29';
+const String tsmVersion = '0.2.30';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -570,6 +570,28 @@ final ToolDefinition tsmTool = ToolDefinition(
       ],
     ),
     _command(
+      'resolve',
+      'Answer a store that waits for you: rolled back (an older file put '
+          'back) or rewritten (its branch rewritten without a compaction). '
+          'resolve <store> --keep keeps this machine\'s copy (written back, '
+          'merged over a rewritten branch); --take-remote takes the file '
+          'found. Asks for the master password.',
+      options: const [
+        OptionDefinition.flag(
+          name: 'keep',
+          description: 'Keep this machine\'s copy.',
+        ),
+        OptionDefinition.flag(
+          name: 'take-remote',
+          description: 'Take the file found (the older or rewritten one).',
+        ),
+      ],
+      examples: const [
+        'tsm resolve team --keep',
+        'tsm resolve team --take-remote',
+      ],
+    ),
+    _command(
       'compact',
       'Cut the history of a vault repository now: compact <owner/name>.',
     ),
@@ -622,6 +644,7 @@ const Map<String, _Command> _commands = {
   'audit': tsmAudit,
   'settings': tsmSettings,
   'remote': tsmRemote,
+  'resolve': tsmResolve,
   'compact': tsmCompact,
   'login': tsmLogin,
   'logout': tsmLogout,

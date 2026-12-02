@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.30
+
+- `tsm resolve <store> --keep | --take-remote`: a machine without the
+  manager app answers a rolled-back store (keep this machine's copy, or
+  take the older file) or a branch rewritten without a compaction (merge
+  over it, or take the remote), with the master password (protocol.md 6.4,
+  6.8). `tsm status` names the command beside such a store.
+
 ## 0.2.29
 
 - `tsm remote enable --listen <address:port>`, `disable`, `pair`, `list`,

@@ -41,7 +41,10 @@ import 'package:tom_secrets_core/tom_secrets_core.dart'
         TomSecretsGitHubRelay,
         TomSecretsPairingWindow,
         TomSecretsRelayId,
-        TomSecretsTrust;
+        TomSecretsTrust,
+        tomSecretsSetVaultVersion;
+import 'package:tom_kdbx_store/tom_kdbx_store.dart'
+    show Credentials, KdbxFormat, ProtectedValue;
 import 'package:tom_secrets_service/tom_secrets_service.dart'
     show tomSecretsIdentityOf, tomSecretsProcessInfo;
 import 'package:tom_secrets_tsm/tom_secrets_tsm.dart' show tsmRunInheriting;
@@ -349,6 +352,47 @@ void main() {
     r = await tsm(['settings', 'set', 'servedStores=primary,nowhere']);
     expect(r.code, 6, reason: '$r');
     expect(r.err, contains('reason store'));
+  });
+
+  test('tsm resolve against the real service: a rolled-back store answered '
+      'from tsm only with the master password (protocol.md 6.8)', () async {
+    final self = tomSecretsIdentityOf(tomSecretsProcessInfo(pid)!);
+    final demo = await Demo.create(adminExecutables: [self.exe]);
+    final keychain = TomInMemorySecretStore();
+    Future<TsmRun> tsm(List<String> args, {String? password}) => demo.tsm(
+      args,
+      keychain: keychain,
+      executableDirectory: serviceBin,
+      password: password ?? primaryPassword,
+    );
+    addTearDown(() async {
+      await tsm(['stop']);
+      await _gone(demo);
+    });
+    final older = File(demo.teamPath).readAsBytesSync();
+    final team = await KdbxFormat().read(
+      older,
+      Credentials(ProtectedValue.fromString(teamPassword)),
+    );
+    tomSecretsSetVaultVersion(team, 4);
+    File(demo.teamPath).writeAsBytesSync(await team.save());
+    expect((await tsm(['start', '--unlock', '--service', serviceExe])).code, 0);
+    File(demo.teamPath).writeAsBytesSync(older);
+    expect((await tsm(['reload'])).code, 0);
+    expect((await tsm(['status'])).text, contains('team  rolled_back'));
+
+    var r = await tsm([
+      'resolve',
+      'team',
+      '--keep',
+    ], password: 'not-the-password');
+    expect(r.code, 5, reason: '$r');
+    expect(r.err, contains('bad_password'));
+    expect((await tsm(['status'])).text, contains('team  rolled_back'));
+
+    r = await tsm(['resolve', 'team', '--keep']);
+    expect(r.code, 0, reason: '$r');
+    expect((await tsm(['status'])).text, contains('team  current'));
   });
 
   test(

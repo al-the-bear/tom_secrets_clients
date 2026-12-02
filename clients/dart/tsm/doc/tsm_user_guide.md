@@ -505,7 +505,10 @@ store    team  current  file  fetched just now
   `rolled_back` says `an older file was put back (version <found>, this
   machine knew <known>)`: someone who can write its repository put an
   earlier file back; the service serves the copy it holds and writes
-  nothing to the store until the manager app's question is answered. A copy
+  nothing to the store until it is answered, with
+  [`tsm resolve`](#tsm-resolve) (or in the manager app); the note names the
+  command. A store whose branch on GitHub was rewritten without a
+  compaction says `its branch was rewritten` and the same command. A copy
   older than 7 days is flagged `offline copy older than 7 days`.
 - `remote` says where the service listens for the manager apps paired
   with it and how many are (or `off`); see [`tsm remote`](#tsm-remote).
@@ -1451,6 +1454,44 @@ primary does not list; `locked` (exit 4) while the service is locked.
 A paired desktop that approves for this machine changes the same settings
 from its app (Pairing › Paired devices › "Settings…"), over the approval
 link.
+
+### `tsm resolve`
+
+Answers a vault that waits for you, on a machine without the manager app:
+
+- **rolled back**: an older file was put back (someone who can write its
+  repository or folder); the service serves its own copy and writes
+  nothing to the vault;
+- **rewritten**: its branch on GitHub was rewritten without a compaction,
+  and a save over it was refused.
+
+```text
+tsm resolve <store> --keep
+tsm resolve <store> --take-remote
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--keep` | Keep this machine's copy: written back over the older file, or merged over the rewritten branch and committed on top. |
+| `--take-remote` | Take the file found: the older file (its version becomes the one this machine knows), or the rewritten file (the refused edit is dropped). |
+
+`tsm status` names the vault and the command. `resolve` asks for the
+master password as [`tsm settings set`](#tsm-settings) does (with
+`--password-stdin`, the first line of standard input); when `tsm` had to
+claim the service, the claim proved it. It prints what it did, and how
+many conflicts a merge kept as entries to review.
+
+```text
+$ tsm resolve team --keep
+Master password:
+team: this machine's copy written back
+```
+
+Errors: exactly one of `--keep` and `--take-remote` (exit 2); `denied`
+(exit 5) with reason `bad_password`, or `rolled_back` for `--keep` when
+this machine holds no newer copy (after a restart: only the older file can
+be taken); `not_found` (exit 6) when nothing waits on that vault; `locked`
+(exit 4).
 
 ### `tsm compact`
 

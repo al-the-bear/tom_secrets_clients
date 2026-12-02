@@ -12,14 +12,20 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:tom_core_storage/settings.dart' show TomInMemorySecretStore;
 import 'package:tom_secrets_core/tom_secrets_core.dart'
     show
+        TomSecretsPrimaryVaults,
         TomSecretsServiceIdentityKey,
         TomSecretsSlotPublicKey,
-        tomSecretsSetVaultVersion;
+        TomSecretsVaultKeys,
+        tomSecretsGitHubTokenHandle,
+        tomSecretsSetVaultVersion,
+        tomSecretsVaultVersionOf;
+import 'package:tom_github_api/testing.dart' show FakeCommit, FakeGitHubServer;
 import 'package:tom_kdbx_store/tom_kdbx_store.dart';
 import 'package:tom_secrets_service/tom_secrets_service.dart';
 import 'package:tom_secrets_tsm/tom_secrets_tsm.dart' show tsmPairingAddress;
@@ -51,7 +57,8 @@ void main() {
   });
 
   test('status names a rolled-back store: an older file put back, the '
-      'versions, the answer in the app (protocol.md 6.8)', () async {
+      'versions, the command that answers it (protocol.md 6.8); tsm resolve '
+      'takes the older file or keeps this machine\'s copy', () async {
     final credentials = Credentials(ProtectedValue.fromString(teamPassword));
     final team = await KdbxFormat().read(
       File(demo.teamPath).readAsBytesSync(),
@@ -70,8 +77,159 @@ void main() {
       r.text,
       contains(
         'an older file was put back (version 0, this machine knew 4): '
-        'answer in the manager app',
+        'tsm resolve team --keep | --take-remote',
       ),
+    );
+
+    var resolved = await demo.tsm(['resolve', 'team'], keychain: keychain);
+    expect(resolved.code, 2, reason: 'one of --keep and --take-remote');
+    resolved = await demo.tsm([
+      'resolve',
+      'team',
+      '--keep',
+    ], keychain: keychain);
+    expect(resolved.code, 0, reason: '$resolved');
+    expect(resolved.text, contains('team: this machine\'s copy written back'));
+    expect(resolved.err, contains('Master password'));
+    var after = await demo.tsm(['status'], keychain: keychain);
+    expect(after.text, contains('store    team  current'));
+    final kept = await KdbxFormat().read(
+      File(demo.teamPath).readAsBytesSync(),
+      credentials,
+    );
+    expect(tomSecretsVaultVersionOf(kept), greaterThan(4));
+
+    // Put back again, and this time taken.
+    File(demo.teamPath).writeAsBytesSync(older);
+    expect((await demo.tsm(['reload'], keychain: keychain)).code, 0);
+    resolved = await demo.tsm([
+      'resolve',
+      'team',
+      '--take-remote',
+    ], keychain: keychain);
+    expect(resolved.code, 0, reason: '$resolved');
+    expect(resolved.text, contains('team: the file found taken'));
+    after = await demo.tsm(['status'], keychain: keychain);
+    expect(after.text, contains('store    team  current'));
+    expect(File(demo.teamPath).readAsBytesSync(), older);
+  });
+
+  test('a branch rewritten without a compaction (protocol.md 6.4): status '
+      'names tsm resolve, which takes the rewritten file', () async {
+    const slug = 'al-the-bear/demo-vaults';
+    const locator = 'github:$slug/team.kdbx';
+    final server = FakeGitHubServer()..repo(slug);
+    var sha = 0;
+    String next() => (++sha).toRadixString(16).padLeft(40, '0');
+    // Writes [bytes] as team.kdbx in a commit on [parents] (none: a new
+    // root, the branch rewritten) and moves main there.
+    String commit(Uint8List bytes, List<String> parents) {
+      final blob = next();
+      server.blobs[blob] = bytes;
+      final tree = next();
+      server.trees[tree] = {'team.kdbx': blob};
+      final c = next();
+      server.commits[c] = FakeCommit(tree, parents, 'demo');
+      server.repos[slug]!.refs['heads/main'] = c;
+      return c;
+    }
+
+    final credentials = Credentials(ProtectedValue.fromString(teamPassword));
+    final first = commit(File(demo.teamPath).readAsBytesSync(), const []);
+    // The primary lists the team vault on GitHub.
+    final primaryCredentials = Credentials(
+      ProtectedValue.fromString(primaryPassword),
+    );
+    final primary = await KdbxFormat().read(
+      File(demo.primaryPath).readAsBytesSync(),
+      primaryCredentials,
+    );
+    TomSecretsPrimaryVaults(primary).put(
+      TomSecretsVaultKeys(
+        name: 'team',
+        locator: locator,
+        password: teamPassword,
+      ),
+    );
+    File(demo.primaryPath).writeAsBytesSync(await primary.save());
+    await keychain.write(
+      tomSecretsGitHubTokenHandle('al-the-bear', 'demo-vaults'),
+      'demo-token',
+    );
+    final key = tomSecretsRandomBytes();
+    service = await demo.startInProcess(
+      adminKey: key,
+      keychain: keychain,
+      githubClient: server.client,
+      githubBaseUrl: FakeGitHubServer.baseUrl,
+    );
+    await keychain.write(
+      tomSecretsAdminKeyHandle(service.startedAt),
+      base64.encode(key),
+    );
+    expect((await demo.tsm(['unlock'], keychain: keychain)).code, 0);
+    final admin = await TomSecretsAdminClient.connect(demo.runtime, key);
+    addTearDown(admin.close);
+    final held = await admin.request('vaultFile', {'store': 'team'});
+
+    // Another writer rewrites the branch: a new root with a newer file.
+    final theirs = await KdbxFormat().read(
+      server.bytesAt(slug, 'team.kdbx')!,
+      credentials,
+    );
+    final note = KdbxEntry.create(theirs, theirs.body.rootGroup)
+      ..setString(KdbxKeyCommon.TITLE, PlainValue('Rewritten meanwhile'));
+    theirs.body.rootGroup.addEntry(note);
+    tomSecretsSetVaultVersion(theirs, 1000);
+    final root = commit(await theirs.save(), const []);
+    expect(root, isNot(first));
+
+    // A save over it is refused, and the store waits.
+    final mine = await KdbxFormat().read(
+      base64.decode(held['bytes']! as String),
+      credentials,
+    );
+    tomSecretsSetVaultVersion(mine, 999);
+    await expectLater(
+      admin.request('save', {
+        'store': 'team',
+        'bytes': base64.encode(await mine.save()),
+        'baseRevision': held['revision'],
+      }),
+      throwsA(
+        isA<TomSecretsAdminException>().having(
+          (e) => e.details['reason'],
+          'reason',
+          'history_rewritten',
+        ),
+      ),
+    );
+    var r = await demo.tsm(['status'], keychain: keychain);
+    expect(
+      r.text,
+      contains(
+        'its branch was rewritten: tsm resolve team --keep | --take-remote',
+      ),
+    );
+
+    r = await demo.tsm([
+      'resolve',
+      'team',
+      '--take-remote',
+    ], keychain: keychain);
+    expect(r.code, 0, reason: '$r');
+    expect(r.text, contains('team: the file found taken'));
+    r = await demo.tsm(['status'], keychain: keychain);
+    expect(r.text, isNot(contains('rewritten')));
+    expect(server.repos[slug]!.refs['heads/main'], root);
+    final served = await admin.request('vaultFile', {'store': 'team'});
+    final now = await KdbxFormat().read(
+      base64.decode(served['bytes']! as String),
+      credentials,
+    );
+    expect(
+      now.body.rootGroup.getAllEntries().map((e) => e.label),
+      contains('Rewritten meanwhile'),
     );
   });
 

@@ -805,9 +805,12 @@ message('compacted', 'admin', 's2a', 'A', 'The answer to compact.',
         ['id', 'repository', 'compacted', 'oldHead', 'newHead', 'kept'], id=ref('id'),
         repository=STR, compacted=BOOL, oldHead=STR, newHead=STR, kept=INT0)
 message('history.resolve', 'admin', 'a2s', 'A',
-        'Answer a branch rewritten without a compaction (the manager app only).',
+        'Answer a rewritten branch or a rolled-back store: from the manager app, '
+        'or from another admin (tsm) with the master password (section 6.3).',
         ['id', 'store', 'take'], id=ref('id'), store=ref('storeName'),
-        take={'enum': ['remote', 'merge']})
+        take={'enum': ['remote', 'merge']},
+        password={'description': 'The master password, from an admin other than the '
+                  'app that did not claim the service (section 6.3).', **SEALED})
 message('token.set', 'admin', 'a2s', 'A',
         'Renew the GitHub token of a vault repository (the manager app only).',
         ['id', 'repository', 'token'], id=ref('id'),

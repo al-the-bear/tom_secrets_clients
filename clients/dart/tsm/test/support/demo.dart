@@ -283,6 +283,7 @@ final class Demo {
     Set<String>? helperExecutables,
     TomSecretStore? keychain,
     http.Client? githubClient,
+    String githubBaseUrl = 'https://api.github.com',
   }) async {
     final service = await TomSecretsService.launch(
       TomSecretsServiceConfig(
@@ -298,6 +299,7 @@ final class Demo {
         helperExecutables: helperExecutables,
         keychain: keychain,
         githubClient: githubClient,
+        githubBaseUrl: githubBaseUrl,
         authDelay: (n) => Duration(milliseconds: 10 * n),
         peerMeasurer:
             transport == TomSecretsTransport.tcp && !Platform.isWindows
