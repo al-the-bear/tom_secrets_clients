@@ -499,7 +499,11 @@ store    team  current  file  fetched just now
 - Each store shows its state (`current`, `offline`, `token_expired`, ...),
   where its copy comes from (`github`, `file`, `cache`) and how old the copy
   is. A store on the copy held (GitHub cannot serve it now) says why
-  (`GitHub not reachable`, or `token expired: enter a new one`); a copy
+  (`GitHub not reachable`, or `token expired: enter a new one`). A store
+  `rolled_back` says `an older file was put back (version <found>, this
+  machine knew <known>)`: someone who can write its repository put an
+  earlier file back; the service serves the copy it holds and writes
+  nothing to the store until the manager app's question is answered. A copy
   older than 7 days is flagged `offline copy older than 7 days`.
 - Lines starting with `expiring` name the keys a reminder is due for, with
   their expiry date (as [`tsm keys`](#tsm-keys) shows them).

@@ -16,7 +16,11 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:tom_core_storage/settings.dart' show TomInMemorySecretStore;
 import 'package:tom_secrets_core/tom_secrets_core.dart'
-    show TomSecretsServiceIdentityKey, TomSecretsSlotPublicKey;
+    show
+        TomSecretsServiceIdentityKey,
+        TomSecretsSlotPublicKey,
+        tomSecretsSetVaultVersion;
+import 'package:tom_kdbx_store/tom_kdbx_store.dart';
 import 'package:tom_secrets_service/tom_secrets_service.dart';
 import 'package:tom_secrets_tsm/tom_secrets_tsm.dart' show tsmPairingAddress;
 
@@ -44,6 +48,31 @@ void main() {
   setUp(() async {
     demo = await Demo.create();
     keychain = TomInMemorySecretStore();
+  });
+
+  test('status names a rolled-back store: an older file put back, the '
+      'versions, the answer in the app (protocol.md 6.8)', () async {
+    final credentials = Credentials(ProtectedValue.fromString(teamPassword));
+    final team = await KdbxFormat().read(
+      File(demo.teamPath).readAsBytesSync(),
+      credentials,
+    );
+    final older = File(demo.teamPath).readAsBytesSync();
+    tomSecretsSetVaultVersion(team, 4);
+    File(demo.teamPath).writeAsBytesSync(await team.save());
+    await running();
+    // A writer of the folder puts the older file back.
+    File(demo.teamPath).writeAsBytesSync(older);
+    expect((await demo.tsm(['reload'], keychain: keychain)).code, 0);
+    final r = await demo.tsm(['status'], keychain: keychain);
+    expect(r.text, contains('store    team  rolled_back  cache  '));
+    expect(
+      r.text,
+      contains(
+        'an older file was put back (version 0, this machine knew 4): '
+        'answer in the manager app',
+      ),
+    );
   });
 
   group('reading', () {

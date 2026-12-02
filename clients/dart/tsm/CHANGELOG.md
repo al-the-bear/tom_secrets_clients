@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.28
+
+- `tsm status` names a `rolled_back` store's versions (protocol.md 6.8):
+  an older file was put back, answered in the manager app.
+
 ## 0.2.27
 
 - The manager app's own service (protocol.md 6.7), which opens no endpoint:

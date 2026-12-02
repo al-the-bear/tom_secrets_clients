@@ -991,6 +991,17 @@ String _age(Duration d) {
 /// `TomSecretsCachedVault.isStaleAt`).
 const Duration tsmStaleAfter = Duration(days: 7);
 
+/// What `tsm status` says of a `rolled_back` store with [rollback]
+/// (`{known, found}`, protocol.md 6.8).
+String _rolledBackNote(Object? rollback) {
+  final versions = switch (rollback) {
+    {'known': final int known, 'found': final int found} =>
+      ' (version $found, this machine knew $known)',
+    _ => '',
+  };
+  return 'an older file was put back$versions: answer in the manager app';
+}
+
 /// `tsm status [--json]`: the service, each store with its state, source
 /// and the age of its copy (and why it is on its copy), and the keys due a
 /// reminder.
@@ -1060,6 +1071,8 @@ Future<int> tsmStatus(TsmContext c, TsmArgs a) async {
       final notes = [
         if (s['state'] == 'offline') 'GitHub not reachable',
         if (s['state'] == 'token_expired') 'token expired: enter a new one',
+        // protocol.md 6.8: the copy held is served, nothing is written.
+        if (s['state'] == 'rolled_back') _rolledBackNote(s['rollback']),
         if (s['source'] == 'cache' && age != null && age > tsmStaleAfter)
           'offline copy older than ${tsmStaleAfter.inDays} days',
       ];
