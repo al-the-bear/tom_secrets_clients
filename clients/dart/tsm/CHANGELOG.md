@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.29
+
+- `tsm remote enable --listen <address:port>`, `disable`, `pair`, `list`,
+  `revoke <device>`: remote admin of this machine's service by paired
+  manager apps (protocol.md 6.9). `tsm status` shows where it listens and
+  how many devices are paired; `tsm settings` knows `remoteAdmin`.
+
 ## 0.2.28
 
 - `tsm status` names a `rolled_back` store's versions (protocol.md 6.8):

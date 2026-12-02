@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/remotePairing.json",
+  "title": "remotePairing",
+  "description": "The answer to remote.pair. Endpoint: admin; direction: s2a; phase C. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "code",
+    "address",
+    "expires",
+    "identity"
+  ],
+  "properties": {
+    "op": {
+      "const": "remotePairing"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "code": {
+      "description": "The pairing code (section 9.8).",
+      "type": "string",
+      "pattern": "^[0-9]{1,3}-[a-z]+-[a-z]+$"
+    },
+    "address": {
+      "description": "Where the listener is bound (address:port).",
+      "type": "string"
+    },
+    "expires": {
+      "$ref": "common.json#/$defs/timestamp"
+    },
+    "identity": {
+      "description": "The service's identity words (section 6.1).",
+      "type": "string"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "C"
+  }
+}

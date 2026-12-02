@@ -29,6 +29,11 @@ import 'package:tom_secrets_client/tom_secrets_client.dart';
 import 'package:tom_secrets_core/tom_secrets_core.dart'
     show
         tomSecretsGenerateCertificate,
+        tomSecretsReceiveRemoteAdminPairingAt,
+        TomSecretsAdminLink,
+        TomSecretsLinkException,
+        TomSecretsLinkKey,
+        TomSecretsPqcIdentityCrypto,
         TomSecretsPairingBundle,
         TomSecretsPairingCode,
         TomSecretsPairingPeerKeys,
@@ -345,6 +350,103 @@ void main() {
     expect(r.code, 6, reason: '$r');
     expect(r.err, contains('reason store'));
   });
+
+  test(
+    'tsm remote against the real service: enable listens, pair prints a '
+    'code a manager app device pairs with, which then administers and '
+    'unlocks the service over the admin link; list, revoke, disable',
+    () async {
+      final self = tomSecretsIdentityOf(tomSecretsProcessInfo(pid)!);
+      final demo = await Demo.create(adminExecutables: [self.exe]);
+      final keychain = TomInMemorySecretStore();
+      Future<TsmRun> tsm(List<String> args) => demo.tsm(
+        args,
+        keychain: keychain,
+        executableDirectory: serviceBin,
+        password: primaryPassword,
+      );
+      addTearDown(() async {
+        await tsm(['stop']);
+        await _gone(demo);
+      });
+      expect(
+        (await tsm(['start', '--unlock', '--service', serviceExe])).code,
+        0,
+      );
+
+      var r = await tsm(['status']);
+      expect(r.text, contains('remote   off'));
+      r = await tsm(['remote', 'pair']);
+      expect(r.code, 11, reason: '$r');
+      expect(r.err, contains('remote_admin_off'));
+      r = await tsm(['remote', 'enable', '--listen', 'nowhere']);
+      expect(r.code, 2, reason: '$r');
+
+      final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final port = probe.port;
+      await probe.close();
+      final address = '127.0.0.1:$port';
+      r = await tsm(['remote', 'enable', '--listen', address]);
+      expect(r.code, 0, reason: '$r');
+      expect(r.text, contains('remote admin listens on $address'));
+      expect((await tsm(['status'])).text, contains('remote   $address  0'));
+
+      r = await tsm(['remote', 'pair', '--json']);
+      expect(r.code, 0, reason: '$r');
+      final window = (jsonDecode(r.text) as Map).cast<String, Object?>();
+      expect(window['address'], address);
+
+      final appKey = await TomSecretsLinkKey.fromSeeds(
+        tomSecretsRandomBytes(32),
+        tomSecretsRandomBytes(64),
+      );
+      final paired = await tomSecretsReceiveRemoteAdminPairingAt(
+        '127.0.0.1',
+        port,
+        code: TomSecretsPairingCode.parse(window['code']! as String),
+        device: 'desk',
+        linkKey: appKey.publicKey,
+      );
+      expect(tomSecretsIdentityWords(paired.identityKey), window['identity']);
+
+      Future<TomSecretsAdminClient> connect() async {
+        final link = await TomSecretsAdminLink.connectTo(
+          '127.0.0.1',
+          port,
+          me: appKey,
+          serviceKey: paired.linkKey,
+          device: 'desk',
+        );
+        final admin = await TomSecretsAdminClient.overChannel(
+          link,
+          link.adminKey,
+          identity: paired.identityKey,
+          crypto: const TomSecretsPqcIdentityCrypto(),
+        );
+        addTearDown(admin.close);
+        return admin;
+      }
+
+      final remote = await connect();
+      await remote.request('lock');
+      expect((await tsm(['status'])).text, contains('locked'));
+      await remote.unlock(primaryPassword);
+      expect((await remote.request('status'))['locked'], isFalse);
+
+      r = await tsm(['remote', 'list']);
+      expect(r.text, contains('remote admin on $address'));
+      expect(r.text, contains('desk  paired '));
+      r = await tsm(['remote', 'revoke', 'desk']);
+      expect(r.code, 0, reason: '$r');
+      await expectLater(connect(), throwsA(isA<TomSecretsLinkException>()));
+      r = await tsm(['remote', 'revoke', 'desk']);
+      expect(r.code, 6, reason: '$r');
+
+      r = await tsm(['remote', 'disable']);
+      expect(r.code, 0, reason: '$r');
+      expect((await tsm(['status'])).text, contains('remote   off'));
+    },
+  );
 
   test('tsm pair sets a machine up through the service\'s pairing mode, '
       'then starts and unlocks the service', () async {

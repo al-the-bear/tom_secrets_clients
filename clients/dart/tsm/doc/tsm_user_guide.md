@@ -21,6 +21,7 @@ the output; `[exit code N]` marks a command that failed.
 - [The service on a headless host](#the-service-on-a-headless-host)
 - [Approvals from the command line](#approvals-from-the-command-line)
 - [Pairing a headless host](#pairing-a-headless-host)
+- [Remote admin from the manager app](#remote-admin-from-the-manager-app)
 - [Installing the service](#installing-the-service)
 - [Keys, GitHub and the history](#keys-github-and-the-history)
 - [Integrations and the helpers](#integrations-and-the-helpers)
@@ -479,6 +480,7 @@ service  running, unlocked, lock mode b, version 0.26.2
 identity harbor-violet-cedar-lantern-maple-orbit-pebble-quill
 device   key 3f9c0a5e1b7d2468  (tsm status --device-key prints it whole)
 agent    /run/user/1000/tsm/agent.sock  (SSH_AUTH_SOCK or IdentityAgent for ssh)
+remote   off  (tsm remote enable --listen <address:port>)
 store    primary  current  file  fetched just now
 store    team  current  file  fetched just now
 ```
@@ -505,6 +507,8 @@ store    team  current  file  fetched just now
   earlier file back; the service serves the copy it holds and writes
   nothing to the store until the manager app's question is answered. A copy
   older than 7 days is flagged `offline copy older than 7 days`.
+- `remote` says where the service listens for the manager apps paired
+  with it and how many are (or `off`); see [`tsm remote`](#tsm-remote).
 - Lines starting with `expiring` name the keys a reminder is due for, with
   their expiry date (as [`tsm keys`](#tsm-keys) shows them).
 
@@ -1030,6 +1034,68 @@ tsm: this machine is set up already (/home/demo/.local/share/tom-secrets-manager
   install for that user, `tsm: no system install serves <name>: tsm install
   --system first` (exit 6); not on Windows, a usage error (exit 2).
 
+## Remote admin from the manager app
+
+A headless host's service can be administered from the manager app on your
+desktop over the network: unlocked, locked, its settings and vaults
+changed, as the app does with its own machine's service. Only a service
+running on its own offers it (`tsm start`, [`tsm install`](#tsm-install)).
+
+### `tsm remote`
+
+```text
+tsm remote enable --listen <address:port>
+tsm remote disable
+tsm remote pair [--json]
+tsm remote list [--json]
+tsm remote revoke <device>
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--listen` | With `enable`: the address and port to listen on. |
+| `--json` | Print JSON instead of lines. |
+
+- `enable --listen 10.8.0.6:47740` writes the device setting `remoteAdmin`
+  (asking for the master password, as [`tsm settings`](#tsm-settings)
+  does) and the service listens there at once, locked or not, and after
+  every restart. Name the VPN or LAN address your desktop reaches; every
+  interface (`0.0.0.0:47740`) only if you mean it. Open the port in the
+  host's firewall yourself. `disable` stops listening; the pairings stay.
+- `pair` opens a pairing window and prints the address and a one-time code,
+  valid 5 minutes for one device, and the service's words. In the app:
+  *Connect to a running service › Pair with a service…*, enter the address
+  and the code; the app then shows the same words. A wrong code closes the
+  window: run `pair` again.
+- `list` prints where the service listens and each paired device with when
+  it was paired and last connected.
+- `revoke <device>` forgets the device and ends its sessions; it can no
+  longer connect.
+
+```text
+$ tsm remote enable --listen 10.8.0.6:47740
+Master password:
+remote admin listens on 10.8.0.6:47740; open the port in the firewall for the machines the app runs on, then: tsm remote pair
+$ tsm remote pair
+In the manager app: Connect to a running service ›
+Pair with a service…, then enter
+  address  10.8.0.6:47740
+  code     7-guitar-orbit
+The code pairs one device until 2026-12-02T12:05:00.000Z.
+The app then shows this service's words:
+  harbor-violet-cedar-lantern-maple-orbit-pebble-quill
+```
+
+The app reaches the service over an encrypted link (Noise KK with
+ML-KEM-768) only a paired device completes; the master password crosses
+the network only encrypted. Programs on the host are still served only by
+its local client endpoint. Errors: `unavailable` (exit 11, reason
+`remote_admin_off`) for `pair` while remote admin is off; `not_found`
+(exit 6) for `revoke` of a device that is not paired; with `enable`, an
+address that is not `address:port` is refused before anything is sent
+(exit 2), and one the service cannot listen on exits 11 (its log says
+why).
+
 ## Installing the service
 
 The service comes with `tsm` and the manager app and runs from their
@@ -1375,7 +1441,7 @@ Master password:
 settings written
 at the next unlock: servedStores
 $ tsm settings set refreshMinute=10
-tsm: no setting "refreshMinute"; the settings are: serviceLock.mode, serviceLock.idleSeconds, serviceLock.maxUnlockedSeconds, serviceLock.lockOnSleep, appLock.mode, appLock.idleSeconds, appLock.maxUnlockedSeconds, appLock.lockOnSleep, defaultEnvironment, servedStores, refreshMinutes, offlineCache, keyExpiryWarningDays, otherKeyWarningDays, approvalTimeoutSeconds, codeTimeoutSeconds, approvalLink, keyPairAgeMonths, primaryKeyAgeMonths, vaultKeyAgeMonths, memberKeyAgeMonths
+tsm: no setting "refreshMinute"; the settings are: serviceLock.mode, serviceLock.idleSeconds, serviceLock.maxUnlockedSeconds, serviceLock.lockOnSleep, appLock.mode, appLock.idleSeconds, appLock.maxUnlockedSeconds, appLock.lockOnSleep, defaultEnvironment, servedStores, refreshMinutes, offlineCache, keyExpiryWarningDays, otherKeyWarningDays, approvalTimeoutSeconds, codeTimeoutSeconds, approvalLink, remoteAdmin, keyPairAgeMonths, primaryKeyAgeMonths, vaultKeyAgeMonths, memberKeyAgeMonths
 [exit code 2]
 ```
 

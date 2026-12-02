@@ -467,6 +467,16 @@ FRAMES = [
     ('pairedDevices', 'admin', {'op': 'pairedDevices', 'id': 48, 'devices': [
         {'device': 'bigbeast', 'platform': 'linux', 'paired': '2026-11-15T12:00:00Z',
          'pairedBy': 'mbp', 'keyIds': ['0123456789abcdef']}]}),
+    ('remote.pair', 'admin', {'op': 'remote.pair', 'id': 197}),
+    ('remotePairing', 'admin', {'op': 'remotePairing', 'id': 197, 'code': '7-guitar-orbit',
+                                'address': '10.8.0.6:47740', 'expires': '2026-12-02T12:05:00Z',
+                                'identity': 'demo words of the service'}),
+    ('remote.list', 'admin', {'op': 'remote.list', 'id': 198}),
+    ('remoteDevices', 'admin', {'op': 'remoteDevices', 'id': 198, 'listen': '10.8.0.6:47740',
+                                'address': '10.8.0.6:47740', 'devices': 1, 'paired': [
+        {'device': 'mbp', 'pairedAt': '2026-12-02T12:01:00Z',
+         'lastUsed': '2026-12-02T12:30:00Z'}]}),
+    ('remote.revoke', 'admin', {'op': 'remote.revoke', 'id': 199, 'device': 'mbp'}),
     ('subscribe', 'admin', {'op': 'subscribe', 'id': 10}),
     ('approve', 'admin', {'op': 'approve', 'id': 11, 'approvalId': 'a-17', 'decision': 'always',
                           'secret': 'ref', 'pin': 'hash'}),

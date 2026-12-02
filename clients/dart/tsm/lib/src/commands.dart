@@ -1063,6 +1063,17 @@ Future<int> tsmStatus(TsmContext c, TsmArgs a) async {
         '(SSH_AUTH_SOCK or IdentityAgent for ssh)',
       );
     }
+    // Remote admin (protocol.md 6.9): where the manager apps paired with
+    // this service reach it.
+    final remote = report['remoteAdmin'];
+    if (remote is Map) {
+      final address = remote['address'];
+      c.io.outln(
+        address == null
+            ? 'remote   off  (tsm remote enable --listen <address:port>)'
+            : 'remote   $address  ${remote['devices']} device(s) paired',
+      );
+    }
     for (final s in (report['stores'] as List? ?? const []).cast<Map>()) {
       final fetched = s['fetchedAt'] == null
           ? null
@@ -1367,16 +1378,7 @@ Future<int> tsmSettings(TsmContext c, TsmArgs a) async {
         } on FormatException catch (e) {
           throw TsmFailure.usage(e.message);
         }
-        final Map<String, Object?> answer;
-        if (admin.claimed) {
-          answer = await admin.request('settings.set', {'device': device});
-        } else {
-          answer = await admin.requestSealed(
-            'settings.set',
-            fields: {'device': device},
-            sealed: {'password': utf8.encode(await c.password())},
-          );
-        }
+        final answer = await _writeSettings(c, admin, device);
         final later = [
           for (final k in (answer['nextUnlock'] as List? ?? const [])) '$k',
         ];
@@ -1388,6 +1390,130 @@ Future<int> tsmSettings(TsmContext c, TsmArgs a) async {
       });
     default:
       throw TsmFailure.usage('settings takes get or set, not "$action"');
+  }
+}
+
+/// `settings.set` of [device]: behind the master password, unless this
+/// connection claimed the service with it.
+Future<Map<String, Object?>> _writeSettings(
+  TsmContext c,
+  TomSecretsAdminClient admin,
+  Map<String, Object?> device,
+) async {
+  if (admin.claimed) {
+    return admin.request('settings.set', {'device': device});
+  }
+  return admin.requestSealed(
+    'settings.set',
+    fields: {'device': device},
+    sealed: {'password': utf8.encode(await c.password())},
+  );
+}
+
+/// `tsm remote enable|disable|pair|list|revoke`: remote admin (protocol.md
+/// 6.9). `enable --listen <address:port>` and `disable` write the device
+/// setting `remoteAdmin`; `pair` opens a window and prints the address and
+/// the one-time code the manager app pairs with; `list` the devices
+/// paired; `revoke <device>` forgets one and ends its sessions.
+Future<int> tsmRemote(TsmContext c, TsmArgs a) async {
+  final action = a.positionalAt(0, 'enable, disable, pair, list or revoke');
+  switch (action) {
+    case 'enable' || 'disable':
+      final String? listen;
+      if (action == 'enable') {
+        listen = a.option('listen');
+        if (listen == null) {
+          throw TsmFailure.usage('remote enable takes --listen <address:port>');
+        }
+        final problem = tomSecretsRemoteAdminProblem(listen);
+        if (problem != null) throw TsmFailure.usage(problem);
+      } else {
+        listen = null;
+      }
+      return _withAdmin(c, (admin) async {
+        final report = await admin.request('settings.get');
+        final device = {
+          ...(report['device'] as Map? ?? const {}).cast<String, Object?>(),
+          tomSecretsRemoteAdminSetting: listen,
+        }..removeWhere((_, v) => v == null);
+        await _writeSettings(c, admin, device);
+        final status = await admin.request('status');
+        final remote = (status['remoteAdmin'] as Map? ?? const {});
+        if (listen == null) {
+          c.io.outln('remote admin off');
+        } else if (remote['address'] == null) {
+          c.io.outln(
+            'remoteAdmin is $listen, but the service could not listen there '
+            '(its log says why)',
+          );
+          return TsmExit.of('unavailable');
+        } else {
+          c.io.outln(
+            'remote admin listens on ${remote['address']}; open the port in '
+            'the firewall for the machines the app runs on, then: tsm remote '
+            'pair',
+          );
+        }
+        return TsmExit.ok;
+      });
+    case 'pair':
+      return _withAdmin(c, (admin) async {
+        final w = await admin.request('remote.pair');
+        if (a.flag('json')) {
+          _json(c, {
+            for (final k in ['address', 'code', 'expires', 'identity']) k: w[k],
+          });
+          return TsmExit.ok;
+        }
+        c.io.outln('In the manager app: Connect to a running service ›');
+        c.io.outln('Pair with a service…, then enter');
+        c.io.outln('  address  ${w['address']}');
+        c.io.outln('  code     ${w['code']}');
+        c.io.outln('The code pairs one device until ${w['expires']}.');
+        c.io.outln('The app then shows this service\'s words:');
+        c.io.outln('  ${w['identity']}');
+        return TsmExit.ok;
+      });
+    case 'list':
+      return _withAdmin(c, (admin) async {
+        final list = await admin.request('remote.list');
+        final paired = [
+          for (final d in (list['paired'] as List? ?? const []))
+            (d as Map).cast<String, Object?>(),
+        ];
+        if (a.flag('json')) {
+          _json(c, {
+            'listen': list['listen'],
+            'address': list['address'],
+            'paired': paired,
+          });
+          return TsmExit.ok;
+        }
+        c.io.outln(
+          list['address'] == null
+              ? 'remote admin off'
+              : 'remote admin on ${list['address']}',
+        );
+        if (paired.isEmpty) c.io.outln('no device paired');
+        for (final d in paired) {
+          c.io.outln(
+            '${d['device']}  paired ${d['pairedAt']}'
+            '${d['lastUsed'] == null ? '' : '  last used ${d['lastUsed']}'}',
+          );
+        }
+        return TsmExit.ok;
+      });
+    case 'revoke':
+      final device = a.positionalAt(1, 'the device');
+      return _withAdmin(c, (admin) async {
+        await admin.request('remote.revoke', {'device': device});
+        c.io.outln('$device revoked: it can no longer administer this service');
+        return TsmExit.ok;
+      });
+    default:
+      throw TsmFailure.usage(
+        'remote takes enable, disable, pair, list or revoke, not "$action"',
+      );
   }
 }
 

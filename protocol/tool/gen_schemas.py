@@ -412,6 +412,9 @@ message('statusReport', 'admin', 's2a', 'A', 'The answer to status.',
                        'device': STR, 'role': {'enum': ['host', 'approver']},
                        'state': {'enum': ['connected', 'waiting', 'connecting', 'unreachable']},
                        'via': {'enum': ['address', 'relay']}, 'reason': STR}}},
+        remoteAdmin={'description': 'Remote admin of a standalone service (section 6.9).',
+                     'type': 'object', 'required': ['devices'],
+                     'properties': {'listen': STR, 'address': STR, 'devices': INT0}},
         agent=AGENT_ENDPOINT,
         github={'description': '[B] The GitHub App sign-in (section 6.3 github.app).',
                 'type': 'object', 'required': ['state'],
@@ -854,6 +857,25 @@ message('link.settings.set', 'admin', 'a2s', 'C', 'Write a paired host\'s device
         'over its approval link (the manager app only).', ['id', 'host', 'device'],
         id=ref('id'), host=STR,
         device={'description': 'The whole device settings (section 6.3).', 'type': 'object'})
+message('remote.pair', 'admin', 'a2s', 'C', 'Open a remote admin pairing window '
+        '(section 6.9).', ['id'], id=ref('id'))
+message('remotePairing', 'admin', 's2a', 'C', 'The answer to remote.pair.',
+        ['id', 'code', 'address', 'expires', 'identity'], id=ref('id'),
+        code={'description': 'The pairing code (section 9.8).',
+              'type': 'string', 'pattern': r'^[0-9]{1,3}-[a-z]+-[a-z]+$'},
+        address={'description': 'Where the listener is bound (address:port).', **STR},
+        expires=ref('timestamp'),
+        identity={'description': 'The service\'s identity words (section 6.1).', **STR})
+message('remote.list', 'admin', 'a2s', 'C', 'The devices paired for remote admin '
+        '(section 6.9).', ['id'], id=ref('id'))
+message('remoteDevices', 'admin', 's2a', 'C', 'The answer to remote.list.',
+        ['id', 'devices', 'paired'], id=ref('id'), listen=STR, address=STR, devices=INT0,
+        paired={'type': 'array', 'items': {
+            'type': 'object', 'required': ['device', 'pairedAt'],
+            'properties': {'device': STR, 'pairedAt': ref('timestamp'),
+                           'lastUsed': ref('timestamp')}}})
+message('remote.revoke', 'admin', 'a2s', 'C', 'Forget a remote admin device and end its '
+        'sessions (section 6.9).', ['id', 'device'], id=ref('id'), device=STR)
 message('audit.query', 'admin', 'a2s', 'A', 'Read the audit log.', ['id', 'from', 'to'],
         id=ref('id'), **{'from': ref('timestamp')}, to=ref('timestamp'), subject=STR,
         ref=ref('reference'))

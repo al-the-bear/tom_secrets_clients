@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.28';
+const String tsmVersion = '0.2.29';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -548,6 +548,28 @@ final ToolDefinition tsmTool = ToolDefinition(
       ],
     ),
     _command(
+      'remote',
+      'Remote admin of this service by paired manager apps: remote enable '
+          '--listen <address:port>, remote disable, remote pair (prints the '
+          'address and a one-time code), remote list, remote revoke <device>.',
+      options: const [
+        OptionDefinition.option(
+          name: 'listen',
+          description:
+              'With enable: the address and port to listen on (every '
+              'interface only as written, e.g. 0.0.0.0:47740).',
+          valueName: 'address:port',
+        ),
+        _json,
+      ],
+      examples: const [
+        'tsm remote enable --listen 10.8.0.6:47740',
+        'tsm remote pair',
+        'tsm remote list',
+        'tsm remote revoke mbp',
+      ],
+    ),
+    _command(
       'compact',
       'Cut the history of a vault repository now: compact <owner/name>.',
     ),
@@ -599,6 +621,7 @@ const Map<String, _Command> _commands = {
   'allow': tsmAllow,
   'audit': tsmAudit,
   'settings': tsmSettings,
+  'remote': tsmRemote,
   'compact': tsmCompact,
   'login': tsmLogin,
   'logout': tsmLogout,

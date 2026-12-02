@@ -257,6 +257,25 @@
         }
       }
     },
+    "remoteAdmin": {
+      "description": "Remote admin of a standalone service (section 6.9).",
+      "type": "object",
+      "required": [
+        "devices"
+      ],
+      "properties": {
+        "listen": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "devices": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
     "agent": {
       "description": "[B] The ssh-agent endpoint while it runs (section 7.6).",
       "type": "object",

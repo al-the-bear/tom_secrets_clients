@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/remoteDevices.json",
+  "title": "remoteDevices",
+  "description": "The answer to remote.list. Endpoint: admin; direction: s2a; phase C. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "devices",
+    "paired"
+  ],
+  "properties": {
+    "op": {
+      "const": "remoteDevices"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "listen": {
+      "type": "string"
+    },
+    "address": {
+      "type": "string"
+    },
+    "devices": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "paired": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "device",
+          "pairedAt"
+        ],
+        "properties": {
+          "device": {
+            "type": "string"
+          },
+          "pairedAt": {
+            "$ref": "common.json#/$defs/timestamp"
+          },
+          "lastUsed": {
+            "$ref": "common.json#/$defs/timestamp"
+          }
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "C"
+  }
+}
