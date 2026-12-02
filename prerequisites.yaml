@@ -1,0 +1,50 @@
+# What the Tom Secrets Manager's clients need beyond Dart: the toolchain of each client and of its conformance
+# runner (conformance/tool/run_all.sh; a runner without its toolchain is NOT MEASURED, with --strict red).
+# No secrets.
+# Format: _agent_guidelines/prerequisites_yaml.md (root guidelines); schema: the Tom AI extension's
+# prerequisites.schema.json.
+formatVersion: 1
+sections:
+  - id: conformance
+    title: The clients and the conformance suite
+    description: >-
+      The suite's fake service is Dart; its checks need Python with jsonschema and referencing; each client
+      (TypeScript / JavaScript, Python, Go, Rust, Java, C, C++) is built and run with its own toolchain.
+    secrets: []
+    tools:
+      - id: python3
+        title: Python 3.9 or later with jsonschema and referencing
+        command: python3
+        description: The suite's schema checks and the Python client (clients/python) and its runner.
+        obtain: macOS ships python3 with the Xcode command line tools; then `python3 -m pip install jsonschema referencing`.
+        check: python3 -c 'import jsonschema, referencing'
+      - id: node
+        title: Node.js 18 or later (with npm)
+        command: node
+        required: false
+        description: The TypeScript / JavaScript client (clients/typescript, `npm ci` and its build) and its runners.
+        obtain: Install nvm, then `nvm install 22`; or https://nodejs.org.
+      - id: go
+        title: Go
+        command: go
+        required: false
+        description: The Go client (`go vet`, `go build` in clients/go) and its runner.
+        obtain: https://go.dev/dl/ or the distribution's golang package.
+      - id: cargo
+        title: Rust (cargo)
+        command: cargo
+        required: false
+        description: The Rust client (clients/rust) and its runner.
+        obtain: https://rustup.rs
+      - id: java
+        title: A JDK 16 or later
+        command: javac
+        required: false
+        description: The Java client and its runner.
+        obtain: "`brew install openjdk`, or any JDK 16+ distribution."
+      - id: cmake
+        title: CMake 3.16 or later with a C99 / C++17 compiler
+        command: cmake
+        required: false
+        description: The C client (clients/c) and the header-only C++ client (clients/cpp) with their runners.
+        obtain: "`brew install cmake` plus the Xcode command line tools; elsewhere the distribution's cmake and a C/C++ compiler."
