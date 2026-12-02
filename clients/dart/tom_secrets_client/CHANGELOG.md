@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.35
+
+- Remote admin (protocol.md 6.9): the device setting `remoteAdmin`
+  (`tomSecretsRemoteAdminSetting`, in `tomSecretsSettingKeys`), its check
+  `tomSecretsRemoteAdminProblem`, `tomSecretsSplitAddress` and the pairing
+  window's length `tomSecretsRemoteAdminPairWindow`.
+
 ## 0.2.34
 
 - The byte channels are `TomSecretsSocketByteChannel` and

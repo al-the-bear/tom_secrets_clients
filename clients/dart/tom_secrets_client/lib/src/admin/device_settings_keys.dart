@@ -221,6 +221,13 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     optional: true,
   ),
   TomSecretsSettingKey(
+    'remoteAdmin',
+    TomSecretsSettingType.text,
+    'address:port a standalone service listens on for paired remote '
+        'admins (at once)',
+    optional: true,
+  ),
+  TomSecretsSettingKey(
     'keyPairAgeMonths',
     TomSecretsSettingType.integer,
     'months before this device\'s key pairs are due',
