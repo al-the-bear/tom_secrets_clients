@@ -1574,7 +1574,7 @@ service when it can still reach it.
 
 ### 7.1 The identity
 
-The service measures each connecting process once, when the connection is
+The service measures each connecting process when the connection is
 accepted, and never trusts what a client says about itself: the peer's PID
 (`SO_PEERCRED` on Linux, `LOCAL_PEERPID` on macOS, the owner of the
 localhost TCP connection on Windows), then its executable, arguments,
@@ -1586,7 +1586,18 @@ administrator cannot set to the user's SID. A process of another OS user is
 refused (`denied`, reason `other_user`), and so is one that cannot be
 measured or changed under the measurement (`unidentifiable`): the service
 answers the refusal and closes the connection once the client's first frame
-has come. The **identity**
+has come.
+
+The measurement is pinned to the connection, and checked when it is taken
+and again before every request is served: every process holding the
+client's end of the connection must be the program measured (Linux, macOS),
+the connector must not have exec'd since (macOS, its audit token's pid
+version), the connection's owning process must stay the same (Windows). A
+connection that fails it is answered `denied` with reason `unidentifiable`
+and closed, so a process cannot connect and then become a program that holds
+a grant while a sibling holding the socket drives it. A client therefore
+keeps its connection to itself: closed on exec, not inherited by the
+processes it starts (decision 63). The **identity**
 object shown, matched and audited is:
 
 | Member | Content |
@@ -2684,3 +2695,12 @@ part-service) leaves these open; this document fixes them:
     unlock under a key derived from its identity key, so it has that key's
     protection on every platform. Pairing and the link share one port, the
     first frame telling them apart, and only a standalone service listens.
+63. A connection's measured identity is pinned to the connection, not only
+    taken at accept (7.1): `exec` keeps a PID, so a process could be measured
+    as the program it became while a sibling holding the socket drives it.
+    The service checks before every request that every process holding the
+    client's end is the program measured; on macOS the connector's pid
+    version must also stand, on Windows (no `exec`) the owning process. The
+    holders are compared, not only the connector, because the attacker's
+    code is the sibling; the check is repeated per request because a holder
+    may change while the connection lives.

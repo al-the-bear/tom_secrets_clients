@@ -168,6 +168,10 @@ long long tsm_process_uid(void);
 /* 0 on success. */
 int tsm_socket_connect_unix(const char *path, tsm_socket *out);
 int tsm_socket_connect_localhost(int port, int timeout_ms, tsm_socket *out);
+/* Whether [s] stays with this process: not inherited by a child (Windows)
+ * and closed on exec (POSIX), so the program the service measured is the
+ * only one that holds the connection (protocol.md 3.3). */
+int tsm_socket_is_private(tsm_socket s);
 int tsm_socket_send_all(tsm_socket s, const unsigned char *data, size_t len);
 /* Bytes read, 0 at the end, -1 on an error. */
 long tsm_socket_recv(tsm_socket s, unsigned char *buffer, size_t size);

@@ -4,7 +4,7 @@
 # The C++ client of the Tom Secrets Manager: the header-only library tsm::cpp
 # (tsm/tsm.hpp, C++17) over the C client tsm::tsm, and its tests (ctest).
 cmake_minimum_required(VERSION 3.16)
-project(tom_secrets_client_cpp VERSION 0.2.1 LANGUAGES C CXX)
+project(tom_secrets_client_cpp VERSION 0.2.2 LANGUAGES C CXX)
 
 option(TSM_WERROR "Treat warnings as errors" OFF)
 option(TSM_CPP_BUILD_TESTS "Build the C++ client's tests" ${PROJECT_IS_TOP_LEVEL})

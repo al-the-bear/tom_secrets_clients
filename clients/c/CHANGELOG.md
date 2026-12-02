@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.2
+
+- The connection to the service stays with the program that opened it:
+  closed on exec on Linux and macOS (`FD_CLOEXEC`), not inherited by a
+  child on Windows (`HANDLE_FLAG_INHERIT` cleared). The service serves a
+  connection only while every process holding it is the program it
+  measured (protocol.md 3.3), so a program that runs others keeps its
+  grants.
+
 ## 0.3.1
 
 - Who answers on Windows: the account `NT SERVICE\TomSecrets-<user SID>`

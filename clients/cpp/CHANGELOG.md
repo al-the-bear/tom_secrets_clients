@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2
+
+- Over the C client 0.3.2: the connection is closed on exec (Linux,
+  macOS) and not inherited by a child (Windows).
+
 ## 0.2.1
 
 - Over the C client 0.3.1: on Windows the account of the user's

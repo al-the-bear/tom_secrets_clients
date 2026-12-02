@@ -41,7 +41,7 @@ or fetch a release by its tag (CMake 3.18 or later):
 include(FetchContent)
 FetchContent_Declare(tsm
   GIT_REPOSITORY https://github.com/al-the-bear/tom_secrets_clients.git
-  GIT_TAG clients/c/v0.3.1
+  GIT_TAG clients/c/v0.3.2
   SOURCE_SUBDIR clients/c)
 FetchContent_MakeAvailable(tsm)
 target_link_libraries(my_program PRIVATE tsm::tsm)
@@ -326,7 +326,7 @@ deep in the file system, with a build folder below it, can exceed that
 
 ## Status
 
-Version 0.3.1, protocol version 1 with the features `binary`, `getFile`
+Version 0.3.2, protocol version 1 with the features `binary`, `getFile`
 and `passkey`; it checks who answers before it sends anything.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames), the

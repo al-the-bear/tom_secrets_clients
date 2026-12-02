@@ -1168,6 +1168,8 @@ static void test_trust(void) {
     /* The peer of a connection to the socket this test serves is this
      * user. */
     CHECK(tsm_socket_connect_unix(s->path, &sock) == 0, "connect");
+    /* Closed on exec: a program this one execs does not get it. */
+    CHECK(tsm_socket_is_private(sock), "the connection is closed on exec");
     CHECK(tsm_socket_peer_uid(sock) == (long long)getuid(), "peer uid %lld", tsm_socket_peer_uid(sock));
     CHECK(tsm_check_client_peer(sock, 0) == TSM_OK, "peer check: %s", tsm_last_error(NULL)->message);
     tsm_socket_close(sock);
@@ -1198,6 +1200,28 @@ static void test_trust(void) {
 }
 #endif
 
+#ifdef _WIN32
+/* Windows: a connection to the service is not inherited by a child. */
+static void test_private_socket(void) {
+    SOCKET listener;
+    struct sockaddr_in a;
+    int len = sizeof a;
+    tsm_socket sock;
+    WSADATA wsa;
+    WSAStartup(MAKEWORD(2, 2), &wsa);
+    listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    memset(&a, 0, sizeof a);
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    CHECK(bind(listener, (struct sockaddr *)&a, sizeof a) == 0 && listen(listener, 1) == 0, "listen");
+    getsockname(listener, (struct sockaddr *)&a, &len);
+    CHECK(tsm_socket_connect_localhost(ntohs(a.sin_port), 2000, &sock) == 0, "connect");
+    CHECK(tsm_socket_is_private(sock), "the connection is not inherited");
+    tsm_socket_close(sock);
+    closesocket(listener);
+}
+#endif
+
 int main(void) {
     test_references();
     test_discovery();
@@ -1206,6 +1230,9 @@ int main(void) {
     test_algorithms();
     test_values();
     test_trust_facts();
+#ifdef _WIN32
+    test_private_socket();
+#endif
 #ifndef _WIN32
     test_client();
     test_passkeys();

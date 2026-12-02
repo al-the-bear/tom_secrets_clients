@@ -23,6 +23,7 @@
 #include <ws2tcpip.h>
 #else
 #include <errno.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -121,6 +122,11 @@ int tsm_socket_connect_localhost(int port, int timeout_ms, tsm_socket *out) {
     if (s == INVALID_SOCKET) {
         return -1;
     }
+    /* A child this program starts does not get the connection. */
+    if (!SetHandleInformation((HANDLE)s, HANDLE_FLAG_INHERIT, 0)) {
+        closesocket(s);
+        return -1;
+    }
     memset(&a, 0, sizeof a);
     a.sin_family = AF_INET;
     a.sin_port = htons((u_short)port);
@@ -143,6 +149,11 @@ int tsm_socket_connect_localhost(int port, int timeout_ms, tsm_socket *out) {
     ioctlsocket(s, FIONBIO, &blocking);
     *out = s;
     return 0;
+}
+
+int tsm_socket_is_private(tsm_socket s) {
+    DWORD flags = 0;
+    return GetHandleInformation((HANDLE)s, &flags) && !(flags & HANDLE_FLAG_INHERIT);
 }
 
 int tsm_socket_send_all(tsm_socket s, const unsigned char *data, size_t len) {
@@ -241,6 +252,11 @@ void tsm_sleep_ms(long long ms) {
 
 long long tsm_process_uid(void) { return (long long)getuid(); }
 
+int tsm_socket_is_private(tsm_socket s) {
+    int flags = fcntl(s, F_GETFD);
+    return flags >= 0 && (flags & FD_CLOEXEC);
+}
+
 int tsm_socket_connect_unix(const char *path, tsm_socket *out) {
     struct sockaddr_un a;
     int s;
@@ -249,6 +265,11 @@ int tsm_socket_connect_unix(const char *path, tsm_socket *out) {
     }
     s = socket(AF_UNIX, SOCK_STREAM, 0);
     if (s < 0) {
+        return -1;
+    }
+    /* A program this one execs does not get the connection. */
+    if (fcntl(s, F_SETFD, FD_CLOEXEC) != 0) {
+        close(s);
         return -1;
     }
 #ifdef SO_NOSIGPIPE

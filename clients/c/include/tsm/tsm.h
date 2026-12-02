@@ -39,7 +39,7 @@ typedef struct tsm_client tsm_client;
 /* The protocol version this library speaks. */
 #define TSM_PROTOCOL_VERSION 1
 /* This library's version, sent in hello. */
-#define TSM_CLIENT_VERSION "0.3.1"
+#define TSM_CLIENT_VERSION "0.3.2"
 /* The most references one tsm_get_many carries. */
 #define TSM_MAX_GET_MANY 256
 /* The field a reference without #field names. */
