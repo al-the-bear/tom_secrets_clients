@@ -255,6 +255,12 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     min: 1,
     max: 120,
   ),
+  TomSecretsSettingKey(
+    'browserDevelopmentExtension',
+    TomSecretsSettingType.boolean,
+    'a development build admits the browser extension\'s development '
+        'build, whose key is public (a release build never does)',
+  ),
 ];
 
 /// The setting [key], or null.

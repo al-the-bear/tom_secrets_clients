@@ -51,17 +51,153 @@ const String tomSecretsChromiumDevelopmentKey =
 const String tomSecretsChromiumDevelopmentId =
     'lcejninmlbnhfnpedlgjjfeelhbgmach';
 
-/// The Chromium extension ids the host serves and the manifests allow: the
-/// development build's; the Chrome Web Store's and Edge Add-ons' ids join
-/// when the extension is published there (part-browser, Publishing).
-const List<String> tomSecretsChromiumExtensionIds = [
-  tomSecretsChromiumDevelopmentId,
+/// Whether this program is a development build: compiled with
+/// `-Dtsm.development=true` (`dart compile exe`, `flutter build
+/// --dart-define`). Only a development build may admit
+/// [tomSecretsChromiumDevelopmentId], whose key is public; a release build
+/// (`tom_secrets_build/ci.sh :release`) never does.
+const bool tomSecretsDevelopmentBuild = bool.fromEnvironment('tsm.development');
+
+/// The Chromium extension ids of the published extension (the Chrome Web
+/// Store's and Edge Add-ons'), which every build admits; they join when the
+/// extension is published there (part-browser, Publishing). Each is fixed by
+/// a private key only the store holds.
+const List<String> tomSecretsChromiumStoreExtensionIds = [];
+
+/// The Chromium extension ids admitted: the store ids, and the development
+/// build's id only when [development] (a development build whose user turned
+/// on the development extension, device setting
+/// `browserDevelopmentExtension`).
+List<String> tomSecretsChromiumExtensionIdsFor({required bool development}) => [
+  ...tomSecretsChromiumStoreExtensionIds,
+  if (development) tomSecretsChromiumDevelopmentId,
 ];
 
-/// The origins of [tomSecretsChromiumExtensionIds] (`allowed_origins`).
-List<String> get tomSecretsChromiumExtensionOrigins => [
-  for (final id in tomSecretsChromiumExtensionIds) 'chrome-extension://$id/',
+/// The origins of [tomSecretsChromiumExtensionIdsFor] (`allowed_origins`).
+List<String> tomSecretsChromiumExtensionOriginsFor({
+  required bool development,
+}) => [
+  for (final id in tomSecretsChromiumExtensionIdsFor(development: development))
+    'chrome-extension://$id/',
 ];
+
+/// The bundle id of the macOS app's Safari Web Extension
+/// (`tom_secrets_app/macos/TomSecretsSafari`), signed with the app.
+const String tomSecretsSafariExtensionId = 'com.althebear.tomSecretsApp.safari';
+
+/// The browser family of an extension.
+enum TomSecretsBrowserFamily {
+  /// Chrome, Chromium, Edge, Brave and the other Chromium browsers.
+  chromium('a Chromium browser'),
+
+  /// Firefox.
+  firefox('Firefox'),
+
+  /// Safari, through the macOS app's Safari Web Extension.
+  safari('Safari');
+
+  const TomSecretsBrowserFamily(this.label);
+
+  /// For the user.
+  final String label;
+}
+
+/// The browser extension that started the browser host, as the browser
+/// named it in the host's command line (part-browser, "The caller's
+/// origin"): Chromium browsers pass the extension's origin
+/// (`chrome-extension://<id>/`, on Windows a `--parent-window=` follows);
+/// Firefox passes the manifest's path and the extension's id; the macOS
+/// app's Safari handler passes `safari-web-extension://<bundle id>`. The
+/// host and the service both read it, the service from the arguments it
+/// measured of the host's process.
+final class TomSecretsBrowserExtension {
+  /// The extension [id] of [family].
+  const TomSecretsBrowserExtension(this.family, this.id);
+
+  /// From the host's command-line [arguments] (without the executable), or
+  /// null when they name no extension.
+  static TomSecretsBrowserExtension? fromArguments(List<String> arguments) {
+    String trim(String s) => s.replaceAll(RegExp(r'/+$'), '');
+    for (final a in arguments) {
+      if (a.startsWith(_chromiumScheme)) {
+        final id = trim(a.substring(_chromiumScheme.length));
+        return id.isEmpty
+            ? null
+            : TomSecretsBrowserExtension(TomSecretsBrowserFamily.chromium, id);
+      }
+      if (a.startsWith(_safariScheme)) {
+        final id = trim(a.substring(_safariScheme.length));
+        return id.isEmpty
+            ? null
+            : TomSecretsBrowserExtension(TomSecretsBrowserFamily.safari, id);
+      }
+    }
+    // Firefox: <manifest path> <extension id>.
+    if (arguments.length >= 2 &&
+        arguments[0].endsWith('.json') &&
+        arguments[1].isNotEmpty &&
+        !arguments[1].contains(RegExp(r'\s'))) {
+      return TomSecretsBrowserExtension(
+        TomSecretsBrowserFamily.firefox,
+        arguments[1],
+      );
+    }
+    return null;
+  }
+
+  /// From [canonical] as written in a grant, or null.
+  static TomSecretsBrowserExtension? parse(String canonical) {
+    final colon = canonical.indexOf(':');
+    if (colon <= 0 || colon == canonical.length - 1) return null;
+    final family = TomSecretsBrowserFamily.values
+        .where((f) => f.name == canonical.substring(0, colon))
+        .firstOrNull;
+    final id = canonical.substring(colon + 1);
+    if (family == null || id.contains(RegExp(r'\s'))) return null;
+    return TomSecretsBrowserExtension(family, id);
+  }
+
+  static const _chromiumScheme = 'chrome-extension://';
+  static const _safariScheme = 'safari-web-extension://';
+
+  /// The browser family.
+  final TomSecretsBrowserFamily family;
+
+  /// The extension's id.
+  final String id;
+
+  /// `<family>:<id>` (`chromium:lcej…`, `firefox:tom-secrets@…`), as a
+  /// browser grant names it (`exe-from-extension`).
+  String get canonical => '${family.name}:$id';
+
+  /// Whether it is the Chromium development build (its key is public).
+  bool get isDevelopment =>
+      family == TomSecretsBrowserFamily.chromium &&
+      id == tomSecretsChromiumDevelopmentId;
+
+  /// Whether it is one of the product's extensions to admit: the published
+  /// Chromium ids, the Firefox id, the Safari extension's bundle id, and the
+  /// development build's id only when [development].
+  bool admitted({required bool development}) => switch (family) {
+    TomSecretsBrowserFamily.chromium => tomSecretsChromiumExtensionIdsFor(
+      development: development,
+    ).contains(id),
+    TomSecretsBrowserFamily.firefox => id == tomSecretsFirefoxExtensionId,
+    TomSecretsBrowserFamily.safari => id == tomSecretsSafariExtensionId,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is TomSecretsBrowserExtension &&
+      other.family == family &&
+      other.id == id;
+
+  @override
+  int get hashCode => Object.hash(family, id);
+
+  @override
+  String toString() => canonical;
+}
 
 /// A browser the host can be installed for.
 enum TomSecretsBrowser {
@@ -198,6 +334,7 @@ final class TomSecretsBrowserHosts {
   TomSecretsBrowserHosts({
     required this.home,
     required this.hostExecutable,
+    this.developmentExtension = false,
     String? operatingSystem,
     Map<String, String>? environment,
     TomSecretsRegistry? registry,
@@ -210,6 +347,11 @@ final class TomSecretsBrowserHosts {
 
   /// The host's executable, as the manifests name it.
   final String hostExecutable;
+
+  /// Whether the Chromium manifests allow the development build's extension
+  /// too: only a development build whose user turned it on
+  /// (`browserDevelopmentExtension`).
+  final bool developmentExtension;
 
   /// `macos`, `linux` or `windows`.
   final String operatingSystem;
@@ -339,7 +481,9 @@ final class TomSecretsBrowserHosts {
     if (b.isFirefox)
       'allowed_extensions': [tomSecretsFirefoxExtensionId]
     else
-      'allowed_origins': tomSecretsChromiumExtensionOrigins,
+      'allowed_origins': tomSecretsChromiumExtensionOriginsFor(
+        development: developmentExtension,
+      ),
   };
 
   /// Why [b] is only a sandboxed install on Linux (a Flatpak or a Snap)

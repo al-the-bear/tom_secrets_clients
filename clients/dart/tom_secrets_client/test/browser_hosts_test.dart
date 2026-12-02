@@ -60,9 +60,84 @@ void main() {
         'a'.codeUnitAt(0) + int.parse(String.fromCharCode(c), radix: 16),
     ]);
     expect(id, tomSecretsChromiumDevelopmentId);
-    expect(tomSecretsChromiumExtensionOrigins, [
+  });
+
+  test('a release build admits the published ids only; the development id '
+      'only in a development build that turned it on', () {
+    // `dart test` compiles without -Dtsm.development=true: a release build.
+    expect(tomSecretsDevelopmentBuild, isFalse);
+    expect(
+      tomSecretsChromiumExtensionIdsFor(development: false),
+      isNot(contains(tomSecretsChromiumDevelopmentId)),
+    );
+    expect(
+      tomSecretsChromiumExtensionIdsFor(development: false),
+      tomSecretsChromiumStoreExtensionIds,
+    );
+    expect(tomSecretsChromiumExtensionOriginsFor(development: true), [
+      for (final id in tomSecretsChromiumStoreExtensionIds)
+        'chrome-extension://$id/',
       'chrome-extension://$tomSecretsChromiumDevelopmentId/',
     ]);
+    const dev = TomSecretsBrowserExtension(
+      TomSecretsBrowserFamily.chromium,
+      tomSecretsChromiumDevelopmentId,
+    );
+    expect(dev.isDevelopment, isTrue);
+    expect(dev.admitted(development: false), isFalse);
+    expect(dev.admitted(development: true), isTrue);
+    // Any other unpacked extension: never.
+    const other = TomSecretsBrowserExtension(
+      TomSecretsBrowserFamily.chromium,
+      'abcdefghijklmnopabcdefghijklmnop',
+    );
+    expect(other.admitted(development: true), isFalse);
+    const firefox = TomSecretsBrowserExtension(
+      TomSecretsBrowserFamily.firefox,
+      tomSecretsFirefoxExtensionId,
+    );
+    expect(firefox.admitted(development: false), isTrue);
+    expect(
+      const TomSecretsBrowserExtension(
+        TomSecretsBrowserFamily.firefox,
+        'other@example.com',
+      ).admitted(development: true),
+      isFalse,
+    );
+    expect(
+      const TomSecretsBrowserExtension(
+        TomSecretsBrowserFamily.safari,
+        tomSecretsSafariExtensionId,
+      ).admitted(development: false),
+      isTrue,
+    );
+  });
+
+  test('the calling extension from the host\'s arguments', () {
+    final chromium = TomSecretsBrowserExtension.fromArguments([
+      'chrome-extension://$tomSecretsChromiumDevelopmentId/',
+      '--parent-window=0',
+    ])!;
+    expect(chromium.family, TomSecretsBrowserFamily.chromium);
+    expect(chromium.id, tomSecretsChromiumDevelopmentId);
+    expect(chromium.canonical, 'chromium:$tomSecretsChromiumDevelopmentId');
+    final firefox = TomSecretsBrowserExtension.fromArguments([
+      '/home/demo/.mozilla/native-messaging-hosts/net.tom.secrets.json',
+      tomSecretsFirefoxExtensionId,
+    ])!;
+    expect(firefox.canonical, 'firefox:$tomSecretsFirefoxExtensionId');
+    final safari = TomSecretsBrowserExtension.fromArguments([
+      'safari-web-extension://$tomSecretsSafariExtensionId',
+    ])!;
+    expect(safari.family, TomSecretsBrowserFamily.safari);
+    expect(TomSecretsBrowserExtension.fromArguments(const []), isNull);
+    expect(
+      TomSecretsBrowserExtension.fromArguments(['chrome-extension://']),
+      isNull,
+    );
+    expect(TomSecretsBrowserExtension.parse(chromium.canonical), chromium);
+    expect(TomSecretsBrowserExtension.parse('edge:x'), isNull);
+    expect(TomSecretsBrowserExtension.parse('chromium:'), isNull);
   });
 
   test('the folders per browser and OS', () {
@@ -121,8 +196,24 @@ void main() {
       'description': 'Tom Secrets Manager',
       'path': '/app/tsm/bin/tsm-browser-host',
       'type': 'stdio',
-      'allowed_origins': tomSecretsChromiumExtensionOrigins,
+      'allowed_origins': tomSecretsChromiumExtensionOriginsFor(
+        development: false,
+      ),
     });
+    expect(
+      h.manifest(TomSecretsBrowser.chrome)['allowed_origins'],
+      isNot(contains('chrome-extension://$tomSecretsChromiumDevelopmentId/')),
+    );
+    final dev = TomSecretsBrowserHosts(
+      home: home.path,
+      hostExecutable: '/app/tsm/bin/tsm-browser-host',
+      operatingSystem: 'macos',
+      developmentExtension: true,
+    );
+    expect(
+      dev.manifest(TomSecretsBrowser.chrome)['allowed_origins'],
+      contains('chrome-extension://$tomSecretsChromiumDevelopmentId/'),
+    );
     expect(h.manifest(TomSecretsBrowser.firefox)['allowed_extensions'], [
       tomSecretsFirefoxExtensionId,
     ]);

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.36
+
+- The browser extensions admitted (tsm_vuln3, protocol.md 5.5): a release
+  build admits only the published Chromium ids
+  (`tomSecretsChromiumStoreExtensionIds`), the Firefox id and the Safari
+  extension; the development id, whose key is public, only a development
+  build (`tomSecretsDevelopmentBuild`, compiled with
+  `-Dtsm.development=true`) whose user turned on the device setting
+  `browserDevelopmentExtension` (in `tomSecretsSettingKeys`).
+  `tomSecretsChromiumExtensionIdsFor`, `tomSecretsChromiumExtensionOriginsFor`
+  and `TomSecretsBrowserHosts.developmentExtension` replace
+  `tomSecretsChromiumExtensionIds` and `tomSecretsChromiumExtensionOrigins`.
+- `TomSecretsBrowserExtension`: the calling extension read from the browser
+  host's arguments, its canonical form `<family>:<id>` for the browser
+  grants (`exe-from-extension`), and `admitted`.
+  `TomSecretsBrowserFamily` and `tomSecretsSafariExtensionId` moved here
+  from `tom_secrets_browser`.
+
 ## 0.2.35
 
 - Remote admin (protocol.md 6.9): the device setting `remoteAdmin`

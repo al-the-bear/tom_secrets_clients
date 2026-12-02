@@ -38,6 +38,7 @@
   - [TomSecretsBundleException](#tomsecretsbundleexception)
   - [TomSecretsBrowserHosts](#tomsecretsbrowserhosts)
   - [TomSecretsBrowserHostState](#tomsecretsbrowserhoststate)
+  - [TomSecretsBrowserExtension](#tomsecretsbrowserextension)
   - [TomSecretsRegistry](#tomsecretsregistry)
   - [TomSecretsIntegrationState](#tomsecretsintegrationstate)
   - [TomSecretsIntegrations](#tomsecretsintegrations)
@@ -937,7 +938,7 @@ and named by the registry key's default value.
 
 | Constructor | Description |
 | --- | --- |
-| `TomSecretsBrowserHosts({required String home, required String hostExecutable, String? operatingSystem, Map<String, String>? environment, TomSecretsRegistry? registry})` | The manifests in [home] naming [hostExecutable]; Windows' `LOCALAPPDATA` and `APPDATA` from [environment]; the registry through `reg.exe` by default |
+| `TomSecretsBrowserHosts({required String home, required String hostExecutable, bool developmentExtension = false, String? operatingSystem, Map<String, String>? environment, TomSecretsRegistry? registry})` | The manifests in [home] naming [hostExecutable]; the Chromium manifests allow the development extension too only with [developmentExtension] (a development build that turned it on); Windows' `LOCALAPPDATA` and `APPDATA` from [environment]; the registry through `reg.exe` by default |
 
 | Member | Type | Description |
 | --- | --- | --- |
@@ -958,6 +959,25 @@ Where the host stands for one browser: `browser`, `present` (its profile
 folder exists), `installed`, `current` (names this host and the product's
 extensions), `manifest` (the file), `sandboxed` (why a Flatpak or Snap
 browser cannot start it, or null), `problems`; `toJson()`.
+
+### TomSecretsBrowserExtension
+
+The browser extension that started the browser host, as the browser named
+it in the host's command line (`chrome-extension://<id>/`; Firefox's
+manifest path and id; `safari-web-extension://<bundle id>`). The host reads
+it from its arguments, the service from the arguments it measured of the
+host's process (protocol.md 5.5).
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `TomSecretsBrowserExtension(TomSecretsBrowserFamily family, String id)` | constructor | The extension [id] of [family] |
+| `fromArguments(List<String> arguments)` | `static TomSecretsBrowserExtension?` | From the host's arguments, or null when they name none |
+| `parse(String canonical)` | `static TomSecretsBrowserExtension?` | From `<family>:<id>`, or null |
+| `family` | `TomSecretsBrowserFamily` | `chromium`, `firefox` or `safari` (`label` for the user) |
+| `id` | `String` | The extension's id |
+| `canonical` | `String` | `<family>:<id>`, as a browser grant names it (`exe-from-extension`) |
+| `isDevelopment` | `bool` | Whether it is the Chromium development build (its key is public) |
+| `admitted({required bool development})` | `bool` | Whether it is the product's: a published Chromium id, the Firefox id, the Safari extension; the development id only with [development] |
 
 ### TomSecretsRegistry
 
@@ -1151,7 +1171,9 @@ Why an endpoint is not trusted (`details.reason` of `service_untrusted`).
 | `tomSecretsFirefoxExtensionId` | `String` | The Firefox extension's id, `tom-secrets@enterprise-flutter.dev` |
 | `tomSecretsChromiumDevelopmentKey` | `String` | The Chromium development build's public key (the manifest's `key`) |
 | `tomSecretsChromiumDevelopmentId` | `String` | The development build's extension id, fixed by that key |
-| `tomSecretsChromiumExtensionIds` | `List<String>` | The Chromium extension ids the host serves; `tomSecretsChromiumExtensionOrigins` their origins |
+| `tomSecretsChromiumStoreExtensionIds` | `List<String>` | The published Chromium extension ids (Chrome Web Store, Edge Add-ons), admitted by every build; empty until published |
+| `tomSecretsSafariExtensionId` | `String` | The macOS app's Safari Web Extension's bundle id |
+| `tomSecretsDevelopmentBuild` | `bool` | Whether this program was compiled with `-Dtsm.development=true`; only such a build may admit the development id |
 | `tomSecretsPairingWrongPassword` | `String` | The code of a wrong master password, `wrong_password` |
 | `tomSecretsPairingPasswordTries` | `int` | How many master passwords the pairing mode takes (3) |
 | `tomSecretsBlockBegin` | `String` | The first line of a block the product writes, `# >>> tom secrets >>>` |
@@ -1166,6 +1188,8 @@ Why an endpoint is not trusted (`details.reason` of `service_untrusted`).
 
 | Function | Signature | Description |
 | --- | --- | --- |
+| `tomSecretsChromiumExtensionIdsFor({required bool development})` | `List<String>` | The Chromium ids admitted: the store ids, and the development id only with [development] |
+| `tomSecretsChromiumExtensionOriginsFor({required bool development})` | `List<String>` | Their origins (`allowed_origins`) |
 | `tomSecretsSettingKey(String key)` | `TomSecretsSettingKey?` | The setting of the dotted key, or null |
 | `tomSecretsSettingValue(Map<String, Object?> device, String key)` | `Object?` | The value of the dotted key in `settings.get`'s `device`, or null |
 | `tomSecretsSettingText(Object? value)` | `String` | A value as `key=value` writes it (a list comma-separated, null empty) |
