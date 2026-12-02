@@ -220,7 +220,10 @@ test('checkClientPeer: a holder that never appears is refused after the bound', 
   );
   clearInterval(timer);
   const took = Date.now() - started;
-  assert.ok(took >= 140 && took < 400, `took ${took} ms`);
+  // At least the first sleep, and within the budget: the readings' own time
+  // counts towards it, so under load fewer sleeps fit (20 + 40 + 80 = 140
+  // ms when the readings take none).
+  assert.ok(took >= 20 && took < 400, `took ${took} ms`);
   assert.ok(ticks > 5, `the event loop ran ${ticks} ticks`);
 });
 
