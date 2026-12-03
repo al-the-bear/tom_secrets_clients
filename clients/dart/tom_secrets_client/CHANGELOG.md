@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.40
+
+- The identity key's keychain account is
+  `tomSecretsServiceIdentityKeychainAccount`: under the name 0.2.38 gave it,
+  it clashed with `tom_secrets_service` up to 0.42.0, which exports its own
+  function of that name, so such a service did not compile with 0.2.38 or
+  0.2.39.
+
 ## 0.2.39
 
 - `tomSecretsDeleteDataDirectoryKeychainItems` deletes the items another

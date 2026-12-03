@@ -161,7 +161,7 @@ void main() {
     final data = '${dir.path}/data';
     final accounts = tomSecretsDataDirectoryKeychainAccounts(data);
     expect(accounts, {
-      tomSecretsIdentityKeychainAccount(
+      tomSecretsServiceIdentityKeychainAccount(
         File('$data/$tomSecretsServiceIdentityFileName'),
       ),
       tomSecretsServiceKeychainAccount(data),

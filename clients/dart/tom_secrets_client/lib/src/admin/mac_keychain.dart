@@ -42,14 +42,14 @@ String tomSecretsServiceKeychainAccount(String dataDirectory) =>
 /// The keychain account of the service's identity key kept for the key
 /// file [file] (`service-identity.json` in its data directory): one per key
 /// file, so services with other data directories keep their own.
-String tomSecretsIdentityKeychainAccount(File file) =>
+String tomSecretsServiceIdentityKeychainAccount(File file) =>
     'tsm.service-identity.'
     '${crypto.sha256.convert(utf8.encode(file.absolute.path)).toString().substring(0, 16)}';
 
 /// The accounts the service keeps in the keychain for the data directory
 /// [dataDirectory]: its identity key's item and its own item.
 Set<String> tomSecretsDataDirectoryKeychainAccounts(String dataDirectory) => {
-  tomSecretsIdentityKeychainAccount(
+  tomSecretsServiceIdentityKeychainAccount(
     File(
       '$dataDirectory${Platform.pathSeparator}'
       '$tomSecretsServiceIdentityFileName',
