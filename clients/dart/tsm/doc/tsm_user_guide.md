@@ -344,10 +344,13 @@ tsm run --file TLS_KEY=fleet/Certs/Web \
   entry its secret key (`private-key.asc`), any other entry its Password.
   A `#field` names another field or attachment.
 - Each file is `<VAR>/<its name>` (the attachment's or key file's name,
-  else `value`) in a temporary directory of its own (mode 700; on Windows
-  in the user's temporary folder) and has mode 600. `tsm` overwrites it
-  with zeros and deletes it when the command ends, also when it fails or is
-  interrupted with Ctrl-C.
+  else `value`) in a temporary directory of its own (mode 700; on Linux in
+  `/dev/shm`, memory; on Windows in the user's temporary folder) and has
+  mode 600. `tsm` overwrites it with zeros and deletes it when the command
+  ends, also when it fails or is interrupted (Ctrl-C, a `kill`, a closed
+  terminal: `tsm` passes the signal to the command and outlives it).
+- A `tsm` killed outright (`kill -9`) cannot clean up: the next `tsm run
+  --file` removes the directories of every `tsm` that is gone.
 
 **An environment file** maps variables to references, one `VAR=reference`
 per line; empty lines and lines starting with `#` are skipped:
@@ -1618,9 +1621,13 @@ git-credential-tsm get|store|erase   (git's attributes on standard input)
 - `get` asks the service for the login of git's host (a login whose URL has
   the host, with git's user name when git gives one) and prints its user
   name and password. The first time, the manager app asks you to pick the
-  login ("Always this login" makes git get it from then on); while it
+  login ("Always this login" makes git get it from then on, "Always,
+  confirm each use" asks you with one click at every use); while it
   waits, or the service is locked, git shows `waiting for Tom Secrets
-  Manager…`.
+  Manager…`. A lasting answer holds for git as it was started (git run
+  from your terminal): git run by another program, an editor or a
+  script, asks on its own. The same holds for `docker-credential-tsm`,
+  `tsm aws-credentials` and `tsm kube-credential`.
 - `store` offers a password git saw work that the vaults do not hold to the
   app as a proposal; a known one is ignored.
 - `erase` is ignored.
