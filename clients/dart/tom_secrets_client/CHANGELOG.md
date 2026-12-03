@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.41
+
+- The integrations writer (`TomSecretsIntegrations`) refuses a file that
+  is a symbolic link instead of writing through it, writes atomically (a
+  temporary file beside it, its mode set before anything is written, then
+  renamed over it) and keeps the file's mode (tsm_vuln6). `status` still
+  reads a linked file.
+
 ## 0.2.40
 
 - The identity key's keychain account is

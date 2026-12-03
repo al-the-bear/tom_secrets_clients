@@ -717,16 +717,35 @@ final class TomSecretsIntegrations {
     if (made.exitCode != 0) File(tsm).copySync(link);
   }
 
+  /// Refuses [file] when it is a symbolic link: the block never lands in a
+  /// file somewhere else (a dotfiles repository, another user's file).
+  static void _refuseLink(String file) {
+    if (FileSystemEntity.isLinkSync(file)) {
+      throw StateError(
+        '$file is a symbolic link: not changed (add the block to the file it '
+        'points to by hand, or replace the link with the file)',
+      );
+    }
+  }
+
+  /// [file]'s text, or null when it does not exist (through a symbolic link
+  /// too: only [_write] refuses one, so [status] still reads it).
   static Future<String?> _read(String file) async {
     final f = File(file);
     return f.existsSync() ? f.readAsStringSync() : null;
   }
 
+  /// Writes [text] to [file] (tsm_vuln6): a symbolic link refused, not
+  /// followed; atomically, through a temporary file beside it whose mode
+  /// is set before anything is written, then renamed over it, so a crash
+  /// leaves the old file or the new one; the file's mode kept (a new file
+  /// in a [privateDirectory] 0600, its new folder 0700).
   Future<void> _write(
     String file,
     String text, {
     bool privateDirectory = false,
   }) async {
+    _refuseLink(file);
     final f = File(file);
     final dir = f.parent;
     if (!dir.existsSync()) {
@@ -735,11 +754,40 @@ final class TomSecretsIntegrations {
         Process.runSync('chmod', ['700', dir.path]);
       }
     }
-    final existed = f.existsSync();
-    f.writeAsStringSync(text, flush: true);
-    if (!existed && privateDirectory && !_windows) {
-      Process.runSync('chmod', ['600', f.path]);
+    final existing = f.existsSync() ? f.statSync().modeString() : null;
+    final tmp = File(
+      '${f.path}.tsm-$pid-${DateTime.now().microsecondsSinceEpoch}.tmp',
+    );
+    try {
+      tmp.createSync(exclusive: true);
+      if (!_windows) {
+        if (existing != null) {
+          Process.runSync('chmod', [_octalMode(existing), tmp.path]);
+        } else if (privateDirectory) {
+          Process.runSync('chmod', ['600', tmp.path]);
+        }
+      }
+      tmp.writeAsStringSync(text, flush: true);
+      tmp.renameSync(f.path);
+    } finally {
+      if (tmp.existsSync()) tmp.deleteSync();
     }
+  }
+
+  /// `rw-------` (as `FileStat.modeString` writes it) as `600`.
+  static String _octalMode(String modeString) {
+    final m = modeString.length > 9
+        ? modeString.substring(modeString.length - 9)
+        : modeString;
+    var out = '';
+    for (var i = 0; i < 9; i += 3) {
+      var digit = 0;
+      if (m[i] != '-') digit += 4;
+      if (m[i + 1] != '-') digit += 2;
+      if (m[i + 2] != '-') digit += 1;
+      out += '$digit';
+    }
+    return out;
   }
 }
 

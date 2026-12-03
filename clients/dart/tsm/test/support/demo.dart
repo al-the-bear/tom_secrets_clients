@@ -29,11 +29,12 @@ const teamPassword = 'team-demo-pw';
 /// When the demo AWS session keys expire.
 final demoAwsExpiry = DateTime.utc(2031, 6, 1, 12, 30);
 
-/// A light Argon2id, so a test opens a vault in milliseconds.
+/// The floor's Argon2id (`tomSecretsKdfFloor`), the lightest a vault may
+/// have, so a test opens a vault quickly.
 const testArgon2 = KdbxArgon2(
   type: KdbxArgon2Type.argon2id,
-  memory: 1 << 20,
-  iterations: 1,
+  memory: 19 << 20,
+  iterations: 2,
 );
 
 /// Allows every value (tsm's tests are not of the allow list).

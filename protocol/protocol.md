@@ -636,11 +636,14 @@ rule (only entries whose URL's host is the page's):
    several covered, those), the approvers pick one at a prompt
    (`approval_needed` with `pick`, the logins as `{entryId, title,
    userName, matchedUrl}`, and `url`; `progress` `pending` `approval`):
-   `approve` with `decision` `once` or `always` and `pick`, the `entryId`
-   picked, or `never`. `always` writes a grant for the picked entry's
-   reference, its subject the helper as started by its tool
-   (`exe-from <tool> => <tsm>`, 7.3); `once` lets this connection read that
-   entry once with `get` without a prompt; `never` writes nothing;
+   `approve` with `decision` `once`, `always` or `confirm` and `pick`, the
+   `entryId` picked, or `never`. `always` writes a grant for the picked
+   entry's reference, its subject the helper as started by its tool and by
+   who started the tool (`exe-from-chain <launcher> => <tool> => <tsm>`,
+   7.3; `exe-from <tool> => <tsm>` when the launcher could not be read);
+   `confirm` writes it with decision `confirm`, so later `get`s of it ask
+   for a confirmation (7.3); `once` and the pick itself let this connection
+   read that entry once with `get` without a prompt; `never` writes nothing;
 3. refused, unanswered within the approval timeout, or with no approver
    connected (a pick has no approval code): no candidate.
 
@@ -1661,7 +1664,7 @@ object shown, matched and audited is:
 | `interpreter`, `script`, `scriptHash`, `packageRoot` | for an interpreted client: the interpreter, the script, its SHA-256 and the package root (`dart run`, `python -m`) |
 | `args` | the arguments |
 | `cwd` | the working directory |
-| `parent` | `{exe, args?}` of the parent process; for the browser host started through `cmd.exe` (the Chromium browsers on Windows), the shell's parent, the browser |
+| `parent` | `{exe, args?, parent?: {exe}}` of the parent process, with the executable of the parent's own parent (who started the tool a helper serves) when it could be read; for the browser host started through `cmd.exe` (the Chromium browsers on Windows), the shell's parent, the browser |
 | `uid` | the OS user (a number, or a SID string on Windows) |
 | `browserExtension` | **[B]** the browser host only: the extension it serves, `<family>:<id>` (`chromium:<id>`, `firefox:<id>`, `safari:<bundle id>`), read from its measured arguments once admitted (5.5) |
 
@@ -1671,11 +1674,15 @@ A request that no grant answers goes to the approvers: the attached manager
 app and, over the approval link, the connected apps of trusted devices get
 `approval_needed`. The first `approve` wins and the others get
 `approval_closed`. `decision` is `once` (answers this request only, or the
-whole `getMany`), `always`, `folder` (with `folder`, covering everything below
-it) or `never`; `secret` is `ref` (this reference, canonical), `store` (every
-secret of the resolved store) or `all`; `pin` is `hash`, `off` or
-`{relaxedUntil}`. For a decision other than `once`, the approving app writes a
-signed grant (7.3).
+whole `getMany`), `always`, `confirm` (as `always`, but every later use is
+confirmed: `approval_needed` with `confirmOnly`, answered `once` or `never`;
+not for a browser prompt or a client token), `folder` (with `folder`, covering
+everything below it) or `never`; a helper's call (`git-credential-tsm`,
+`docker-credential-tsm`, `tsm aws-credentials`, `tsm kube-credential`) is
+marked `helper` in `approval_needed`; `secret` is `ref` (this reference,
+canonical), `store` (every secret of the resolved store) or `all`; `pin` is
+`hash`, `off` or `{relaxedUntil}`. For a decision other than `once`, the
+approving app writes a signed grant (7.3).
 
 **A paired host's prompts.** The service of an approver device keeps the
 approval link (9.7) open to every paired host it approves for while it is
@@ -1705,28 +1712,29 @@ A **grant** of the allow list:
 | --- | --- |
 | `id` | the grant's id |
 | `host` | the host it holds on; a service applies only its own host's grants |
-| `subject` | `exe <path>`, `script <interpreter> <path>`, `interpreter <path>`, `folder <path> [interpreter]`, `tsm-command <command line>`, `exe-token <path> <tokenId>`, or **[B]** `exe-from <parent path> => <path>` (the executable started by that parent: `ssh` started by `git`), or **[B]** `exe-from-extension <family>:<id> <browser path> => <browser host path>` (the browser host started by that browser for that extension, 5.5) |
+| `subject` | `exe <path>`, `script <interpreter> <path>`, `interpreter <path>`, `folder <path> [interpreter]`, `tsm-command <command line>`, `exe-token <path> <tokenId>`, or **[B]** `exe-from <parent path> => <path>` (the executable started by that parent: `ssh` started by `git`), or **[B]** `exe-from-extension <family>:<id> <browser path> => <browser host path>` (the browser host started by that browser for that extension, 5.5), or `exe-from-chain <launcher path> => <parent path> => <path>` (a helper's call: the helper started by its tool, started by that launcher; an `exe-from` subject does not name a helper's call whose launcher was read) |
 | `secret` | a canonical reference (4.5), `store <name>` or `all`; **[B]** for the ssh-agent `ssh-key [host <fingerprint>[,<fingerprint>…]] [forward] <target>` (7.6) |
-| `decision` | `allow` or `never` |
+| `decision` | `allow`, `never` or `confirm` (allowed, each use confirmed: a value request it decides asks `approval_needed` with `confirmOnly`; a service that knows only `allow` and `never` refuses it) |
 | `created`, `lastUsed` | times |
 | `expires` | when it ends (a time): 365 days after it is signed; a grant without one (signed before grants had one) does not end |
 | `pin` | `hash`, `off` or `{relaxedUntil}` |
 | `approver` | the trusted device that made it |
 | `signatures` | the signature list, items `{alg, keyId, sig}` (section 9) |
 
-Matching: the most specific subject wins (exe-from-extension, then
-exe-from, then exe, script or exe-token, then folder, then interpreter);
-the browser host is named by an `exe-from-extension` subject of its
-extension alone, never by a subject of its browser or its executable; for one subject a reference beats a
-store and a store beats `all`; a `never` grant beats an `allow` grant of the
-same specificity. A value request is decided only by value grants and an
-ssh-agent request only by agent grants (`ssh-key …`, 7.6); a service that
-does not know a subject or secret form never matches it. A service accepts a
-grant only when its signatures verify against an approver key it recorded at
-pairing (section 9), and applies it until its `expires`. A grant of its own
-host that was used and ends within 30 days is signed again by the host's
-own key for another 365 days (with `lastUsed` written); a revoked grant
-never is. The revocations a device has seen hold on it for good (6.8).
+Matching: the most specific subject wins (exe-from-extension or
+exe-from-chain, then exe-from, then exe, script or exe-token, then folder,
+then interpreter); the browser host is named by an `exe-from-extension`
+subject of its extension alone, never by a subject of its browser or its
+executable; for one subject a reference beats a store and a store beats `all`;
+a `never` grant beats an `allow` grant of the same specificity. A value
+request is decided only by value grants and an ssh-agent request only by agent
+grants (`ssh-key …`, 7.6); a service that does not know a subject or secret
+form never matches it. A service accepts a grant only when its signatures
+verify against an approver key it recorded at pairing (section 9), and applies
+it until its `expires`. A grant of its own host that was used and ends within
+30 days is signed again by the host's own key for another 365 days (with
+`lastUsed` written); a revoked grant never is. The revocations a device has
+seen hold on it for good (6.8).
 
 ### 7.4 Client tokens
 
@@ -2809,3 +2817,12 @@ part-service) leaves these open; this document fixes them:
     claimed key per admin program: a claim no longer revokes the other
     program's key, and `tsm` claims once with the master password where
     the app started the service.
+66. A credential helper's grant names the tool and who started it
+    (`exe-from-chain`), and a grant may confirm each use (`confirm`). A
+    helper answers whatever runs its tool, as OS credential helpers do; a
+    grant of `git => tsm` alone gave every program that runs git the
+    password. Naming the launcher too keeps a grant to the terminal's git
+    while an editor's or a script's git asks on its own. `confirm` lives
+    in the grant's signed `decision`, so removing it breaks the signature,
+    and a service that does not know it refuses the grant rather than
+    serving it silently.

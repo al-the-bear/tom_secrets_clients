@@ -124,6 +124,42 @@ void main() {
       expect(mode('${home.path}/.ssh/config'), '600');
     });
 
+    test('a config that is a symbolic link is refused, not followed; an '
+        'existing file keeps its mode; no temporary file is left', () async {
+      String mode(String p) =>
+          (FileStat.statSync(p).mode & 0x1ff).toRadixString(8);
+      // ~/.gitconfig linked into a dotfiles folder: nothing written there.
+      final real = File('${home.path}/dotfiles/gitconfig')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('[user]\n\tname = demo\n');
+      Link('${home.path}/.gitconfig').createSync(real.path);
+      await expectLater(
+        integrations().install(TomSecretsIntegration.git),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('symbolic link'),
+          ),
+        ),
+      );
+      expect(real.readAsStringSync(), '[user]\n\tname = demo\n');
+      // An existing ~/.ssh/config of mode 0640 keeps it.
+      Directory('${home.path}/.ssh').createSync();
+      final config = File('${home.path}/.ssh/config')
+        ..writeAsStringSync('Host build\n');
+      Process.runSync('chmod', ['640', config.path]);
+      await integrations().install(TomSecretsIntegration.ssh);
+      expect(mode(config.path), '640');
+      expect(config.readAsStringSync(), contains('IdentityAgent'));
+      expect(
+        Directory(
+          '${home.path}/.ssh',
+        ).listSync().map((e) => e.path.split('/').last),
+        ['config'],
+      );
+    });
+
     test('git: the block and git-credential-tsm beside tsm; git reads the '
         'helper; a missing link and tsm off PATH are problems; uninstall '
         'removes both', () async {

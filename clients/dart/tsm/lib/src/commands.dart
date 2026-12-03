@@ -263,10 +263,30 @@ Future<int> tsmRun(TsmContext c, TsmArgs a) async {
   }
 }
 
+/// The prefix of `tsm run --file`'s private directories.
+const String tsmRunDirectoryPrefix = 'tsm-run-';
+
+/// The file in a private directory naming the tsm process it belongs to.
+const String tsmRunOwnerFile = '.owner';
+
+/// Where `tsm run --file` puts its private directories: on Linux
+/// `/dev/shm` (memory: the key never reaches a disk), else the system's
+/// temporary folder (the user's own on macOS and Windows).
+Directory tsmRunTemporaryRoot() {
+  if (Platform.isLinux) {
+    final shm = Directory('/dev/shm');
+    if (shm.existsSync()) return shm;
+  }
+  return Directory.systemTemp;
+}
+
 /// A new temporary directory only this user may enter (mode 700 on Unix;
-/// the user's own temporary folder on Windows).
+/// the user's own temporary folder on Windows), naming this process in its
+/// [tsmRunOwnerFile] so a later `tsm run` removes it if this one is killed
+/// before it can ([tsmSweepRunDirectories]).
 Directory _privateDirectory() {
-  final dir = Directory.systemTemp.createTempSync('tsm-run-');
+  tsmSweepRunDirectories();
+  final dir = tsmRunTemporaryRoot().createTempSync(tsmRunDirectoryPrefix);
   if (!Platform.isWindows) {
     final r = Process.runSync('chmod', ['700', dir.path]);
     if (r.exitCode != 0) {
@@ -274,7 +294,58 @@ Directory _privateDirectory() {
       throw TsmFailure.usage('the temporary directory cannot be made private');
     }
   }
+  File(
+    '${dir.path}${Platform.pathSeparator}$tsmRunOwnerFile',
+  ).writeAsStringSync('$pid', flush: true);
   return dir;
+}
+
+/// Removes (overwritten, then deleted) the private directories of `tsm run`
+/// processes that are gone: killed with SIGKILL, or the machine stopped,
+/// before they could remove their own. A directory whose owner still runs
+/// is left; one without an owner (or another user's) is left too.
+/// Answers the directories removed.
+List<String> tsmSweepRunDirectories({
+  Directory? root,
+  bool Function(int pid)? isRunning,
+}) {
+  final alive = isRunning ?? _isRunning;
+  final removed = <String>[];
+  final List<FileSystemEntity> entries;
+  try {
+    entries = (root ?? tsmRunTemporaryRoot()).listSync();
+  } on FileSystemException {
+    return removed;
+  }
+  for (final dir in entries.whereType<Directory>()) {
+    final name = dir.path.split(RegExp(r'[/\\]')).last;
+    if (!name.startsWith(tsmRunDirectoryPrefix)) continue;
+    final owner = File('${dir.path}${Platform.pathSeparator}$tsmRunOwnerFile');
+    final int? ownerPid;
+    try {
+      ownerPid = int.tryParse(owner.readAsStringSync().trim());
+    } on FileSystemException {
+      continue;
+    }
+    if (ownerPid == null || ownerPid == pid || alive(ownerPid)) continue;
+    try {
+      _removePrivate(dir);
+      removed.add(dir.path);
+    } on FileSystemException {
+      // Another user's, or gone meanwhile.
+    }
+  }
+  return removed;
+}
+
+/// Whether a process [processId] runs (Unix: `kill -0`; Windows:
+/// `tasklist`).
+bool _isRunning(int processId) {
+  if (Platform.isWindows) {
+    final r = Process.runSync('tasklist', ['/FI', 'PID eq $processId', '/NH']);
+    return '${r.stdout}'.contains(' $processId ');
+  }
+  return Process.runSync('kill', ['-0', '$processId']).exitCode == 0;
 }
 
 /// Writes [file] as `<dir>/<variable>/<its name>` (mode 600 on Unix) and

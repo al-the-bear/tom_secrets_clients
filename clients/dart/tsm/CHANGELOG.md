@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.33
+
+- `tsm run --file` (tsm_vuln6): SIGHUP is passed on to the command with
+  SIGINT and SIGTERM, so `tsm` outlives it and removes its files; each
+  private folder names its `tsm` (`.owner`), and the next `tsm run`
+  removes the folders of a `tsm` that is gone (killed with SIGKILL); on
+  Linux the folders are in `/dev/shm` (memory).
+- On `tom_secrets_client` 0.2.41 (the integrations writer refuses symbolic
+  links and writes atomically).
+
 ## 0.2.32
 
 - macOS: `tsm` keeps its admin keys in its own keychain item

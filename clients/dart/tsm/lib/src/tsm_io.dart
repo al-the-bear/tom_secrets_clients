@@ -226,10 +226,18 @@ final class TsmIo {
   void outln([String text = '']) => out('$text\n');
 }
 
+/// The signals `tsm run` passes on to its command instead of ending at
+/// them, so it outlives the command and removes its temporary files: SIGINT,
+/// SIGTERM and SIGHUP (a closed terminal); on Windows SIGINT (Ctrl-C and
+/// Ctrl-Break). SIGKILL cannot be caught: the next `tsm run` removes what it
+/// left (`tsmSweepRunDirectories`).
+List<ProcessSignal> get tsmRunForwardedSignals => Platform.isWindows
+    ? [ProcessSignal.sigint]
+    : [ProcessSignal.sigint, ProcessSignal.sigterm, ProcessSignal.sighup];
+
 /// Starts [command] with [environment] added, inheriting tsm's standard
-/// streams; SIGINT and SIGTERM reach it (on Windows SIGINT: Ctrl-C and
-/// Ctrl-Break),
-/// and its exit code is answered.
+/// streams; [tsmRunForwardedSignals] reach it, and its exit code is
+/// answered.
 Future<int> tsmRunInheriting(
   List<String> command,
   Map<String, String> environment,
@@ -242,10 +250,7 @@ Future<int> tsmRunInheriting(
     runInShell: Platform.isWindows,
   );
   final forwards = <StreamSubscription<ProcessSignal>>[
-    for (final signal
-        in Platform.isWindows
-            ? [ProcessSignal.sigint]
-            : [ProcessSignal.sigint, ProcessSignal.sigterm])
+    for (final signal in tsmRunForwardedSignals)
       signal.watch().listen(process.kill),
   ];
   try {
