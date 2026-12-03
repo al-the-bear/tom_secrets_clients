@@ -39,6 +39,9 @@
   - [TomSecretsBrowserHosts](#tomsecretsbrowserhosts)
   - [TomSecretsBrowserHostState](#tomsecretsbrowserhoststate)
   - [TomSecretsBrowserExtension](#tomsecretsbrowserextension)
+  - [TomSecretsKeychainBundle](#tomsecretskeychainbundle)
+  - [TomSecretsLegacyKeychain](#tomsecretslegacykeychain)
+  - [TomSecretsMacKeychain](#tomsecretsmackeychain)
   - [TomSecretsRegistry](#tomsecretsregistry)
   - [TomSecretsIntegrationState](#tomsecretsintegrationstate)
   - [TomSecretsIntegrations](#tomsecretsintegrations)
@@ -959,6 +962,43 @@ Where the host stands for one browser: `browser`, `present` (its profile
 folder exists), `installed`, `current` (names this host and the product's
 extensions), `manifest` (the file), `sandboxed` (why a Flatpak or Snap
 browser cannot start it, or null), `problems`; `toJson()`.
+
+### TomSecretsKeychainBundle
+
+macOS: one program's secrets in **one** generic-password item it makes
+itself (`SecItemAdd`), so the item's access list trusts that program alone
+(configuration.md, The keychain): the service's
+(`tomSecretsServiceKeychainAccount(dataDirectory)`), the manager app's
+(`tomSecretsAppKeychainAccount`) and `tsm`'s
+(`tomSecretsTsmKeychainAccount`). The item holds the JSON
+`{version: 1, items: {handle: value}}`; each call reads it afresh and writes
+it back with `SecItemUpdate`, which keeps the access list.
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `TomSecretsKeychainBundle({required String account, required String label, String? keychainPath})` | constructor | The item [account] of the keychain [keychainPath] (null: the default one) |
+| `read(String handle)` / `write(String handle, String value)` / `delete(String handle)` | `String?` / `void` / `void` | One secret; throws `TomSecretsKeychainException` |
+| `readAll()` / `writeAll(Map<String, String> items)` | `Map<String, String>` / `void` | Every secret of the item |
+| `isAvailable()` | `bool` | Whether the item can be read now without a prompt (or made) |
+| `migrate(TomSecretsLegacyKeychain legacy, bool Function(String handle) owns)` | `Future<List<String>>` | Moves the legacy items [owns] picks into the item and deletes them; a value the item holds already wins |
+
+### TomSecretsLegacyKeychain
+
+The items an older version made with the `security` command line (service
+`tom-secrets-manager`, the handle as account, base64 of the UTF-8 value),
+whose access list trusts `/usr/bin/security`: `handles()` (attributes
+only), `read(handle)`, `delete(handle)`; `keychainPath` for a scratch
+keychain. `tomSecretsIsOwnKeychainAccount` names the items the product
+makes itself (never migrated), `tomSecretsIsAdminProgramHandle` the app's
+and `tsm`'s (admin keys, the remote-admin link key).
+
+### TomSecretsMacKeychain
+
+The CoreFoundation and Security calls behind them, through FFI:
+`TomSecretsMacKeychain.instance.add(account, secret, label, keychainPath)`
+(an item trusting the calling program alone), `update`, `read`, `delete`,
+each answering the OSStatus (`tomSecretsErrSecItemNotFound`,
+`tomSecretsKeychainStatusText`).
 
 ### TomSecretsBrowserExtension
 

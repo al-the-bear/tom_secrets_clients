@@ -20,6 +20,7 @@ export 'src/admin/distribution.dart';
 export 'src/admin/integrations.dart';
 export 'src/admin/remote_admin.dart';
 export 'src/admin/keychain_names.dart';
+export 'src/admin/mac_keychain.dart';
 export 'src/admin/pairing_mode.dart';
 export 'src/admin/identity_words.dart';
 export 'src/admin/runtime.dart';

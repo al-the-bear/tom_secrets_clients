@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.37
+
+- macOS keychain items that trust only the program that made them
+  (tsm_vuln3, configuration.md, The keychain): `TomSecretsKeychainBundle`
+  keeps one program's secrets in one item made with `SecItemAdd`
+  (`TomSecretsMacKeychain`, FFI), its access list trusting that program
+  alone; `tomSecretsServiceKeychainAccount`, `tomSecretsAppKeychainAccount`,
+  `tomSecretsTsmKeychainAccount`. `TomSecretsLegacyKeychain` reads the items
+  an older version made with the `security` command line (which trust
+  `/usr/bin/security`), and `migrate` moves them and deletes them.
+
 ## 0.2.36
 
 - The browser extensions admitted (tsm_vuln3, protocol.md 5.5): a release
