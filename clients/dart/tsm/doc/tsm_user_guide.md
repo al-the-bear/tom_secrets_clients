@@ -1423,6 +1423,7 @@ store again). A list is comma-separated. The keys:
 | `codeTimeoutSeconds` | 60..3600 |
 | `approvalLink` | `address:port`, or empty |
 | `keyPairAgeMonths`, `primaryKeyAgeMonths`, `vaultKeyAgeMonths`, `memberKeyAgeMonths` | 1..120 |
+| `browserDevelopmentExtension` | `true`, `false`; only a development build of the service takes `true` (it admits the browser extension's development build, whose key is public); a release build refuses it |
 
 An unknown key or a value a key does not take is refused before anything is
 sent, with the keys listed (exit 2). Then `set` asks for the master
@@ -1444,7 +1445,7 @@ Master password:
 settings written
 at the next unlock: servedStores
 $ tsm settings set refreshMinute=10
-tsm: no setting "refreshMinute"; the settings are: serviceLock.mode, serviceLock.idleSeconds, serviceLock.maxUnlockedSeconds, serviceLock.lockOnSleep, appLock.mode, appLock.idleSeconds, appLock.maxUnlockedSeconds, appLock.lockOnSleep, defaultEnvironment, servedStores, refreshMinutes, offlineCache, keyExpiryWarningDays, otherKeyWarningDays, approvalTimeoutSeconds, codeTimeoutSeconds, approvalLink, remoteAdmin, keyPairAgeMonths, primaryKeyAgeMonths, vaultKeyAgeMonths, memberKeyAgeMonths
+tsm: no setting "refreshMinute"; the settings are: serviceLock.mode, serviceLock.idleSeconds, serviceLock.maxUnlockedSeconds, serviceLock.lockOnSleep, appLock.mode, appLock.idleSeconds, appLock.maxUnlockedSeconds, appLock.lockOnSleep, defaultEnvironment, servedStores, refreshMinutes, offlineCache, keyExpiryWarningDays, otherKeyWarningDays, approvalTimeoutSeconds, codeTimeoutSeconds, approvalLink, remoteAdmin, keyPairAgeMonths, primaryKeyAgeMonths, vaultKeyAgeMonths, memberKeyAgeMonths, browserDevelopmentExtension
 [exit code 2]
 ```
 

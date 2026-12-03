@@ -79,7 +79,12 @@ COMMON = {
                      'packageRoot': STR, 'args': {'type': 'array', 'items': STR}, 'cwd': STR,
                      'parent': {'type': 'object', 'required': ['exe'],
                                 'properties': {'exe': STR, 'args': {'type': 'array', 'items': STR}}},
-                     'uid': {'type': ['integer', 'string']}}},
+                     'uid': {'type': ['integer', 'string']},
+                     'browserExtension': {
+                         'description': '[B] The browser host only: the extension it serves, '
+                                        '<family>:<id> (section 5.5).',
+                         'type': 'string',
+                         'pattern': '^(chromium|firefox|safari):\\S+$'}}},
     'keyId': {'description': 'An approver key id (section 9.2): 16 bytes in lower-case hex.',
               'type': 'string', 'pattern': '^[0-9a-f]{32}$'},
     'signature': {'description': 'One item of a signature list (section 9.3); an item of an '
@@ -418,7 +423,12 @@ message('statusReport', 'admin', 's2a', 'A', 'The answer to status.',
         agent=AGENT_ENDPOINT,
         github={'description': '[B] The GitHub App sign-in (section 6.3 github.app).',
                 'type': 'object', 'required': ['state'],
-                'properties': {'state': GITHUB_APP_STATE, 'login': STR}})
+                'properties': {'state': GITHUB_APP_STATE, 'login': STR}},
+        browser={'description': '[B] A development build only (section 5.5): whether it '
+                 'admits the browser extension\'s development build now.',
+                 'type': 'object', 'required': ['developmentBuild', 'developmentExtension'],
+                 'properties': {'developmentBuild': {'const': True},
+                                'developmentExtension': BOOL}})
 message('reload', 'admin', 'a2s', 'A', 'Fetch and reopen the stores now.', ['id'], id=ref('id'))
 message('vaultKeys', 'admin', 'a2s', 'A', 'Get the keys of the open vaults for editing.',
         ['id'], id=ref('id'), stores={'type': 'array', 'items': ref('storeName')})

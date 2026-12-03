@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.31
+
+- `tsm settings` knows the device setting `browserDevelopmentExtension`
+  (`tom_secrets_client` 0.2.36): a release build of the service refuses to
+  turn it on (`release_build`).
+
 ## 0.2.30
 
 - `tsm resolve <store> --keep | --take-remote`: a machine without the

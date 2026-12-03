@@ -252,6 +252,11 @@
             "integer",
             "string"
           ]
+        },
+        "browserExtension": {
+          "description": "[B] The browser host only: the extension it serves, <family>:<id> (section 5.5).",
+          "type": "string",
+          "pattern": "^(chromium|firefox|safari):\\S+$"
         }
       }
     },

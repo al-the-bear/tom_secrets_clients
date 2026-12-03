@@ -308,6 +308,22 @@
           "type": "string"
         }
       }
+    },
+    "browser": {
+      "description": "[B] A development build only (section 5.5): whether it admits the browser extension's development build now.",
+      "type": "object",
+      "required": [
+        "developmentBuild",
+        "developmentExtension"
+      ],
+      "properties": {
+        "developmentBuild": {
+          "const": true
+        },
+        "developmentExtension": {
+          "type": "boolean"
+        }
+      }
     }
   },
   "x-tsm": {
