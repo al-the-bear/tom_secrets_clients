@@ -37,9 +37,12 @@ the output; `[exit code N]` marks a command that failed.
   but cannot administer.
 - **The admin key.** At start, the service hands `tsm` an admin key, which
   `tsm` keeps in the OS keychain; later admin commands use it without
-  asking. Where no keychain answers, for example in an SSH session on Linux,
-  every admin command asks for the master password and claims the service,
-  which issues a new admin key.
+  asking. On macOS the key is in `tsm`'s own keychain item, which no other
+  program reads without a prompt, so for a service the manager app started
+  the first admin command asks for the master password once and claims a
+  key of `tsm`'s own (the app's key stays). Where no keychain answers, for
+  example in an SSH session on Linux, every admin command asks for the
+  master password and claims the service, which issues a new admin key.
 - **Who answers is checked first.** Before an admin command sends its key
   proof or a master password, and before it asks for the password, it
   checks that the admin endpoint is this user's service: the runtime

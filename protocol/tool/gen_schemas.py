@@ -672,6 +672,16 @@ message('pair.record', 'admin', 'a2s', 'A',
               '(section 9.8): kept with the host and the approver, a channel per direction.',
               'type': 'object', 'required': ['relay', 'linkId'], 'additionalProperties': False,
               'properties': {'relay': LINK_RELAY, 'linkId': LINK_ID}})
+message('keychain.take', 'admin', 'a2s', 'A',
+        'Keep the secrets a First run made in the service\'s own keychain, by handle; only '
+        'while locked (the manager app only).',
+        ['id', 'secrets'], id=ref('id'),
+        secrets={'description': 'Handle to value: the First run\'s key files, repository '
+                 'keys, container key, GitHub tokens and their expiry, slot key.',
+                 'type': 'object', 'minProperties': 1,
+                 'propertyNames': {'pattern': r'^tsm\.(key-file|repository-key|device-settings|'
+                                   r'github-token|github-token-expiry|slot-key)\..+$'},
+                 'additionalProperties': STR})
 message('relay.token.set', 'admin', 'a2s', 'C',
         'Keep a relay server\'s instance token in the keychain, for the approval link through '
         'it; no token removes it (the manager app only).',

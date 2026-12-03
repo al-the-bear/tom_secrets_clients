@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.32
+
+- macOS: `tsm` keeps its admin keys in its own keychain item
+  (`tsm.keys.tsm`, made with `SecItemAdd`), which only `tsm` reads without
+  a prompt; the admin keys an older version kept with the `security`
+  command line move into it once (tsm_vuln3). Where the manager app
+  started the service, `tsm` claims its own key once with the master
+  password.
+
 ## 0.2.31
 
 - `tsm settings` knows the device setting `browserDevelopmentExtension`

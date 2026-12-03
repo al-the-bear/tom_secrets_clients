@@ -379,6 +379,12 @@ FRAMES = [
                                      'store': 'primary', 'folder': 'relay/pair/42'}),
     ('relay.deleteFile', 'admin', {'op': 'relay.deleteFile', 'id': 171, 'store': 'primary',
                                    'path': 'relay/pair/42/h-end'}),
+    ('keychain.take', 'admin', {'op': 'keychain.take', 'id': 251,
+                                'secrets': {
+                                    'tsm.key-file.0123456789abcdef':
+                                        'ZGVtby1rZXktZmlsZQ==',
+                                    'tsm.github-token.demo:vault':
+                                        'demo-token-0123'}}),
     ('relay.token.set', 'admin', {'op': 'relay.token.set', 'id': 172,
                                   'relay': 'tsm:https://relay.example',
                                   'token': 'demo-instance-token-0123'}),

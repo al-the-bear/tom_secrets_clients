@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/keychain.take.json",
+  "title": "keychain.take",
+  "description": "Keep the secrets a First run made in the service's own keychain, by handle; only while locked (the manager app only). Endpoint: admin; direction: a2s; phase A. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "secrets"
+  ],
+  "properties": {
+    "op": {
+      "const": "keychain.take"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "secrets": {
+      "description": "Handle to value: the First run's key files, repository keys, container key, GitHub tokens and their expiry, slot key.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^tsm\\.(key-file|repository-key|device-settings|github-token|github-token-expiry|slot-key)\\..+$"
+      },
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "A"
+  }
+}
