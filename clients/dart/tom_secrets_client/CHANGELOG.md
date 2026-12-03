@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.38
+
+- The service's keychain items per data directory (tsm_test):
+  `tomSecretsIdentityKeychainAccount` (moved here from
+  `tom_secrets_service`), `tomSecretsDataDirectoryKeychainAccounts`,
+  `tomSecretsServiceIdentityFileName` and
+  `tomSecretsDeleteDataDirectoryKeychainItems`, which a test that started
+  the service in a scratch data directory calls, so the user's login
+  keychain keeps nothing of it.
+
 ## 0.2.37
 
 - macOS keychain items that trust only the program that made them

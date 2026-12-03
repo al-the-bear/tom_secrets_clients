@@ -39,6 +39,50 @@ String tomSecretsServiceKeychainAccount(String dataDirectory) =>
     'tsm.keys.service.'
     '${crypto.sha256.convert(utf8.encode(Directory(dataDirectory).absolute.path)).toString().substring(0, 16)}';
 
+/// The keychain account of the service's identity key kept for the key
+/// file [file] (`service-identity.json` in its data directory): one per key
+/// file, so services with other data directories keep their own.
+String tomSecretsIdentityKeychainAccount(File file) =>
+    'tsm.service-identity.'
+    '${crypto.sha256.convert(utf8.encode(file.absolute.path)).toString().substring(0, 16)}';
+
+/// The accounts the service keeps in the keychain for the data directory
+/// [dataDirectory]: its identity key's item and its own item.
+Set<String> tomSecretsDataDirectoryKeychainAccounts(String dataDirectory) => {
+  tomSecretsIdentityKeychainAccount(
+    File(
+      '$dataDirectory${Platform.pathSeparator}'
+      '$tomSecretsServiceIdentityFileName',
+    ),
+  ),
+  tomSecretsServiceKeychainAccount(dataDirectory),
+};
+
+/// The name of the service's identity key file in its data directory.
+const String tomSecretsServiceIdentityFileName = 'service-identity.json';
+
+/// Deletes the service's keychain items of the data directory
+/// [dataDirectory] ([tomSecretsDataDirectoryKeychainAccounts]) from the
+/// keychain [keychainPath] (null: the default one), on macOS; answers how
+/// many were there. Deleting reads no secret and asks nothing. For a test
+/// that started the service in a scratch data directory, so the user's
+/// login keychain keeps nothing of it.
+int tomSecretsDeleteDataDirectoryKeychainItems(
+  String dataDirectory, {
+  String? keychainPath,
+}) {
+  if (!Platform.isMacOS) return 0;
+  var deleted = 0;
+  for (final account in tomSecretsDataDirectoryKeychainAccounts(
+    dataDirectory,
+  )) {
+    if (TomSecretsMacKeychain.instance.delete(account, keychainPath) == 0) {
+      deleted++;
+    }
+  }
+  return deleted;
+}
+
 /// The account of the manager app's item.
 const String tomSecretsAppKeychainAccount = 'tsm.keys.app';
 

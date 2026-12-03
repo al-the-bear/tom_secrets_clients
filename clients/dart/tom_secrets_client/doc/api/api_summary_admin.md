@@ -992,6 +992,14 @@ keychain. `tomSecretsIsOwnKeychainAccount` names the items the product
 makes itself (never migrated), `tomSecretsIsAdminProgramHandle` the app's
 and `tsm`'s (admin keys, the remote-admin link key).
 
+The service's items per data directory: `tomSecretsIdentityKeychainAccount(File file)`
+(its identity key's item, for the key file `service-identity.json`,
+`tomSecretsServiceIdentityFileName`), `tomSecretsDataDirectoryKeychainAccounts(dataDirectory)`
+(that one and `tomSecretsServiceKeychainAccount`), and
+`tomSecretsDeleteDataDirectoryKeychainItems(dataDirectory, {keychainPath})`,
+which deletes both on macOS without reading them and answers how many were
+there (for a test that started the service in a scratch data directory).
+
 ### TomSecretsMacKeychain
 
 The CoreFoundation and Security calls behind them, through FFI:

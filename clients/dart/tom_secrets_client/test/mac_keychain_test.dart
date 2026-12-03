@@ -13,6 +13,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:tom_secrets_client/admin.dart';
@@ -154,4 +155,43 @@ void main() {
     // Nothing left to move.
     expect(await app.migrate(legacy, tomSecretsIsAdminProgramHandle), isEmpty);
   }, timeout: const Timeout(Duration(minutes: 1)));
+
+  test('a data directory\'s items: the identity key\'s and the service\'s, '
+      'deleted together without reading them', () {
+    final data = '${dir.path}/data';
+    final accounts = tomSecretsDataDirectoryKeychainAccounts(data);
+    expect(accounts, {
+      tomSecretsIdentityKeychainAccount(
+        File('$data/$tomSecretsServiceIdentityFileName'),
+      ),
+      tomSecretsServiceKeychainAccount(data),
+    });
+    expect(accounts.first, startsWith('tsm.service-identity.'));
+    TomSecretsKeychainBundle(
+      account: tomSecretsServiceKeychainAccount(data),
+      label: 'demo',
+      keychainPath: keychain,
+    ).write('tsm.slot-key.demo-host', 'demo-slot');
+    expect(
+      TomSecretsMacKeychain.instance.add(
+        accounts.first,
+        Uint8List.fromList(utf8.encode('demo-identity')),
+        'demo',
+        keychain,
+      ),
+      0,
+    );
+    expect(
+      tomSecretsDeleteDataDirectoryKeychainItems(data, keychainPath: keychain),
+      2,
+    );
+    expect(
+      tomSecretsDeleteDataDirectoryKeychainItems(data, keychainPath: keychain),
+      0,
+    );
+    final dump = '${security(['dump-keychain', keychain]).stdout}';
+    for (final a in accounts) {
+      expect(dump, isNot(contains(a)));
+    }
+  });
 }
