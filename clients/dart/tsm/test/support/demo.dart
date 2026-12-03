@@ -103,7 +103,12 @@ final class Demo {
   /// Makes the vaults and the bootstrap.
   static Future<Demo> create({List<String> adminExecutables = const []}) async {
     final dir = Directory.systemTemp.createTempSync('tsm');
-    addTearDown(() => deleteWhenFree(dir));
+    addTearDown(() {
+      // A service started for this installation kept its identity key and
+      // its own item in the login keychain (macOS): removed with it.
+      tomSecretsDeleteDataDirectoryKeychainItems('${dir.path}/data');
+      return deleteWhenFree(dir);
+    });
     final demo = Demo._(dir.path);
     // The tests' own admin connections (beside tsm's) pin the service they
     // started as it presents itself.
