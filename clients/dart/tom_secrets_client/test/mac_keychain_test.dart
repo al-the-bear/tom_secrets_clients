@@ -194,4 +194,30 @@ void main() {
       expect(dump, isNot(contains(a)));
     }
   });
+
+  test('a data directory\'s items another program made (here security) '
+      'are deleted too', () {
+    final data = '${dir.path}/other';
+    for (final account in tomSecretsDataDirectoryKeychainAccounts(data)) {
+      final r = security([
+        'add-generic-password',
+        '-a',
+        account,
+        '-s',
+        tomSecretsKeychainService,
+        '-w',
+        'demo',
+        keychain,
+      ]);
+      expect(r.exitCode, 0, reason: '${r.stderr}');
+    }
+    expect(
+      tomSecretsDeleteDataDirectoryKeychainItems(data, keychainPath: keychain),
+      2,
+    );
+    final dump = '${security(['dump-keychain', keychain]).stdout}';
+    for (final a in tomSecretsDataDirectoryKeychainAccounts(data)) {
+      expect(dump, isNot(contains(a)));
+    }
+  });
 }

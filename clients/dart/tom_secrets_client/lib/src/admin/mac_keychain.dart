@@ -61,12 +61,18 @@ Set<String> tomSecretsDataDirectoryKeychainAccounts(String dataDirectory) => {
 /// The name of the service's identity key file in its data directory.
 const String tomSecretsServiceIdentityFileName = 'service-identity.json';
 
+/// The keychain's answer when a program deletes an item another program
+/// made (`errSecInvalidOwnerEdit`).
+const int tomSecretsErrSecInvalidOwnerEdit = -25244;
+
 /// Deletes the service's keychain items of the data directory
 /// [dataDirectory] ([tomSecretsDataDirectoryKeychainAccounts]) from the
 /// keychain [keychainPath] (null: the default one), on macOS; answers how
-/// many were there. Deleting reads no secret and asks nothing. For a test
-/// that started the service in a scratch data directory, so the user's
-/// login keychain keeps nothing of it.
+/// many were deleted. Deleting reads no secret and asks nothing. An item
+/// another program made (the service, for a test) refuses `SecItemDelete`
+/// from this one; the `security` command deletes it. For a test that
+/// started the service in a scratch data directory, so the user's login
+/// keychain keeps nothing of it.
 int tomSecretsDeleteDataDirectoryKeychainItems(
   String dataDirectory, {
   String? keychainPath,
@@ -76,8 +82,19 @@ int tomSecretsDeleteDataDirectoryKeychainItems(
   for (final account in tomSecretsDataDirectoryKeychainAccounts(
     dataDirectory,
   )) {
-    if (TomSecretsMacKeychain.instance.delete(account, keychainPath) == 0) {
+    final status = TomSecretsMacKeychain.instance.delete(account, keychainPath);
+    if (status == 0) {
       deleted++;
+    } else if (status == tomSecretsErrSecInvalidOwnerEdit) {
+      final r = Process.runSync('/usr/bin/security', [
+        'delete-generic-password',
+        '-a',
+        account,
+        '-s',
+        tomSecretsKeychainService,
+        ?keychainPath,
+      ]);
+      if (r.exitCode == 0) deleted++;
     }
   }
   return deleted;

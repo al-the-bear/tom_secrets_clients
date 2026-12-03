@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.39
+
+- `tomSecretsDeleteDataDirectoryKeychainItems` deletes the items another
+  program made too (the service's, for a test): `SecItemDelete` refuses
+  them (`errSecInvalidOwnerEdit`, `tomSecretsErrSecInvalidOwnerEdit`), and
+  the `security` command deletes them without reading them.
+
 ## 0.2.38
 
 - The service's keychain items per data directory (tsm_test):
