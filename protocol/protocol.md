@@ -2189,16 +2189,32 @@ address in brackets), never every interface (`0.0.0.0`, `::`).
 
 **[C] Over the relay server.** The relay server (`tom_secrets_relay`,
 `tsm:<url>`) carries the pairing's bytes unchanged: the giving side
-allocates the nameplate (the code's number) with `POST /v1/pair`, both
-sides open the WebSocket `/v1/pair/<nameplate>`, and every binary message
-of one reaches the other. The relay sees only the frames above, never the
-code. The same server carries the approval link's bytes on
+allocates the nameplate (the code's number) and its join ticket (four
+letters of `abcdefghjkmnpqrstuvwxyz`) with `POST /v1/pair`, both sides open
+the WebSocket `/v1/pair/<nameplate><ticket>`, and every binary message of
+one reaches the other. A connection without the ticket, or to a nameplate
+unknown, expired or taken, gets one and the same 404, and each address may
+make 20 pairing connections an hour. The giving side's code then starts
+with the nameplate and the ticket and has three words
+(`7kqfm-guitar-orbit-maple`); a window waiting on a GitHub repository or a
+magic-wormhole server shows three words after the number alone. SPAKE2's
+password is the whole code. The relay sees only the frames above, never
+the code's words. The same server carries the approval link's bytes on
 `/v1/link/<link-id>` (with its instance token in token mode) and holds
 mailbox items, `age` packages a recipient reads after proving its member
 key; its API is in that package's README. On both kinds of channel the
 relay also sends a text frame `ping` at its keepalive interval (30 s by
 default), so a reverse proxy's idle timeout does not close a channel that
 carries nothing; a client ignores text frames.
+
+A recipient's proof is one request's: the client posts its full recipient
+string to `/v1/mailbox/<recipient>/challenge` and decrypts the answer to
+`tsm-relay-proof-v1 <relay> <recipient> <token>`, `<relay>` the relay's
+host (and port, unless 80 or 443) as the client reached it, in lower case.
+The client sends `Authorization: Bearer <token>` only when `<relay>` and
+`<recipient>` are the relay and the mailbox it asked, so a relay passing
+on another relay's challenge receives nothing it could use there. The
+token opens the mailbox for that one request within 5 minutes.
 
 **[C] The approval link through a relay server.** A pairing may agree on
 a relay server for the approval link, for two devices that do not reach
@@ -2576,7 +2592,9 @@ part-service) leaves these open; this document fixes them:
     WebSockets, a mailbox item an `age` package; a recipient proves it holds
     the member key by reading a token the relay encrypted to it, so the
     relay needs no account, and only an instance token (in its default
-    token mode) decides who may send.
+    token mode) decides who may send. A pairing nameplate has a join ticket
+    the code carries, so no stranger finds or takes it; a proof names the
+    relay and is good for one request, so it opens no mailbox elsewhere.
 47. The approval link through a relay server is agreed at pairing, not
     configured later (part-relay): the relay and a random link id travel
     with the public keys the pairing exchanges anyway, so no further message

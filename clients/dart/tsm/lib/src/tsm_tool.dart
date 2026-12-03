@@ -324,8 +324,8 @@ final ToolDefinition tsmTool = ToolDefinition(
       examples: const [
         'tsm pair 192.168.1.20:47900 7-guitar-orbit',
         'tsm pair 10.8.0.7:47900 7-guitar-orbit --link 10.8.0.1:47731',
-        'tsm pair 42-guitar-orbit --relay tsm:https://relay.example',
-        'TSM_PAIR_TOKEN=github_pat_… tsm pair 42-guitar-orbit '
+        'tsm pair 42kqfm-guitar-orbit-maple --relay tsm:https://relay.example',
+        'TSM_PAIR_TOKEN=github_pat_… tsm pair 42-guitar-orbit-maple '
             '--relay github:example-org/vaults --token-env TSM_PAIR_TOKEN',
       ],
     ),

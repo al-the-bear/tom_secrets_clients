@@ -955,13 +955,16 @@ reaches: `tsm pair 10.0.0.5:47900 7-guitar-orbit --link 10.0.0.9:47731`.
 **To pair through a relay**, when the new machine reaches neither the
 desktop's network nor the VPN: on the desktop, choose the relay under "Also
 through a relay" before "Pair a device"; the Pairing screen names it beside
-the code. On the new machine, give the code and the relay:
+the code, which has three words then (a relay is on the internet), and
+with a relay server a join ticket after its number. On the new machine,
+give the code and the relay:
 
 - **A relay server** (`tom_secrets_relay`), no token needed for the
   pairing:
 
   ```sh
-  tsm pair 42-guitar-orbit --relay tsm:https://relay.example --device server1
+  tsm pair 42kqfm-guitar-orbit-maple --relay tsm:https://relay.example \
+    --device server1
   ```
 
   The relay server also carries the **approval link** when the two
@@ -975,7 +978,7 @@ the code. On the new machine, give the code and the relay:
 
   ```sh
   read -rs TSM_PAIR_TOKEN && export TSM_PAIR_TOKEN
-  tsm pair 42-guitar-orbit --relay github:example-org/fleet-vault \
+  tsm pair 42-guitar-orbit-maple --relay github:example-org/fleet-vault \
     --token-env TSM_PAIR_TOKEN --device server1
   ```
 
@@ -988,7 +991,8 @@ the code. On the new machine, give the code and the relay:
 - **A magic-wormhole server**, the public one or your team's, no token:
 
   ```sh
-  tsm pair 42-guitar-orbit --relay wormhole:ws://relay.magic-wormhole.io:4000/v1
+  tsm pair 42-guitar-orbit-maple \
+    --relay wormhole:ws://relay.magic-wormhole.io:4000/v1
   ```
 
   It carries pairing only (no approval link, no mailbox); the public
