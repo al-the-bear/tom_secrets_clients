@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=../../../../../../../../../.tom/json-schema/buildkit/buildkit.schema.json
+# buildkit configuration of rust
+
+project_id: SCRCRRST
+name: tom_secrets_conformance_runner_rust
+natures: [tom-framework]

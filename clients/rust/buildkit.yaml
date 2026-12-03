@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=../../../../../../../../.tom/json-schema/buildkit/buildkit.schema.json
+# buildkit configuration of rust
+
+project_id: SCRRUST
+name: tom_secrets_client_rust
+natures: [tom-framework]

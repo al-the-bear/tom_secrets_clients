@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=../../../../../../../../.tom/json-schema/buildkit/buildkit.schema.json
+# buildkit configuration of typescript
+
+project_id: SCRTS
+name: tom_secrets_client_typescript
+natures: [tom-framework]

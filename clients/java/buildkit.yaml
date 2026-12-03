@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=../../../../../../../../.tom/json-schema/buildkit/buildkit.schema.json
+# buildkit configuration of java
+
+project_id: SCRJV
+name: tom_secrets_client_java
+natures: [tom-framework]

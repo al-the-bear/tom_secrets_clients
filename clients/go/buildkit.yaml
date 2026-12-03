@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=../../../../../../../../.tom/json-schema/buildkit/buildkit.schema.json
+# buildkit configuration of go
+
+project_id: SCRGO
+name: tom_secrets_client_go
+natures: [tom-framework]

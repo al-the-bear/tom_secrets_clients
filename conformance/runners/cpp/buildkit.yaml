@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=../../../../../../../../../.tom/json-schema/buildkit/buildkit.schema.json
+# buildkit configuration of cpp
+
+project_id: SCRCRCPP
+name: tom_secrets_conformance_runner_cpp
+natures: [tom-framework]

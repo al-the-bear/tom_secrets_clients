@@ -1,0 +1,5 @@
+# yaml-language-server: $schema=../../../../../../../../../.tom/json-schema/buildkit/buildkit.schema.json
+# buildkit configuration of tom_secrets_client
+
+project_id: SCRDRT
+natures: [tom-framework]
