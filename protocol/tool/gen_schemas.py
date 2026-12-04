@@ -80,6 +80,7 @@ COMMON = {
                      'parent': {'type': 'object', 'required': ['exe'],
                                 'properties': {'exe': STR, 'args': {'type': 'array', 'items': STR},
                                                'script': STR,
+                                               'injection': {'type': 'array', 'items': STR},
                                                'parent': {'type': 'object', 'required': ['exe'],
                                                           'properties': {'exe': STR}}}},
                      'uid': {'type': ['integer', 'string']},
@@ -90,7 +91,10 @@ COMMON = {
                          'pattern': '^(chromium|firefox|safari):\\S+$'},
                      'tsm': {'description': "The service's own tsm (section 7.1).", 'const': True},
                      'command': {'description': 'The program tsm run starts, as its request named '
-                                 'it (sections 5.2, 7.3).', **STR}}},
+                                 'it (sections 5.2, 7.3).', **STR},
+                     'injection': {'description': 'The injection variables the process was started '
+                                   'with, by name (section 7.1).',
+                                   'type': 'array', 'items': STR}}},
     'keyId': {'description': 'An approver key id (section 9.2): 16 bytes in lower-case hex.',
               'type': 'string', 'pattern': '^[0-9a-f]{32}$'},
     'signature': {'description': 'One item of a signature list (section 9.3); an item of an '

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.36
+
+- A request refused because the program was started with an injection
+  variable (`denied`, reason `injected`) names the variables and the
+  setting that allows them; `tsm settings` takes `allowedInjectionVariables`
+  (protocol.md 7.1). Needs `tom_secrets_client` 0.2.44.
+
 ## 0.2.35
 
 - `tsm run` finds the command as the OS would (`tsmResolveCommand`), names

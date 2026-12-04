@@ -329,6 +329,17 @@ final class TsmContext {
     if (kind == tomSecretsServiceKeyChanged) {
       io.err.writeln('tsm: $tomSecretsKeyChangedAdvice');
     }
+    // A program started with an injection variable (protocol.md 7.1):
+    // which ones, and how the device allows one it should.
+    if (kind == 'denied' &&
+        details['reason'] == 'injected' &&
+        details['variables'] is List) {
+      final names = (details['variables']! as List).join(',');
+      io.err.writeln(
+        'tsm: started with $names; unset them, or allow them on this device: '
+        'tsm settings set allowedInjectionVariables=$names',
+      );
+    }
     // A service installed on its own admits its own tsm and the programs
     // its record names: another copy of tsm is told which to use.
     if (kind == 'denied' && details['reason'] == 'wrong_executable') {

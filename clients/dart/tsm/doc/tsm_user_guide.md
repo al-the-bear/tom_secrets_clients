@@ -269,6 +269,18 @@ exec ./migrate
 
 `get` waits for an unlock or an approval, and says so on standard error.
 
+**Programs started with an injection variable.** A variable such as
+`LD_PRELOAD`, `PYTHONPATH` or `NODE_OPTIONS` makes a program run other
+code, so the service refuses a request from a process started with one:
+
+```text
+tsm: denied: the program was started with PYTHONPATH, which can run other code inside it (reason injected)
+tsm: started with PYTHONPATH; unset them, or allow them on this device: tsm settings set allowedInjectionVariables=PYTHONPATH
+```
+
+Unset the variable, or, where your setup needs it, allow it on this device
+with [`tsm settings`](#tsm-settings) (exit 5 until then).
+
 **Who the approval is for.** `tsm get` hands the value to the program that
 called it, so an "Always" answer names that program: its script when it is
 an interpreter (`deploy.sh` above, run by `sh`), else its executable, and
@@ -1451,6 +1463,7 @@ store again). A list is comma-separated. The keys:
 | `approvalLink` | `address:port`, or empty |
 | `keyPairAgeMonths`, `primaryKeyAgeMonths`, `vaultKeyAgeMonths`, `memberKeyAgeMonths` | 1..120 |
 | `browserDevelopmentExtension` | `true`, `false`; only a development build of the service takes `true` (it admits the browser extension's development build, whose key is public); a release build refuses it |
+| `allowedInjectionVariables` | injection variables (`PYTHONPATH`, `NODE_OPTIONS`, `LD_LIBRARY_PATH`, ...), or empty (none) |
 
 An unknown key or a value a key does not take is refused before anything is
 sent, with the keys listed (exit 2). Then `set` asks for the master
@@ -1472,7 +1485,7 @@ Master password:
 settings written
 at the next unlock: servedStores
 $ tsm settings set refreshMinute=10
-tsm: no setting "refreshMinute"; the settings are: serviceLock.mode, serviceLock.idleSeconds, serviceLock.maxUnlockedSeconds, serviceLock.lockOnSleep, appLock.mode, appLock.idleSeconds, appLock.maxUnlockedSeconds, appLock.lockOnSleep, defaultEnvironment, servedStores, refreshMinutes, offlineCache, keyExpiryWarningDays, otherKeyWarningDays, approvalTimeoutSeconds, codeTimeoutSeconds, approvalLink, remoteAdmin, keyPairAgeMonths, primaryKeyAgeMonths, vaultKeyAgeMonths, memberKeyAgeMonths, browserDevelopmentExtension
+tsm: no setting "refreshMinute"; the settings are: serviceLock.mode, serviceLock.idleSeconds, serviceLock.maxUnlockedSeconds, serviceLock.lockOnSleep, appLock.mode, appLock.idleSeconds, appLock.maxUnlockedSeconds, appLock.lockOnSleep, defaultEnvironment, servedStores, refreshMinutes, offlineCache, keyExpiryWarningDays, otherKeyWarningDays, approvalTimeoutSeconds, codeTimeoutSeconds, approvalLink, remoteAdmin, keyPairAgeMonths, primaryKeyAgeMonths, vaultKeyAgeMonths, memberKeyAgeMonths, allowedInjectionVariables, browserDevelopmentExtension
 [exit code 2]
 ```
 
