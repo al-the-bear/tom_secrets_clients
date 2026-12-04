@@ -6,6 +6,7 @@
 /// line and its tests run the same code.
 library;
 
+export 'src/command_path.dart';
 export 'src/commands.dart';
 export 'src/helpers.dart';
 export 'src/tsm_context.dart';

@@ -351,6 +351,11 @@ final class Demo {
         keychain: () async => keychain,
         executableDirectory: executableDirectory,
         runCommand: run ?? (command, env) async => 0,
+        // A command of the demo that exists nowhere is found in the demo's
+        // own bin folder, so the tests' fake commands run.
+        resolveCommand: (name, env, cwd) =>
+            tsmResolveCommand(name, Platform.environment, cwd) ??
+            '/demo/bin/$name',
         endpointInspector: endpointInspector,
         identity: identity ?? (commandLineIdentity ? null : identityTrust),
         // No system install is taken from the machine the tests run on.

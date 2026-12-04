@@ -35,6 +35,8 @@ import 'package:tom_secrets_client/admin.dart'
         TomSecretsUserInstall,
         tomSecretsKeychainService;
 
+import 'command_path.dart';
+
 /// The names of the Dart SDK's own executables: tsm running under one of
 /// them runs from its source (`dart run bin/tsm.dart`, a test).
 const Set<String> tsmDartExecutableNames = {
@@ -81,6 +83,7 @@ final class TsmIo {
     required this.keychain,
     required this.executableDirectory,
     required this.runCommand,
+    this.resolveCommand = tsmResolveCommand,
     this.endpointInspector = const TomSecretsSystemEndpointInspector(),
     this.identity,
     this.systemInstall = TomSecretsSystemInstall.read,
@@ -229,6 +232,16 @@ final class TsmIo {
     Map<String, String> environment,
   )
   runCommand;
+
+  /// Finds the program `tsm run` starts (its real path), as the OS would,
+  /// in the `PATH` of the environment given and from the working directory
+  /// given; null when there is none.
+  final String? Function(
+    String name,
+    Map<String, String> environment,
+    String workingDirectory,
+  )
+  resolveCommand;
 
   /// The time.
   final DateTime Function() clock;

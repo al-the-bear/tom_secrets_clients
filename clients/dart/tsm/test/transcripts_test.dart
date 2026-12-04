@@ -378,14 +378,16 @@ String normalize(String text, Map<String, String> paths, DateTime today) {
 Future<int> Function(List<String>, Map<String, String>) playedCommand(
   StringBuffer out,
 ) => (command, env) async {
-  if (command.first == 'printenv') {
+  // tsm starts the program from the path it found it at.
+  final program = command.first.split(RegExp(r'[/\\]')).last;
+  if (program == 'printenv') {
     for (final name in command.skip(1)) {
       out.writeln(env[name]);
     }
     return 0;
   }
   final cat = RegExp(r'^cat "\$(\w+)"$');
-  if (command.length == 3 && command[0] == 'sh' && command[1] == '-c') {
+  if (command.length == 3 && program == 'sh' && command[1] == '-c') {
     final m = cat.firstMatch(command[2]);
     if (m != null) {
       out.writeln(File(env[m[1]!]!).readAsStringSync());

@@ -459,6 +459,7 @@ connection closed.
 | `wait` | whether to wait for an unlock or an approval, default `true` |
 | `timeoutMs` | how long to wait, capped by the service's approval timeout |
 | `wantClientToken` | ask for a client token with an "always" approval (7.4) |
+| `command` | the real path of the program the client starts with the value: `tsm run` names the command it starts (7.3); the service believes it only from its own `tsm` and ignores it from any other client |
 
 The answer is `value`:
 
@@ -481,7 +482,8 @@ limit; a client that needs the latest value checks `entry.source` itself.
 
 `getMany` reads several secrets under one approval prompt (`tsm run` uses
 it): `refs` is a list (1 to 256) of `{ref, dimensions?, field?}`; `wait` and
-`timeoutMs` apply to the whole request. The answer `values` carries
+`timeoutMs` apply to the whole request, and so does `command` (5.2). The
+answer `values` carries
 `results`, one per reference in request order, each a `value` or an `error`
 object without `id`.
 
@@ -497,7 +499,7 @@ command line can show it.
 
 | Request | Answer | What |
 | --- | --- | --- |
-| **[B]** `getFile {id, ref, dimensions?, field?, wait?, timeoutMs?}` | `file {id, name, size}`, binary chunks (2.5), `end {id, sha256}` | an attachment or a typed key as bytes, for the ssh-agent and `tsm run --file` |
+| **[B]** `getFile {id, ref, dimensions?, field?, wait?, timeoutMs?, command?}` | `file {id, name, size}`, binary chunks (2.5), `end {id, sha256}` | an attachment or a typed key as bytes, for the ssh-agent and `tsm run --file` |
 | **[B]** `match {id, url, frameUrl?, userName?, pick?, wait?, timeoutMs?}` | `matches {id, candidates[{entryId, title, userName, matchedUrl, hasTotp}]}` | the login entries matching a page, never a value; only for the browser host and the helpers, others get `denied` (reason `not_allowed_op`); `pick` (the helpers) asks for one login of the host; the browser host's match that no grant covers asks the approvers (a browser prompt); audited |
 | **[B]** `propose {id, url, title?, userName, password, wait?, timeoutMs?}` | `accepted {id, known?}` | a login for the app to save, passed to the attached app as the event `proposal`; with no app attached `unavailable` (reason `no_app`); only for the browser host or a helper holding a grant; a helper's credential the vaults hold already is not passed on (`known`) |
 
@@ -1664,9 +1666,11 @@ object shown, matched and audited is:
 | `interpreter`, `script`, `scriptHash`, `packageRoot` | for an interpreted client: the interpreter, the script, its SHA-256 and the package root (`dart run`, `python -m`) |
 | `args` | the arguments |
 | `cwd` | the working directory |
-| `parent` | `{exe, args?, parent?: {exe}}` of the parent process, with the executable of the parent's own parent (who started the tool a helper serves) when it could be read; for the browser host started through `cmd.exe` (the Chromium browsers on Windows), the shell's parent, the browser |
+| `parent` | `{exe, args?, script?, parent?: {exe}}` of the parent process: its script (a real path) when it is an interpreter running a file, and the executable of the parent's own parent (who started the tool a helper serves, or the caller of `tsm get`) when it could be read; for the browser host started through `cmd.exe` (the Chromium browsers on Windows), the shell's parent, the browser |
 | `uid` | the OS user (a number, or a SID string on Windows) |
 | `browserExtension` | **[B]** the browser host only: the extension it serves, `<family>:<id>` (`chromium:<id>`, `firefox:<id>`, `safari:<bundle id>`), read from its measured arguments once admitted (5.5) |
+| `tsm` | `true` when the client is the service's own `tsm` (named `tsm` and one of the admin executables it admits, 6.1); absent for any other program, a program named `tsm` included |
+| `command` | the service's own `tsm` only: the program `tsm run` starts, as its request named it (5.2), a real path |
 
 ### 7.2 The approval flow
 
@@ -1712,7 +1716,7 @@ A **grant** of the allow list:
 | --- | --- |
 | `id` | the grant's id |
 | `host` | the host it holds on; a service applies only its own host's grants |
-| `subject` | `exe <path>`, `script <interpreter> <path>`, `interpreter <path>`, `folder <path> [interpreter]`, `tsm-command <command line>`, `exe-token <path> <tokenId>`, or **[B]** `exe-from <parent path> => <path>` (the executable started by that parent: `ssh` started by `git`), or **[B]** `exe-from-extension <family>:<id> <browser path> => <browser host path>` (the browser host started by that browser for that extension, 5.5), or `exe-from-chain <launcher path> => <parent path> => <path>` (a helper's call: the helper started by its tool, started by that launcher; an `exe-from` subject does not name a helper's call whose launcher was read) |
+| `subject` | `exe <path>`, `script <interpreter> <path>`, `interpreter <path>`, `folder <path> [interpreter]`, `exe-token <path> <tokenId>`, `tsm-run <tsm path> => <working directory> => <command path> => <arguments>` (`tsm run` of the service's own `tsm` in that folder, starting that command with those arguments), `tsm-get <launcher path or -> => <caller> => <tsm path>` (`tsm get` of the service's own `tsm`, called by that program, its script for an interpreter, which that launcher started; `-` when it could not be read), or **[B]** `exe-from <parent path> => <path>` (the executable started by that parent: `ssh` started by `git`), or **[B]** `exe-from-extension <family>:<id> <browser path> => <browser host path>` (the browser host started by that browser for that extension, 5.5), or `exe-from-chain <launcher path> => <parent path> => <path>` (a helper's call: the helper started by its tool, started by that launcher; an `exe-from` subject does not name a helper's call whose launcher was read) |
 | `secret` | a canonical reference (4.5), `store <name>` or `all`; **[B]** for the ssh-agent `ssh-key [host <fingerprint>[,<fingerprint>…]] [forward] <target>` (7.6) |
 | `decision` | `allow`, `never` or `confirm` (allowed, each use confirmed: a value request it decides asks `approval_needed` with `confirmOnly`; a service that knows only `allow` and `never` refuses it) |
 | `created`, `lastUsed` | times |
@@ -1721,11 +1725,16 @@ A **grant** of the allow list:
 | `approver` | the trusted device that made it |
 | `signatures` | the signature list, items `{alg, keyId, sig}` (section 9) |
 
-Matching: the most specific subject wins (exe-from-extension or
-exe-from-chain, then exe-from, then exe, script or exe-token, then folder,
-then interpreter); the browser host is named by an `exe-from-extension`
-subject of its extension alone, never by a subject of its browser or its
-executable; for one subject a reference beats a store and a store beats `all`;
+Matching: the most specific subject wins (exe-from-extension,
+exe-from-chain, tsm-run or tsm-get, then exe-from, then exe, script or
+exe-token, then folder, then interpreter); the browser host is named by an
+`exe-from-extension` subject of its extension alone, never by a subject of
+its browser or its executable; the service's own `tsm` hands the values on,
+so it is named by a `tsm-run` or `tsm-get` subject alone (a helper's call by
+its helper subjects), never by one of `tsm` itself, its folder or its parent,
+and a `tsm run` that names no command, or a `tsm get` whose caller could not
+be read, gets no lasting grant (decision 67). A pinned `tsm-run` grant pins
+the command it starts, a pinned `tsm-get` grant the caller; for one subject a reference beats a store and a store beats `all`;
 a `never` grant beats an `allow` grant of the same specificity. A value
 request is decided only by value grants and an ssh-agent request only by agent
 grants (`ssh-key …`, 7.6); a service that does not know a subject or secret
@@ -2826,3 +2835,15 @@ part-service) leaves these open; this document fixes them:
     in the grant's signed `decision`, so removing it breaks the signature,
     and a service that does not know it refuses the grant rather than
     serving it silently.
+67. `tsm` hands the values on, so its grants name who receives them: `tsm
+    run` its working directory, the command it starts and its arguments
+    (`tsm-run`), `tsm get` its caller and who started the caller
+    (`tsm-get`). A grant of the command line alone (`tsm-command`) held for
+    any executable named `tsm` in any folder: a program of the user could
+    copy itself to a file named `tsm`, or start the real `tsm` with the same
+    arguments in its own folder so that folder's `./deploy.sh` ran, and a
+    grant of `tsm get` (`exe <tsm>`) covered every program calling it,
+    `tsm run` with any command included. The command's path comes from
+    `tsm`, which finds it as the OS would and starts that very file; the
+    service believes it only from its own `tsm`. Such earlier grants match
+    nothing any more: the next use asks once.

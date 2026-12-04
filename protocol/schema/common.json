@@ -244,6 +244,20 @@
               "items": {
                 "type": "string"
               }
+            },
+            "script": {
+              "type": "string"
+            },
+            "parent": {
+              "type": "object",
+              "required": [
+                "exe"
+              ],
+              "properties": {
+                "exe": {
+                  "type": "string"
+                }
+              }
             }
           }
         },
@@ -257,6 +271,14 @@
           "description": "[B] The browser host only: the extension it serves, <family>:<id> (section 5.5).",
           "type": "string",
           "pattern": "^(chromium|firefox|safari):\\S+$"
+        },
+        "tsm": {
+          "description": "The service's own tsm (section 7.1).",
+          "const": true
+        },
+        "command": {
+          "description": "The program tsm run starts, as its request named it (sections 5.2, 7.3).",
+          "type": "string"
         }
       }
     },
@@ -315,7 +337,7 @@
           "type": "string"
         },
         "subject": {
-          "description": "exe, script, interpreter, folder, tsm-command, exe-token or [B] exe-from (section 7.3).",
+          "description": "exe, script, interpreter, folder, exe-token, tsm-run, tsm-get or [B] exe-from, exe-from-extension, exe-from-chain (section 7.3).",
           "type": "string"
         },
         "secret": {
@@ -325,7 +347,8 @@
         "decision": {
           "enum": [
             "allow",
-            "never"
+            "never",
+            "confirm"
           ]
         },
         "created": {

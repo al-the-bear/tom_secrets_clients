@@ -35,6 +35,9 @@
     },
     "wantClientToken": {
       "type": "boolean"
+    },
+    "command": {
+      "type": "string"
     }
   },
   "x-tsm": {

@@ -269,6 +269,14 @@ exec ./migrate
 
 `get` waits for an unlock or an approval, and says so on standard error.
 
+**Who the approval is for.** `tsm get` hands the value to the program that
+called it, so an "Always" answer names that program: its script when it is
+an interpreter (`deploy.sh` above, run by `sh`), else its executable, and
+the program that started it (your terminal's shell, cron, systemd). The
+same `tsm get` run by another program, or the script started by something
+else, asks again. A caller that could not be read is answered this time
+only.
+
 Errors:
 
 <!-- transcript get-errors -->
@@ -323,6 +331,15 @@ disk. `tsm` passes standard input and output through, forwards Ctrl-C and
 SIGTERM (on Windows Ctrl-C and Ctrl-Break), and exits with the command's
 exit code. If any reference fails,
 the command is not started.
+
+**Who the approval is for.** `tsm` finds the command as the OS would (a
+path relative to the working directory, or the first match on the `PATH`),
+tells the service its real path, and starts that very file. An "Always"
+answer then holds for this `tsm`, in this folder, starting this command
+with these arguments, and, while pinned, only while the command's file is
+unchanged. The same arguments in another folder, or a `PATH` that finds
+another program, ask again. A command that cannot be found is a usage
+error (exit 2) before anything is asked.
 
 **Key material as a file.** A program that wants a key as a file gets it
 with `--file`:

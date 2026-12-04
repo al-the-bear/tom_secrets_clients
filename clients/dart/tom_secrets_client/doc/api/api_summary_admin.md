@@ -489,6 +489,7 @@ joined with the separator of the OS asked for (`\` for `windows`, else
 | `adminPortFile` | `String` | `admin.port` |
 | `lockFile` | `String` | `service.lock` |
 | `infoFile` | `String` | `service.json` |
+| `inAppLockFile` | `String` | `in-app.lock`: the lock an in-app service holds while it runs (protocol.md 6.7); it opens no endpoint, so this file is how `tsm` and the app know it runs |
 | `endpointFiles` | `List<String>` | The endpoint files of the transport, every one a start writes |
 
 #### Methods
@@ -1000,6 +1001,15 @@ The service's items per data directory: `tomSecretsServiceIdentityKeychainAccoun
 which deletes both on macOS without reading them and answers how many were
 there (for a test that started the service in a scratch data directory).
 
+A scratch installation's keychain file: `tomSecretsKeychainVariable`
+(`TSM_KEYCHAIN`, the environment variable naming a keychain file the
+product's programs keep their items in instead of the login keychain) and
+`tomSecretsKeychainFileFor(dataDirectory, {environment})`, the file it
+names for a program working on that data directory, or null for the login
+keychain; it is honoured only for a data directory other than this user's
+default one. `tomSecretsErrSecInvalidOwnerEdit` (-25244) is the keychain's
+answer when a program deletes an item another program made.
+
 ### TomSecretsMacKeychain
 
 The CoreFoundation and Security calls behind them, through FFI:
@@ -1303,3 +1313,7 @@ Why an endpoint is not trusted (`details.reason` of `service_untrusted`).
 | `tomSecretsPeerIsOwn` | `bool tomSecretsPeerIsOwn(Object? peer, Object? own)` | Whether a peer runs as this user, or on Windows as the account of this user's system-installed service (protocol.md 3.3) |
 | `tomSecretsBlockOf` | `List<String>? tomSecretsBlockOf(String text)` | The lines between the marks of a text's block, or null when it has none |
 | `tomSecretsWithBlock` | `String tomSecretsWithBlock(String text, List<String>? block, {bool atTop = false})` | The text with its block's lines replaced (marks added), or the block removed when `block` is null; a new block at the top or the end, every other line kept |
+| `tomSecretsRemoteAdminSetting` | `const String` | `remoteAdmin`: the device setting naming where the service listens for remote admins (protocol.md 6.9) |
+| `tomSecretsRemoteAdminPairWindow` | `const Duration` | How long a remote-admin pairing window (`remote.pair`) stays open: 5 minutes |
+| `tomSecretsRemoteAdminProblem` | `String? tomSecretsRemoteAdminProblem(String text, {bool anyPort = false})` | Why a text cannot be the device setting `remoteAdmin`, or null: `host:port`, an IPv6 address in brackets, a port 1–65535 (with `anyPort` also 0); every interface (`0.0.0.0`, `[::]`) is taken only as written |
+| `tomSecretsSplitAddress` | `({String host, int port})? tomSecretsSplitAddress(String text)` | A `host:port` or `[ipv6]:port` text as its host and port, or null |

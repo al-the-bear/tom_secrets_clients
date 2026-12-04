@@ -78,13 +78,19 @@ COMMON = {
                      'scriptHash': {'type': 'string', 'pattern': '^[0-9a-f]{64}$'},
                      'packageRoot': STR, 'args': {'type': 'array', 'items': STR}, 'cwd': STR,
                      'parent': {'type': 'object', 'required': ['exe'],
-                                'properties': {'exe': STR, 'args': {'type': 'array', 'items': STR}}},
+                                'properties': {'exe': STR, 'args': {'type': 'array', 'items': STR},
+                                               'script': STR,
+                                               'parent': {'type': 'object', 'required': ['exe'],
+                                                          'properties': {'exe': STR}}}},
                      'uid': {'type': ['integer', 'string']},
                      'browserExtension': {
                          'description': '[B] The browser host only: the extension it serves, '
                                         '<family>:<id> (section 5.5).',
                          'type': 'string',
-                         'pattern': '^(chromium|firefox|safari):\\S+$'}}},
+                         'pattern': '^(chromium|firefox|safari):\\S+$'},
+                     'tsm': {'description': "The service's own tsm (section 7.1).", 'const': True},
+                     'command': {'description': 'The program tsm run starts, as its request named '
+                                 'it (sections 5.2, 7.3).', **STR}}},
     'keyId': {'description': 'An approver key id (section 9.2): 16 bytes in lower-case hex.',
               'type': 'string', 'pattern': '^[0-9a-f]{32}$'},
     'signature': {'description': 'One item of a signature list (section 9.3); an item of an '
@@ -101,12 +107,13 @@ COMMON = {
                            'approver', 'signatures'],
               'properties': {
                   'id': STR, 'host': STR,
-                  'subject': {'description': 'exe, script, interpreter, folder, tsm-command, '
-                              'exe-token or [B] exe-from (section 7.3).', **STR},
+                  'subject': {'description': 'exe, script, interpreter, folder, exe-token, '
+                              'tsm-run, tsm-get or [B] exe-from, exe-from-extension, '
+                              'exe-from-chain (section 7.3).', **STR},
                   'secret': {'description': 'A canonical reference, "store <name>" or "all"; '
                              '[B] "ssh-key [host <fingerprints>] [forward] <target>" for the '
                              'ssh-agent (section 7.6).', **STR},
-                  'decision': {'enum': ['allow', 'never']},
+                  'decision': {'enum': ['allow', 'never', 'confirm']},
                   'created': {'$ref': '#/$defs/timestamp'},
                   'lastUsed': {'$ref': '#/$defs/timestamp'},
                   'pin': {'$ref': '#/$defs/pin'}, 'approver': STR,
@@ -171,7 +178,8 @@ message('welcome', 'client', 's2c', 'A', 'The answer to hello.',
 GET_FIELDS = dict(ref=ref('reference'), dimensions=ref('dimensions'),
                   field={'type': 'string', 'minLength': 1})
 message('get', 'client', 'c2s', 'A', 'Read one secret.', ['id', 'ref'],
-        id=ref('id'), **GET_FIELDS, wait=BOOL, timeoutMs=INT0, wantClientToken=BOOL)
+        id=ref('id'), **GET_FIELDS, wait=BOOL, timeoutMs=INT0, wantClientToken=BOOL,
+        command=STR)
 VALUE_FIELDS = dict(
     value=STR, encoding={'enum': ['utf8', 'base64']},
     entry={'type': 'object', 'required': ['store', 'uuid', 'source', 'fetchedAt'],
@@ -189,7 +197,7 @@ message('getMany', 'client', 'c2s', 'A', 'Read several secrets under one approva
         ['id', 'refs'], id=ref('id'),
         refs={'type': 'array', 'minItems': 1, 'maxItems': 256,
               'items': {'type': 'object', 'required': ['ref'], 'properties': GET_FIELDS}},
-        wait=BOOL, timeoutMs=INT0)
+        wait=BOOL, timeoutMs=INT0, command=STR)
 ERROR_FIELDS = dict(kind=ref('errorKind'), message={'type': 'string', 'maxLength': 1024},
                     details={'type': 'object'})
 message('values', 'client', 's2c', 'A', 'The answer to getMany, results in request order.',
@@ -205,7 +213,7 @@ message('progress', 'client', 's2c', 'A', 'A request started waiting.', ['id', '
 message('error', 'any', 's2c', 'A', 'A request failed, or a connection is refused.',
         ['kind', 'message'], id=ref('id'), **ERROR_FIELDS)
 message('getFile', 'client', 'c2s', 'B', 'Read an attachment or typed key as binary chunks.',
-        ['id', 'ref'], id=ref('id'), **GET_FIELDS, wait=BOOL, timeoutMs=INT0)
+        ['id', 'ref'], id=ref('id'), **GET_FIELDS, wait=BOOL, timeoutMs=INT0, command=STR)
 message('file', 'client', 's2c', 'B', 'The start of a getFile answer.', ['id', 'name', 'size'],
         id=ref('id'), name=STR, size=INT0)
 message('end', 'client', 's2c', 'B', 'The end of a getFile answer, after its binary chunks.',
@@ -785,7 +793,8 @@ message('grants.add', 'admin', 'a2s', 'A', 'Add a grant (a pre-approval for anot
                'properties': {'host': STR, 'subject': STR,
                               'secret': {'description': 'As a grant\'s; a reference is made '
                                          'canonical.', **STR},
-                              'decision': {'enum': ['allow', 'never']}, 'pin': ref('pin')}})
+                              'decision': {'enum': ['allow', 'never', 'confirm']},
+                              'pin': ref('pin')}})
 message('grants.revoke', 'admin', 'a2s', 'A', 'Revoke a grant of any host.',
         ['id', 'host', 'grantId'], id=ref('id'), host=STR, grantId=STR)
 message('approvers.cliSwitch', 'admin', 'a2s', 'A', 'Switch command-line approvals on or off.',

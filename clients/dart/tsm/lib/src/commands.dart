@@ -159,8 +159,11 @@ final RegExp _variable = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
 /// a typed certificate's or PGP key's private key when the reference names
 /// no field), the variable its path, in a directory only this user may
 /// read, overwritten and deleted when the command ends. The command after
-/// `--` is started with them in its environment only when all of them were
-/// answered, and its exit code is tsm's.
+/// `--` is found first, as the OS would find it, and its real path goes
+/// with the requests (`command`): the service binds a lasting grant to that
+/// program (protocol.md 7.3). It is started from that path, with the values
+/// in its environment, only when all of them were answered, and its exit
+/// code is tsm's.
 Future<int> tsmRun(TsmContext c, TsmArgs a) async {
   final files = <(String, String)>[
     for (final f in a.all('file')) _pair(f, 'file'),
@@ -193,16 +196,28 @@ Future<int> tsmRun(TsmContext c, TsmArgs a) async {
     }
   }
   final dims = _dimensions(a);
+  final program = c.io.resolveCommand(
+    command.first,
+    c.io.environment,
+    Directory.current.path,
+  );
+  if (program == null) {
+    throw TsmFailure.usage('no program ${command.first} to start');
+  }
   final client = await _client(c);
   final Map<String, String> environment = {};
   Directory? temp;
   try {
     final results = mapped.isEmpty
         ? const <TomSecretResult>[]
-        : await client.getMany([
-            for (final (_, ref) in mapped)
-              TomSecretRequest(ref, dimensions: dims),
-          ], onProgress: (p) => _progress(c, p));
+        : await client.getMany(
+            [
+              for (final (_, ref) in mapped)
+                TomSecretRequest(ref, dimensions: dims),
+            ],
+            onProgress: (p) => _progress(c, p),
+            command: program,
+          );
     int? failed;
     for (var i = 0; i < results.length; i++) {
       final error = results[i].error;
@@ -233,6 +248,7 @@ Future<int> tsmRun(TsmContext c, TsmArgs a) async {
           ref,
           dimensions: dims,
           onProgress: (p) => _progress(c, p),
+          command: program,
         );
       } on TomSecretsClientException catch (e) {
         c.io.err.write('tsm: $name: ');
@@ -255,7 +271,10 @@ Future<int> tsmRun(TsmContext c, TsmArgs a) async {
     await client.close();
   }
   try {
-    final code = await c.io.runCommand(command, environment);
+    final code = await c.io.runCommand([
+      program,
+      ...command.sublist(1),
+    ], environment);
     c.processExitCode = code;
     return code;
   } finally {

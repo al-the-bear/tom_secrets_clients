@@ -321,7 +321,8 @@ void main() {
         },
       );
       expect(r.code, 142, reason: 'the command\'s own, above 125 too');
-      expect(command, ['deploy', '-v', '--prod']);
+      // Started from the path it was found at, which went with the request.
+      expect(command, ['/demo/bin/deploy', '-v', '--prod']);
       expect(environment, {
         'DB_PW': 'demo-db-pw',
         'TEAM_TOKEN': 'demo-api-token',

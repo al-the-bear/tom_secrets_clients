@@ -32,6 +32,9 @@
     "timeoutMs": {
       "type": "integer",
       "minimum": 0
+    },
+    "command": {
+      "type": "string"
     }
   },
   "x-tsm": {

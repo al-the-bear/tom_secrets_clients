@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.35
+
+- `tsm run` finds the command as the OS would (`tsmResolveCommand`), names
+  its real path in the request (`command`, protocol.md 5.2) and starts that
+  very file, so a lasting grant holds for that command alone (protocol.md
+  7.3). A command that cannot be found is a usage error before anything is
+  asked. Needs `tom_secrets_client` 0.2.43.
+
 ## 0.2.34
 
 - macOS: with `TSM_KEYCHAIN` and a scratch `TSM_DATA_DIR`, `tsm` keeps its
