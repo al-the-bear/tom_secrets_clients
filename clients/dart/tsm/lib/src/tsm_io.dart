@@ -24,7 +24,9 @@ import 'package:tom_secrets_client/admin.dart'
     show
         TomSecretsKeychainBundle,
         TomSecretsLegacyKeychain,
+        tomSecretsDataDirectory,
         tomSecretsIsAdminProgramHandle,
+        tomSecretsKeychainFileFor,
         tomSecretsTsmKeychainAccount,
         TomSecretsEndpointInspector,
         TomSecretsIdentityTrust,
