@@ -781,13 +781,13 @@ place of a code; an ssh-agent signature shows `SSH key <title> for <host>`
 in place of the reference.
 
 **Watching a server.** `--watch` prints the requests the host published,
-each once, numbered and grouped by program (its path, the command it
-starts, who started it), with its code and how long it waits:
+each once, numbered and grouped by program (its path, the first 12 hex
+digits of its SHA-256, the command it starts, who started it), with its code and how long it waits:
 
 ```text
 $ tsm approvals --watch --host server1
 watching server1 every 15s; answer with N once|always|confirm|never [ref|store|all] [nopin], N folder PATH, q to quit
-/opt/app/bin/server, started by /usr/lib/systemd/systemd
+/opt/app/bin/server (sha256 3f2a9c1be04d), started by /usr/lib/systemd/systemd
   [1] fleet/Db/Main  (code K7QX2MBR4D, waiting since 10:00, until 10:15)
   [2] fleet/Api/Token  (code M4TQ8XWB2C, waiting since 10:00, until 10:15)
 1 always

@@ -93,17 +93,19 @@ Duration tsmWatchIntervalOf(String? text) {
 }
 
 /// The program a request names, as the watch groups by it: the script
-/// with its interpreter, else the executable, and who started it.
+/// with its interpreter, else the executable, with the first 12 hex digits
+/// of its SHA-256, and who started it.
 String tsmWatchProgram(Map<String, Object?> request) {
   final identity = (request['identity'] as Map?) ?? const {};
   final parent = (identity['parent'] as Map?) ?? const {};
   final what = identity['script'] != null
       ? '${identity['interpreter'] ?? identity['exe']} ${identity['script']}'
       : '${identity['exe']}';
+  final hash = '${identity['scriptHash'] ?? identity['exeHash'] ?? ''}';
   final command = identity['command'];
   final started = parent['script'] ?? parent['exe'];
   return [
-    what,
+    hash.length < 12 ? what : '$what (sha256 ${hash.substring(0, 12)})',
     if (command != null) 'starts $command',
     if (started != null) 'started by $started',
   ].join(', ');

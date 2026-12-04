@@ -23,6 +23,7 @@ Map<String, Object?> _request(String id, String exe, List<String> refs) => {
   'identity': {
     'kind': 'exe',
     'exe': exe,
+    if (exe.endsWith('api')) 'exeHash': '3f2a9c1be04d7a55e1c0',
     'parent': {'exe': '/usr/lib/systemd/systemd'},
   },
   'refs': refs,
@@ -93,7 +94,8 @@ void main() {
     // Two polls: the second lists nothing again.
     await endpoint.polled.stream.firstWhere((n) => n >= 2);
     expect(out.skip(1).toList(), [
-      '/opt/demo/bin/api, started by /usr/lib/systemd/systemd',
+      '/opt/demo/bin/api (sha256 3f2a9c1be04d), started by '
+          '/usr/lib/systemd/systemd',
       startsWith('  [1] team/Api/Token  (code K7QX2MBR4D'),
       startsWith('  [2] team/Db/Main  (code K7QX2MBR4D'),
       '/opt/demo/bin/worker, started by /usr/lib/systemd/systemd',

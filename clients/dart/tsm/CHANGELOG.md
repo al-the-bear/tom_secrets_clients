@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.38
+
+- `tsm approvals --watch` names each program's SHA-256 (its first 12 hex
+  digits) beside its path.
+
 ## 0.2.37
 
 - `tsm approvals --watch --host <host>` (protocol.md 7.5): the requests a
