@@ -70,6 +70,19 @@ void main() {
     );
   });
 
+  test('servePrimary is true or false (tsm_vuln10)', () {
+    final out = tomSecretsApplySettings(device, ['servePrimary=false']);
+    expect(out['servePrimary'], isFalse);
+    expect(
+      () => tomSecretsApplySettings(device, ['servePrimary=']),
+      throwsFormatException,
+    );
+    expect(
+      () => tomSecretsApplySettings(device, ['servePrimary=no']),
+      throwsFormatException,
+    );
+  });
+
   test('an empty value clears an optional setting', () {
     final out = tomSecretsApplySettings(device, ['servedStores=']);
     expect(out.containsKey('servedStores'), isFalse);

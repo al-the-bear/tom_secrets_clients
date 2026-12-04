@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.45
+
+- The device setting `servePrimary` (`tomSecretsSettingKeys`): `true` or
+  `false`, whether the machine serves the primary vault's own entries
+  (protocol.md 6.3); `servedStores` names the vaults beside the primary.
+
 ## 0.2.44
 
 - The injection variables (protocol.md 7.1): `tomSecretsInjectionVariables`,

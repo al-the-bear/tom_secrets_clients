@@ -187,8 +187,15 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
   TomSecretsSettingKey(
     'servedStores',
     TomSecretsSettingType.list,
-    'the stores this machine serves; empty: every store (next unlock)',
+    'the vaults beside the primary this machine serves; empty: every one '
+        '(next unlock)',
     optional: true,
+  ),
+  TomSecretsSettingKey(
+    'servePrimary',
+    TomSecretsSettingType.boolean,
+    'whether this machine serves the primary vault\'s own entries; false on '
+        'a server (next unlock)',
   ),
   TomSecretsSettingKey(
     'refreshMinutes',
