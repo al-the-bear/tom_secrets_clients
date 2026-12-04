@@ -6,6 +6,7 @@
 /// line and its tests run the same code.
 library;
 
+export 'src/approval_watch.dart';
 export 'src/command_path.dart';
 export 'src/commands.dart';
 export 'src/helpers.dart';

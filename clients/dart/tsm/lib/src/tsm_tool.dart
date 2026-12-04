@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.36';
+const String tsmVersion = '0.2.37';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -479,8 +479,48 @@ final ToolDefinition tsmTool = ToolDefinition(
     ),
     _command(
       'approvals',
-      'The requests waiting on this host, with their approval codes.',
-      options: const [_json],
+      'The requests waiting on this host, with their approval codes; with '
+          '--watch --host H, the requests waiting on the paired host H, '
+          'published beside the primary vault, polled and answered here.',
+      options: const [
+        _json,
+        OptionDefinition.option(
+          name: 'host',
+          description: 'The paired host whose waiting requests to watch.',
+        ),
+        OptionDefinition.flag(
+          name: 'watch',
+          description: 'Poll the host\'s waiting requests and answer them.',
+        ),
+        OptionDefinition.flag(
+          name: 'once',
+          description: 'List the host\'s waiting requests once and end.',
+        ),
+        OptionDefinition.option(
+          name: 'interval',
+          description: 'How often to poll (15s by default; 5s to 5m).',
+        ),
+        OptionDefinition.option(
+          name: 'answer',
+          description: 'Answer this approval id of the host\'s requests.',
+        ),
+        OptionDefinition.option(
+          name: 'decision',
+          description: 'With --answer: once, always, confirm, folder or never.',
+        ),
+        OptionDefinition.option(
+          name: 'secret',
+          description: 'With --answer: ref, store or all (default ref).',
+        ),
+        OptionDefinition.option(
+          name: 'folder',
+          description: 'With --answer and folder: the folder.',
+        ),
+        OptionDefinition.option(
+          name: 'pin',
+          description: 'With --answer: hash (default) or off.',
+        ),
+      ],
     ),
     _command(
       'approve',

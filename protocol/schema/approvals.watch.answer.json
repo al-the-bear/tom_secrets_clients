@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/approvals.watch.answer.json",
+  "title": "approvals.watch.answer",
+  "description": "Answer a request a paired host published (7.5). Endpoint: admin; direction: a2s; phase A. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "host",
+    "approvalId",
+    "decision"
+  ],
+  "properties": {
+    "op": {
+      "const": "approvals.watch.answer"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "host": {
+      "type": "string"
+    },
+    "approvalId": {
+      "type": "string"
+    },
+    "decision": {
+      "enum": [
+        "once",
+        "always",
+        "confirm",
+        "folder",
+        "never"
+      ]
+    },
+    "secret": {
+      "enum": [
+        "ref",
+        "store",
+        "all"
+      ]
+    },
+    "folder": {
+      "type": "string"
+    },
+    "pin": {
+      "$ref": "common.json#/$defs/pin"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "A"
+  }
+}

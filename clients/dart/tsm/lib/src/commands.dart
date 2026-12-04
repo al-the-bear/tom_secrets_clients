@@ -25,6 +25,7 @@ import 'windows_system_install.dart';
 import 'tsm_tool.dart' show tsmVersion;
 import 'tsm_context.dart';
 import 'tsm_io.dart' show tsmFromSource;
+import 'approval_watch.dart';
 
 /// The options and positional arguments a command was given.
 final class TsmArgs {
@@ -1228,6 +1229,16 @@ Future<int> tsmKeys(TsmContext c, TsmArgs a) => _withAdmin(c, (admin) async {
 Future<int> tsmApprovals(TsmContext c, TsmArgs a) => _withAdmin(c, (
   admin,
 ) async {
+  // Another host's waiting requests, published beside the primary vault
+  // (protocol.md 7.5): watched, or one answered.
+  final host = a.option('host');
+  final answer = a.option('answer');
+  if (a.flag('watch') || a.flag('once') || answer != null) {
+    if (host == null) throw TsmFailure.usage('name the host with --host');
+    return answer != null
+        ? tsmAnswerWatched(c, admin, host, answer, a)
+        : tsmWatchApprovals(c, admin, host, a);
+  }
   final waiting = ((await admin.request('approvals.list'))['approvals'] as List)
       .cast<Map>();
   if (a.flag('json')) {

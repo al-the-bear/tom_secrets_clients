@@ -721,17 +721,48 @@ tsm: waiting for approval: approve code K7QX2MBR4D on a trusted device, then run
 Or have the app on the trusted device record the approval in the primary
 vault, and run `tsm approve` without a token on the waiting host.
 
+**Or watch the server from your desktop.** A server publishes the requests
+that wait on it with a code beside the primary vault, signed with its own
+key and readable only by the devices that approve for it. On a trusted
+device, `tsm approvals --watch --host <server>` lists them as they come and
+answers them there; the server takes the answer at its next fetch of the
+primary, every 20 seconds while something waits. Nothing is typed on the
+server. To approve a server's start, give its requests time first:
+
+```text
+server$ tsm settings set codeTimeoutSeconds=900
+desktop$ tsm approvals --watch --host server1
+```
+
+Then start the server's programs and answer each request on the desktop
+as it appears.
+
 ### `tsm approvals`
 
-The requests waiting on this host, with their approval codes.
+The requests waiting on this host, with their approval codes; with
+`--watch --host H`, the requests waiting on the paired host `H`, published
+beside the primary vault, listed and answered here.
 
 ```text
 tsm approvals [--json]
+tsm approvals --watch --host H [--interval 15s] [--json]
+tsm approvals --once --host H [--json]
+tsm approvals --host H --answer ID --decision D [--secret S]
+              [--folder PATH] [--pin hash|off]
 ```
 
 | Option | Meaning |
 | --- | --- |
-| `--json` | Print JSON instead of lines. |
+| `--json` | Print JSON instead of lines (with `--watch`, one object a line). |
+| `--host` | The paired host whose published requests to watch or answer. |
+| `--watch` | Poll the host's requests and answer them by typing. |
+| `--once` | List the host's requests once and end. |
+| `--interval` | How often `--watch` polls: `15s` by default, `5s` to `5m`. |
+| `--answer` | Answer the request with this approval id, without watching. |
+| `--decision` | With `--answer`: `once`, `always`, `confirm`, `folder` or `never`. |
+| `--secret` | With `--answer`: what a lasting decision covers, `ref` (the default), `store` or `all`. |
+| `--folder` | With `--answer` and `folder`: the folder the grant covers. |
+| `--pin` | With `--answer`: `hash` (the default: the program's file and its folder as they are now) or `off`. |
 
 <!-- transcript approvals -->
 ```text
@@ -748,6 +779,35 @@ K7QX2MBR4D  fleet/Db/Main  /opt/app/bin/server
 A request an approver is attached to shows `(an approver is attached)` in
 place of a code; an ssh-agent signature shows `SSH key <title> for <host>`
 in place of the reference.
+
+**Watching a server.** `--watch` prints the requests the host published,
+each once, numbered and grouped by program (its path, the command it
+starts, who started it), with its code and how long it waits:
+
+```text
+$ tsm approvals --watch --host server1
+watching server1 every 15s; answer with N once|always|confirm|never [ref|store|all] [nopin], N folder PATH, q to quit
+/opt/app/bin/server, started by /usr/lib/systemd/systemd
+  [1] fleet/Db/Main  (code K7QX2MBR4D, waiting since 10:00, until 10:15)
+  [2] fleet/Api/Token  (code M4TQ8XWB2C, waiting since 10:00, until 10:15)
+1 always
+[1] always
+2 once
+[2] once
+q
+```
+
+An answer is the request's number and a decision: `once` (this request
+only), `always`, `confirm` (always, each later use confirmed), `folder
+PATH` (every program below the folder) or `never`. A lasting decision
+covers this reference unless `store` or `all` follows, and is pinned to
+the program as it is now unless `nopin` follows; folder and store are
+never chosen for you. The device signs the grant and an approval record
+into the primary vault, and the server answers its waiting request at its
+next fetch. Answering needs command-line approvals switched on on this
+device (manager app, Settings). The list is taken only when the server's
+own key signed it: a file someone else wrote into the repository is
+refused (`denied`, reason `unsigned`).
 
 ### `tsm approve`
 

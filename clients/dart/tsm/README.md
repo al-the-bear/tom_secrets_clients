@@ -19,8 +19,10 @@ for both sides of that:
   without a client library read their secrets this way.
 - **Administering.** `tsm pair` sets a new machine up, `tsm start` and
   `tsm unlock` bring the service up, `tsm status`, `tsm keys`, `tsm audit`
-  show what it does, and `tsm approve` answers approvals by approval code. On
-  a headless machine, without the desktop app, `tsm` is the only way in.
+  show what it does, and `tsm approve` answers approvals by approval code;
+  on a trusted device, `tsm approvals --watch --host <server>` answers a
+  server's waiting requests through the vault. On a headless machine,
+  without the desktop app, `tsm` is the only way in.
 
 `tsm` never opens a vault itself and links neither the core nor the KDBX
 layer: it speaks the client protocol to the service, and the admin protocol
@@ -192,6 +194,7 @@ The user's other programs cannot read the key or the service's memory.
 | Command | What it does |
 | --- | --- |
 | `approvals [--json]` | The requests waiting on this host, with their approval codes. `tsm` cannot answer a prompt. |
+| `approvals --watch --host H [--interval 15s] [--json]` | The requests waiting on the paired host `H`, published beside the primary vault, listed as they come and answered by typing; `--once` lists them once, `--answer ID --decision D` answers one. |
 | `approve <token>` | Redeems the one-time approval token (26 base32 characters) that a trusted device issued for a waiting request. Spaces and dashes are ignored, lower case is accepted. |
 | `approve -` | The same, the token read from standard input. |
 | `approve` | Has the service reload the primary vault and take the approval records written there for waiting codes. |

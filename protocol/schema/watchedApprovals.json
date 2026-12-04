@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/watchedApprovals.json",
+  "title": "watchedApprovals",
+  "description": "The answer to approvals.watch. Endpoint: admin; direction: s2a; phase A. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "host",
+    "requests"
+  ],
+  "properties": {
+    "op": {
+      "const": "watchedApprovals"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "host": {
+      "type": "string"
+    },
+    "published": {
+      "type": "string"
+    },
+    "requests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "approvalId",
+          "approvalCode",
+          "expires",
+          "identity",
+          "refs"
+        ],
+        "properties": {
+          "approvalId": {
+            "type": "string"
+          },
+          "approvalCode": {
+            "type": "string"
+          },
+          "since": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "string"
+          },
+          "identity": {
+            "$ref": "common.json#/$defs/identity"
+          },
+          "refs": {
+            "type": "array",
+            "items": {
+              "$ref": "common.json#/$defs/reference"
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "A"
+  }
+}

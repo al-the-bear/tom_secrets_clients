@@ -812,6 +812,24 @@ message('approvalList', 'admin', 's2a', 'A', 'The answer to approvals.list.',
             'properties': {'approvalId': STR, 'host': STR, 'identity': ref('identity'),
                            'refs': {'type': 'array', 'items': ref('reference')},
                            'approvalCode': STR}}})
+WATCHED_REQUEST = {
+    'type': 'object',
+    'required': ['approvalId', 'approvalCode', 'expires', 'identity', 'refs'],
+    'properties': {'approvalId': STR, 'approvalCode': STR, 'since': STR,
+                   'expires': STR, 'identity': ref('identity'),
+                   'refs': {'type': 'array', 'items': ref('reference')}}}
+message('approvals.watch', 'admin', 'a2s', 'A',
+        'List the requests a paired host published for its approvers (7.5).',
+        ['id', 'host'], id=ref('id'), host=STR)
+message('watchedApprovals', 'admin', 's2a', 'A', 'The answer to approvals.watch.',
+        ['id', 'host', 'requests'], id=ref('id'), host=STR, published=STR,
+        requests={'type': 'array', 'items': WATCHED_REQUEST})
+message('approvals.watch.answer', 'admin', 'a2s', 'A',
+        'Answer a request a paired host published (7.5).',
+        ['id', 'host', 'approvalId', 'decision'], id=ref('id'), host=STR,
+        approvalId=STR,
+        decision={'enum': ['once', 'always', 'confirm', 'folder', 'never']},
+        secret={'enum': ['ref', 'store', 'all']}, folder=STR, pin=ref('pin'))
 message('keys', 'admin', 'a2s', 'A', 'List every key with its due date.', ['id'], id=ref('id'))
 message('keyList', 'admin', 's2a', 'A', 'The answer to keys.', ['id', 'keys'], id=ref('id'),
         keys={'type': 'array', 'items': {

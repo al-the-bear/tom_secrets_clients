@@ -1053,6 +1053,8 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | **[C]** `link.settings.set {id, host, device}` | `ok {id, nextUnlock[]}`, or `error` `unavailable` (reason `link`), the host's own error with `details.host` (e.g. `not_found`, reason `store`) | write a paired host's device settings over its approval link (9.7); the manager app only |
 | `audit.query {id, from, to, subject?, ref?}` | `auditRecords {id, records[{time, host, identity, refs, outcome, grantId?, approver?, entries?, ssh?}]}` | the audit log; `outcome` is `allowed`, `denied:<reason>`, an error kind, or for a lookup `matched` / `proposed`; `entries` the UUIDs of the entries decided; **[B]** `ssh` an ssh-agent signature's `{key, keyType, title?, host?, hostNames?, forwarded, purpose, namespace?}` (7.6) |
 | `approvals.list {id}` | `approvalList {id, approvals[]}` | the requests waiting on this host (`tsm approvals`), each as its `approval_needed` event reads without `op`: `approvalId`, `host`, `identity`, `refs`, `resolved`, `approvalCode?`, … (6.5, 7.2) |
+| `approvals.watch {id, host}` | `watchedApprovals {id, host, published?, requests[{approvalId, approvalCode, since, expires, identity, refs, resolved, …}]}`, or `error` `not_found` (`host` is no host this device approves for; reason `no_host_key`: its device record names no approver key), `denied` (reason `no_slot_key`: this device has no slot key; `no_slot`: the file has no slot for it; `unsigned`: not signed by the host's approver key), `malformed` | the requests a paired host published for its approvers while they wait with an approval code (7.5), the ones not yet expired; `published` absent when it published none |
+| `approvals.watch.answer {id, host, approvalId, decision, secret?, folder?, pin?}` | `ok {id}`, or `error` `not_found` (no such request waits), `malformed` (reason `approval`), `not_allowed` (`tsm` without command-line approvals) | answer a published request (7.5): `decision` and `secret` as `approve` (7.2), `pin` `hash` or `off`; a lasting decision is a grant signed into the host's group, and every decision an approval record (9.4) the host takes at its fast refresh |
 | `keys {id}` | `keyList {id, keys[{kind, key, vault?, expiresAt, daysLeft, reminding, own?}]}` | every key the service knows a due date of (`tsm keys`), reminding or not: the keys of `statusReport.expiring` (same `kind` and `key`) with `reminding` true for those due a reminder now; `own` true marks this device's own approver and link key pairs, which `keys.rotate` rotates |
 | `keys.rotate {id, approver?, link?, identity?}` | `keysRotated {id, approverKeyId?, resigned, delivered[], pending[], identity?{key, fingerprint, words}}`, or `error` `malformed` (reason `keys`: all false), `denied` (reason `wrong_executable`), `unsupported` (reason `system_install`: `identity` on a system-installed service, whose key only an administrator replaces) | rotate this device's own key pairs by hand (part-key-rotation §4; the approver and the link pair by default, as an approver device does); accepted only from the manager app's executable. `identity` (default false): a new identity key for the service (6.1); the old key signs it, the statement is kept with the key and presented in every identity exchange, so an admin that pinned the old key pins the new one at its next connection, and this device's record in the primary names the new key. `approver`: a new hybrid approver pair (Ed25519 + ML-DSA-65); every grant and revocation this device signed is signed again with it, in every host's group of the primary vault, and its key-change statement (9.4, signed by the old and the new pair) is written into the group of every host it approves for, where a host the link does not reach takes it at its next refresh (`resigned` counts the objects signed again). `link`: a new approval-link pair; the previous one stays in use for 14 days for the hosts the new key has not reached (this device connects to them with it) and for the approvers that connect here (this device's link answers them under it). Both are then sent to every recorded host with a link address over a session under the keys that host knows (`keychange`, `linkKey`, 9.7): `delivered` names the hosts that took them, `pending` those not reached; the new link key is sent to them again at each refresh, at most every 15 minutes |
 | `compact {id, repository, retentionDays?}` | `compacted {id, repository, compacted, oldHead, newHead, kept}`, or `error` `not_found` (no open vault in it), `offline` / `token_expired` (`stores`), `denied` reason `branch_moving`, `malformed` reason `repository` (not `owner/name`) or `retentionDays`, `locked` | cut the history of a `github:` vault repository (`owner/name`) now (`tsm compact`): the cut the compaction workflow makes, with the repository's own `.tsm/compaction.yaml` retention, or `retentionDays` instead (0 after a key change, 6.4), pushed by this device; `compacted` false when there was nothing to cut |
@@ -1817,6 +1819,42 @@ The code's derivation is 9.5, the token's tag and its redemption 9.6. `tsm
 approve` without a token takes a signed approval record for a waiting code
 from the vault instead (9.4).
 
+**The approval watch.** A host whose approvers cannot reach it publishes
+what waits, and a trusted device answers it through the vault repository:
+
+- **Publishing.** While requests wait on it with an approval code, the host
+  writes them beside the primary vault as `waiting/<host>.tsmx`, about two
+  seconds after the list changed, and deletes the file once none waits.
+  The file is the signed object `tsm-waiting-v1` (9.4), signed with the
+  host's approver key and written as a format-2 outer file (6.6) to the
+  slot keys of the approvers it recorded at pairing (from their device
+  records) and its own. Per request it holds `approvalId`,
+  `approvalCode`, `since`, `expires`, the measured `identity`, `refs`
+  and `resolved`, never a value; at most 32 requests and 64 KiB, the
+  oldest left out first. A choice of logins (`pick`), a passkey, a
+  confirmation of a `confirm` grant and a browser's request are not
+  published. Without an approver whose record names a slot key nothing is
+  published.
+- **Fast refresh.** While a request waits with a code, the host fetches
+  the primary vault every 20 seconds, whatever its refresh interval.
+- **Watching.** A device that approves for the host reads the file
+  (`approvals.watch`): opened with its own slot key and taken only when the
+  approver key in the host's device record signed it; expired requests are
+  left out. `tsm approvals --watch --host <host>` and the app's Clients
+  screen poll it every 15 seconds by default.
+- **Answering.** `approvals.watch.answer` writes into the host's group of
+  the primary vault, signed by the answering device: for a lasting
+  decision the grant (7.3; pinned by default), and for every decision an
+  approval record for the request's code (`confirm` recorded as
+  `always`). Records older than two hours are
+  removed. The host takes the record at its next fast refresh and
+  answers the waiting request as a token would; the grant answers that
+  program from then on.
+
+A device's settings decide how long a code waits (`codeTimeoutSeconds`,
+60 to 3600 seconds): a server whose programs start while nobody watches
+gets 15 minutes with `codeTimeoutSeconds=900`.
+
 ### 7.6 The ssh-agent [B]
 
 The service's agent (1, part-os-integration) serves the vaults' `ssh-key`
@@ -1971,6 +2009,7 @@ member below, in this order. An absent optional member is the empty string;
 | grant with `expires` (7.3) | `tsm-grant-v2` | `id`, `host`, `subject`, `secret`, `decision`, `created`, `pin`, `approver`, `expires` | as a grant; a grant naming `expires` is signed and checked under this label |
 | revocation | `tsm-revoke-v1` | `host`, `grantId`, `revoked`, `approver` | `tsm.grants/<host>`; `revoke` on the link |
 | approval record | `tsm-approval-v1` | `host`, `code`, `decision`, `approver`, `created` | `tsm.grants/<host>` |
+| waiting requests | `tsm-waiting-v1` | `host`, `published`, `requests` (the JSON array) | `waiting/<host>.tsmx` beside the primary vault (7.5) |
 | key-change statement | `tsm-keychange-v1` | `device`, `oldKeyId`, `newKeyId`, `newEd25519`, `newMlDsa65`, `time` | `tsm.grants/<host>`; `keychange` on the link |
 | **[C]** device change | `tsm-devicechange-v1` | `id`, `action`, `device`, `outerKey`, `preparedBy`, `approver`, `by`, `created` | the revoked device's record (`revocation`); `devicechange.answer` on the link |
 
@@ -1995,6 +2034,11 @@ member below, in this order. An absent optional member is the empty string;
   the service reload the primary vault and take the record for a waiting code.
   It answers that one request: a lasting decision comes only from a grant,
   written beside it.
+- **Waiting requests** `{host, published, requests, signatures}` are the
+  list a host publishes for its approvers (7.5), signed with its own
+  approver key; a watcher takes them only under the approver key of
+  `host`'s device record, and only from the file of that host's name
+  (the file's path is bound into its outer encryption).
 - A **key-change statement** carries the device's new approver key: its id
   (`newKeyId`), its public keys in base64 (`newEd25519`, `newMlDsa65`) and the
   id of the key it replaces (`oldKeyId`). It is signed by the old key and by
@@ -2347,7 +2391,7 @@ defaults):
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 147 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 150 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for
@@ -2885,3 +2929,15 @@ part-service) leaves these open; this document fixes them:
     libraries are not compared (no expected set exists, and a preloaded
     one is caught by its variable), and no signature is required (most
     developer tools have none).
+69. A host whose approvers cannot reach it publishes its waiting requests
+    beside the primary vault, and an approver answers them there. A
+    server whose desktop is on another network otherwise needed its
+    approval codes typed on it, one by one, while its programs start. The
+    list is signed with the host's approver key, so a writer of the
+    repository cannot list a request the host never made, and encrypted
+    to its approvers' slot keys, so the repository's other readers learn
+    nothing of it. The answer is the grant and approval record an
+    approver already writes, which the host verifies as before; the host
+    decides nothing from the list. A host can misstate what waits on
+    itself, as it could in `approval_needed`: the approver trusts the
+    host it paired with.

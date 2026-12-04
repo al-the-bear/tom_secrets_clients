@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.37
+
+- `tsm approvals --watch --host <host>` (protocol.md 7.5): the requests a
+  paired host publishes beside the primary vault while they wait with an
+  approval code, polled every `--interval` (15 s by default, 5 s to 5 m),
+  printed as they come, each once, numbered and grouped by program (its
+  path, the command it starts, who started it); answered by typing
+  `N once|always|confirm|never [ref|store|all] [nopin]` or `N folder
+  PATH`, pinned by default, folder and store only when typed; `q` ends.
+  `--once` lists and ends, `--json` prints one object a line; `--answer ID
+  --decision D [--secret] [--folder] [--pin]` answers one request.
+  Needs a service of 0.46.0 or later.
+
 ## 0.2.36
 
 - A request refused because the program was started with an injection
