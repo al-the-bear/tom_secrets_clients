@@ -167,7 +167,10 @@ final class TomSecretsClient {
   /// [wantClientToken] asks for a client token with an "always" approval.
   /// With [waitOnRateLimit] a `rate_limited` answer is waited out and the
   /// request sent again; `denied`, `ambiguous` and `not_found` are never
-  /// retried.
+  /// retried. [command] is the real path of the program the caller starts
+  /// with the value: `tsm run` sends it, and the service believes it only
+  /// from its own `tsm`, binding a lasting grant to that program
+  /// (protocol.md 5.2, 7.3).
   Future<TomSecretValue> get(
     String reference, {
     String? field,
@@ -177,6 +180,7 @@ final class TomSecretsClient {
     bool wantClientToken = false,
     TomSecretsProgressCallback? onProgress,
     bool waitOnRateLimit = false,
+    String? command,
   }) async {
     final item = _item(reference, field, dimensions);
     final answer = await _request(
@@ -186,6 +190,7 @@ final class TomSecretsClient {
         if (!wait) 'wait': false,
         if (timeout != null) 'timeoutMs': timeout.inMilliseconds,
         if (wantClientToken) 'wantClientToken': true,
+        'command': ?command,
       },
       onProgress: onProgress,
       waitOnRateLimit: waitOnRateLimit,
@@ -200,13 +205,15 @@ final class TomSecretsClient {
   /// An empty list or one over [tomSecretsMaxGetMany] is a mistake of the
   /// caller, not an answer of the service: it throws [ArgumentError] before
   /// anything is sent, as the other language clients throw their argument
-  /// error (TypeScript a `RangeError`).
+  /// error (TypeScript a `RangeError`). [command] is the real path of the
+  /// program the caller starts with the values, as for [get].
   Future<List<TomSecretResult>> getMany(
     List<TomSecretRequest> requests, {
     bool wait = true,
     Duration? timeout,
     TomSecretsProgressCallback? onProgress,
     bool waitOnRateLimit = false,
+    String? command,
   }) async {
     if (requests.isEmpty || requests.length > tomSecretsMaxGetMany) {
       throw ArgumentError.value(
@@ -224,6 +231,7 @@ final class TomSecretsClient {
         'refs': items,
         if (!wait) 'wait': false,
         if (timeout != null) 'timeoutMs': timeout.inMilliseconds,
+        'command': ?command,
       },
       onProgress: onProgress,
       waitOnRateLimit: waitOnRateLimit,
@@ -243,7 +251,8 @@ final class TomSecretsClient {
 
   /// **[B]** Reads an attachment or a typed key as bytes, over binary
   /// frames. Fails as `unsupported` when the service does not offer the
-  /// features `binary` and `getFile`.
+  /// features `binary` and `getFile`. [command] is the real path of the
+  /// program the caller starts with the file, as for [get].
   Future<TomSecretFile> getFile(
     String reference, {
     String? field,
@@ -251,6 +260,7 @@ final class TomSecretsClient {
     bool wait = true,
     Duration? timeout,
     TomSecretsProgressCallback? onProgress,
+    String? command,
   }) async {
     final item = _item(reference, field, dimensions);
     final connection = await _ensureConnection();
@@ -260,6 +270,7 @@ final class TomSecretsClient {
       ...item,
       if (!wait) 'wait': false,
       if (timeout != null) 'timeoutMs': timeout.inMilliseconds,
+      'command': ?command,
     }, onProgress: onProgress);
     if (answer['op'] != 'end') {
       throw _protocolError('getFile was answered ${answer['op']}');

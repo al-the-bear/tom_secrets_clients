@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.43
+
+- `get`, `getMany` and `getFile` take `command`: the real path of the
+  program the caller starts with the values. `tsm run` sends it; the
+  service believes it only from its own `tsm` and binds a lasting grant to
+  that program (protocol.md 5.2, 7.3).
+
 ## 0.2.42
 
 - `TSM_KEYCHAIN` (`tomSecretsKeychainFileFor`, `tomSecretsKeychainVariable`):

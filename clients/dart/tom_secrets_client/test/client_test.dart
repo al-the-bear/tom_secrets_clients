@@ -552,6 +552,29 @@ void main() {
       });
     });
 
+    test('the command tsm run starts is sent with the request', () async {
+      await startWith(
+        (c, r) => c.send({
+          'op': 'values',
+          'id': r['id'],
+          'results': [
+            {...fakeValue(0, 'one')..remove('id')},
+          ],
+        }),
+      );
+      await client.getMany([
+        const TomSecretRequest('a.one'),
+      ], command: '/home/demo/work/demo-app/deploy.sh');
+      expect(service.received.last, {
+        'op': 'getMany',
+        'refs': [
+          {'ref': 'a.one'},
+        ],
+        'command': '/home/demo/work/demo-app/deploy.sh',
+        'id': 1,
+      });
+    });
+
     test('a malformed reference among them fails locally', () async {
       await startWith((_, _) {});
       await expectLater(
