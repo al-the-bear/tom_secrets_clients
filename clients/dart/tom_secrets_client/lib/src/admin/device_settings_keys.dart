@@ -9,6 +9,8 @@
 /// again before it writes.
 library;
 
+import 'injection_variables.dart';
+
 /// The kind of value a setting takes.
 enum TomSecretsSettingType {
   /// A whole number in a range.
@@ -95,10 +97,24 @@ final class TomSecretsSettingKey {
         }
         return t;
       case TomSecretsSettingType.list:
-        return [
+        final names = [
           for (final s in t.split(','))
             if (s.trim().isNotEmpty) s.trim(),
         ];
+        if (key == 'allowedInjectionVariables') {
+          final unknown = [
+            for (final n in names)
+              if (!tomSecretsIsInjectionVariable(n)) n,
+          ];
+          if (unknown.isNotEmpty) {
+            throw FormatException(
+              '${unknown.join(', ')} is no injection variable; they are '
+              '${(tomSecretsInjectionVariables.toList()..sort()).join(', ')} '
+              'and DYLD_*',
+            );
+          }
+        }
+        return names;
     }
   }
 }
@@ -254,6 +270,13 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'months before the member key is due',
     min: 1,
     max: 120,
+  ),
+  TomSecretsSettingKey(
+    'allowedInjectionVariables',
+    TomSecretsSettingType.list,
+    'injection variables (LD_PRELOAD, PYTHONPATH, NODE_OPTIONS, ...) a '
+        'requesting program may carry; empty: none',
+    optional: true,
   ),
   TomSecretsSettingKey(
     'browserDevelopmentExtension',

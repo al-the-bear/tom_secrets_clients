@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.44
+
+- The injection variables (protocol.md 7.1): `tomSecretsInjectionVariables`,
+  `tomSecretsInjectionPrefixes`, `tomSecretsIsInjectionVariable`,
+  `tomSecretsInjectionVariablesIn`.
+- The device setting `allowedInjectionVariables` (`tsm settings set
+  allowedInjectionVariables=PYTHONPATH,...`), which takes injection
+  variables only.
+
 ## 0.2.43
 
 - `get`, `getMany` and `getFile` take `command`: the real path of the

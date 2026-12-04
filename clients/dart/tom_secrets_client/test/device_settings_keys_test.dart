@@ -32,6 +32,44 @@ void main() {
     expect(tomSecretsSettingText(out['servedStores']), 'team,ops');
   });
 
+  test('allowedInjectionVariables takes injection variables only '
+      '(tsm_vuln8)', () {
+    final out = tomSecretsApplySettings(device, [
+      'allowedInjectionVariables=PYTHONPATH, DYLD_LIBRARY_PATH',
+    ]);
+    expect(out['allowedInjectionVariables'], [
+      'PYTHONPATH',
+      'DYLD_LIBRARY_PATH',
+    ]);
+    expect(
+      () => tomSecretsApplySettings(device, [
+        'allowedInjectionVariables=PYTHONPATH,HOME',
+      ]),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          contains('HOME is no injection variable'),
+        ),
+      ),
+    );
+  });
+
+  test('the injection variables of an environment: names only, sorted; '
+      'an empty value does not count', () {
+    expect(
+      tomSecretsInjectionVariablesIn([
+        'PATH=/usr/bin',
+        'NODE_OPTIONS=--require /x/evil.js',
+        'DYLD_INSERT_LIBRARIES=/x/evil.dylib',
+        'PYTHONPATH=',
+        'LD_PRELOAD=/x/evil.so',
+        'BROKEN',
+      ]),
+      ['DYLD_INSERT_LIBRARIES', 'LD_PRELOAD', 'NODE_OPTIONS'],
+    );
+  });
+
   test('an empty value clears an optional setting', () {
     final out = tomSecretsApplySettings(device, ['servedStores=']);
     expect(out.containsKey('servedStores'), isFalse);

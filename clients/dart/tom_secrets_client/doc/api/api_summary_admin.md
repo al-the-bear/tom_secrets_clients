@@ -1317,3 +1317,7 @@ Why an endpoint is not trusted (`details.reason` of `service_untrusted`).
 | `tomSecretsRemoteAdminPairWindow` | `const Duration` | How long a remote-admin pairing window (`remote.pair`) stays open: 5 minutes |
 | `tomSecretsRemoteAdminProblem` | `String? tomSecretsRemoteAdminProblem(String text, {bool anyPort = false})` | Why a text cannot be the device setting `remoteAdmin`, or null: `host:port`, an IPv6 address in brackets, a port 1–65535 (with `anyPort` also 0); every interface (`0.0.0.0`, `[::]`) is taken only as written |
 | `tomSecretsSplitAddress` | `({String host, int port})? tomSecretsSplitAddress(String text)` | A `host:port` or `[ipv6]:port` text as its host and port, or null |
+| `tomSecretsInjectionVariables` | `const Set<String>` | The injection variables by exact name (protocol.md 7.1): the dynamic linker's preload and search path, the interpreters' module paths and option variables, the shells' start files and the .NET profiler |
+| `tomSecretsInjectionPrefixes` | `const List<String>` | The prefixes of the injection variables by name pattern: `DYLD_` |
+| `tomSecretsIsInjectionVariable` | `bool tomSecretsIsInjectionVariable(String name)` | Whether a name is an injection variable |
+| `tomSecretsInjectionVariablesIn` | `List<String> tomSecretsInjectionVariablesIn(Iterable<String> environment)` | The injection variables set with a value in an environment (`NAME=value` entries), sorted: their names only, never their values |
