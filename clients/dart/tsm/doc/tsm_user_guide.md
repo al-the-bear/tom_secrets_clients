@@ -491,7 +491,31 @@ that the service answering holds that key (see [`tsm trust`](#tsm-trust)).
 tsm --password-stdin start --unlock < /run/credentials/tsm-master
 ```
 
-The password is then exactly as safe as the file or pipe it comes from.
+The password is then exactly as safe as the file or pipe it comes from,
+and the master password opens the whole primary vault from any machine.
+On Linux, keep it as a systemd credential sealed to the machine rather
+than a plain file:
+
+1. Once, as root, seal it to the TPM (`--with-key=tpm2`) or, on a machine
+   without one, to the host's own key (`--with-key=host`, a secret only
+   root reads):
+
+   ```sh
+   systemd-ask-password -n | systemd-creds encrypt --name=tsm-master --with-key=tpm2 - /etc/tsm/tsm-master.cred
+   ```
+
+2. In the unit that starts `tsm`, load it and read it from the unit's
+   credentials directory (`%d`):
+
+   ```ini
+   LoadCredentialEncrypted=tsm-master:/etc/tsm/tsm-master.cred
+   ExecStart=/bin/sh -c 'exec tsm --password-stdin start --unlock < %d/tsm-master'
+   ```
+
+systemd decrypts it only for that unit, into memory that only the unit's
+user reads, and removes it when the unit stops. A copied disk or a backup
+does not open it, nor does another user. Root and the service's user still
+can, as they can read the unlocked service's memory anyway.
 
 Errors: `tsm: no bootstrap file at …` (exit 6: the machine is not set up;
 see [`tsm pair`](#tsm-pair)); `tsm: no service executable at …` (exit 6;
