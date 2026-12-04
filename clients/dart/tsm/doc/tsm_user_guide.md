@@ -782,7 +782,8 @@ in place of the reference.
 
 **Watching a server.** `--watch` prints the requests the host published,
 each once, numbered and grouped by program (its path, the first 12 hex
-digits of its SHA-256, the command it starts, who started it), with its code and how long it waits:
+digits of its SHA-256, the command it starts, who started it), with its
+code and how long it waits:
 
 ```text
 $ tsm approvals --watch --host server1
