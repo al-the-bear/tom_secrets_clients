@@ -1562,7 +1562,8 @@ store again). A list is comma-separated. The keys:
 | `serviceLock.maxUnlockedSeconds`, `appLock.maxUnlockedSeconds` | 60..604800, or empty |
 | `serviceLock.lockOnSleep`, `appLock.lockOnSleep` | `true`, `false` |
 | `defaultEnvironment` | a name, or empty |
-| `servedStores` | store names, or empty (every store) |
+| `servedStores` | store names beside the primary, or empty (every store) |
+| `servePrimary` | `true`, `false` (the primary's own entries) |
 | `refreshMinutes` | 0..1440 (0: no refresh) |
 | `offlineCache` | `true`, `false` |
 | `keyExpiryWarningDays`, `otherKeyWarningDays` | 1..365 |
@@ -1593,7 +1594,7 @@ Master password:
 settings written
 at the next unlock: servedStores
 $ tsm settings set refreshMinute=10
-tsm: no setting "refreshMinute"; the settings are: serviceLock.mode, serviceLock.idleSeconds, serviceLock.maxUnlockedSeconds, serviceLock.lockOnSleep, appLock.mode, appLock.idleSeconds, appLock.maxUnlockedSeconds, appLock.lockOnSleep, defaultEnvironment, servedStores, refreshMinutes, offlineCache, keyExpiryWarningDays, otherKeyWarningDays, approvalTimeoutSeconds, codeTimeoutSeconds, approvalLink, remoteAdmin, keyPairAgeMonths, primaryKeyAgeMonths, vaultKeyAgeMonths, memberKeyAgeMonths, allowedInjectionVariables, browserDevelopmentExtension
+tsm: no setting "refreshMinute"; the settings are: serviceLock.mode, serviceLock.idleSeconds, serviceLock.maxUnlockedSeconds, serviceLock.lockOnSleep, appLock.mode, appLock.idleSeconds, appLock.maxUnlockedSeconds, appLock.lockOnSleep, defaultEnvironment, servedStores, servePrimary, refreshMinutes, offlineCache, keyExpiryWarningDays, otherKeyWarningDays, approvalTimeoutSeconds, codeTimeoutSeconds, approvalLink, remoteAdmin, keyPairAgeMonths, primaryKeyAgeMonths, vaultKeyAgeMonths, memberKeyAgeMonths, allowedInjectionVariables, browserDevelopmentExtension
 [exit code 2]
 ```
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.40
+
+- `tsm settings` takes `servePrimary` (`true`, `false`): whether the machine
+  serves the primary vault's own entries (a server sets it to `false`).
+  Needs `tom_secrets_client` 0.2.45.
+
 ## 0.2.39
 
 - `tsm run --pipe VAR=ref` (Linux, macOS): the value served once through a
