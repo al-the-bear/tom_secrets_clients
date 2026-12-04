@@ -962,22 +962,21 @@ and the admin knows whose key that is: the pinned service signed it for
 this connection. Something that passes the bytes on reads nothing, and
 something that swaps the one-time key breaks the signature.
 
-The service opens the claim, checks the master password (and key file)
-against the primary file it has open, and answers `claimed {adminKey}` with
-a new admin key of the claiming **program**, by the admin's measured
-executable (decision 65): the service keeps one claimed key per admin
-program beside the starter's key. A claim replaces that program's earlier
-claimed key and closes its admins authenticated with it; the starter's key
-and the other program's key stay. `auth` proves the program's own claimed
-key or the starter's; a key claimed by one program is no key for another.
-On macOS the manager app and `tsm` keep their admin keys in keychain items
-only they read, so the one that did not start the service claims once. A wrong password is `denied` (reason
-`bad_password`), a claim that does not open `denied` (reason `bad_seal`);
-both are logged and count as failed authentications. A claim without
-`sealed`, or before the identity exchange, is `malformed` (reason
-`unsealed`) and the connection closed. An admin runs the checks of 6.0 and
-the identity exchange before it asks the user for the password
-(`checkService`).
+The service opens the claim, checks the master password (and key file) against
+the primary file it has open, and answers `claimed {adminKey}` with a new
+admin key of the claiming **program**, by the admin's measured executable
+(decision 65): the service keeps one claimed key per admin program beside the
+starter's key. A claim replaces that program's earlier claimed key and closes
+its admins authenticated with it; the starter's key and the other program's
+key stay. `auth` proves the program's own claimed key or the starter's; a key
+claimed by one program is no key for another. On macOS the manager app and
+`tsm` keep their admin keys in keychain items only they read, so the one that
+did not start the service claims once. A wrong password is `denied` (reason
+`bad_password`), a claim that does not open `denied` (reason `bad_seal`); both
+are logged and count as failed authentications. A claim without `sealed`, or
+before the identity exchange, is `malformed` (reason `unsealed`) and the
+connection closed. An admin runs the checks of 6.0 and the identity exchange
+before it asks the user for the password (`checkService`).
 
 ### 6.3 Requests and answers
 
@@ -1312,7 +1311,8 @@ folder, `inbox/<member>/` folders, `<member>` a member key's fingerprint:
 the mailbox of single-entry exports. A package is an `age` file (to the
 member's key or under a passphrase) named `<date>-<random>.age`, the date
 the day it was put in (UTC, `YYYY-MM-DD`), the random part 16 hex digits.
-The service handles the files as bytes and never opens them: the app
+A package is a signed share (9.4). The service handles the files as
+bytes and never opens them: the app
 encrypts a package and puts it into the recipients' folders (`inbox.put`),
 lists the folders at its sync (`inbox.list`), reads its own packages
 (`inbox.read`), and deletes what the user imported or declined, together
@@ -2012,6 +2012,7 @@ member below, in this order. An absent optional member is the empty string;
 | waiting requests | `tsm-waiting-v1` | `host`, `published`, `requests` (the JSON array) | `waiting/<host>.tsmx` beside the primary vault (7.5) |
 | key-change statement | `tsm-keychange-v1` | `device`, `oldKeyId`, `newKeyId`, `newEd25519`, `newMlDsa65`, `time` | `tsm.grants/<host>`; `keychange` on the link |
 | **[C]** device change | `tsm-devicechange-v1` | `id`, `action`, `device`, `outerKey`, `preparedBy`, `approver`, `by`, `created` | the revoked device's record (`revocation`); `devicechange.answer` on the link |
+| **[C]** share | `tsm-share-v2` | `body` (the JSON text) | the share document inside its `age` file (an inbox package, a `.tsmshare` file, the armoured text) |
 
 - **[C]** A **device change** `{id, action, device, outerKey?, preparedBy,
   approver, by, created, signatures}` revokes a device, sets its slot key
@@ -2023,6 +2024,23 @@ member below, in this order. An absent optional member is the empty string;
   there, which only a host without another approver accepts. A writer of
   a format-2 file leaves out the slot of a revoked device only for an
   accepted revocation.
+- **[C]** A **share** `{format: "tsm.share", version: 2, body,
+  signatures?}` is signed by its sender's member signing key: an approver
+  key pair (9.2) derived from the member key's 32-byte seed with
+  HKDF-SHA-256 (no salt; info `tsm-member-signing-v1/ed25519` for the
+  Ed25519 seed, `tsm-member-signing-v1/ml-dsa-65` for the ML-DSA-65 seed).
+  `body` is a JSON text holding `created`, `from` (`name`, `fingerprint`),
+  `to` (the recipients' member ids; empty under a passphrase),
+  `signingKey` (its public key, as an approver key's JSON) and `entries`;
+  the signatures verify under the `signingKey` it names. Its id is the
+  base32 SHA-256 of the Ed25519 public key followed by the ML-DSA-65
+  public key; the published member key file names it (`# signing-key:`),
+  and the fingerprint people compare is the base32 SHA-256 of the
+  recipient, a line feed and that id. A receiver accepts the sender named
+  in `from` only when the signing key's id is the one recorded for that
+  member, and refuses a share signed by another key or whose signatures
+  fail. A share without `signatures`, or version 1, is unsigned. The
+  service never opens a share.
 - A **grant** is accepted as 9.3 says; `lastUsed` is not signed (the service
   updates it). A service applies only the grants of its own `host`.
 - A **revocation** `{host, grantId, revoked, approver, signatures}` removes
@@ -2941,3 +2959,17 @@ part-service) leaves these open; this document fixes them:
     decides nothing from the list. A host can misstate what waits on
     itself, as it could in `approval_needed`: the approver trusts the
     host it paired with.
+70. A share is signed by its sender's member signing key, derived from
+    the member key, and its id is bound into the fingerprint people
+    compare. An `age` recipient only encrypts: anyone holding a member's
+    public key could write a share naming any sender, so the name alone
+    proves nothing. Deriving the signing key keeps one secret
+    per person (pairing and rotation carry it unchanged) and stores
+    nothing new; binding its id into the compared fingerprint means the
+    comparison people already make checks the signing key too, with no
+    second fingerprint and no change to the member id the inbox folders
+    use. A member recorded from an older key file has no signing key and
+    their shares are said to be unchecked until the file is taken again. A
+    QR code cannot hold a signature (an ML-DSA-65 signature alone is longer
+    than the code), so it carries the share unsigned, which the receiver
+    is told.
