@@ -135,10 +135,22 @@ final class TsmIo {
           // keychain): its admin keys. The items an older version made with
           // the security command line move into it once, for this user's
           // own data directory only.
+          // A scratch installation's (TSM_DATA_DIR) keychain file when
+          // TSM_KEYCHAIN names one: the build's smoke test never touches
+          // the user's own item.
+          String? file;
+          try {
+            file = tomSecretsKeychainFileFor(
+              tomSecretsDataDirectory(environment: Platform.environment),
+            );
+          } on StateError {
+            file = null;
+          }
           final own = TsmKeychainStore(
             TomSecretsKeychainBundle(
               account: tomSecretsTsmKeychainAccount,
               label: 'Tom Secrets Manager (tsm)',
+              keychainPath: file,
             ),
           );
           if ((Platform.environment['TSM_DATA_DIR'] ?? '').isEmpty) {

@@ -30,6 +30,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:ffi/ffi.dart';
 
+import 'data_directory.dart' show tomSecretsDataDirectory;
 import 'keychain_names.dart' show tomSecretsKeychainService;
 
 /// The account of the service's own item for the data directory
@@ -60,6 +61,41 @@ Set<String> tomSecretsDataDirectoryKeychainAccounts(String dataDirectory) => {
 
 /// The name of the service's identity key file in its data directory.
 const String tomSecretsServiceIdentityFileName = 'service-identity.json';
+
+/// The environment variable naming a keychain file the product's programs
+/// keep their items in instead of the login keychain: for the build's and
+/// the tests' scratch installations, so they never read or write the
+/// user's own items (configuration.md, Environment variables).
+const String tomSecretsKeychainVariable = 'TSM_KEYCHAIN';
+
+/// The keychain file `TSM_KEYCHAIN` names for a program working on the data
+/// directory [dataDirectory], or null for the login keychain.
+///
+/// Honoured only for a data directory other than this user's default one
+/// (the one without `TSM_DATA_DIR`): a scratch installation. So the
+/// variable never moves the items of the user's own installation into a
+/// file of someone's choosing.
+String? tomSecretsKeychainFileFor(
+  String dataDirectory, {
+  Map<String, String>? environment,
+}) {
+  final env = environment ?? Platform.environment;
+  final file = env[tomSecretsKeychainVariable];
+  if (file == null || file.isEmpty) return null;
+  final withoutOverride = {...env}..remove('TSM_DATA_DIR');
+  String real(String path) {
+    final d = Directory(path);
+    return d.existsSync() ? d.resolveSymbolicLinksSync() : d.absolute.path;
+  }
+
+  try {
+    final own = tomSecretsDataDirectory(environment: withoutOverride);
+    if (real(own) == real(dataDirectory)) return null;
+  } on StateError {
+    // No default data directory here: any data directory is a scratch one.
+  }
+  return file;
+}
 
 /// The keychain's answer when a program deletes an item another program
 /// made (`errSecInvalidOwnerEdit`).

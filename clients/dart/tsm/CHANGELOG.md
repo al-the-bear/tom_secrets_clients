@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.34
+
+- macOS: with `TSM_KEYCHAIN` and a scratch `TSM_DATA_DIR`, `tsm` keeps its
+  item in that keychain file, not the login keychain (the release's smoke
+  test).
+
 ## 0.2.33
 
 - `tsm run --file` (tsm_vuln6): SIGHUP is passed on to the command with

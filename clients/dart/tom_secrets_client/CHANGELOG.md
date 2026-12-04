@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.42
+
+- `TSM_KEYCHAIN` (`tomSecretsKeychainFileFor`, `tomSecretsKeychainVariable`):
+  the keychain file a scratch installation's programs keep their items in
+  instead of the login keychain, honoured only for a data directory other
+  than the user's default one.
+
 ## 0.2.41
 
 - The integrations writer (`TomSecretsIntegrations`) refuses a file that
