@@ -321,7 +321,7 @@ started only when all were answered, its exit code tsm's.
 
 ```text
 tsm run [--map VAR=ref]… [--env-file FILE] [--file VAR=ref]…
-        [--dim name=value]… -- <command> [args…]
+        [--pipe VAR=ref]… [--dim name=value]… -- <command> [args…]
 ```
 
 | Option | Meaning |
@@ -329,6 +329,7 @@ tsm run [--map VAR=ref]… [--env-file FILE] [--file VAR=ref]…
 | `--map` | An environment variable and its reference, `VAR=ref`; repeated. |
 | `--env-file` | A file of `VAR=ref` lines. It holds no secrets, so it can be committed beside the project. One file is read; given twice, the last one counts. |
 | `--file` | A value as a temporary file, its path in `VAR`, deleted when the command ends; a certificate or PGP key entry gives its private key. |
+| `--pipe` | A value served once through a named pipe, its path in `VAR`, removed as soon as the command has read it (Linux and macOS). |
 | `--dim` | A dimension value for every reference, `name=value`; repeated. |
 
 <!-- transcript run-map -->
@@ -343,6 +344,31 @@ disk. `tsm` passes standard input and output through, forwards Ctrl-C and
 SIGTERM (on Windows Ctrl-C and Ctrl-Break), and exits with the command's
 exit code. If any reference fails,
 the command is not started.
+
+**Who can read a mapped value.** A value in a command's environment is the
+command's for as long as it runs, and also:
+
+- every program of yours can read it, without asking the service: on
+  Linux in `/proc/<pid>/environ`, on macOS with `ps eww`, on Windows from
+  the process's memory;
+- every program the command starts inherits it (a build tool, a test
+  runner, a crash reporter that sends its environment, a log that prints
+  it).
+
+So choose by what the program does with the value:
+
+| The program | Use |
+| --- | --- |
+| a short command on a machine you trust | `--map` |
+| reads the value from a file once (a token, a password, a key at start) | `--pipe` (Linux, macOS), else `--file` |
+| reads a file again while it runs (a server re-reading its key) | `--file` |
+| runs for long, or starts other programs | a client library: the value stays in its memory |
+
+`--file` keeps the value out of the environment and out of every child's,
+but a program of yours can read the file while the command runs. `--pipe`
+serves the value once: after the command has read it, it is in the
+command's memory alone, which another program of yours cannot read on
+Linux (the usual `ptrace_scope` 1) and macOS.
 
 **Who the approval is for.** `tsm` finds the command as the OS would (a
 path relative to the working directory, or the first match on the `PATH`),
@@ -380,6 +406,27 @@ tsm run --file TLS_KEY=fleet/Certs/Web \
   terminal: `tsm` passes the signal to the command and outlives it).
 - A `tsm` killed outright (`kill -9`) cannot clean up: the next `tsm run
   --file` removes the directories of every `tsm` that is gone.
+
+**A value read once.** On Linux and macOS, `--pipe` gives the command a
+named pipe in place of a file:
+
+<!-- transcript run-pipe -->
+```text
+$ tsm run --pipe TOKEN_FILE=team/Api/Token -- sh -c 'cat "$TOKEN_FILE"'
+demo-api-token
+```
+
+- The pipe is `<VAR>/<name>` in the same private directory as `--file`'s
+  (mode 600 in 700, on Linux in `/dev/shm`). As soon as the command opens
+  it, `tsm` removes it and writes the value: nobody can open it a second
+  time.
+- The value is the same as for `--file` (a certificate's or PGP key's
+  private key without a field, any other entry's Password).
+- If another program opens it first, the command finds the pipe gone and
+  fails, so the theft does not go unnoticed.
+- A command that never reads it ends as usual; `tsm` removes the pipe.
+- A program that opens the file again while it runs needs `--file`. On
+  Windows `--pipe` is refused (exit 2): use `--file` or a client library.
 
 **An environment file** maps variables to references, one `VAR=reference`
 per line; empty lines and lines starting with `#` are skipped:

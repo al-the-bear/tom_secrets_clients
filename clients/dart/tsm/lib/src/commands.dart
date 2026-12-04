@@ -159,7 +159,11 @@ final RegExp _variable = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
 /// `--file VAR=ref` (repeated): the value as a temporary file (`getFile`;
 /// a typed certificate's or PGP key's private key when the reference names
 /// no field), the variable its path, in a directory only this user may
-/// read, overwritten and deleted when the command ends. The command after
+/// read, overwritten and deleted when the command ends; `--pipe VAR=ref`
+/// (repeated; Linux and macOS): the same value served once through a named
+/// pipe at that path, which is removed once the command has read it, so no
+/// other program of the user can read it from there later
+/// ([tsmServePipe]). The command after
 /// `--` is found first, as the OS would find it, and its real path goes
 /// with the requests (`command`): the service binds a lasting grant to that
 /// program (protocol.md 7.3). It is started from that path, with the values
@@ -169,6 +173,12 @@ Future<int> tsmRun(TsmContext c, TsmArgs a) async {
   final files = <(String, String)>[
     for (final f in a.all('file')) _pair(f, 'file'),
   ];
+  final pipes = <(String, String)>[
+    for (final f in a.all('pipe')) _pair(f, 'pipe'),
+  ];
+  if (pipes.isNotEmpty && Platform.isWindows) {
+    throw TsmFailure.usage('--pipe is not available on Windows: use --file');
+  }
   final command = a.passthrough;
   if (command.isEmpty) {
     throw TsmFailure.usage('name the command after --');
@@ -186,12 +196,12 @@ Future<int> tsmRun(TsmContext c, TsmArgs a) async {
       mapped.add(_pair(text, 'env-file'));
     }
   }
-  if (mapped.isEmpty && files.isEmpty) {
+  if (mapped.isEmpty && files.isEmpty && pipes.isEmpty) {
     throw TsmFailure.usage(
-      'map at least one variable (--map, --env-file, --file)',
+      'map at least one variable (--map, --env-file, --file, --pipe)',
     );
   }
-  for (final (name, _) in [...mapped, ...files]) {
+  for (final (name, _) in [...mapped, ...files, ...pipes]) {
     if (!_variable.hasMatch(name)) {
       throw TsmFailure.usage('"$name" is no environment variable name');
     }
@@ -207,6 +217,7 @@ Future<int> tsmRun(TsmContext c, TsmArgs a) async {
   }
   final client = await _client(c);
   final Map<String, String> environment = {};
+  final served = <TsmServedPipe>[];
   Directory? temp;
   try {
     final results = mapped.isEmpty
@@ -262,10 +273,36 @@ Future<int> tsmRun(TsmContext c, TsmArgs a) async {
         file.dispose();
       }
     }
+    for (final (name, ref) in pipes) {
+      final TomSecretFile file;
+      try {
+        file = await client.getFile(
+          ref,
+          dimensions: dims,
+          onProgress: (p) => _progress(c, p),
+          command: program,
+        );
+      } on TomSecretsClientException catch (e) {
+        c.io.err.write('tsm: $name: ');
+        await _endPipes(served);
+        _removePrivate(temp);
+        return c.clientError(e);
+      }
+      try {
+        temp ??= _privateDirectory();
+        final pipe = tsmServePipe(temp, name, file.name, file.bytes);
+        served.add(pipe);
+        environment[name] = pipe.path;
+      } finally {
+        file.dispose();
+      }
+    }
   } on TomSecretsClientException catch (e) {
+    await _endPipes(served);
     _removePrivate(temp);
     return c.clientError(e);
   } on Object {
+    await _endPipes(served);
     _removePrivate(temp);
     rethrow;
   } finally {
@@ -279,8 +316,104 @@ Future<int> tsmRun(TsmContext c, TsmArgs a) async {
     c.processExitCode = code;
     return code;
   } finally {
+    await _endPipes(served);
     _removePrivate(temp);
   }
+}
+
+Future<void> _endPipes(List<TsmServedPipe> pipes) async {
+  for (final p in pipes) {
+    await p.end();
+  }
+}
+
+/// A value `tsm run --pipe` serves once through a named pipe.
+final class TsmServedPipe {
+  TsmServedPipe._(this.path, this._bytes);
+
+  /// The pipe's path, the variable's value.
+  final String path;
+
+  Uint8List? _bytes;
+  late final Future<void> _served;
+
+  /// Whether a reader took the value.
+  bool get read => _read;
+  bool _read = false;
+
+  Future<void> _serve() async {
+    RandomAccessFile? out;
+    try {
+      // Blocks (on an I/O thread) until a reader opens the pipe.
+      out = await File(path).open(mode: FileMode.writeOnly);
+      // Removed at once: nobody opens it a second time.
+      _unlink();
+      final bytes = _bytes;
+      if (bytes != null) await out.writeFrom(bytes);
+      _read = true;
+    } on FileSystemException {
+      // The reader went away, or [end] took the pipe first.
+    } finally {
+      await out?.close();
+      _wipe();
+    }
+  }
+
+  /// Ends the pipe when the command did not read it: opens it for reading
+  /// so the waiting write completes into nothing, then removes it.
+  Future<void> end() async {
+    _bytes?.fillRange(0, _bytes!.length, 0);
+    _bytes = null;
+    if (FileSystemEntity.typeSync(path, followLinks: false) ==
+        FileSystemEntityType.pipe) {
+      try {
+        final r = await File(path).open();
+        await r.close();
+      } on FileSystemException {
+        // Removed meanwhile.
+      }
+    }
+    await _served.timeout(const Duration(seconds: 5), onTimeout: () {});
+    _unlink();
+  }
+
+  void _unlink() {
+    try {
+      File(path).deleteSync();
+    } on FileSystemException {
+      // Gone already.
+    }
+  }
+
+  void _wipe() {
+    final bytes = _bytes;
+    if (bytes != null) bytes.fillRange(0, bytes.length, 0);
+    _bytes = null;
+  }
+}
+
+/// Makes the named pipe `<dir>/<variable>/<name>` (mode 600; Linux and
+/// macOS) and serves [bytes] through it once: to the first reader, after
+/// which the pipe is removed. [bytes] are copied; the copy is overwritten
+/// once written or when the pipe ends unread ([TsmServedPipe.end]).
+TsmServedPipe tsmServePipe(
+  Directory dir,
+  String variable,
+  String name,
+  List<int> bytes,
+) {
+  final sub = Directory('${dir.path}${Platform.pathSeparator}$variable')
+    ..createSync();
+  final base = name.split(RegExp(r'[/\\]')).last;
+  final path =
+      '${sub.path}${Platform.pathSeparator}${base.isEmpty ? 'value' : base}';
+  final made = Process.runSync('mkfifo', ['-m', '600', path]);
+  if (made.exitCode != 0) {
+    throw TsmFailure.usage('the pipe for $variable cannot be made');
+  }
+  final pipe = TsmServedPipe._(path, Uint8List.fromList(bytes));
+  pipe._served = pipe._serve();
+  return pipe;
 }
 
 /// The prefix of `tsm run --file`'s private directories.
@@ -382,10 +515,15 @@ String _writePrivate(Directory dir, String variable, TomSecretFile file) {
   return path;
 }
 
-/// Overwrites every file under [dir] with zeros, then deletes it.
+/// Overwrites every file under [dir] with zeros, then deletes it (a named
+/// pipe of `--pipe` is deleted without being opened: it holds nothing).
 void _removePrivate(Directory? dir) {
   if (dir == null || !dir.existsSync()) return;
   for (final f in dir.listSync(recursive: true).whereType<File>()) {
+    if (FileSystemEntity.typeSync(f.path, followLinks: false) !=
+        FileSystemEntityType.file) {
+      continue;
+    }
     try {
       f.writeAsBytesSync(List<int>.filled(f.lengthSync(), 0), flush: true);
     } on FileSystemException {

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.39
+
+- `tsm run --pipe VAR=ref` (Linux, macOS): the value served once through a
+  named pipe (mode 600) in the private directory of `--file`, its path in
+  `VAR`; removed as soon as the command opens it, so no other program of
+  the user opens it later, and removed unread when the command ends. On
+  Windows it is refused (exit 2). A private directory holding a pipe is
+  removed without opening it.
+- The guide says who can read a value `--map` puts into a command's
+  environment (every process of the same user, every child) and which
+  option to choose.
+
 ## 0.2.38
 
 - `tsm approvals --watch` names each program's SHA-256 (its first 12 hex

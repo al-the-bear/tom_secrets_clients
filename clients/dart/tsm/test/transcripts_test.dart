@@ -236,6 +236,21 @@ const sessions = <String, List<Step>>{
 
 /// The sessions with the service's own approval policy, an app attached
 /// that answers each prompt "Always" with the first login offered.
+/// `tsm run --pipe`, which Windows does not have.
+const pipeSession = <String, List<Step>>{
+  'run-pipe': [
+    Step([
+      'run',
+      '--pipe',
+      'TOKEN_FILE=team/Api/Token',
+      '--',
+      'sh',
+      '-c',
+      r'cat "$TOKEN_FILE"',
+    ]),
+  ],
+};
+
 const approvedSessions = <String, List<Step>>{
   'git-credential': [
     Step(
@@ -387,10 +402,14 @@ Future<int> Function(List<String>, Map<String, String>) playedCommand(
     return 0;
   }
   final cat = RegExp(r'^cat "\$(\w+)"$');
-  if (command.length == 3 && program == 'sh' && command[1] == '-c') {
+  // `sh` is found at its real path: on Debian `/usr/bin/dash`.
+  const shells = {'sh', 'dash', 'bash'};
+  if (command.length == 3 && shells.contains(program) && command[1] == '-c') {
     final m = cat.firstMatch(command[2]);
     if (m != null) {
-      out.writeln(File(env[m[1]!]!).readAsStringSync());
+      // Asynchronously: a --pipe's named pipe is served by tsm, in this
+      // same isolate.
+      out.writeln(await File(env[m[1]!]!).readAsString());
       return 0;
     }
   }
@@ -561,6 +580,10 @@ void main() {
     addTearDown(answered.cancel);
     await checkSessions(installation, approvedSessions);
   });
+
+  test('tsm run --pipe', () async {
+    await checkSessions(await Installation.start(), pipeSession);
+  }, skip: Platform.isWindows ? 'no --pipe on Windows' : false);
 
   test('stopping the service', () async {
     await checkSessions(await Installation.start(), stopSession);

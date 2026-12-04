@@ -400,6 +400,92 @@ void main() {
       expect(File(keyPath!).parent.parent.existsSync(), isFalse);
     });
 
+    test('run --pipe: the value served once through a named pipe only this '
+        'user opens, gone as soon as it was read; an unread pipe ends with '
+        'the command; refused on Windows', () async {
+      await running();
+      if (Platform.isWindows) {
+        final r = await demo.tsm([
+          'run',
+          '--pipe',
+          'T=team/Api/Token',
+          '--',
+          'x',
+        ]);
+        expect(r.code, 2);
+        expect(r.err, contains('use --file'));
+        return;
+      }
+      String? path;
+      String? text;
+      FileSystemEntityType? typeBefore;
+      FileSystemEntityType? typeAfter;
+      int? mode;
+      var r = await demo.tsm(
+        ['run', '--pipe', 'TOKEN_FILE=team/Api/Token', '--', 'reader'],
+        run: (cmd, env) async {
+          path = env['TOKEN_FILE'];
+          expect(env.containsKey('TOKEN_FILE'), isTrue);
+          expect(env.values, isNot(contains('demo-api-token')));
+          typeBefore = FileSystemEntity.typeSync(path!, followLinks: false);
+          mode = File(path!).statSync().mode & 0x1ff;
+          // Read as the command would (asynchronously here: the test's
+          // command shares tsm's isolate).
+          text = await File(path!).readAsString();
+          typeAfter = FileSystemEntity.typeSync(path!, followLinks: false);
+          return 0;
+        },
+      );
+      expect(r.code, 0, reason: '$r');
+      expect(typeBefore, FileSystemEntityType.pipe);
+      expect(mode, 0x180, reason: 'rw------- for the user alone');
+      expect(text, 'demo-api-token');
+      expect(
+        typeAfter,
+        FileSystemEntityType.notFound,
+        reason: 'removed once read: nobody opens it a second time',
+      );
+      expect(Directory(File(path!).parent.parent.path).existsSync(), isFalse);
+
+      // Another program that opens it first takes the value, and the
+      // command then finds no pipe: the theft shows.
+      String? stolen;
+      Object? commandFailure;
+      r = await demo.tsm(
+        ['run', '--pipe', 'TOKEN_FILE=team/Api/Token', '--', 'victim'],
+        run: (cmd, env) async {
+          final p = env['TOKEN_FILE']!;
+          stolen = await File(p).readAsString();
+          try {
+            await File(p).readAsString();
+          } on FileSystemException catch (e) {
+            commandFailure = e;
+          }
+          return commandFailure == null ? 0 : 1;
+        },
+      );
+      expect(stolen, 'demo-api-token');
+      expect(commandFailure, isA<FileSystemException>());
+      expect(r.code, 1);
+
+      // A command that never reads it: tsm still ends, the pipe is gone.
+      r = await demo
+          .tsm(
+            ['run', '--pipe', 'TOKEN_FILE=team/Api/Token', '--', 'lazy'],
+            run: (cmd, env) async {
+              path = env['TOKEN_FILE'];
+              return 3;
+            },
+          )
+          .timeout(const Duration(seconds: 10));
+      expect(r.code, 3);
+      expect(
+        FileSystemEntity.typeSync(path!, followLinks: false),
+        FileSystemEntityType.notFound,
+      );
+      expect(Directory(File(path!).parent.parent.path).existsSync(), isFalse);
+    });
+
     test('ref parse and ref format', () async {
       var r = await demo.tsm([
         'ref',

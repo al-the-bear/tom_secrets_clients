@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.38';
+const String tsmVersion = '0.2.39';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -201,10 +201,19 @@ final ToolDefinition tsmTool = ToolDefinition(
               'private key.',
           valueName: 'VAR=ref',
         ),
+        OptionDefinition.multi(
+          name: 'pipe',
+          description:
+              'A value served once through a named pipe (its path in VAR), '
+              'removed when the command has read it: no other program reads '
+              'it there later (Linux, macOS).',
+          valueName: 'VAR=ref',
+        ),
       ],
       examples: const [
         'tsm run --map BOT_TOKEN=telegram.bot_token -- ./bot',
         'tsm run --file TLS_KEY=web/Cert -- ./server',
+        'tsm run --pipe TOKEN_FILE=telegram.bot_token -- ./bot',
       ],
     ),
     _command(

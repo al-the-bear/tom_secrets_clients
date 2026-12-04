@@ -106,7 +106,7 @@ tsm status
 | Command | What it does |
 | --- | --- |
 | `get <ref> [--field F] [--dim name=value]… [--no-wait] [--timeout S] [--base64] [-n]` | Prints the value of the reference's field to standard output, as it is, without a trailing line break unless `-n` (`--newline`). A binary value is printed only with `--base64`. `--no-wait` answers at once instead of waiting for an unlock or an approval; `--timeout` waits at most that many whole seconds. |
-| `run [--map VAR=ref]… [--file VAR=ref]… [--env-file FILE] [--dim name=value]… -- <command> [args…]` | Fetches every reference with one `getMany`, so one approval prompt lists them all, then starts the command with the variables added to its environment; each `--file` value is written to a temporary file whose path is the variable. |
+| `run [--map VAR=ref]… [--file VAR=ref]… [--pipe VAR=ref]… [--env-file FILE] [--dim name=value]… -- <command> [args…]` | Fetches every reference with one `getMany`, so one approval prompt lists them all, then starts the command with the variables added to its environment; each `--file` value is written to a temporary file whose path is the variable; each `--pipe` value is served once through a named pipe whose path is the variable (Linux, macOS). |
 | `ref parse <ref>` | Prints the parse result as JSON (`canonical`, `target`, `field`, `fieldGiven`, `qualifiers`). |
 | `ref format (--key K \| --store S --path SEG… \| --store S --uuid HEX) [--field F] [--qualifier name:value]…` | Prints the canonical form of a reference built from its parts; `--path` is repeated per segment, `--uuid` takes the entry UUID's 32 hex digits without the `~`. |
 
@@ -130,6 +130,13 @@ About `run`:
   key entry its secret key (`private-key.asc`), any other entry its
   Password. The files are overwritten with zeros and deleted when the
   command ends, also when it fails.
+- `--pipe VAR=ref` (Linux, macOS; refused on Windows) fetches the same
+  value and serves it once through a named pipe (mode 600) in that
+  directory: removed as soon as the command opens it, so no other program
+  of the user opens it later; removed unread when the command ends.
+- A `--map` value is in the command's environment, which every process
+  of the same user can read while the command runs and every child
+  inherits: see the user guide's `tsm run` for which option to choose.
 
 ### Setting up and running the service
 
