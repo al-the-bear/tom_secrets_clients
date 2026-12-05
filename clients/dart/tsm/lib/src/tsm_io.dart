@@ -119,9 +119,16 @@ final class TsmIo {
       err: stderr,
       readSecret: (prompt) async {
         if (!stdin.hasTerminal) return line();
+        final bool echo;
+        try {
+          echo = stdin.echoMode;
+          stdin.echoMode = false;
+        } on StdinException {
+          // A terminal whose echo cannot be turned off (no controlling
+          // terminal, as under `su -c` in a service): nothing is asked.
+          return null;
+        }
         stderr.write(prompt);
-        final echo = stdin.echoMode;
-        stdin.echoMode = false;
         try {
           return stdin.readLineSync();
         } finally {

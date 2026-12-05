@@ -136,6 +136,18 @@ void main() {
     expect(File(demo.bootstrapPath).readAsStringSync(), contains('primary:'));
   });
 
+  test('no master password to be had (no terminal): the usage error names '
+      '--password-stdin', () async {
+    await running();
+    final r = await demo.tsm(
+      ['settings', 'set', 'refreshMinutes=10'],
+      keychain: keychain,
+      password: null,
+    );
+    expect(r.code, 2, reason: '$r');
+    expect(r.err, contains('--password-stdin'));
+  });
+
   test('status names a rolled-back store: an older file put back, the '
       'versions, the command that answers it (protocol.md 6.8); tsm resolve '
       'takes the older file or keeps this machine\'s copy', () async {

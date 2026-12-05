@@ -177,7 +177,12 @@ final class TsmContext {
         ? await io.readLine()
         : await io.readSecret('Master password: ');
     if (text == null || text.isEmpty) {
-      throw TsmFailure.usage('no master password given');
+      throw TsmFailure.usage(
+        passwordFromStdin
+            ? 'no master password given on standard input'
+            : 'no master password given: type it at a terminal, or pass it '
+                  'on standard input with --password-stdin',
+      );
     }
     return _password = text;
   }

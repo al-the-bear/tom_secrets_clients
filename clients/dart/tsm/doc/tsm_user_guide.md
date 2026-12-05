@@ -484,38 +484,75 @@ After `started`, `tsm` prints the service's identity as eight words
 key to the `tsm` that started it, and every later admin command checks
 that the service answering holds that key (see [`tsm trust`](#tsm-trust)).
 
-**Unattended start.** A start script that cannot type the password uses
-`--password-stdin`, which reads the first line of standard input:
+**Unattended start.** A server in server mode (paired with
+[`tsm pair --server`](#tsm-pair)) starts and unlocks without a password:
+its start script runs `tsm start --unlock` and keeps nothing secret. A
+machine that unlocks the primary vault needs the master password; a start
+script that cannot type it uses `--password-stdin`, which reads the first
+line of standard input. The password is then exactly as safe as the file
+or pipe it comes from, and it opens the whole primary vault from any
+machine. On Linux (systemd 250 or later) keep it as a systemd credential
+sealed to the machine rather than a plain file, and start the service from
+a system unit that runs as the user:
 
-```sh
-tsm --password-stdin start --unlock < /run/credentials/tsm-master
-```
-
-The password is then exactly as safe as the file or pipe it comes from,
-and the master password opens the whole primary vault from any machine.
-On Linux, keep it as a systemd credential sealed to the machine rather
-than a plain file:
-
-1. Once, as root, seal it to the TPM (`--with-key=tpm2`) or, on a machine
-   without one, to the host's own key (`--with-key=host`, a secret only
-   root reads):
+1. As root, install the service for the system and let the user's
+   runtime directory live without a login:
 
    ```sh
+   tsm install --system
+   loginctl enable-linger <user>
+   ```
+
+2. Seal the master password to the TPM (`--with-key=tpm2`) or, on a
+   machine without one, to the host's own key (`--with-key=host`, a secret
+   only root reads):
+
+   ```sh
+   mkdir -p /etc/tsm && chmod 700 /etc/tsm
    systemd-ask-password -n | systemd-creds encrypt --name=tsm-master --with-key=tpm2 - /etc/tsm/tsm-master.cred
    ```
 
-2. In the unit that starts `tsm`, load it and read it from the unit's
-   credentials directory (`%d`):
+3. Write `/etc/systemd/system/tsm-unlock-<user>.service`, with the user's
+   name for `<user>` and its id (`id -u <user>`) for `<uid>`:
 
    ```ini
+   [Unit]
+   Description=Tom Secrets Manager for <user>, unlocked at boot
+   Wants=network-online.target
+   After=network-online.target user-runtime-dir@<uid>.service
+   Requires=user-runtime-dir@<uid>.service
+
+   [Service]
+   Type=oneshot
+   RemainAfterExit=yes
+   User=<user>
+   Environment=XDG_RUNTIME_DIR=/run/user/<uid>
    LoadCredentialEncrypted=tsm-master:/etc/tsm/tsm-master.cred
-   ExecStart=/bin/sh -c 'exec tsm --password-stdin start --unlock < %d/tsm-master'
+   ExecStart=/bin/sh -c 'exec tsm --password-stdin start --unlock < "$CREDENTIALS_DIRECTORY/tsm-master"'
+
+   [Install]
+   WantedBy=multi-user.target
    ```
 
-systemd decrypts it only for that unit, into memory that only the unit's
-user reads, and removes it when the unit stops. A copied disk or a backup
-does not open it, nor does another user. Root and the service's user still
-can, as they can read the unlocked service's memory anyway.
+4. Enable and start it:
+
+   ```sh
+   systemctl daemon-reload
+   systemctl enable --now tsm-unlock-<user>.service
+   ```
+
+`tsm start` returns once the service runs and is unlocked, so the unit is
+a `oneshot` that stays active; the service runs as the user inside it and
+stops when the unit stops. A system unit has no `XDG_RUNTIME_DIR`: the
+unit names the user's (`/run/user/<uid>`, which lingering keeps), so the
+service's endpoints are in `/run/user/<uid>/tsm`, where the user's own
+programs and `tsm` look for them. systemd decrypts the credential into a
+directory only the unit's user reads (`$CREDENTIALS_DIRECTORY`, in memory)
+and removes it as soon as the start has finished. A copied disk or a
+backup does not open it, nor does another user. Root and the service's
+user still can, as they can read the unlocked service's memory anyway.
+`tom_secrets_build`'s `:credential` stage runs these steps on a real
+systemd with the host key.
 
 Errors: `tsm: no bootstrap file at …` (exit 6: the machine is not set up;
 see [`tsm pair`](#tsm-pair)); `tsm: no service executable at …` (exit 6;

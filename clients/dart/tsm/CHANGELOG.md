@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.45
+
+- A master password asked where no terminal can hide it (a standard input
+  that is a terminal without echo control, as under `su -c` in a service)
+  no longer ends in an unhandled `StdinException`: nothing is asked, and
+  the usage error names `--password-stdin`.
+- The guide's unattended start is a complete, verified system unit
+  (`Type=oneshot` with `RemainAfterExit=yes`, the user's runtime directory
+  with lingering, `$CREDENTIALS_DIRECTORY`).
+
 ## 0.2.44
 
 - `tsm server make <host> --vault NAME ...` (on a desktop that approves
