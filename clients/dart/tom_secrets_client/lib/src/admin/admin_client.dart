@@ -760,6 +760,11 @@ final class TomSecretsAdminClient {
     return opened;
   }
 
+  /// Unlocks a service in server mode (protocol.md 6.11, `status.mode`
+  /// `server`): no master password; the service opens its key file with
+  /// its device key.
+  Future<void> unlockServer() => request('unlock');
+
   /// Unlocks with the master password (and key file).
   Future<void> unlock(String password, {List<int>? keyFile}) =>
       request('unlock', {

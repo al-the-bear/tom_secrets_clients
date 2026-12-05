@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.47
+
+- `TomSecretsAdminClient.unlockServer`: unlocks a service in server mode
+  (protocol.md 6.11) without a master password.
+
 ## 0.2.46
 
 - Grant maintenance (protocol.md 7.3): `TomSecretsGrantFilter`, the one
