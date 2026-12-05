@@ -40,7 +40,10 @@ String tsmInvokedName(String executable) {
 ///   gives one) the service's `match` with `pick` answers: the one the
 ///   helper's grants decide, else the one the user picks in the app; its
 ///   password is read with `get` and `username=` and `password=` are
-///   printed. Nothing matches, the user refuses, or the service is not
+///   printed. A login whose password is derived from a GitHub App source
+///   (protocol.md 5.2, `tsm.derive.source`) answers the installation
+///   token with the user name `x-access-token`, as GitHub asks for it.
+///   Nothing matches, the user refuses, or the service is not
 ///   running: nothing is printed, and git asks its next helper or the user.
 ///   While the service is locked or the user is asked, "waiting for Tom
 ///   Secrets Manager…" goes to standard error (git shows a helper's).
@@ -105,7 +108,11 @@ Future<int> tsmGitCredential(List<String> arguments, TsmIo io) async {
     final login = found.first;
     final value = await client.get(login.entryId, onProgress: waiting);
     try {
-      final userName = input['username'] ?? login.userName;
+      // An App installation token is used with the user name
+      // x-access-token, whatever the login stores.
+      final userName = value.derived == 'github'
+          ? 'x-access-token'
+          : input['username'] ?? login.userName;
       io.out('username=$userName\n');
       io.out('password=');
       io.writeOut(value.bytes);

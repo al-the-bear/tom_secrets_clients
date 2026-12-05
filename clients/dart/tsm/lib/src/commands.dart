@@ -2323,7 +2323,10 @@ TomSecretValue? _optional(TomSecretResult result) {
 /// its Expires is the credentials' `Expiration`. One `getMany`, one
 /// approval; printed as AWS reads it:
 /// `{"Version":1,"AccessKeyId":…,"SecretAccessKey":…,"SessionToken"?:…,"Expiration"?:…}`.
-/// A failure goes to standard error, which the AWS CLI shows.
+/// An entry marked as an AWS source (protocol.md 5.2) answers temporary
+/// credentials the service derived from it (STS), printed as the service
+/// made them; the long-lived key never reaches tsm. A failure goes to
+/// standard error, which the AWS CLI shows.
 Future<int> tsmAwsCredentials(TsmContext c, TsmArgs a) async {
   final ref = a.positionalAt(0, 'the reference of the AWS key entry');
   _entryReference(ref);
@@ -2339,6 +2342,11 @@ Future<int> tsmAwsCredentials(TsmContext c, TsmArgs a) async {
     final secret = _optional(results[1]);
     final session = _optional(results[2]);
     values.addAll([?keyId, ?secret, ?session]);
+    if (secret?.derived == 'aws') {
+      // Already credential_process's JSON, with the credential's expiry.
+      c.io.outln(secret!.text);
+      return TsmExit.ok;
+    }
     if (keyId == null || keyId.text.isEmpty || secret == null) {
       c.io.err.writeln(
         'tsm: $ref holds no AWS key: the access key id goes in UserName, '

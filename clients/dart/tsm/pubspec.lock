@@ -805,26 +805,26 @@ packages:
     dependency: "direct main"
     description:
       name: tom_secrets_client
-      sha256: fcdf6d3bdb321c60acd05500b0adf66c6d3170bd45e0c1da1a3bf171d7d42770
+      sha256: fc21112e3001661ab352622d677eded6bc5a3e840a5cdffe2d28f5e6307603d4
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.49"
+    version: "0.2.50"
   tom_secrets_core:
     dependency: "direct dev"
     description:
       name: tom_secrets_core
-      sha256: "3a4dc1d2525ef1c4607097e433d994cbab1aa63005ca72f657353ce38a4827f2"
+      sha256: "8dfe50afe4a50b8f3088d6eb447e6c00dc59ea72bd24946b58ad7da3389d6685"
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.68"
+    version: "0.2.69"
   tom_secrets_service:
     dependency: "direct dev"
     description:
       name: tom_secrets_service
-      sha256: "8606821a3ac6511bb33bebdd2de1d2c146d441cd0ec4821b8e235d8f4944544a"
+      sha256: "72e42f6f4d7ba14508ca94356953bb8895ef0fbbfe510799e95e2de800ad9018"
       url: "https://pub.dev"
     source: hosted
-    version: "0.57.0"
+    version: "0.58.0"
   typed_data:
     dependency: transitive
     description:

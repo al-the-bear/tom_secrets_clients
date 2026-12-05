@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.47
+
+- Derived credentials (protocol.md 5.2): `tsm aws-credentials` of an AWS
+  source prints the temporary keys the service derived (STS), never the
+  long-lived key; `git-credential-tsm get` answers a login derived from a
+  GitHub App source with the installation token and the user name
+  `x-access-token`.
+
 ## 0.2.46
 
 - `tsm devices profile <device> <production|dev-server|dev-workstation>`

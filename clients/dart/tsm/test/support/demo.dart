@@ -290,6 +290,9 @@ final class Demo {
     TomSecretStore? keychain,
     http.Client? githubClient,
     String githubBaseUrl = 'https://api.github.com',
+    // Derived credentials (protocol.md 5.2): the fake STS and GitHub.
+    http.Client? deriveClient,
+    Uri? stsEndpoint,
   }) async {
     final service = await TomSecretsService.launch(
       TomSecretsServiceConfig(
@@ -306,6 +309,8 @@ final class Demo {
         keychain: keychain,
         githubClient: githubClient,
         githubBaseUrl: githubBaseUrl,
+        deriveClient: deriveClient,
+        stsEndpoint: stsEndpoint,
         // Server mode with the tests' identity key, which is a file.
         serverModeIdentityFile: true,
         authDelay: (n) => Duration(milliseconds: 10 * n),

@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.46';
+const String tsmVersion = '0.2.47';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -228,7 +228,8 @@ final ToolDefinition tsmTool = ToolDefinition(
       'aws-credentials',
       "AWS's credential_process: print the AWS key of an entry (UserName "
           'the access key id, Password the secret, SessionToken when it has '
-          'one, its Expires the expiration) as AWS reads it.',
+          'one, its Expires the expiration) as AWS reads it; an AWS source '
+          'entry answers the temporary credentials the service derives.',
       examples: const ['tsm aws-credentials team/Cloud/AWS-ci'],
     ),
     _command(

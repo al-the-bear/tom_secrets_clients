@@ -2031,6 +2031,10 @@ git-credential-tsm get|store|erase   (git's attributes on standard input)
   from your terminal): git run by another program, an editor or a
   script, asks on its own. The same holds for `docker-credential-tsm`,
   `tsm aws-credentials` and `tsm kube-credential`.
+- A login for GitHub whose field `tsm.derive.source` names a **GitHub App
+  source** in the same vault answers an installation token the service
+  makes from the App's key (one hour) with the user name
+  `x-access-token`; the App's key never reaches git.
 - `store` offers a password git saw work that the vaults do not hold to the
   app as a proposal; a known one is ignored.
 - `erase` is ignored.
@@ -2109,6 +2113,15 @@ $ tsm aws-credentials 'team/Cloud/AWS static'
 {"Version":1,"AccessKeyId":"AKIADEMOSTATIC","SecretAccessKey":"demo-aws-static-secret"}
 ```
 
+An entry marked as an **AWS source** (its fields `tsm.derive: aws` and
+`tsm.derive.aws.roleArn`, set in the app's "Derive short-lived
+credentials") never gives its key to `tsm`: the service assumes the role
+with STS and `tsm aws-credentials` prints the temporary key id, secret,
+session token and expiry it got, one hour by default. Without a role it
+asks for a session token of the same user. When STS cannot be reached it
+fails (exit 11, `unavailable`, reason `derive`) and prints nothing; it
+never falls back to the long-lived key.
+
 [`tsm integrations install aws`](#tsm-integrations) writes the setting per
 profile; then `aws s3 ls --profile ci` runs `tsm aws-credentials` itself.
 The first read asks for an approval in the manager app, as any read does.
@@ -2173,7 +2186,7 @@ the store the service named, and exits with the code of the kind:
 | 10 | `unsupported` | The service does not offer this (for example `run --file`). |
 | 11 | `offline`, `token_expired` | `tsm reload` could not fetch: the network, or GitHub refused the token. The store keeps serving the copy it holds; a new token is entered in the manager app. `tsm status` shows the state. |
 | 11 | `needs_unlock` | A store's key changed since the unlock. `tsm lock` and `tsm unlock` reopen the stores whose keys the primary holds; a store with a password of its own is opened in the manager app. |
-| 11 | `unavailable` | The store could not be fetched and no copy of it is held. Check the network and run `tsm reload`. |
+| 11 | `unavailable` | The store could not be fetched and no copy of it is held. Check the network and run `tsm reload`. Reason `derive`: a short-lived credential could not be made from its source (STS or GitHub not reachable, or the source set up wrong); the app's Test button says why. |
 | 11 | `internal` | A failure of the service; its log is in the data directory. |
 | 11 | (tsm's own) | The service did not start, an install step failed, or the pairing mode failed; the message names it. |
 | 12 | `service_untrusted`, `service_impostor` | The endpoint is not this user's service (for `get` and `run`: the runtime directory, `client.sock` or the process answering), the admin endpoint is not pinned yet, or the service could not prove its identity key; nothing was sent and no password was asked for. See [below](#service_untrusted). |
