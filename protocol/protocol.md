@@ -1043,7 +1043,7 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | `history.resolve {id, store, take, password?}` | `ok {id, revision, conflicts}`, or `error` `not_found` (no rewritten branch or rolled-back store waits on that store), `denied` reason `rolled_back` (`take: merge` of a rolled-back store this device holds no newer copy of), `offline` / `token_expired` (`stores`), `denied` (reason `history_rewritten` when rewritten again, `branch_moving`, `password_needed`, `bad_password`), `malformed` (reason `history`), `locked` | answer a branch rewritten without a compaction (6.4): `take` `remote` takes the remote file as it is and drops the refused edit; `merge` merges the held copy over the remote file (nothing taken as deleted) and commits it on top of the rewritten head, `conflicts` counting the records it wrote; for a `rolled_back` store (6.8) `take` `remote` takes the older file and makes its version the one known, `merge` writes the copy this device holds over it, unmerged, its version above the one known. The manager app's executable answers as it is; any other admin (`tsm resolve` on a machine without the app) proves the master password as `settings.set` does: `password` sealed under the bundle key (6.4), or the connection claimed the service |
 | `keychain.take {id, secrets}` | `ok`, or `error` `denied` (reason `wrong_executable`, `unlocked`), `malformed` (reason `secrets`), `unsupported` (reason `no_keychain`), `unavailable` (reason `keychain`) | keep the secrets a First run made in the service's own keychain (configuration.md, The keychain): `secrets` maps handles to values, only handles a First run makes (`tsm.key-file.`, `tsm.repository-key.`, `tsm.device-settings.`, `tsm.github-token.`, `tsm.github-token-expiry.`, `tsm.slot-key.`); only while the service is locked (the app hands them over between the start and the unlock, `unlocked` otherwise); accepted only from the manager app's executable. The app keeps none of them |
 | `token.set {id, repository, token}` | `tokenSet {id, repository, where, expiresAt?}`, or `error` `denied` (reason `token_refused` when GitHub answers 401, `token_no_access` when the token does not see the repository, `token_read_only` when it may not write there, `wrong_executable`), `not_found` (no vault in that repository), `offline` (GitHub could not be reached), `unsupported` (reason `no_keychain`: nowhere to keep the token of the primary's own repository), `malformed` (reason `token`) | renew the GitHub token of a vault repository (`owner/name`, part-key-rotation §3); accepted only from the manager app's executable. The service first checks the token: it reads the repository and its default branch, creates the branch `tsm-token-check-<12 hex digits>` at the default branch's head and deletes it again (a vault repository's only workflow runs on a schedule or by hand, so the branch starts nothing), and takes the expiry GitHub reports (`GitHub-Authentication-Token-Expiration`). Then it replaces the token where the old one lives — the device keychain (`tsm.github-token.<owner>:<repository>`, its expiry in `tsm.github-token-expiry.<owner>:<repository>`, `where` `keychain`), else the primary's vault entries that keep a token for that repository (never for the primary's own repository; `where` `primary`, the primary written) — and fetches every store again; a repository with no token yet takes the keychain, else the vault list. `expiresAt` is the expiry GitHub reported, absent for a token without one. The token is never logged |
-| `settings.get {id}` | `deviceSettings {id, device, cliApprovals, stores[]}` | the device settings (`device`: `serviceLock{mode, idleSeconds, maxUnlockedSeconds?, lockOnSleep}` with `mode` `never` (a), `idle` (b) or **[B]** `osUnlock` (c), `appLock`, `defaultEnvironment?`, `servedStores?` (the stores beside the primary; absent: every store), `servePrimary` (absent: true; false: the primary's own entries are not served), `refreshMinutes` (0: no refresh), `offlineCache`, `keyExpiryWarningDays`, `approvalTimeoutSeconds`, `codeTimeoutSeconds`, `approvalLink?`, and the rotation ages and reminder start of DP-85: `otherKeyWarningDays` (30), `keyPairAgeMonths` (24), `primaryKeyAgeMonths` (24), `vaultKeyAgeMonths` (12), **[C]** `memberKeyAgeMonths` (24), **[B]** `browserDevelopmentExtension` (off: a development build admits the browser extension's development build, 5.5), `allowedInjectionVariables?` (the injection variables a requesting process may carry, 7.1; absent: none)), whether command-line approvals are on, and the stores the primary names (the primary first); `locked` while locked |
+| `settings.get {id}` | `deviceSettings {id, device, cliApprovals, stores[]}` | the device settings (`device`: `serviceLock{mode, idleSeconds, maxUnlockedSeconds?, lockOnSleep}` with `mode` `never` (a), `idle` (b) or **[B]** `osUnlock` (c), `appLock`, `defaultEnvironment?`, `servedStores?` (the stores beside the primary; absent: every store, on a server every store but the development vaults, 7.3), `servePrimary` (absent: true; false: the primary's own entries are not served), `refreshMinutes` (0: no refresh), `offlineCache`, `keyExpiryWarningDays`, `approvalTimeoutSeconds`, `codeTimeoutSeconds`, `approvalLink?`, and the rotation ages and reminder start of DP-85: `otherKeyWarningDays` (30), `keyPairAgeMonths` (24), `primaryKeyAgeMonths` (24), `vaultKeyAgeMonths` (12), **[C]** `memberKeyAgeMonths` (24), **[B]** `browserDevelopmentExtension` (off: a development build admits the browser extension's development build, 5.5), `allowedInjectionVariables?` (the injection variables a requesting process may carry, 7.1; absent: none)), whether command-line approvals are on, and the stores the primary names (the primary first); `locked` while locked |
 | `settings.set {id, device, password?}` | `ok {id, nextUnlock[]}`, or `error` `malformed` (reason `settings`), `not_found` (reason `store`), `denied` (reason `password_needed`, `bad_password`, `bad_bundle`), `locked` | write the whole device settings. The manager app's executable writes them as it is; any other admin (`tsm`) proves the master password: `password` sealed under the bundle key (6.4) and compared with the primary's held keys (a wrong one counts as a failed authentication and waits as `auth` does), or the connection claimed the service (6.2). A served store the primary does not list is refused. The lock policy, the refresh, the timeouts, the cache, the reminder period and `remoteAdmin` (6.9) apply at once, `nextUnlock` names those that apply at the next unlock (`servedStores`, `servePrimary`, `defaultEnvironment`, `approvalLink`). The quick unlock's switch is not written (it follows the PIN) |
 | `remote.pair {id}` | `remotePairing {id, code, address, expires, identity}`, or `error` `unavailable` (reason `remote_admin_off`: nothing listens) | open a remote admin pairing window (6.9): `code` pairs one device at `address` until `expires`; `identity` the service's words, which the app shows after the pairing; a window open before closes; locked or unlocked |
 | `remote.list {id}` | `remoteDevices {id, listen?, address?, devices, paired[{device, pairedAt, lastUsed?}]}` | the devices paired for remote admin (6.9) and where the service listens |
@@ -1195,7 +1195,8 @@ the new revision. A store that is not open answers `not_found`,
 
 **A new store** (`vault.create`). The app makes the new vault: an empty
 KDBX 4.1 file keyed through Argon2id, its metadata entry `.tom-secrets`
-naming the store, its kind (`personal`, `system`, `shared`) and, for a
+naming the store, its kind (`personal`, `system`, `shared`,
+`development` with the checks it relaxes, 7.3) and, for a
 system vault, the binding it serves in (`env=prod`), and its entries if it
 brings any. `bytes` is the file as `location` keeps it and must open with
 `keys` (`outerKey` exactly when `location` is a `.tsmx` file). `store` is a
@@ -1417,7 +1418,7 @@ After `subscribe` the service pushes events on that connection (no `id`):
 | Event | Members | When |
 | --- | --- | --- |
 | `unlock_needed` | `identity?` | a client waits for an unlock |
-| `approval_needed` | `approvalId, host, identity, refs[], resolved[{store, path, kind}], hostHint?, approvalCode?, wantClientToken?, ssh?, confirmOnly?, pick?, url?, browser?, passkey?, passkeyCreate?` | a request needs an approval (7.2); `wantClientToken` when the client asked for a client token (7.4); **[B]** `ssh` and `confirmOnly` for an ssh-agent signature (7.6); `pick` and `url` for a helper's pick prompt (5.5); `browser` and `url` for a browser prompt (5.5); **[C]** `passkey` for a browser prompt of passkeys, `passkeyCreate` `{rpId, userName, url}` (with `confirmOnly`, no entries) for a new passkey (5.8) |
+| `approval_needed` | `approvalId, host, identity, refs[], resolved[{store, path, kind}], hostHint?, approvalCode?, wantClientToken?, ssh?, confirmOnly?, pick?, url?, browser?, passkey?, passkeyCreate?, development?` | a request needs an approval (7.2); `development` the checks relaxed for a request of development secrets only (7.3); `wantClientToken` when the client asked for a client token (7.4); **[B]** `ssh` and `confirmOnly` for an ssh-agent signature (7.6); `pick` and `url` for a helper's pick prompt (5.5); `browser` and `url` for a browser prompt (5.5); **[C]** `passkey` for a browser prompt of passkeys, `passkeyCreate` `{rpId, userName, url}` (with `confirmOnly`, no entries) for a new passkey (5.8) |
 | `approval_closed` | `approvalId, outcome` (`approved`, `denied`, `timeout`, `abandoned`, `no_approver`, `unreachable`: a paired host's prompt whose link ended, 7.2) | a prompt was answered or ended elsewhere |
 | `locked`, `unlocked` | — | the service locked or unlocked |
 | `store_changed` | `store, revision?` | a store was reopened with new content |
@@ -1663,7 +1664,9 @@ code inside it. Only their names are kept, never their values. A request
 (`get`, `getMany`, `getFile`, `match`, `propose`, the passkey requests, an
 ssh-agent request) from a process carrying one the device setting
 `allowedInjectionVariables` does not name is answered `error` `denied`,
-reason `injected`, `details.variables` the names, and audited; for the
+reason `injected`, `details.variables` the names, and audited, unless it is
+a `get`, `getMany` or `getFile` of development secrets relaxing it (7.3,
+Development vaults); for the
 service's own `tsm get` the caller's injection variables count too. A process
 whose environment cannot be read (macOS hides that of Apple's own programs)
 is not refused for it (decision 68).
@@ -1771,6 +1774,28 @@ it until its `expires`. A grant of its own host that was used and ends within
 30 days is signed again by the host's own key for another 365 days (with
 `lastUsed` written); a revoked grant never is. The revocations a device has
 seen hold on it for good (6.8).
+
+**Development vaults.** A vault of kind `development` names in its metadata
+(`tsm.development`, comma-separated; absent: the first two; `none`: none)
+the checks it relaxes for its secrets:
+
+| Id | Relaxed check |
+| --- | --- |
+| `injection-variables` | a process carrying an injection variable is served (7.1) |
+| `folder-pin` | a pin compares the program's file, not the entries of its folder; what is recorded is still the whole state |
+| `pins` | a lasting answer without `pin` is written `off`, a script's too |
+| `tsm-run-command` | a `tsm-run` grant's pin on its command is not compared |
+| `prompts` | no hold-back after refusals, no cap of three prompts per program, and the prompt waits at least 10 minutes |
+| `folder-decision` | the app preselects `folder` in the prompt |
+
+A value request (`get`, `getMany`, `getFile`) is decided with the checks
+that every vault it resolves in relaxes: one that also names a secret of
+another kind, or of a development vault relaxing less, is decided as
+strictly as that one. `approval_needed` names the relaxed checks
+(`development`, the ids) so the app says so and preselects by them.
+`match`, `propose`, the passkey requests and the ssh-agent are never
+relaxed. A service without a desktop session (a server: no input idle time)
+serves a development vault only when `servedStores` names it (decision 71).
 
 ### 7.4 Client tokens
 
@@ -2973,3 +2998,14 @@ part-service) leaves these open; this document fixes them:
     QR code cannot hold a signature (an ML-DSA-65 signature alone is longer
     than the code), so it carries the share unsigned, which the receiver
     is told.
+71. A vault of kind `development` relaxes, for its secrets alone, the
+    checks a production or personal secret needs and a developer's machine
+    finds heavy: injection variables, the folder pin, the default pin, the
+    `tsm run` command pin, the prompts' limits and wait, and the folder
+    answer preselected. The secret decides, not the device: a developer's
+    machine still guards its personal and production secrets strictly,
+    and a request that also names one of them is decided strictly. Each
+    check is switched per vault in its metadata, which every device reads,
+    so a writer of the vault decides them, as it decides the secrets
+    themselves. A server serves a development vault only when named, so a
+    development secret does not reach a production machine by default.
