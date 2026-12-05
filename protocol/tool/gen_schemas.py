@@ -867,6 +867,10 @@ message('token.set', 'admin', 'a2s', 'A',
         'Renew the GitHub token of a vault repository (the manager app only).',
         ['id', 'repository', 'token'], id=ref('id'),
         repository={'type': 'string', 'pattern': '^[^/\\s]+/[^/\\s]+$'}, token=STR)
+message('derive.test', 'admin', 'a2s', 'B',
+        'Test a derivation source: make a credential now, answer its kind and expiry (the '
+        'manager app only).',
+        ['id', 'store', 'uuid'], id=ref('id'), store=ref('storeName'), uuid=STR)
 message('tokenSet', 'admin', 's2a', 'A', 'The answer to token.set.',
         ['id', 'repository', 'where'], id=ref('id'), repository=STR,
         where={'enum': ['keychain', 'primary']}, expiresAt=STR)

@@ -550,6 +550,8 @@ FRAMES = [
                               'approverKeyId': '0f1e2d3c4b5a69788796a5b4c3d2e1f0',
                               'resigned': 2, 'delivered': ['bigbeast'],
                               'pending': ['legiondary01']}),
+    ('derive.test', 'admin', {'op': 'derive.test', 'id': 252, 'store': 'team',
+                               'uuid': '0f1e2d3c4b5a69788796a5b4c3d2e1f0'}),
     ('token.set', 'admin', {'op': 'token.set', 'id': 42, 'repository': 'al-the-bear/demo-vaults',
                             'token': 'github_pat_demo0000000000000000'}),
     ('tokenSet', 'admin', {'op': 'tokenSet', 'id': 42, 'repository': 'al-the-bear/demo-vaults',
