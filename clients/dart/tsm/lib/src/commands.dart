@@ -1455,7 +1455,7 @@ Future<int> tsmApproveCode(TsmContext c, TsmArgs a) async {
 
 /// `tsm grants` (`list`, the default, with `--host` and `--json`) and
 /// `tsm grants revoke HOST GRANT_ID`.
-/// The grant filter of [a]'s options (protocol.md 6.5), at [now].
+/// The grant filter of [a]'s options (protocol.md 7.3), at [now].
 TomSecretsGrantFilter tsmGrantFilter(TsmArgs a, DateTime now) {
   List<String> many(String name) => [
     for (final v in a.all(name))
@@ -1558,7 +1558,7 @@ String _grantLine(TomSecretsGrantInfo g) => [
 ].join('  ');
 
 /// `tsm grants [list|revoke|confirm|expire] [filters]`: grant maintenance
-/// (protocol.md 6.5), where command-line approvals are on.
+/// (protocol.md 7.3), where command-line approvals are on.
 Future<int> tsmGrants(TsmContext c, TsmArgs a) async {
   final action = a.positional.isEmpty ? 'list' : a.positional.first;
   if (!const {'list', 'revoke', 'confirm', 'expire'}.contains(action)) {
@@ -1688,7 +1688,7 @@ Future<int> tsmGrants(TsmContext c, TsmArgs a) async {
 }
 
 /// `tsm devices [list]` and `tsm devices label <device> [label ...]`: the
-/// paired devices with their addresses and labels (protocol.md 6.5).
+/// paired devices with their addresses and labels (protocol.md 7.3).
 Future<int> tsmDevices(TsmContext c, TsmArgs a) async {
   final action = a.positional.isEmpty ? 'list' : a.positional.first;
   switch (action) {

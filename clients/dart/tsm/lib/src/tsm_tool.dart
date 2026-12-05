@@ -38,7 +38,7 @@ const _keyFile = OptionDefinition.option(
   valueName: 'path',
 );
 
-/// The grant filters (protocol.md 6.5), the same for list, revoke, confirm
+/// The grant filters (protocol.md 7.3), the same for list, revoke, confirm
 /// and expire.
 const _grantFilters = <OptionDefinition>[
   OptionDefinition.multi(

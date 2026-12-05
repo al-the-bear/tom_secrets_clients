@@ -2,7 +2,7 @@
 
 ## 0.2.46
 
-- Grant maintenance (protocol.md 6.5): `TomSecretsGrantFilter`, the one
+- Grant maintenance (protocol.md 7.3): `TomSecretsGrantFilter`, the one
   filter model the app, `tsm` and the service select grants with (hosts,
   address ranges and labels of their devices, kinds, program prefix,
   secret, store, decision, approver, created before, unused since, never

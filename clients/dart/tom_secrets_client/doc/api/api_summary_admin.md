@@ -1148,7 +1148,7 @@ read `key=value` with it.
 
 ### TomSecretsGrantInfo
 
-One grant of the allow list as `grants.list` answers it (protocol.md 6.5).
+One grant of the allow list as `grants.list` answers it (protocol.md 7.3).
 
 | Member | Type | Description |
 | --- | --- | --- |

@@ -1031,14 +1031,17 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | **[B]** `github.app.configure {id, clientId}` | `ok`, or `error` `malformed` (reason `clientId`), `denied` (reason `wrong_executable`), `locked` | write the client id of the user's GitHub App into the primary's metadata (`tsm.github-app-client-id`; `""` removes it); every device learns it with the primary; accepted only from the manager app's executable |
 | **[B]** `github.signIn {id, clientId?}` | `deviceCode {id, userCode, verificationUri, expiresIn, interval}`, or `error` `not_found` (reason `no_github_app`: no App named), `unsupported` (reason `no_keychain`), `denied` (reason: GitHub's refusal), `offline` | "Sign in with GitHub" (DP-6, DP-83): the service starts the device flow with the App the primary names (`clientId` only while the primary is unread) and answers the code the user enters at `verificationUri`; it then polls GitHub and sends the event `github_sign_in`. On success it keeps the access and the refresh token in the device keychain (`tsm.github-app.session`) and uses them for every `github:` vault, the pasted tokens no more. The service is the tokens' single owner: it renews both before the access token's 8 hours run out and once at GitHub's first 401 (at most once a minute), writing them back before using them; a refresh token GitHub refuses leaves `sign_in_again`. A device-flow token needs no client secret, and no App private key exists |
 | **[B]** `github.signOut {id}` | `ok` | the device's App tokens leave the keychain (a running device flow ends); the pasted tokens are used again. GitHub keeps the App's authorization: revoking it there signs every device out |
-| `pair.list {id}` | `pairedDevices {id, devices[{device, platform?, paired, pairedBy?, keyIds, approverKeyId?, approverKeySince?, linkKeySince?, revoked?, githubAuth?, githubTokenExpires?, serviceKey?, outerKey?, approverKey?, revocation?}]}` | the device records of the primary (**[B]** `githubAuth`: how the device reaches GitHub, `app` signed in with the GitHub App or `token` a pasted token, and `githubTokenExpires` when that token expires, written by the device's own service; `serviceKey`: the public identity key of the device's secrets service, 6.1, base64; **[C]** `outerKey`, its slot public key (6.6), `approverKey`, its approver public key, and `revocation`, the approved device change that revoked it, 9.4); answered to the manager app and to `tsm` |
+| `pair.list {id}` | `pairedDevices {id, devices[{device, platform?, paired, pairedBy?, keyIds, approverKeyId?, approverKeySince?, linkKeySince?, revoked?, githubAuth?, githubTokenExpires?, serviceKey?, outerKey?, approverKey?, revocation?, addresses?, addressesSeen?, labels?}]}` | the device records of the primary (`addresses` the device's own, written by it at every sync, `labels` the user's, `device.label`; **[B]** `githubAuth`: how the device reaches GitHub, `app` signed in with the GitHub App or `token` a pasted token, and `githubTokenExpires` when that token expires, written by the device's own service; `serviceKey`: the public identity key of the device's secrets service, 6.1, base64; **[C]** `outerKey`, its slot public key (6.6), `approverKey`, its approver public key, and `revocation`, the approved device change that revoked it, 9.4); answered to the manager app and to `tsm` |
 | `subscribe {id}` | `ok`, then events (6.5) | start the event stream on this connection |
 | `approve {id, approvalId, decision, secret, folder?, pin?, clientToken?, sshHost?, withParent?, pick?}` | `ok` | answer a prompt (7.2); **[B]** `pick` the `entryId` picked at a helper's pick prompt (5.5); `clientToken` is the token the app made for an `always` of a request with `wantClientToken` (7.4); **[B]** `sshHost` limits a lasting ssh-agent grant to the request's destination host, `withParent` names the client with its parent (`exe-from`, 7.3); a confirmation (`confirmOnly`, 7.6) takes only `once` or `never` (else `malformed`) and writes nothing |
 | `approval.redeem {id, token}` | `ok` | `tsm approve <token>`: redeem a one-time approval token (7.5) |
 | `approval.issue {id, host, code, decision, secret, pin?}` | `approvalToken {id, token}` | have this device make the token for a code shown on `host` (7.5, 9.6); for a decision other than `once` its app also writes the signed grant |
-| `grants.list {id, host?}` | `grantList {id, grants[]}` | the allow list of one host, or of every host (7.3) |
+| `grants.list {id, host?, filter?}` | `grantList {id, grants[]}`, or `error` `malformed` (reason `filter`) | the allow list of one host, or of every host, the grants `filter` selects (7.3, Grant maintenance); each grant with `kind` and, for this host's pinned grants used before, `pinHolds` |
 | `grants.add {id, grant{host, subject, secret, decision, pin?}}` | `ok` | add a grant, for another host a pre-approval; the service fills in `id`, `created` and `approver` and signs it |
 | `grants.revoke {id, host, grantId}` | `ok` | revoke a grant of any host |
+| `grants.revokeMany {id, grants[{host, grantId}]}` | `grantsRevoked {id, revoked[{host, grantId, delivered}]}` | revoke the grants named in one write of the primary (7.3, Grant maintenance); `delivered` when the host took it at once |
+| `grants.update {id, grants[{host, grantId}], decision?, expires?}` | `grantsUpdated {id, updated[{host, grantId, delivered}], refused[{host, grantId, reason}]}`, or `error` `malformed` | sign the grants named again: `decision` `confirm` turns an `allow` grant into one confirmed at each use, `expires` (after now, within 365 days) renews or shortens it; refused: `never` (a never grant with `decision`), `not_approver` (a host this device does not approve for), `not_found` |
+| `device.label {id, device, labels[]}` | `ok`, or `error` `not_found` | the labels of a paired device's record (each at most 64 characters, no comma, at most 32), which the grant filters select devices by |
 | `approvers.cliSwitch {id, on}` | `ok` | switch command-line approvals on this device on or off; accepted only from the manager app's executable |
 | `history.resolve {id, store, take, password?}` | `ok {id, revision, conflicts}`, or `error` `not_found` (no rewritten branch or rolled-back store waits on that store), `denied` reason `rolled_back` (`take: merge` of a rolled-back store this device holds no newer copy of), `offline` / `token_expired` (`stores`), `denied` (reason `history_rewritten` when rewritten again, `branch_moving`, `password_needed`, `bad_password`), `malformed` (reason `history`), `locked` | answer a branch rewritten without a compaction (6.4): `take` `remote` takes the remote file as it is and drops the refused edit; `merge` merges the held copy over the remote file (nothing taken as deleted) and commits it on top of the rewritten head, `conflicts` counting the records it wrote; for a `rolled_back` store (6.8) `take` `remote` takes the older file and makes its version the one known, `merge` writes the copy this device holds over it, unmerged, its version above the one known. The manager app's executable answers as it is; any other admin (`tsm resolve` on a machine without the app) proves the master password as `settings.set` does: `password` sealed under the bundle key (6.4), or the connection claimed the service |
 | `keychain.take {id, secrets}` | `ok`, or `error` `denied` (reason `wrong_executable`, `unlocked`), `malformed` (reason `secrets`), `unsupported` (reason `no_keychain`), `unavailable` (reason `keychain`) | keep the secrets a First run made in the service's own keychain (configuration.md, The keychain): `secrets` maps handles to values, only handles a First run makes (`tsm.key-file.`, `tsm.repository-key.`, `tsm.device-settings.`, `tsm.github-token.`, `tsm.github-token-expiry.`, `tsm.slot-key.`); only while the service is locked (the app hands them over between the start and the unlock, `unlocked` otherwise); accepted only from the manager app's executable. The app keeps none of them |
@@ -1774,6 +1777,30 @@ it until its `expires`. A grant of its own host that was used and ends within
 30 days is signed again by the host's own key for another 365 days (with
 `lastUsed` written); a revoked grant never is. The revocations a device has
 seen hold on it for good (6.8).
+
+**Grant maintenance.** `grants.list` with a `filter` selects grants by
+every criterion it gives, one of several values of a criterion being
+enough: `hosts`; `hostsIn` (address ranges in CIDR: the devices whose record
+names an address in one); `labels` (the devices labelled so, `device.label`);
+`kinds` (`tsm-run`, `tsm-get`, `helper` for `exe-from-chain`, `browser` for
+`exe-from-extension`, `program` for `exe` and `exe-from`, `script`,
+`folder`, `interpreter`, `client-token` for `exe-token`, `ssh-agent` for an
+`ssh-key …` secret); `program` (a path prefix of any path the subject
+names); `secret` (exactly); `store` (a grant naming that store, not an
+`all` grant); `decisions`; `approver`; `createdBefore`; `unusedSince`
+(never used included); `neverUsed`; `expiringWithinDays`; `pinned`;
+`pinBroken` (this host's pinned grant whose program changed); `text` (in the
+id, host, subject or secret). Each device writes its own addresses (every
+interface's but loopback and link-local) into its record at the unlock and
+at every refresh. `grants.revokeMany` and `grants.update` take the grants
+named (as a filtered list answered them), write them in one change of the
+primary signed by this device, audit them as one action (`grants_revoke`,
+`grants_confirm`, `grants_expires`), and send each to its host over the
+approval link when it is open (`revoke`, `grant`; else the host takes them
+at its next refresh). `grants.update` changes only this host's grants and
+those of hosts this device approves for: another host would not accept its
+signature. `tsm` reads and changes grants and labels only where
+command-line approvals are on (decision 72).
 
 **Development vaults.** A vault of kind `development` names in its metadata
 (`tsm.development`, comma-separated; absent: the first two; `none`: none)
@@ -3009,3 +3036,15 @@ part-service) leaves these open; this document fixes them:
     so a writer of the vault decides them, as it decides the secrets
     themselves. A server serves a development vault only when named, so a
     development secret does not reach a production machine by default.
+72. Grants accumulate, so they are kept by selection: one filter model
+    (`TomSecretsGrantFilter`), the same in the app, in `tsm` and on the
+    wire, selects them by device, address range, label, kind, program,
+    secret, decision, approver, age, use and pin, and a selection is
+    revoked or changed as one action, written once and audited once. A
+    device's addresses live in its own record, written by the device
+    itself, so a grant stays as it is and a range selects the devices
+    where they are now; labels are the user's, for groups addresses do not
+    make. `tsm` shows a selection of more than one grant before it changes
+    it unless told `--yes`, and needs command-line approvals for any of
+    it, since a program running `tsm` could otherwise learn whom to
+    impersonate or revoke what the user relies on.

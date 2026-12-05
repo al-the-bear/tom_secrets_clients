@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-/// The grant filter model (protocol.md 6.5): every criterion on its own and
+/// The grant filter model (protocol.md 7.3): every criterion on its own and
 /// together, the kinds and programs read from subjects, the stores from
 /// secrets, address ranges, and the filter's JSON both ways. Demo grants
 /// only.

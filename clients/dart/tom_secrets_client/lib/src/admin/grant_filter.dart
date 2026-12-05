@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-/// Grant maintenance (protocol.md 6.5): the grants of the allow list read as
+/// Grant maintenance (protocol.md 7.3): the grants of the allow list read as
 /// `grants.list` answers them, and one filter model the manager app, `tsm`
 /// and the service share to select them: by device (one or several, an
 /// address range, a label), the kind of subject, the program, the secret or

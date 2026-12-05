@@ -2,7 +2,7 @@
 
 ## 0.2.41
 
-- Grant maintenance (protocol.md 6.5): `tsm grants [list]` takes filters
+- Grant maintenance (protocol.md 7.3): `tsm grants [list]` takes filters
   (`--host`, `--hosts-in <cidr>`, `--label`, `--kind`, `--program`,
   `--secret`, `--store`, `--decision`, `--approver`, `--unused-since`,
   `--never-used`, `--created-before`, `--expiring-within`, `--pinned`,
