@@ -97,6 +97,7 @@ final class TomSecretsPairingHandover {
     this.relayToken,
     this.relayApi,
     this.keyStore,
+    this.server = false,
   });
 
   /// The handover in [json], or null when it is not a pairing handover.
@@ -157,6 +158,10 @@ final class TomSecretsPairingHandover {
         'the pairing handover names an address and port, or a relay',
       );
     }
+    final server = json['server'];
+    if (server != null && server is! bool) {
+      throw const FormatException('server is true or false');
+    }
     final link = json['approvalLink'];
     if (link != null) {
       if (link is! String) {
@@ -177,6 +182,7 @@ final class TomSecretsPairingHandover {
       relayToken: relayToken as String?,
       relayApi: relayApi as String?,
       keyStore: keyStore as String?,
+      server: server == true,
     );
   }
 
@@ -224,6 +230,11 @@ final class TomSecretsPairingHandover {
   /// keychain.
   final String? keyStore;
 
+  /// Whether the machine pairs as a server in server mode (protocol.md 9.8,
+  /// 6.11, `tsm pair --server`): it receives a server's bundle (its key
+  /// file's location, no vault) and is set up without a master password.
+  final bool server;
+
   /// The JSON line.
   String toLine() => jsonEncode({
     'mode': 'pair',
@@ -238,6 +249,7 @@ final class TomSecretsPairingHandover {
     'relayToken': ?relayToken,
     'relayApi': ?relayApi,
     'keyStore': ?keyStore,
+    if (server) 'server': true,
   });
 }
 
@@ -252,6 +264,7 @@ final class TomSecretsPairingReport {
     required this.vaults,
     required this.config,
     required this.tokens,
+    this.hostKeys,
   });
 
   /// From the `received` line.
@@ -268,6 +281,7 @@ final class TomSecretsPairingReport {
         ],
         config: json['config'] == true,
         tokens: [for (final t in (json['tokens'] as List? ?? const [])) '$t'],
+        hostKeys: json['hostKeys'] as String?,
       );
 
   /// The giving device's name.
@@ -282,6 +296,10 @@ final class TomSecretsPairingReport {
   /// The repositories it gave a token for.
   final List<String> tokens;
 
+  /// A server's pairing: the location of its key file, which the giving
+  /// device writes (protocol.md 9.8); null for a device's.
+  final String? hostKeys;
+
   /// The `received` line.
   Map<String, Object?> toJson() => {
     'status': 'received',
@@ -292,6 +310,7 @@ final class TomSecretsPairingReport {
     ],
     'config': config,
     'tokens': tokens,
+    'hostKeys': ?hostKeys,
   };
 }
 
@@ -376,6 +395,15 @@ final class TomSecretsServicePairing {
   Future<String> setUp(String password) async {
     _process.stdin.writeln(jsonEncode({'password': password}));
     await _process.stdin.flush();
+    return _setUpAnswer();
+  }
+
+  /// A server's pairing ([TomSecretsPairingHandover.server]): waits for the
+  /// machine set up in server mode, no master password asked; the bootstrap
+  /// file written. Throws [TomSecretsPairingModeException].
+  Future<String> setUpServer() => _setUpAnswer();
+
+  Future<String> _setUpAnswer() async {
     final answer = await _answer('setUp');
     final identity = answer['identity'];
     if (identity is String) {

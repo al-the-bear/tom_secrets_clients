@@ -809,6 +809,7 @@ const TomSecretsPairingHandover({
 | `relayToken` | `String?` | **[C]** This machine's own token for the relay: a GitHub repository's (it also opens the primary when that is there), or a relay server's instance token (optional). Never a command-line argument |
 | `relayApi` | `String?` | **[C]** The GitHub API's URL for the relay, or null (`https://api.github.com`) |
 | `keyStore` | `String?` | Windows system install (`tsm pair --system`): the file in the data directory the service's own keys are kept in instead of the user's keychain, or null (the keychain) |
+| `server` | `bool` | The machine pairs as a server in server mode (`tsm pair --server`, protocol.md 9.8): a server's bundle, set up without a master password |
 
 #### Methods
 
@@ -849,6 +850,7 @@ From the `received` line.
 | `vaults` | `List<TomSecretsPairedVault>` | The vaults it gave |
 | `config` | `bool` | Whether it gave the shared configuration |
 | `tokens` | `List<String>` | The repositories it gave a token for |
+| `hostKeys` | `String?` | A server's pairing: the location of its key file, which the giving device writes; null for a device's |
 
 #### Methods
 
@@ -906,6 +908,7 @@ it: the service executable runs attached and talks in JSON lines.
 | Method | Return Type | Description |
 | --- | --- | --- |
 | `received()` | `Future<TomSecretsPairingReport>` | Waits for the pairing: what it gave; throws `TomSecretsPairingModeException` (the service has ended then) |
+| `setUpServer()` | `Future<String>` | A server's pairing: waits for the machine set up in server mode, no master password; answers the bootstrap file written |
 | `setUp(String password)` | `Future<String>` | Sets the machine up with the master password; answers the bootstrap file written. After `wrong_password` another password may be sent |
 | `close()` | `Future<int>` | Ends the conversation and the service; answers its exit code |
 | `identity` | `Uint8List?` | The public identity key of the service set up, as the pairing mode answered it with `setUp` (said over the pipe of the process started, so it may be pinned); null before |

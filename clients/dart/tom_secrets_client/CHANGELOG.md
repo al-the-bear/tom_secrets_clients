@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.48
+
+- Pairing a server (protocol.md 9.8): `TomSecretsPairingHandover.server`,
+  `TomSecretsPairingReport.hostKeys` and
+  `TomSecretsServicePairing.setUpServer` (no master password).
+
 ## 0.2.47
 
 - `TomSecretsAdminClient.unlockServer`: unlocks a service in server mode
