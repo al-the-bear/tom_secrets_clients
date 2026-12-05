@@ -1054,15 +1054,39 @@ Future<int> _pairWith(
 
 /// `tsm unlock [--key-file F]`: unlocks with the master password, and
 /// shows the service's identity words (what the other devices show for
-/// this machine).
+/// this machine). A service in server mode (protocol.md 6.11) is unlocked
+/// without one: it opens its key file with its device key.
 Future<int> tsmUnlock(TsmContext c, TsmArgs a) async {
   final keyFile = a.option('key-file');
   if (keyFile != null) await c.readKeyFile(keyFile);
   return _withAdmin(c, (admin) async {
+    final status = await admin.request('status');
+    if (status['mode'] == 'server') {
+      await admin.unlockServer();
+      await _unlocked(c, admin);
+      final keys = (await admin.request('status'))['hostKeys'];
+      if (keys is Map) c.io.outln(_hostKeysLine(keys));
+      return TsmExit.ok;
+    }
     await admin.unlock(await c.password(), keyFile: c.keyFile);
     await _unlocked(c, admin);
     return TsmExit.ok;
   });
+}
+
+/// The `status.hostKeys` of a service in server mode as one line.
+String _hostKeysLine(Map keys) {
+  final state = keys['state'];
+  final version = keys['version'] == null ? '' : '  version ${keys['version']}';
+  final note = switch (keys['reason']) {
+    null => '',
+    'missing' => '  (no key file yet: a paired desktop writes it)',
+    'no_slot' => '  (refused: it holds no slot for this device)',
+    'unsigned' => '  (refused: not signed by an approver of this server)',
+    'rolled_back' => '  (refused: older than the one taken before)',
+    final reason => '  ($reason)',
+  };
+  return 'keyfile  ${keys['locator']}  ${state ?? 'locked'}$version$note';
 }
 
 /// After an unlock: the service's identity words, and the keys of the
@@ -1279,8 +1303,13 @@ Future<int> tsmStatus(TsmContext c, TsmArgs a) async {
     final service = (report['service'] as Map?) ?? const {};
     c.io.outln(
       'service  running, ${report['locked'] == true ? 'locked' : 'unlocked'}, '
-      'lock mode ${report['lockMode']}, version ${service['version']}',
+      'lock mode ${report['lockMode']}, version ${service['version']}'
+      '${report['mode'] == 'server' ? ', server mode' : ''}',
     );
+    // Server mode (protocol.md 6.11): its key file in place of a primary.
+    if (report['hostKeys'] case final Map keys) {
+      c.io.outln(_hostKeysLine(keys));
+    }
     // The words the other devices show for this machine's service.
     final identity = report['identity'];
     if (identity is Map) c.io.outln('identity ${identity['words']}');

@@ -56,6 +56,29 @@ void main() {
     keychain = TomInMemorySecretStore();
   });
 
+  test('a service in server mode: tsm unlock asks for no password and shows '
+      'the key file; tsm status names the mode (protocol.md 6.11)', () async {
+    File(
+      demo.bootstrapPath,
+    ).writeAsStringSync('host_keys: file:${demo.dir}/hosts/demo-host.tsmx\n');
+    await running(unlock: false);
+    final unlocked = await demo.tsm(
+      ['unlock'],
+      keychain: keychain,
+      password: null,
+    );
+    expect(unlocked.code, 0, reason: '$unlocked');
+    expect(unlocked.text, contains('unlocked'));
+    expect(
+      unlocked.text,
+      contains('keyfile  file:${demo.dir}/hosts/demo-host.tsmx  unavailable'),
+    );
+    expect(unlocked.text, contains('no key file yet'));
+    final status = await demo.tsm(['status'], keychain: keychain);
+    expect(status.text, contains('server mode'));
+    expect(status.text, contains('keyfile '));
+  });
+
   test('status names a rolled-back store: an older file put back, the '
       'versions, the command that answers it (protocol.md 6.8); tsm resolve '
       'takes the older file or keeps this machine\'s copy', () async {

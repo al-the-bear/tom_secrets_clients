@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.42
+
+- Server mode (protocol.md 6.11): `tsm unlock` and `tsm start --unlock`
+  unlock a service whose bootstrap names its key file without asking for a
+  master password and print the key file's state; `tsm status` names the
+  mode and the key file (`keyfile` line).
+- Needs `tom_secrets_client` 0.2.47.
+
 ## 0.2.41
 
 - Grant maintenance (protocol.md 7.3): `tsm grants [list]` takes filters

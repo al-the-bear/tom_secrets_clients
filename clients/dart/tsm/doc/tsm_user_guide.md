@@ -555,6 +555,15 @@ After `unlocked`, `unlock` prints the service's identity words. They are
 the words the manager app on your other devices shows for this machine in
 its device list: when you look at them there, they are the same.
 
+**Server mode.** A service whose `bootstrap.yaml` names its key file
+(`host_keys:`) in place of the primary is unlocked without a master
+password: `tsm unlock` (and `tsm start --unlock`) asks for none and prints
+the key file's state on a `keyfile` line, as `tsm status` does: `current`
+with its version, `unavailable` (missing, GitHub not reachable) or
+`refused` with the reason. Such a service is not claimed: start it with
+`tsm start`, which keeps its admin key. The service's guide (Server mode)
+says what it refuses.
+
 `tsm unlock` takes the master password only. A PIN and Touch ID or
 Windows Hello are the manager app's quick unlock: they undo the app's
 locks, never `tsm`'s, and `tsm` cannot send them. `tsm lock` keeps the

@@ -306,6 +306,8 @@ final class Demo {
         keychain: keychain,
         githubClient: githubClient,
         githubBaseUrl: githubBaseUrl,
+        // Server mode with the tests' identity key, which is a file.
+        serverModeIdentityFile: true,
         authDelay: (n) => Duration(milliseconds: 10 * n),
         peerMeasurer:
             transport == TomSecretsTransport.tcp && !Platform.isWindows
