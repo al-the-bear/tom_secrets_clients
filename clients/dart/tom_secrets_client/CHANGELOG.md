@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.49
+
+- The device settings `security.<feature>` (protocol.md 6.12), one per
+  relaxation of a development security profile, in
+  `tomSecretsSettingKeys`: `tsm settings set security.injectionVariables=false`
+  and the app read them as the other settings.
+
 ## 0.2.48
 
 - Pairing a server (protocol.md 9.8): `TomSecretsPairingHandover.server`,

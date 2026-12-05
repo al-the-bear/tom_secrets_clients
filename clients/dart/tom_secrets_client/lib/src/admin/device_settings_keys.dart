@@ -291,6 +291,76 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'a development build admits the browser extension\'s development '
         'build, whose key is public (a release build never does)',
   ),
+  TomSecretsSettingKey(
+    'security.injectionVariables',
+    TomSecretsSettingType.boolean,
+    'a development secret is served to a program carrying an injection variable; only on a development profile, false turns it off '
+        '(a looser value than the profile allows is ignored)',
+    optional: true,
+  ),
+  TomSecretsSettingKey(
+    'security.folderPin',
+    TomSecretsSettingType.boolean,
+    'a pinned grant for a development secret pins the program file only; only on a development profile, false turns it off '
+        '(a looser value than the profile allows is ignored)',
+    optional: true,
+  ),
+  TomSecretsSettingKey(
+    'security.pins',
+    TomSecretsSettingType.boolean,
+    'lasting grants for development secrets are written without a pin; only on a development profile, false turns it off '
+        '(a looser value than the profile allows is ignored)',
+    optional: true,
+  ),
+  TomSecretsSettingKey(
+    'security.tsmRunCommand',
+    TomSecretsSettingType.boolean,
+    'a tsm run grant for development secrets does not pin its command; only on a development profile, false turns it off '
+        '(a looser value than the profile allows is ignored)',
+    optional: true,
+  ),
+  TomSecretsSettingKey(
+    'security.prompts',
+    TomSecretsSettingType.boolean,
+    'prompts for development secrets wait longer and are not rate limited; only on a development profile, false turns it off '
+        '(a looser value than the profile allows is ignored)',
+    optional: true,
+  ),
+  TomSecretsSettingKey(
+    'security.folderDecision',
+    TomSecretsSettingType.boolean,
+    'the prompt for a development secret preselects "Always for this folder"; only on a development profile, false turns it off '
+        '(a looser value than the profile allows is ignored)',
+    optional: true,
+  ),
+  TomSecretsSettingKey(
+    'security.serveDerivationSource',
+    TomSecretsSettingType.boolean,
+    'a development derivation source may be served directly when its entry allows it; only on a development profile, false turns it off '
+        '(a looser value than the profile allows is ignored)',
+    optional: true,
+  ),
+  TomSecretsSettingKey(
+    'security.quieterAlerts',
+    TomSecretsSettingType.boolean,
+    'the unusual-use alerts for development secrets have higher thresholds; only on a development profile, false turns it off '
+        '(a looser value than the profile allows is ignored)',
+    optional: true,
+  ),
+  TomSecretsSettingKey(
+    'security.ageReminders',
+    TomSecretsSettingType.boolean,
+    'false: no age reminders for development secrets; only on a development profile, false turns it off '
+        '(a looser value than the profile allows is ignored)',
+    optional: true,
+  ),
+  TomSecretsSettingKey(
+    'security.auditShipDevelopment',
+    TomSecretsSettingType.boolean,
+    'false: the audit of development secrets stays on the device (dev-workstation); only on a development profile, false turns it off '
+        '(a looser value than the profile allows is ignored)',
+    optional: true,
+  ),
 ];
 
 /// The setting [key], or null.

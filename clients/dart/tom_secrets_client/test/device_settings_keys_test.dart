@@ -127,4 +127,28 @@ void main() {
     }
     expect(device['offlineCache'], isFalse);
   });
+
+  test('the security switches (protocol.md 6.12): one per relaxation, '
+      'true or false, cleared with an empty value', () {
+    final keys = [
+      for (final k in tomSecretsSettingKeys)
+        if (k.key.startsWith('security.')) k.key,
+    ];
+    expect(keys, hasLength(10));
+    expect(keys, contains('security.auditShipDevelopment'));
+    var next = tomSecretsApplySettings(device, [
+      'security.injectionVariables=false',
+      'security.auditShipDevelopment=false',
+    ]);
+    expect(next['security'], {
+      'injectionVariables': false,
+      'auditShipDevelopment': false,
+    });
+    next = tomSecretsApplySettings(next, ['security.injectionVariables=']);
+    expect(next['security'], {'auditShipDevelopment': false});
+    expect(
+      () => tomSecretsApplySettings(device, ['security.injectionVariables=1']),
+      throwsFormatException,
+    );
+  });
 }
