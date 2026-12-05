@@ -2498,6 +2498,28 @@ its service opens the link as soon as the new machine's service listens.
 An `approvalLink` is `host:port` of one VPN or LAN address (an IPv6
 address in brackets), never every interface (`0.0.0.0`, `::`).
 
+**A server.** A machine that pairs as a server in server mode (6.11; `tsm
+pair --server`) says so in its first message: `{"op":"hello", ...,
+"role":"server"}`, and its SPAKE2 identity A is `<device>\nserver`, so a
+role added or removed on the way fails the key confirmation. A giving side
+that pairs no servers declines it. The user chooses the vaults it serves
+(never the primary), and B sends a **server's bundle**: no vault at all,
+`hostKeys` (the locator of `hosts/<device>.tsmx` beside the primary, 6.10),
+the tokens pasted for it, and `giverKeys`. Either side refuses a bundle of
+the other kind (a server's bundle to a device, a device's to a server); a
+server also refuses one that carries any vault, names another host's key
+file, lacks a token for the key file's GitHub repository or an approver
+key. The server is set up at once, without a master password: its device
+settings under its identity key's derived key (6.11) with the giver
+recorded as approver and host, the GitHub tokens in them, `bootstrap.yaml`
+naming the key file. It is refused before the exchange where its identity
+key would lie in a plain file (Linux without the system install). The
+giving side then keeps the device as a server (`pair.record`'s
+`record.serverMode`, no key ids) and writes its key file with the vaults
+chosen (`host.keys.set`); the server takes it at its next refresh (`tsm
+pair --server` fetches it for half a minute). The approval link, relays
+and the watch work as for any paired host.
+
 **[C] Over the relay server.** The relay server (`tom_secrets_relay`,
 `tsm:<url>`) carries the pairing's bytes unchanged: the giving side
 allocates the nameplate (the code's number) and its join ticket (four
