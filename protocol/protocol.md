@@ -1634,6 +1634,63 @@ with a key.
 `tsm remote revoke`, and the app's Forget, which revokes this device on the
 service when it can still reach it.
 
+### 6.10 A server's key file
+
+A server can be given exactly what it serves in a file of its own, so it
+need not hold the primary vault's keys: its **key file**
+`hosts/<host>.tsmx` beside the primary vault, `<host>` the server's name
+as its grants and device record name it (one path segment, as for
+`waiting/<host>.tsmx`, 7.5). Its approvers write it; the server only
+reads it.
+
+**The file.** A format-2 outer file (6.6) whose recovery slot is the
+server's own slot key and whose other slots are its approvers' slot keys,
+the path `hosts/<host>.tsmx` bound in. Inside is one signed object
+`tsm-hostkeys-v1` (9.4), signed by the approver that wrote it, whose
+members are JSON texts:
+
+- `host`, `version` (a decimal number), `writer` (the writing device),
+  `written` (ISO 8601, UTC);
+- `vaults`: per served vault `{name, version, locator, password?,
+  keyFile?, outerKey?, githubToken?, githubTokenExpires?, expires?,
+  nextPassword?, nextKeyFile?, nextOuterKey?, previousOuterKey?}` (the
+  keys as the primary's `.tom-secrets/vaults` keeps them, a key file in
+  base64), or `{name, version, removed: true}` for a vault taken off the
+  server; `version` is the file's version it was last written at;
+- `grants`: the server's grants, revocations and approval records as the
+  signed objects of `tsm.grants/<host>` (9.4), each still checked on its
+  own;
+- `approvers`: per approver `{device, approverKey, slotKey}`, its public
+  approver key and slot key (whose slots the file is sealed to);
+- `config`: the shared configuration the server needs (`tsm.config`
+  YAML), or the empty string.
+
+**Limits.** At most 256 vaults, 4,096 signed objects, 64 approvers, 64 KiB
+of configuration and 4 MiB of signed JSON; a writer refuses more
+(`too_large`), and so does a reader.
+
+**Reading.** A reader takes the file only when:
+
+1. one of its slot secrets opens it (else `no_slot`; a file sealed for
+   another host's path does not open either);
+2. it names the reader's host (`wrong_host`);
+3. an approver key the reader recorded itself signed it with both
+   algorithms (`unsigned`): the server takes its approvers' keys from its
+   pairing, never from the file's own list;
+4. its `version` is not below the one the reader has seen for it
+   (`rolled_back`, 6.8);
+5. it reads and is within the limits (`malformed`, `too_large`).
+
+**Writing.** Every write raises `version` by one, so a writer starts from
+the newest file it has opened. Two approvers that wrote without seeing
+each other are merged before the next write: per vault the entry or
+removal of the higher version (a removal stays, so a merge does not bring
+the vault back); the grants, revocations and approval records together, a
+revoked grant left out and a grant written twice kept with its later
+expiry; the approvers together; the configuration of the newer file. The
+merged file takes the higher version, and its next write stands above
+both.
+
 ## 7. Approvals and grants
 
 ### 7.1 The identity
@@ -2062,6 +2119,7 @@ member below, in this order. An absent optional member is the empty string;
 | revocation | `tsm-revoke-v1` | `host`, `grantId`, `revoked`, `approver` | `tsm.grants/<host>`; `revoke` on the link |
 | approval record | `tsm-approval-v1` | `host`, `code`, `decision`, `approver`, `created` | `tsm.grants/<host>` |
 | waiting requests | `tsm-waiting-v1` | `host`, `published`, `requests` (the JSON array) | `waiting/<host>.tsmx` beside the primary vault (7.5) |
+| server key file | `tsm-hostkeys-v1` | `host`, `version`, `writer`, `written`, `vaults`, `grants`, `approvers` (JSON arrays), `config` | `hosts/<host>.tsmx` beside the primary vault (6.10) |
 | key-change statement | `tsm-keychange-v1` | `device`, `oldKeyId`, `newKeyId`, `newEd25519`, `newMlDsa65`, `time` | `tsm.grants/<host>`; `keychange` on the link |
 | **[C]** device change | `tsm-devicechange-v1` | `id`, `action`, `device`, `outerKey`, `preparedBy`, `approver`, `by`, `created` | the revoked device's record (`revocation`); `devicechange.answer` on the link |
 | **[C]** share | `tsm-share-v2` | `body` (the JSON text) | the share document inside its `age` file (an inbox package, a `.tsmshare` file, the armoured text) |
@@ -3048,3 +3106,15 @@ part-service) leaves these open; this document fixes them:
     it unless told `--yes`, and needs command-line approvals for any of
     it, since a program running `tsm` could otherwise learn whom to
     impersonate or revoke what the user relies on.
+73. A server's keys are given to it in a key file of its own (6.10),
+    not by the primary vault it would otherwise unlock: a server is the
+    machine most exposed, so it holds only the vaults it serves, its own
+    grants and its approvers' public keys. The file is sealed to the
+    server's and its approvers' slot keys, so a writer needs only public
+    keys and every approver can read what it last wrote; it is signed by
+    an approver the server recorded at pairing, so a writer of the
+    repository who is not an approver cannot hand a server keys or grants;
+    its path is bound in, so one server's file is not another's; and its
+    version, raised by every write, refuses an older file put back. Two
+    approvers' writes merge by the version per vault, so neither loses
+    the other's vaults or grants.
