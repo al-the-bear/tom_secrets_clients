@@ -1036,7 +1036,9 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | `subscribe {id}` | `ok`, then events (6.5) | start the event stream on this connection |
 | `approve {id, approvalId, decision, secret, folder?, pin?, clientToken?, sshHost?, withParent?, pick?}` | `ok` | answer a prompt (7.2); **[B]** `pick` the `entryId` picked at a helper's pick prompt (5.5); `clientToken` is the token the app made for an `always` of a request with `wantClientToken` (7.4); **[B]** `sshHost` limits a lasting ssh-agent grant to the request's destination host, `withParent` names the client with its parent (`exe-from`, 7.3); a confirmation (`confirmOnly`, 7.6) takes only `once` or `never` (else `malformed`) and writes nothing |
 | `approval.redeem {id, token}` | `ok` | `tsm approve <token>`: redeem a one-time approval token (7.5) |
-| `approval.issue {id, host, code, decision, secret, pin?}` | `approvalToken {id, token}` | have this device make the token for a code shown on `host` (7.5, 9.6); for a decision other than `once` its app also writes the signed grant |
+| `approval.issue {id, host, code, decision, secret, pin?}` | `approvalToken {id, token, written?}` | have this device make the token for a code shown on `host` (7.5, 9.6); for a decision other than `once` its app also writes the signed grant; for a server in server mode the service writes it into the server's key file (6.10), `written` saying whether it found the request published with that code |
+| `host.keys.get {id, host}` | `hostKeys {id, host, exists, version?, writer?, written?, vaults?[{name, locator}], approvers?[], grants?, available[{name, locator}]}`, or `error` `not_found` (reason `not_server`), `denied` (reason `host_keys`) | a server's key file as this approver reads it (6.10), without a secret; `available` the vaults of the primary's list it may be given |
+| `host.keys.set {id, host, vaults[]}` | `ok {id, version}`, or `error` `not_found` (reason `not_server`, `vault`), `denied` (reason `not_approver`, `host_keys`, `wrong_executable`), `unavailable` (reason `no_slot_key`) | the manager app only: the server serves exactly `vaults` of the primary's list from now on, written into its key file with their keys and the shared configuration (6.10) |
 | `grants.list {id, host?, filter?}` | `grantList {id, grants[]}`, or `error` `malformed` (reason `filter`) | the allow list of one host, or of every host, the grants `filter` selects (7.3, Grant maintenance); each grant with `kind` and, for this host's pinned grants used before, `pinHolds` |
 | `grants.add {id, grant{host, subject, secret, decision, pin?}}` | `ok` | add a grant, for another host a pre-approval; the service fills in `id`, `created` and `approver` and signs it |
 | `grants.revoke {id, host, grantId}` | `ok` | revoke a grant of any host |
@@ -1692,6 +1694,33 @@ expiry; the approvers together; the configuration of the newer file. The
 merged file takes the higher version, and its next write stands above
 both.
 
+**Who writes it.** The primary's device record of a server in server mode
+says so (`serverMode`, `tsm.server-mode`). Its approvers (the devices that
+recorded it as a host they approve for) write its key file beside the
+primary, sealed to the server's slot key from that record and to the
+approvers' own, and every grant path writes the server's signed objects
+into it instead of the primary's `tsm.grants/<host>`:
+
+- `grants.add`, `grants.update`, `grants.revoke` and `grants.revokeMany`;
+- an answer over the approval link (`approve` with a lasting decision and
+  its `grant`, 9.7), still delivered over the link at once;
+- `approvals.watch.answer` (its grants and its approval record, 7.5);
+- `approval.issue` with a decision other than `once`: the request the
+  server published with that code answered as the watch answers it
+  (`approvalToken.written` says whether it was; a request not published
+  is answered by the token alone);
+- the server's own lasting answers and its renewals, which it sends over
+  the approval link (`held`, `renew`, 9.7).
+
+An approver opens the file with its slot key, taking it only when a
+device of the primary's records other than the server signed it and it is
+not older than the version that device saw; a file it cannot open refuses
+the write (`denied`, reason `host_keys` with the refusal). `grants.list`
+reads a server's grants from its file. `host.keys.get {host}` reports a
+key file without a secret, and `host.keys.set {host, vaults}` (the
+manager app only) gives the server exactly the named vaults of the
+primary's list with their keys, and the shared configuration.
+
 ### 6.11 Server mode
 
 A service whose `bootstrap.yaml` names its key file (`host_keys:
@@ -1752,7 +1781,9 @@ there is no master password to prove (a paired desktop changes the
 settings over the approval link, 6.3). A claim (6.2) is refused with the
 same reason: `tsm start` starts the service and keeps its admin key. A
 lasting answer given on the server itself is held in memory as a grant
-signed by the server until its approvers write it into the key file; the
+signed by the server and sent to its approvers over the approval link
+(`held`, 9.7) until the key file brings it; a grant it used that ends
+within 30 days is sent for renewal (`renew`) at each last-use flush. The
 service writes nothing of its own.
 
 ## 7. Approvals and grants
@@ -2377,6 +2408,8 @@ the link. The messages are the JSON messages of section 2.2, each with `op`:
 | either | `linkKey {id, device, x25519, mlKem768}` | `ok` or `error` | the sender's new link public key; the peer records it, authenticated by this session under the old keys, and accepts the old key for the migration period. A host that rotated its own link key and is reached by an approver under its previous key sends its new key first in that session (`id` `host-link-key`, before it answers anything); the approver records it for that host and answers `ok` (`error` when `device` is not the host it connected to) |
 | approver | `settings.get {id}` | `deviceSettings {id, device, cliApprovals, stores[]}` or `error` | **[C]** the host's device settings, as 6.3 answers them; only from an approver the host records (`denied`, reason `refused`, otherwise) |
 | approver | `settings.set {id, device}` | `ok {id, nextUnlock[]}` or `error` | **[C]** writes the host's device settings as 6.3 does (no password: the approver's link key is the proof); refused with the reason 6.3 gives (e.g. `not_found`, reason `store`); the host audits the change (outcome `settings`, the changed keys in `refs`, the approver) |
+| host | `held {grant}` | — | a server in server mode (6.11): a grant it signed itself for a lasting answer given on it, which the approver writes into its key file unless revoked or there already; sent again at every connection and last-use flush until the key file brings it |
+| host | `renew {grantIds[]}` | — | a server in server mode: grants it used that end within 30 days; the approver signs each again for a year in its key file (never a revoked or ended one) |
 | host | `devicechange_needed {approvalId, host, change}` | — | **[C]** a device change this host prepared (9.4) waits for this approver's answer; sent only to approvers other than the device it changes |
 | approver | `devicechange.answer {id, approvalId, decision, change?}` | `ok` or `error` | **[C]** the answer: `never` refuses it; `approve` carries `change` signed by this approver (`by` `device`), which the host checks against the change it prepared and the approver key it recorded at pairing, then carries out |
 | host | `devicechange_closed {approvalId, host, outcome}` | — | **[C]** the change was approved, refused or cancelled |
@@ -3194,3 +3227,15 @@ part-service) leaves these open; this document fixes them:
     the server serving what it took last, since a server that stopped at
     every unreadable file would fail its programs over a mistake a desktop
     corrects in a minute.
+75. A server's grants are written by its approvers into its key file
+    (6.10), on every path a desktop writes a grant on today, so a server
+    in server mode keeps the approvals it was given and the user approves
+    the same way for every host. What only the server knows, a lasting
+    answer given on it and the use of a grant near its end, it asks its
+    approvers to write over the approval link: it never writes the file
+    itself, so the file stays signed by devices the user holds, and an
+    approver checks the server's own signature before it writes such a
+    grant. `approval.issue` carries only a code, so for a server the
+    approver finds the request in the waiting file the server published;
+    without it the token answers that one request, as it would for any
+    host.
