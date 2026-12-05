@@ -18,6 +18,7 @@ export 'src/admin/data_directory.dart';
 export 'src/admin/device_settings_keys.dart';
 export 'src/admin/injection_variables.dart';
 export 'src/admin/distribution.dart';
+export 'src/admin/grant_filter.dart';
 export 'src/admin/integrations.dart';
 export 'src/admin/remote_admin.dart';
 export 'src/admin/keychain_names.dart';

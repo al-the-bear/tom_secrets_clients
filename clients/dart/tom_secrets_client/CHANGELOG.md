@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.46
+
+- Grant maintenance (protocol.md 6.5): `TomSecretsGrantFilter`, the one
+  filter model the app, `tsm` and the service select grants with (hosts,
+  address ranges and labels of their devices, kinds, program prefix,
+  secret, store, decision, approver, created before, unused since, never
+  used, expiring within, pinned, pin broken, a text), with
+  `TomSecretsGrantInfo` (a grant as `grants.list` answers it),
+  `TomSecretsGrantKind`, `TomSecretsGrantDevice` and
+  `tomSecretsAddressInRange`.
+
 ## 0.2.45
 
 - The device setting `servePrimary` (`tomSecretsSettingKeys`): `true` or

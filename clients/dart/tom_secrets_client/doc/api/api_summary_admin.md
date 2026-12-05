@@ -1146,7 +1146,72 @@ read `key=value` with it.
 
 ---
 
+### TomSecretsGrantInfo
+
+One grant of the allow list as `grants.list` answers it (protocol.md 6.5).
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `TomSecretsGrantInfo(json)` | — | The grant as answered |
+| `json` | `Map<String, Object?>` | The grant as answered |
+| `id`, `host`, `subject`, `secret`, `decision` | `String` | Its fields |
+| `approver` | `String?` | The device that approved it |
+| `created`, `expires`, `lastUsed` | `DateTime?` | When it was made, ends, was last used (null: never) |
+| `pin` | `Object?` | Its pin as written |
+| `pinned` | `bool` | Whether it is pinned |
+| `pinHolds` | `bool?` | For the answering host's pinned grant: whether the program is still the one pinned |
+| `accepted` | `bool` | Whether its signatures verify for the answering device |
+| `kind` | `TomSecretsGrantKind` | The kind of client it names |
+| `programs` | `List<String>` | The paths its subject names |
+| `store` | `String?` | The store its secret names, or null (`all`, a reference without one) |
+
+### TomSecretsGrantDevice
+
+What a grant filter knows of a device: `host`, `addresses`, `labels`
+(its record in the primary); `TomSecretsGrantDevice.fromJson` reads a
+`pair.list` record.
+
+### TomSecretsGrantFilter
+
+A selection of grants, the same in the app, in `tsm` and on the wire
+(`grants.list {filter}`): every criterion given must hold, one of several
+values of a criterion is enough.
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `TomSecretsGrantFilter({hosts, hostsIn, labels, kinds, program, secret, store, decisions, approver, createdBefore, unusedSince, neverUsed, expiringWithin, pinned, pinBroken, text})` | const | A filter of the criteria given |
+| `TomSecretsGrantFilter.fromJson(json)` | factory | The filter as `toJson` writes it; throws `FormatException` for a criterion that does not read |
+| `hosts` | `Set<String>` | The hosts the grants hold on |
+| `hostsIn` | `List<String>` | Address ranges (CIDR): the grants of the devices with an address in one |
+| `labels` | `Set<String>` | Device labels |
+| `kinds` | `Set<TomSecretsGrantKind>` | The kinds of client |
+| `program` | `String?` | A path prefix the subject names a program, script, folder, command, caller, parent or launcher under |
+| `secret` | `String?` | The secret exactly as the grant names it |
+| `store` | `String?` | A store: the grants naming it, not the `all` grants |
+| `decisions` | `Set<String>` | `allow`, `confirm`, `never` |
+| `approver` | `String?` | The device that approved the grant |
+| `createdBefore`, `unusedSince` | `DateTime?` | Made before; not used since (never used included) |
+| `neverUsed` | `bool` | Never used |
+| `expiringWithin` | `Duration?` | Ending within this time from now |
+| `pinned` | `bool?` | Pinned or not |
+| `pinBroken` | `bool` | Pinned to a program that changed since |
+| `text` | `String?` | A text in the id, host, subject or secret |
+| `isEmpty`, `needsDevices` | `bool` | Selects every grant; needs the devices' addresses or labels |
+| `matches(grant, {devices, required now})` | `bool` | Whether the grant is selected |
+| `select(grants, {devices, required now})` | `List<TomSecretsGrantInfo>` | The grants selected |
+| `toJson()` | `Map<String, Object?>` | The filter as the wire carries it |
+
+---
+
 ## Enums
+
+### TomSecretsGrantKind
+
+What kind of client a grant names (`id` for `tsm --kind`, `label` for the
+app): `tsmRun` (`tsm-run`), `tsmGet` (`tsm-get`), `helper`
+(`exe-from-chain`), `browser` (`exe-from-extension`), `program` (`exe`,
+`exe-from`), `script`, `folder`, `interpreter`, `clientToken`
+(`exe-token`), `sshAgent` (an `ssh-key …` secret); `of(id)`.
 
 ### TomSecretsTransport
 
@@ -1249,6 +1314,10 @@ Why an endpoint is not trusted (`details.reason` of `service_untrusted`).
 | `tomSecretsChromiumExtensionIdsFor({required bool development})` | `List<String>` | The Chromium ids admitted: the store ids, and the development id only with [development] |
 | `tomSecretsChromiumExtensionOriginsFor({required bool development})` | `List<String>` | Their origins (`allowed_origins`) |
 | `tomSecretsSettingKey(String key)` | `TomSecretsSettingKey?` | The setting of the dotted key, or null |
+| `tomSecretsGrantKindOf` | `TomSecretsGrantKind tomSecretsGrantKindOf(String subject, String secret)` | The kind of a grant |
+| `tomSecretsGrantPrograms` | `List<String> tomSecretsGrantPrograms(String subject)` | The paths a grant's subject names |
+| `tomSecretsAddressInRange` | `bool tomSecretsAddressInRange(String address, String cidr)` | Whether an address lies in a CIDR range (a bare address is a range of one); throws `FormatException` for a range that does not read |
+| `tomSecretsIsAddressRange` | `bool tomSecretsIsAddressRange(String cidr)` | Whether a text reads as an address range |
 | `tomSecretsSettingValue(Map<String, Object?> device, String key)` | `Object?` | The value of the dotted key in `settings.get`'s `device`, or null |
 | `tomSecretsSettingText(Object? value)` | `String` | A value as `key=value` writes it (a list comma-separated, null empty) |
 | `tomSecretsApplySettings(Map<String, Object?> device, Iterable<String> assignments)` | `Map<String, Object?>` | A copy of the settings with the `key=value` texts made; throws `FormatException` for a text without `=`, an unknown key (naming the keys there are) or a wrong value |
