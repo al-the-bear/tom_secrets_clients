@@ -190,6 +190,23 @@ const sessions = <String, List<Step>>{
     Step(['allow', 'server1', 'exe /opt/app/bin/server', 'team/Api/Token']),
     Step(['grants']),
   ],
+  'grants-maintenance': [
+    Step(['allow', 'build1', 'exe /opt/app/bin/server', 'team/Api/Token']),
+    Step(['allow', 'build1', 'exe /opt/app/bin/worker', 'primary/Db/Main']),
+    Step([
+      'allow',
+      'build1',
+      'tsm-get /bin/zsh => /home/demo/bin/backup.sh => '
+          '/opt/tom-secrets-manager/bin/tsm',
+      'team/Api/Token',
+    ]),
+    Step(['grants', '--host', 'build1']),
+    Step(['grants', '--host', 'build1', '--store', 'team']),
+    Step(['grants', 'revoke', '--host', 'build1', '--kind', 'tsm-get']),
+    Step(['grants', 'revoke', '--host', 'build1', '--never-used']),
+    Step(['grants', 'revoke', '--host', 'build1', '--never-used', '--yes']),
+    Step(['grants', '--kind', 'nonsense'], code: 2),
+  ],
   'settings': [
     Step(['settings', 'get', 'refreshMinutes']),
     Step(['settings', 'set', 'refreshMinutes=10', 'servedStores=primary']),

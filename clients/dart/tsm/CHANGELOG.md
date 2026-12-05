@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.41
+
+- Grant maintenance (protocol.md 6.5): `tsm grants [list]` takes filters
+  (`--host`, `--hosts-in <cidr>`, `--label`, `--kind`, `--program`,
+  `--secret`, `--store`, `--decision`, `--approver`, `--unused-since`,
+  `--never-used`, `--created-before`, `--expiring-within`, `--pinned`,
+  `--not-pinned`, `--pin-broken`, `--search`) and prints each grant's
+  kind, last use and end; `tsm grants revoke`, `confirm` and `expire
+  --days N` change the grants selected in one go, more than one only with
+  `--yes` (else a dry run; `--dry-run` always). `tsm devices [list]` and
+  `tsm devices label <device> [label ...]`. All of them need command-line
+  approvals on, as `tsm allow` does.
+
 ## 0.2.40
 
 - `tsm settings` takes `servePrimary` (`true`, `false`): whether the machine

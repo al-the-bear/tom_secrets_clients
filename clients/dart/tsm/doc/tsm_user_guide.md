@@ -965,7 +965,8 @@ tsm allow <host> <subject> <reference|'store NAME'|all> [--never]
 $ tsm allow server1 'exe /opt/app/bin/server' team/Api/Token
 granted
 $ tsm grants
-g-3f9c2a71e0b84d65  server1  allow  exe /opt/app/bin/server  team/Api/Token
+g-3f9c2a71e0b84d65  server1  allow  program  exe /opt/app/bin/server  team/Api/Token  never used  ends 2027-11-24
+1 grant
 ```
 
 Errors: `denied` (`not_allowed_op`, exit 5) while command-line approvals
@@ -974,29 +975,112 @@ parse.
 
 ### `tsm grants`
 
-Shows the grants, or revokes one.
+Grant maintenance: finds grants by what they name and changes them, one or
+many at a time. Only where command-line approvals are switched on, as for
+[`tsm allow`](#tsm-allow).
 
 ```text
-tsm grants [list] [--host H] [--json]
+tsm grants [list] [filters] [--json]
+tsm grants revoke [filters] [--dry-run | --yes] [--json]
+tsm grants confirm [filters] [--dry-run | --yes] [--json]
+tsm grants expire --days N [filters] [--dry-run | --yes] [--json]
 tsm grants revoke <host> <grantId>
 ```
 
+The filters select the grants; every filter given must hold, and a filter
+given several times (or comma-separated) takes any of its values:
+
+| Filter | Selects |
+| --- | --- |
+| `--host` H | the grants of host `H` |
+| `--hosts-in` CIDR | the grants of the devices with an address in the range (`10.8.0.0/24`, `fd00::/8`); each device writes its own LAN and VPN addresses into its record at every sync |
+| `--label` L | the grants of the devices with label `L` (see [`tsm devices`](#tsm-devices)) |
+| `--kind` K | `tsm-run`, `tsm-get`, `helper` (git's and Docker's helpers), `browser`, `program`, `script`, `folder`, `interpreter`, `client-token`, `ssh-agent` |
+| `--program` P | a grant whose subject names a program, script, folder, command, caller, parent or launcher under the path `P` |
+| `--secret` S | the secret exactly as granted: a reference, `'store NAME'`, `all` |
+| `--store` NAME | the grants naming that store (not the `all` grants) |
+| `--decision` D | `allow`, `confirm`, `never` |
+| `--approver` DEVICE | the device that approved it |
+| `--unused-since` WHEN | not used since (never used included): a date, or a time ago (`180d`, `26w`) |
+| `--never-used` | never used |
+| `--created-before` WHEN | made before |
+| `--expiring-within` TIME | ending within (`30d`) |
+| `--pinned`, `--not-pinned` | with or without a pin |
+| `--pin-broken` | pinned to a program that changed since (this host's grants) |
+| `--search` TEXT | the text in the grant's id, host, subject or secret |
+
 | Option | Meaning |
 | --- | --- |
-| `--host` | Only this host's grants. |
+| `--dry-run` | Show what would change, change nothing. |
+| `--yes` | Change more than one grant (without it, a dry run). |
+| `--days` N | `expire`: the grants end `N` days from now (1 to 365). |
 | `--json` | Print JSON instead of lines. |
 
-Each line is the grant's id, host, decision, subject and what it covers,
-and when it was last used (see the transcript of [`tsm allow`](#tsm-allow);
-with none, `no grant`). To revoke one, give its host and id; `tsm` prints
-`revoked`:
+Each line is the grant's id, host, decision, kind, subject, what it covers,
+when it was last used (or `never used`) and when it ends, then the count.
 
-```sh
-tsm grants revoke server1 g-3f9c2a71e0b84d65
+- **`revoke`** revokes the grants selected, **`confirm`** turns them into
+  grants confirmed at each use, **`expire --days N`** makes them end `N`
+  days from now (1 to 365: renewed or shortened).
+- When more than one grant is selected, nothing changes without `--yes`:
+  `tsm` prints them and `would … N grants: run it again with --yes` (a dry
+  run). `--dry-run` shows what would change, also for one.
+- All revocations of one command are written in one change of the primary
+  vault, signed by this device and recorded in the audit log; the hosts
+  take them at their next refresh, or at once over the approval link.
+- `confirm` and `expire` sign the grants again with this device's key, so
+  they change only this host's grants and those of the hosts this device
+  approves for; any other is listed as `not changed` (exit 5).
+- `revoke <host> <grantId>` revokes one grant by its id.
+
+<!-- transcript grants-maintenance -->
+```text
+$ tsm allow build1 'exe /opt/app/bin/server' team/Api/Token
+granted
+$ tsm allow build1 'exe /opt/app/bin/worker' primary/Db/Main
+granted
+$ tsm allow build1 'tsm-get /bin/zsh => /home/demo/bin/backup.sh => /opt/tom-secrets-manager/bin/tsm' team/Api/Token
+granted
+$ tsm grants --host build1
+g-3f9c2a71e0b84d65  build1  allow  program  exe /opt/app/bin/server  team/Api/Token  never used  ends 2027-11-24
+g-3f9c2a71e0b84d65  build1  allow  program  exe /opt/app/bin/worker  primary/Db/Main  never used  ends 2027-11-24
+g-3f9c2a71e0b84d65  build1  allow  tsm-get  tsm-get /bin/zsh => /home/demo/bin/backup.sh => /opt/tom-secrets-manager/bin/tsm  team/Api/Token  never used  ends 2027-11-24
+3 grants
+$ tsm grants --host build1 --store team
+g-3f9c2a71e0b84d65  build1  allow  program  exe /opt/app/bin/server  team/Api/Token  never used  ends 2027-11-24
+g-3f9c2a71e0b84d65  build1  allow  tsm-get  tsm-get /bin/zsh => /home/demo/bin/backup.sh => /opt/tom-secrets-manager/bin/tsm  team/Api/Token  never used  ends 2027-11-24
+2 grants
+$ tsm grants revoke --host build1 --kind tsm-get
+revoked 1 grant; 1 takes effect at the next refresh of its host
+$ tsm grants revoke --host build1 --never-used
+g-3f9c2a71e0b84d65  build1  allow  program  exe /opt/app/bin/server  team/Api/Token  never used  ends 2027-11-24
+g-3f9c2a71e0b84d65  build1  allow  program  exe /opt/app/bin/worker  primary/Db/Main  never used  ends 2027-11-24
+would revoke 2 grants: run it again with --yes
+$ tsm grants revoke --host build1 --never-used --yes
+revoked 2 grants; 2 take effect at the next refresh of their hosts
+$ tsm grants --kind nonsense
+tsm: "nonsense" is no kind (tsm-run, tsm-get, helper, browser, program, script, folder, interpreter, client-token, ssh-agent)
+[exit code 2]
 ```
 
-Errors: `locked` (exit 4) while the service is locked: grants live in the
-primary vault.
+Errors: `denied` (`not_allowed_op`, exit 5) while command-line approvals
+are off; `locked` (exit 4) while the service is locked: grants live in the
+primary vault; a filter that does not read is a usage error (exit 2).
+
+### `tsm devices`
+
+The paired devices with their addresses and labels, and the labels the
+grant filters select devices by (`--label`).
+
+```text
+tsm devices [list] [--json]
+tsm devices label <device> [label ...]
+```
+
+`--json` prints JSON instead of lines. `label` replaces the device's
+labels (none: removes them); a device the
+primary has no record of is `not_found` (exit 6). Only where command-line
+approvals are switched on.
 
 ### `tsm audit`
 

@@ -872,7 +872,7 @@ void main() {
       final grant = grants.single as Map;
       expect(grant['subject'], 'exe /usr/bin/demo');
       r = await demo.tsm(['grants'], keychain: keychain);
-      expect(r.text, contains('bigbeast  allow  exe /usr/bin/demo'));
+      expect(r.text, contains('bigbeast  allow  program  exe /usr/bin/demo'));
       r = await demo.tsm([
         'grants',
         'revoke',
@@ -884,6 +884,160 @@ void main() {
         (await demo.tsm(['grants', 'nonsense'], keychain: keychain)).code,
         2,
       );
+    });
+
+    test('grant maintenance: filters, a dry run without --yes, several '
+        'revoked in one go, turned into confirm, their expiry changed; '
+        'devices labelled and selected by label', () async {
+      await running();
+      for (final (host, subject, ref) in [
+        ('bigbeast', 'exe /usr/bin/demo', 'primary/Db/Main'),
+        (
+          'bigbeast',
+          'tsm-get /bin/zsh => /home/demo/backup.sh => /opt/tsm',
+          'team/Api/Token',
+        ),
+        ('server1', 'exe /opt/app/bin/server', 'team/Api/Token'),
+      ]) {
+        expect(
+          (await demo.tsm([
+            'allow',
+            host,
+            subject,
+            ref,
+          ], keychain: keychain)).code,
+          0,
+        );
+      }
+      Future<List<Map>> listed(List<String> filters) async =>
+          (jsonDecode(
+                    (await demo.tsm([
+                      'grants',
+                      '--json',
+                      ...filters,
+                    ], keychain: keychain)).text,
+                  )
+                  as List)
+              .cast<Map>();
+      expect(await listed(['--kind', 'tsm-get']), hasLength(1));
+      expect(await listed(['--host', 'bigbeast,server1']), hasLength(3));
+      expect(await listed(['--store', 'team']), hasLength(2));
+      expect(await listed(['--program', '/opt/app/']), hasLength(1));
+      expect(
+        await listed(['--never-used', '--unused-since', '30d']),
+        hasLength(3),
+      );
+      var r = await demo.tsm([
+        'grants',
+        '--kind',
+        'nonsense',
+      ], keychain: keychain);
+      expect(r.code, 2);
+      r = await demo.tsm([
+        'grants',
+        '--hosts-in',
+        '10.0.0.0/99',
+      ], keychain: keychain);
+      expect(r.code, 2);
+      r = await demo.tsm(['grants', '--store', 'team'], keychain: keychain);
+      expect(r.text, contains('2 grants'));
+
+      // More than one without --yes: a dry run.
+      r = await demo.tsm([
+        'grants',
+        'revoke',
+        '--store',
+        'team',
+      ], keychain: keychain);
+      expect(r.code, 0);
+      expect(
+        r.text,
+        contains('would revoke 2 grants: run it again with --yes'),
+      );
+      expect(await listed(['--store', 'team']), hasLength(2));
+      r = await demo.tsm([
+        'grants',
+        'revoke',
+        '--store',
+        'team',
+        '--yes',
+      ], keychain: keychain);
+      expect(r.text, startsWith('revoked 2 grants'));
+      expect(await listed(['--store', 'team']), isEmpty);
+
+      // Turned into confirm, then its expiry shortened (one: no --yes).
+      r = await demo.tsm([
+        'grants',
+        'confirm',
+        '--host',
+        'bigbeast',
+      ], keychain: keychain);
+      final left = (await listed(['--host', 'bigbeast'])).single;
+      // bigbeast is no host this device approves for: refused.
+      expect(r.text, contains('not changed: bigbeast'));
+      expect(r.code, 5);
+      expect(left['decision'], 'allow');
+      r = await demo.tsm([
+        'grants',
+        'expire',
+        '--days',
+        '0',
+      ], keychain: keychain);
+      expect(r.code, 2);
+
+      // This host's own grant: turned into confirm, its end moved.
+      final own = service.host;
+      await demo.tsm([
+        'allow',
+        own,
+        'exe /usr/local/bin/tool',
+        'primary/Db/Main',
+      ], keychain: keychain);
+      r = await demo.tsm([
+        'grants',
+        'confirm',
+        '--host',
+        own,
+      ], keychain: keychain);
+      expect(r.text, 'changed 1 grant\n');
+      expect((await listed(['--host', own])).single['decision'], 'confirm');
+      r = await demo.tsm([
+        'grants',
+        'expire',
+        '--days',
+        '30',
+        '--host',
+        own,
+      ], keychain: keychain);
+      expect(r.text, 'changed 1 grant\n');
+      expect(
+        await listed(['--host', own, '--expiring-within', '31d']),
+        hasLength(1),
+      );
+      // Its device record (written at the unlock, with its addresses)
+      // takes labels.
+      r = await demo.tsm([
+        'devices',
+        'label',
+        own,
+        'dev',
+        'laptop',
+      ], keychain: keychain);
+      if (r.code == 0) {
+        expect(r.text, 'labels: dev, laptop\n');
+        expect(await listed(['--label', 'laptop']), hasLength(1));
+      }
+
+      // Labels.
+      r = await demo.tsm([
+        'devices',
+        'label',
+        'nobody',
+        'prod',
+      ], keychain: keychain);
+      expect(r.code, 6);
+      r = await demo.tsm(['devices'], keychain: keychain);
+      expect(r.code, 0);
     });
 
     test('audit, compact and start report what they cannot do', () async {

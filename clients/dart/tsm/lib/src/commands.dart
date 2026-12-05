@@ -1455,44 +1455,280 @@ Future<int> tsmApproveCode(TsmContext c, TsmArgs a) async {
 
 /// `tsm grants` (`list`, the default, with `--host` and `--json`) and
 /// `tsm grants revoke HOST GRANT_ID`.
+/// The grant filter of [a]'s options (protocol.md 6.5), at [now].
+TomSecretsGrantFilter tsmGrantFilter(TsmArgs a, DateTime now) {
+  List<String> many(String name) => [
+    for (final v in a.all(name))
+      for (final part in v.split(','))
+        if (part.trim().isNotEmpty) part.trim(),
+  ];
+  DateTime? when(String name) {
+    final text = a.option(name);
+    if (text == null) return null;
+    final ago = tsmDuration(text);
+    if (ago != null) return now.subtract(ago);
+    return DateTime.tryParse(text)?.toUtc() ??
+        (throw TsmFailure.usage(
+          '--$name takes a date or a time ago (180d), not "$text"',
+        ));
+  }
+
+  final kinds = <TomSecretsGrantKind>{};
+  for (final k in many('kind')) {
+    kinds.add(
+      TomSecretsGrantKind.of(k) ??
+          (throw TsmFailure.usage(
+            '"$k" is no kind (${TomSecretsGrantKind.values.map((k) => k.id).join(', ')})',
+          )),
+    );
+  }
+  final ranges = many('hosts-in');
+  for (final r in ranges) {
+    if (!tomSecretsIsAddressRange(r)) {
+      throw TsmFailure.usage('"$r" is no address range (10.8.0.0/24)');
+    }
+  }
+  final decisions = many('decision');
+  for (final d in decisions) {
+    if (!const {'allow', 'confirm', 'never'}.contains(d)) {
+      throw TsmFailure.usage('"$d" is no decision (allow, confirm, never)');
+    }
+  }
+  final within = a.option('expiring-within');
+  final withinTime = within == null ? null : tsmDuration(within);
+  if (within != null && withinTime == null) {
+    throw TsmFailure.usage(
+      '--expiring-within takes a time (30d, 4w), not "$within"',
+    );
+  }
+  if (a.flag('pinned') && a.flag('not-pinned')) {
+    throw TsmFailure.usage('--pinned or --not-pinned, not both');
+  }
+  return TomSecretsGrantFilter(
+    hosts: many('host').toSet(),
+    hostsIn: ranges,
+    labels: many('label').toSet(),
+    kinds: kinds,
+    program: a.option('program'),
+    secret: a.option('secret'),
+    store: a.option('store'),
+    decisions: decisions.toSet(),
+    approver: a.option('approver'),
+    createdBefore: when('created-before'),
+    unusedSince: when('unused-since'),
+    neverUsed: a.flag('never-used'),
+    expiringWithin: withinTime,
+    pinned: a.flag('pinned')
+        ? true
+        : a.flag('not-pinned')
+        ? false
+        : null,
+    pinBroken: a.flag('pin-broken'),
+    text: a.option('search'),
+  );
+}
+
+/// A time span as `tsm` takes it: `<n>d` (days), `<n>w` (weeks), `<n>h`
+/// (hours); null for anything else.
+Duration? tsmDuration(String text) {
+  final m = RegExp(r'^(\d{1,5})([dwh])$').firstMatch(text.trim());
+  if (m == null) return null;
+  final n = int.parse(m.group(1)!);
+  return switch (m.group(2)) {
+    'w' => Duration(days: 7 * n),
+    'h' => Duration(hours: n),
+    _ => Duration(days: n),
+  };
+}
+
+/// One line of a grant, as `tsm grants` prints it.
+String _grantLine(TomSecretsGrantInfo g) => [
+  g.id,
+  g.host,
+  g.decision,
+  g.kind.id,
+  g.subject,
+  g.secret,
+  g.lastUsed == null
+      ? 'never used'
+      : 'used ${g.lastUsed!.toIso8601String().substring(0, 10)}',
+  if (g.expires != null)
+    'ends ${g.expires!.toIso8601String().substring(0, 10)}',
+  if (g.pinHolds == false) 'PIN BROKEN',
+].join('  ');
+
+/// `tsm grants [list|revoke|confirm|expire] [filters]`: grant maintenance
+/// (protocol.md 6.5), where command-line approvals are on.
 Future<int> tsmGrants(TsmContext c, TsmArgs a) async {
+  final action = a.positional.isEmpty ? 'list' : a.positional.first;
+  if (!const {'list', 'revoke', 'confirm', 'expire'}.contains(action)) {
+    throw TsmFailure.usage(
+      'grants takes list, revoke, confirm or expire, not "$action"',
+    );
+  }
+  final now = c.io.clock().toUtc();
+  // `grants revoke <host> <grantId>`: one grant by its id.
+  if (action == 'revoke' && a.positional.length == 3) {
+    return _withAdmin(c, (admin) async {
+      await admin.request('grants.revoke', {
+        'host': a.positional[1],
+        'grantId': a.positional[2],
+      });
+      c.io.outln('revoked');
+      return TsmExit.ok;
+    });
+  }
+  if (a.positional.length > 1) {
+    throw TsmFailure.usage(
+      'grants $action selects with options (--host, --kind, ...); only '
+      'revoke takes <host> <grantId>',
+    );
+  }
+  final filter = tsmGrantFilter(a, now);
+  int? days;
+  if (action == 'expire') {
+    days = int.tryParse(a.option('days') ?? '');
+    if (days == null || days < 1 || days > 365) {
+      throw TsmFailure.usage('grants expire takes --days 1 to 365');
+    }
+  }
+  return _withAdmin(c, (admin) async {
+    final selected = [
+      for (final g
+          in ((await admin.request('grants.list', {
+                    if (!filter.isEmpty) 'filter': filter.toJson(),
+                  }))['grants']!
+                  as List)
+              .cast<Map>())
+        TomSecretsGrantInfo(g.cast<String, Object?>()),
+    ];
+    if (action == 'list') {
+      if (a.flag('json')) {
+        _json(c, [for (final g in selected) g.json]);
+      } else if (selected.isEmpty) {
+        c.io.outln('no grant');
+      } else {
+        for (final g in selected) {
+          c.io.outln(_grantLine(g));
+        }
+        c.io.outln(
+          '${selected.length} grant${selected.length == 1 ? '' : 's'}',
+        );
+      }
+      return TsmExit.ok;
+    }
+    if (selected.isEmpty) {
+      c.io.outln('no grant matches');
+      return TsmExit.ok;
+    }
+    final verb = switch (action) {
+      'revoke' => 'revoke',
+      'confirm' => 'turn into confirm',
+      _ => 'end in $days days',
+    };
+    if (a.flag('dry-run') || (selected.length > 1 && !a.flag('yes'))) {
+      if (a.flag('json')) {
+        _json(c, [for (final g in selected) g.json]);
+      } else {
+        for (final g in selected) {
+          c.io.outln(_grantLine(g));
+        }
+        c.io.outln(
+          'would $verb ${selected.length} grant'
+          '${selected.length == 1 ? '' : 's'}'
+          '${a.flag('dry-run') ? '' : ': run it again with --yes'}',
+        );
+      }
+      return TsmExit.ok;
+    }
+    final ids = [
+      for (final g in selected) {'host': g.host, 'grantId': g.id},
+    ];
+    if (action == 'revoke') {
+      final answer = await admin.request('grants.revokeMany', {'grants': ids});
+      final revoked = (answer['revoked']! as List).cast<Map>();
+      if (a.flag('json')) {
+        _json(c, revoked);
+      } else {
+        final waiting = revoked.where((r) => r['delivered'] != true).length;
+        c.io.outln(
+          'revoked ${revoked.length} grant${revoked.length == 1 ? '' : 's'}'
+          '${waiting == 0 ? '' : '; $waiting ${waiting == 1 ? 'takes' : 'take'} effect at the next refresh of ${waiting == 1 ? 'its host' : 'their hosts'}'}',
+        );
+      }
+      return TsmExit.ok;
+    }
+    final answer = await admin.request('grants.update', {
+      'grants': ids,
+      if (action == 'confirm') 'decision': 'confirm',
+      if (action == 'expire')
+        'expires': now.add(Duration(days: days!)).toIso8601String(),
+    });
+    final updated = (answer['updated']! as List).cast<Map>();
+    final refused = (answer['refused']! as List).cast<Map>();
+    if (a.flag('json')) {
+      _json(c, {'updated': updated, 'refused': refused});
+    } else {
+      c.io.outln(
+        'changed ${updated.length} grant${updated.length == 1 ? '' : 's'}',
+      );
+      for (final r in refused) {
+        c.io.outln(
+          'not changed: ${r['host']} ${r['grantId']} (${switch (r['reason']) {
+            'never' => 'a never grant',
+            'not_approver' => 'this device does not approve for that host',
+            'not_found' => 'gone meanwhile',
+            final other => other,
+          }})',
+        );
+      }
+    }
+    return refused.isEmpty ? TsmExit.ok : TsmExit.of('denied');
+  });
+}
+
+/// `tsm devices [list]` and `tsm devices label <device> [label ...]`: the
+/// paired devices with their addresses and labels (protocol.md 6.5).
+Future<int> tsmDevices(TsmContext c, TsmArgs a) async {
   final action = a.positional.isEmpty ? 'list' : a.positional.first;
   switch (action) {
     case 'list':
       return _withAdmin(c, (admin) async {
-        final grants =
-            ((await admin.request('grants.list', {
-                      'host': ?a.option('host'),
-                    }))['grants']
-                    as List)
-                .cast<Map>();
+        final devices = ((await admin.request('pair.list'))['devices']! as List)
+            .cast<Map>();
         if (a.flag('json')) {
-          _json(c, grants);
-        } else if (grants.isEmpty) {
-          c.io.outln('no grant');
+          _json(c, devices);
+        } else if (devices.isEmpty) {
+          c.io.outln('no paired device');
         } else {
-          for (final g in grants) {
+          for (final d in devices) {
             c.io.outln(
-              '${g['id']}  ${g['host']}  ${g['decision']}  ${g['subject']}  '
-              '${g['secret']}${g['lastUsed'] == null ? '' : '  used ${g['lastUsed']}'}',
+              [
+                d['device'],
+                if (d['revoked'] != null) 'revoked',
+                'addresses: ${(d['addresses'] as List? ?? const []).join(', ')}',
+                'labels: ${(d['labels'] as List? ?? const []).join(', ')}',
+              ].join('  '),
             );
           }
         }
         return TsmExit.ok;
       });
-    case 'revoke':
-      final host = a.positionalAt(1, 'the host');
-      final grantId = a.positionalAt(2, 'the grant id');
+    case 'label':
+      final device = a.positionalAt(1, 'the device');
+      final labels = a.positional.skip(2).toList();
       return _withAdmin(c, (admin) async {
-        await admin.request('grants.revoke', {
-          'host': host,
-          'grantId': grantId,
+        await admin.request('device.label', {
+          'device': device,
+          'labels': labels,
         });
-        c.io.outln('revoked');
+        c.io.outln(
+          labels.isEmpty ? 'labels removed' : 'labels: ${labels.join(', ')}',
+        );
         return TsmExit.ok;
       });
     default:
-      throw TsmFailure.usage('grants takes list or revoke, not "$action"');
+      throw TsmFailure.usage('devices takes list or label, not "$action"');
   }
 }
 

@@ -790,7 +790,8 @@ void main() {
       final grants = (await app.request('grants.list'))['grants']! as List;
       expect(
         grants.map((g) => (g as Map)['subject']),
-        contains(startsWith('exe-from ')),
+        // A helper's call is granted with who started the tool (tsm_vuln6).
+        contains(startsWith('exe-from-chain ')),
       );
 
       var prompted = false;

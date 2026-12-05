@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.40';
+const String tsmVersion = '0.2.41';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -37,6 +37,100 @@ const _keyFile = OptionDefinition.option(
   description: 'The key file the primary vault is opened with.',
   valueName: 'path',
 );
+
+/// The grant filters (protocol.md 6.5), the same for list, revoke, confirm
+/// and expire.
+const _grantFilters = <OptionDefinition>[
+  OptionDefinition.multi(
+    name: 'host',
+    description: 'The grants of this host (repeat or comma-separate).',
+    valueName: 'host',
+  ),
+  OptionDefinition.multi(
+    name: 'hosts-in',
+    description:
+        'The grants of the devices with an address in this range '
+        '(10.8.0.0/24, fd00::/8).',
+    valueName: 'cidr',
+  ),
+  OptionDefinition.multi(
+    name: 'label',
+    description: 'The grants of the devices with this label.',
+    valueName: 'label',
+  ),
+  OptionDefinition.multi(
+    name: 'kind',
+    description:
+        'tsm-run, tsm-get, helper, browser, program, script, folder, '
+        'interpreter, client-token, ssh-agent.',
+    valueName: 'kind',
+  ),
+  OptionDefinition.option(
+    name: 'program',
+    description: 'A path or path prefix the grant names a program under.',
+    valueName: 'path',
+  ),
+  OptionDefinition.option(
+    name: 'secret',
+    description:
+        'The secret exactly as granted: a reference, store <name>, all.',
+  ),
+  OptionDefinition.option(
+    name: 'store',
+    description: 'The grants naming this store (not the all grants).',
+  ),
+  OptionDefinition.multi(
+    name: 'decision',
+    description: 'allow, confirm or never.',
+    valueName: 'decision',
+  ),
+  OptionDefinition.option(
+    name: 'approver',
+    description: 'The device that approved the grant.',
+  ),
+  OptionDefinition.option(
+    name: 'unused-since',
+    description: 'Not used since: a date, or a time ago (180d, 26w).',
+    valueName: 'when',
+  ),
+  OptionDefinition.flag(name: 'never-used', description: 'Never used.'),
+  OptionDefinition.option(
+    name: 'created-before',
+    description: 'Made before: a date, or a time ago (365d).',
+    valueName: 'when',
+  ),
+  OptionDefinition.option(
+    name: 'expiring-within',
+    description: 'Ending within this time (30d, 4w).',
+    valueName: 'time',
+  ),
+  OptionDefinition.flag(name: 'pinned', description: 'Pinned grants.'),
+  OptionDefinition.flag(
+    name: 'not-pinned',
+    description: 'Grants without a pin.',
+  ),
+  OptionDefinition.flag(
+    name: 'pin-broken',
+    description: 'Pinned to a program that changed since (this host\'s).',
+  ),
+  OptionDefinition.option(
+    name: 'search',
+    description: 'A text in the grant\'s id, host, subject or secret.',
+  ),
+  OptionDefinition.flag(
+    name: 'dry-run',
+    description: 'Show what would change, change nothing.',
+  ),
+  OptionDefinition.flag(
+    name: 'yes',
+    description: 'Change more than one grant without --dry-run.',
+  ),
+  OptionDefinition.option(
+    name: 'days',
+    description: 'expire: the grants end this many days from now (1-365).',
+  ),
+  _json,
+];
 
 CommandDefinition _command(
   String name,
@@ -555,12 +649,26 @@ final ToolDefinition tsmTool = ToolDefinition(
     ),
     _command(
       'grants',
-      'Show the grants (grants [list] [--host H]) or revoke one (grants '
-          'revoke <host> <grantId>).',
-      options: const [
-        OptionDefinition.option(name: 'host', description: 'Only this host.'),
-        _json,
+      'Grant maintenance (where command-line approvals are on): grants '
+          '[list] shows the grants the filters select; grants revoke, '
+          'confirm (each use confirmed) and expire --days N (renew or '
+          'shorten) change them, one or several in one write; more than '
+          'one only with --yes (else a dry run). grants revoke <host> '
+          '<grantId> revokes one.',
+      options: _grantFilters,
+      examples: const [
+        'tsm grants --kind tsm-get --unused-since 180d',
+        'tsm grants revoke --hosts-in 10.8.0.0/24 --kind helper --yes',
+        'tsm grants confirm --host server1 --store team --dry-run',
+        'tsm grants expire --days 30 --never-used --yes',
       ],
+    ),
+    _command(
+      'devices',
+      'The paired devices with their addresses and labels: devices [list]; '
+          'devices label <device> [label ...] sets a device\'s labels '
+          '(none: removes them).',
+      options: const [_json],
     ),
     _command(
       'allow',
@@ -689,6 +797,7 @@ const Map<String, _Command> _commands = {
   'approve': tsmApprove,
   'approve-code': tsmApproveCode,
   'grants': tsmGrants,
+  'devices': tsmDevices,
   'allow': tsmAllow,
   'audit': tsmAudit,
   'settings': tsmSettings,
