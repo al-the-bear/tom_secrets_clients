@@ -38,6 +38,11 @@ import 'package:tom_secrets_core/tom_secrets_core.dart'
         TomSecretsPairingCode,
         TomSecretsPairingPeerKeys,
         TomSecretsPairingVault,
+        TomSecretsHostKeys,
+        TomSecretsSlotPublicKey,
+        TomSecretsVaultKeys,
+        tomSecretsHostKeysPath,
+        tomSecretsSealHostKeys,
         TomSecretsGitHubRelay,
         TomSecretsPairingWindow,
         TomSecretsRelayId,
@@ -593,6 +598,95 @@ void main() {
     expect(again.code, 5);
     expect(again.err, contains('set up already'));
   }, testOn: '!windows');
+
+  test('tsm pair --server (protocol.md 9.8): a server\'s bundle, set up in '
+      'server mode with no master password, started and unlocked without '
+      'one; it takes the key file the giver writes', () async {
+    final self = tomSecretsIdentityOf(tomSecretsProcessInfo(pid)!);
+    final adminExe = await _besideThisProcess(build, serviceExe, self.exe);
+    final adminBin = File(adminExe).parent.path;
+    final demo = await Demo.create();
+    File(demo.bootstrapPath).deleteSync();
+    final keychain = TomInMemorySecretStore();
+    Future<TsmRun> tsm(List<String> args) => demo.tsm(
+      args,
+      keychain: keychain,
+      executableDirectory: adminBin,
+      // No master password is asked: a prompt would fail the test.
+      password: null,
+    );
+    addTearDown(() async {
+      await tsm(['stop']);
+      await _gone(demo);
+    });
+
+    final giver = TomSecretsTrust.create('mbp');
+    final giverApprover = await giver.approverKey();
+    final keyFile = 'file:${demo.dir}/${tomSecretsHostKeysPath('srv')}';
+    final code = TomSecretsPairingCode.generate();
+    final window = await TomSecretsPairingWindow.open(
+      addresses: [InternetAddress.loopbackIPv4],
+      allowLoopback: true,
+      code: code,
+      device: 'mbp',
+      bundleFor: (_) async => null,
+      serverBundleFor: (_) async => TomSecretsPairingBundle(
+        vaults: const [],
+        giverKeys: TomSecretsPairingPeerKeys(
+          linkKey: (await giver.linkKey()).publicKey,
+          approverKey: giverApprover.publicKey,
+        ),
+        hostKeys: keyFile,
+      ),
+    );
+    final run = tsm([
+      'pair',
+      '127.0.0.1:${window.port}',
+      code.text,
+      '--service',
+      adminExe,
+      '--device',
+      'srv',
+      '--server',
+    ]);
+    // The giver writes the server's key file once the pairing is done: the
+    // team vault, sealed to the server's slot key, signed by mbp.
+    final given = await window.result;
+    expect(given.receiverServer, isTrue);
+    final sealed = await tomSecretsSealHostKeys(
+      TomSecretsHostKeys(host: 'srv').withVault(
+        TomSecretsVaultKeys(
+          name: 'team',
+          locator: 'file:${demo.teamPath}',
+          password: teamPassword,
+        ),
+      ),
+      writer: 'mbp',
+      signer: giverApprover,
+      serverSlot: TomSecretsSlotPublicKey.fromBase64(
+        given.receiverKeys.slotKey!,
+      ),
+      written: DateTime.now().toUtc(),
+    );
+    File('${demo.dir}/${tomSecretsHostKeysPath('srv')}')
+      ..parent.createSync(recursive: true)
+      ..writeAsBytesSync(sealed.file);
+
+    final r = await run;
+    expect(r.code, 0, reason: '$r');
+    expect(r.text, contains('paired with mbp; it gave:\n'));
+    expect(r.text, contains('  its key file $keyFile\n'));
+    expect(r.text, contains('set up (${demo.bootstrapPath})\n'));
+    expect(r.text, contains('unlocked\n'));
+    expect(r.text, contains('keyfile  $keyFile  current  version 1'));
+    final bootstrap = File(demo.bootstrapPath).readAsStringSync();
+    expect(bootstrap, contains('host_keys: "$keyFile"'));
+    expect(bootstrap, isNot(contains('primary:')));
+    final status = await tsm(['status']);
+    expect(status.text, contains('server mode'));
+    expect(status.text, contains('store    team  current'));
+    expect(status.text, isNot(contains('store    primary')));
+  }, testOn: 'mac-os || windows');
 
   test('tsm pair through a GitHub relay (part-relay): the real service\'s '
       'pairing mode reaches the repository with this machine\'s own token '

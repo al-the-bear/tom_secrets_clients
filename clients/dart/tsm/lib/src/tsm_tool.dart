@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.42';
+const String tsmVersion = '0.2.43';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -354,7 +354,8 @@ final ToolDefinition tsmTool = ToolDefinition(
       "Set this machine up by pairing: pair <host:port> <code>, as the other "
           "machine's Pairing screen shows them (or pair <code> --relay … "
           'through a relay server or a GitHub repository); then the master '
-          'password, and the service is started and unlocked.',
+          'password (none with --server), and the service is started and '
+          'unlocked.',
       options: const [
         OptionDefinition.option(
           name: 'device',
@@ -415,6 +416,14 @@ final ToolDefinition tsmTool = ToolDefinition(
           description:
               'Windows: set up the system-installed service (tsm install '
               '--system), as an administrator, with the installed tsm.',
+        ),
+        OptionDefinition.flag(
+          name: 'server',
+          description:
+              'Pair as a server in server mode: it gets no vault and no '
+              'master password, only its key file, which the other machine '
+              'writes with the vaults chosen there; started and unlocked '
+              'without a password. On Linux after sudo tsm install --system.',
         ),
         OptionDefinition.option(
           name: 'user',

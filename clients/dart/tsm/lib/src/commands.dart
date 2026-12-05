@@ -972,6 +972,7 @@ Future<int> _pairWith(
       relay: relay,
       relayToken: token,
       relayApi: relayApi,
+      server: a.flag('server'),
     ),
   );
   final String written;
@@ -992,7 +993,12 @@ Future<int> _pairWith(
     for (final t in report.tokens) {
       c.io.outln('  a GitHub token for $t');
     }
-    String? path;
+    // A server (protocol.md 9.8): its key file, written by the other
+    // machine; set up with no master password.
+    if (report.hostKeys case final keyFile?) {
+      c.io.outln('  its key file $keyFile');
+    }
+    String? path = report.hostKeys == null ? null : await pairing.setUpServer();
     for (var tried = 1; path == null; tried++) {
       try {
         path = await pairing.setUp(await c.password());
@@ -1046,11 +1052,40 @@ Future<int> _pairWith(
   }
   if (started != TsmExit.ok) return started;
   return _withAdmin(c, (admin) async {
-    await admin.unlock(await c.password());
+    if (!a.flag('server')) {
+      await admin.unlock(await c.password());
+      await _unlocked(c, admin);
+      return TsmExit.ok;
+    }
+    // Server mode: no password. The other machine writes the key file
+    // once the pairing is done; it is fetched again for a while.
+    await admin.unlockServer();
     await _unlocked(c, admin);
+    Map? keys;
+    for (var i = 0; i < tsmServerKeyFileTries; i++) {
+      await admin.request('reload');
+      keys = (await admin.request('status'))['hostKeys'] as Map?;
+      if (keys?['state'] == 'current') break;
+      await Future<void>.delayed(tsmServerKeyFilePause);
+    }
+    if (keys != null) c.io.outln(_hostKeysLine(keys));
+    if (keys?['state'] != 'current') {
+      c.io.outln(
+        'the key file is fetched again at every refresh (tsm reload) once '
+        'the other machine has written it',
+      );
+    }
     return TsmExit.ok;
   });
 }
+
+/// How often `tsm pair --server` fetches the key file after the unlock, and
+/// how long it waits between tries (the other machine writes it once the
+/// pairing is done).
+const int tsmServerKeyFileTries = 15;
+
+/// See [tsmServerKeyFileTries].
+const Duration tsmServerKeyFilePause = Duration(seconds: 2);
 
 /// `tsm unlock [--key-file F]`: unlocks with the master password, and
 /// shows the service's identity words (what the other devices show for

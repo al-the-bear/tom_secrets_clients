@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.43
+
+- `tsm pair --server` (protocol.md 9.8): the machine pairs as a server in
+  server mode, gets its key file's location instead of any vault, is set
+  up without a master password, and the service is started and unlocked
+  without one; `tsm` then waits for the key file the giving desktop writes
+  and prints its state.
+- Needs `tom_secrets_client` 0.2.48.
+
 ## 0.2.42
 
 - Server mode (protocol.md 6.11): `tsm unlock` and `tsm start --unlock`

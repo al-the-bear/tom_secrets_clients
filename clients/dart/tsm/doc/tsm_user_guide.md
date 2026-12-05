@@ -1157,6 +1157,7 @@ tsm pair <host:port> <code> [--device NAME] [--link ADDRESS:PORT]
 tsm pair [<host:port>] <code> --relay RELAY [--token-env VAR]
          [--relay-api URL] [...]
 tsm pair --system [--user NAME] <host:port> <code> [...]
+tsm pair --server <host:port> <code> [...]
 ```
 
 | Option | Meaning |
@@ -1170,6 +1171,7 @@ tsm pair --system [--user NAME] <host:port> <code> [...]
 | `--service` | The service executable (default: `TSM_SERVICE`, else the service of `tsm install --system`, else the one `tsm install` installed for you, else `tom_secrets_service` beside `tsm`). |
 | `--system` | Windows: set up the system-installed service ([`tsm install --system`](#tsm-install)), as an administrator, with the installed `tsm`. |
 | `--user` | Windows, with `--system`: the user whose service it is (default: you). |
+| `--server` | Pair as a **server in server mode**: no vault and no master password, only the location of its key file, which the desktop writes with the vaults chosen there; the service is started and unlocked without a password. On Linux after `sudo tsm install --system`. |
 
 **To pair on the LAN or over the VPN:**
 
@@ -1203,6 +1205,32 @@ tsm pair --system [--user NAME] <host:port> <code> [...]
 
 The address is always typed: `tsm` does not search the network, so pairing
 works over a VPN, which mDNS does not cross.
+
+**To pair a server in server mode**, add `--server`: the server then
+never holds the primary vault or its master password, only the vaults the
+desktop gives it in its key file `hosts/<name>.tsmx`. On Linux install the
+service for the system first (`sudo tsm install --system`): server mode
+keeps the server's keys under its identity key, which only the system
+install protects there.
+
+```sh
+tsm pair 10.0.0.5:47900 7-guitar-orbit --device server1 --server
+```
+
+The desktop's Pairing screen says the device is a server; tick the vaults
+it serves and choose "Pair *name*". No password is asked: `tsm` starts and
+unlocks the service and waits up to half a minute for the key file the
+desktop writes:
+
+```text
+paired with desktop1; it gave:
+  a GitHub token for example-org/fleet-vault
+  its key file github:example-org/fleet-vault/hosts/server1.tsmx
+set up (/home/ops/.local/share/tom-secrets-manager/bootstrap.yaml)
+started
+unlocked
+keyfile  github:example-org/fleet-vault/hosts/server1.tsmx  current  version 1
+```
 
 **To switch the approval link on** (so the desktop answers this machine's
 prompts), add `--link` with an address of this machine the desktop
