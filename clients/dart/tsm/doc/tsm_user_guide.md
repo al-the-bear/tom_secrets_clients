@@ -629,6 +629,7 @@ tsm status --device-key
 ```text
 $ tsm status
 service  running, unlocked, lock mode b, version 0.26.2
+profile  production
 identity harbor-violet-cedar-lantern-maple-orbit-pebble-quill
 device   key 3f9c0a5e1b7d2468  (tsm status --device-key prints it whole)
 agent    /run/user/1000/tsm/agent.sock  (SSH_AUTH_SOCK or IdentityAgent for ssh)
@@ -1115,18 +1116,40 @@ primary vault; a filter that does not read is a usage error (exit 2).
 
 ### `tsm devices`
 
-The paired devices with their addresses and labels, and the labels the
-grant filters select devices by (`--label`).
+The paired devices with their addresses, labels and security profiles,
+and the labels the grant filters select devices by (`--label`).
 
 ```text
 tsm devices [list] [--json]
 tsm devices label <device> [label ...]
+tsm devices profile <device> <production|dev-server|dev-workstation>
 ```
 
 `--json` prints JSON instead of lines. `label` replaces the device's
 labels (none: removes them); a device the
 primary has no record of is `not_found` (exit 6). Only where command-line
 approvals are switched on.
+
+`profile` sets a device's security profile (this machine's too, by its
+own name): `production` (the default) serves every vault with every
+check; `dev-server` serves development vaults only; `dev-workstation`
+serves development vaults, personal and shared ones, no system vault. On a
+development profile the checks a development vault relaxes apply to its
+secrets, never to any other. A development profile asks for the master
+password again (with `--password-stdin`, the first line of standard
+input); `production` asks for nothing. Every change is audited and told to
+the other devices.
+
+```text
+$ tsm devices profile build1 dev-server
+Master password:
+build1: profile dev-server
+```
+
+The profile is not a local setting: this machine's own `security.*`
+settings ([`tsm settings`](#tsm-settings)) can turn a relaxation off,
+never on beyond what the profile allows; `tsm status` names the profile
+and the settings it ignores.
 
 ### `tsm audit`
 
@@ -1755,6 +1778,8 @@ store again). A list is comma-separated. The keys:
 | `keyPairAgeMonths`, `primaryKeyAgeMonths`, `vaultKeyAgeMonths`, `memberKeyAgeMonths` | 1..120 |
 | `browserDevelopmentExtension` | `true`, `false`; only a development build of the service takes `true` (it admits the browser extension's development build, whose key is public); a release build refuses it |
 | `allowedInjectionVariables` | injection variables (`PYTHONPATH`, `NODE_OPTIONS`, `LD_LIBRARY_PATH`, ...), or empty (none) |
+| `security.injectionVariables`, `security.folderPin`, `security.pins`, `security.tsmRunCommand`, `security.prompts`, `security.folderDecision`, `security.serveDerivationSource`, `security.quieterAlerts` | `true`, `false`, or empty: on a development profile `false` turns that relaxation off for this machine; `true` cannot turn on what the profile does not allow (ignored, named by `tsm status`) |
+| `security.ageReminders`, `security.auditShipDevelopment` | `true`, `false`, or empty: `false` turns the age reminders of development secrets off, or (`dev-workstation` only) keeps their audit on this machine |
 
 An unknown key or a value a key does not take is refused before anything is
 sent, with the keys listed (exit 2). Then `set` asks for the master
@@ -1776,7 +1801,7 @@ Master password:
 settings written
 at the next unlock: servedStores
 $ tsm settings set refreshMinute=10
-tsm: no setting "refreshMinute"; the settings are: serviceLock.mode, serviceLock.idleSeconds, serviceLock.maxUnlockedSeconds, serviceLock.lockOnSleep, appLock.mode, appLock.idleSeconds, appLock.maxUnlockedSeconds, appLock.lockOnSleep, defaultEnvironment, servedStores, servePrimary, refreshMinutes, offlineCache, keyExpiryWarningDays, otherKeyWarningDays, approvalTimeoutSeconds, codeTimeoutSeconds, approvalLink, remoteAdmin, keyPairAgeMonths, primaryKeyAgeMonths, vaultKeyAgeMonths, memberKeyAgeMonths, allowedInjectionVariables, browserDevelopmentExtension
+tsm: no setting "refreshMinute"; the settings are: serviceLock.mode, serviceLock.idleSeconds, serviceLock.maxUnlockedSeconds, serviceLock.lockOnSleep, appLock.mode, appLock.idleSeconds, appLock.maxUnlockedSeconds, appLock.lockOnSleep, defaultEnvironment, servedStores, servePrimary, refreshMinutes, offlineCache, keyExpiryWarningDays, otherKeyWarningDays, approvalTimeoutSeconds, codeTimeoutSeconds, approvalLink, remoteAdmin, keyPairAgeMonths, primaryKeyAgeMonths, vaultKeyAgeMonths, memberKeyAgeMonths, allowedInjectionVariables, browserDevelopmentExtension, security.injectionVariables, security.folderPin, security.pins, security.tsmRunCommand, security.prompts, security.folderDecision, security.serveDerivationSource, security.quieterAlerts, security.ageReminders, security.auditShipDevelopment
 [exit code 2]
 ```
 

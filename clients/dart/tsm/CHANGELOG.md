@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.46
+
+- `tsm devices profile <device> <production|dev-server|dev-workstation>`
+  sets a device's security profile (protocol.md 6.12; a development
+  profile asks for the master password again; where command-line approvals
+  are on); `tsm devices` and `tsm status` name the profile, `tsm status`
+  also the `security.*` settings it ignores. `tsm settings` takes the
+  `security.*` switches (client 0.2.49).
+
 ## 0.2.45
 
 - A master password asked where no terminal can hide it (a standard input

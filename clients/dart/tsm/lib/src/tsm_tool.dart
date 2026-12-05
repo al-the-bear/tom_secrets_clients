@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.45';
+const String tsmVersion = '0.2.46';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -674,9 +674,12 @@ final ToolDefinition tsmTool = ToolDefinition(
     ),
     _command(
       'devices',
-      'The paired devices with their addresses and labels: devices [list]; '
-          'devices label <device> [label ...] sets a device\'s labels '
-          '(none: removes them).',
+      'The paired devices with their addresses, labels and security '
+          'profiles: devices [list]; devices label <device> [label ...] sets '
+          'a device\'s labels (none: removes them); devices profile <device> '
+          '<production|dev-server|dev-workstation> sets its security profile '
+          '(a development profile asks for the master password; where '
+          'command-line approvals are on).',
       options: const [_json],
     ),
     _command(

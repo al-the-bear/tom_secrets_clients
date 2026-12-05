@@ -1345,6 +1345,22 @@ Future<int> tsmStatus(TsmContext c, TsmArgs a) async {
     if (report['hostKeys'] case final Map keys) {
       c.io.outln(_hostKeysLine(keys));
     }
+    // The security profile (protocol.md 6.12), and the local settings it
+    // ignores because they would loosen it.
+    if (report['securityProfile'] case final Map p) {
+      c.io.outln(
+        'profile  ${p['profile']}'
+        '${p['approver'] == null ? '' : ' (set by ${p['approver']})'}'
+        '${p['refused'] == null ? '' : ', its key file names ${p['refused']}, '
+                  'which this profile may not serve: nothing is served'}',
+      );
+      if (p['ignored'] case final List ignored when ignored.isNotEmpty) {
+        c.io.outln(
+          'warning  ignored, looser than the profile allows: '
+          '${ignored.join(', ')}',
+        );
+      }
+    }
     // The words the other devices show for this machine's service.
     final identity = report['identity'];
     if (identity is Map) c.io.outln('identity ${identity['words']}');
@@ -1751,8 +1767,9 @@ Future<int> tsmGrants(TsmContext c, TsmArgs a) async {
   });
 }
 
-/// `tsm devices [list]` and `tsm devices label <device> [label ...]`: the
-/// paired devices with their addresses and labels (protocol.md 7.3).
+/// `tsm devices [list]`, `tsm devices label DEVICE [LABEL ...]` and `tsm
+/// devices profile DEVICE PROFILE`: the paired devices with their
+/// addresses, labels and security profiles (protocol.md 7.3, 6.12).
 Future<int> tsmDevices(TsmContext c, TsmArgs a) async {
   final action = a.positional.isEmpty ? 'list' : a.positional.first;
   switch (action) {
@@ -1770,6 +1787,7 @@ Future<int> tsmDevices(TsmContext c, TsmArgs a) async {
               [
                 d['device'],
                 if (d['revoked'] != null) 'revoked',
+                'profile: ${d['profile'] ?? 'production'}',
                 'addresses: ${(d['addresses'] as List? ?? const []).join(', ')}',
                 'labels: ${(d['labels'] as List? ?? const []).join(', ')}',
               ].join('  '),
@@ -1791,8 +1809,38 @@ Future<int> tsmDevices(TsmContext c, TsmArgs a) async {
         );
         return TsmExit.ok;
       });
+    case 'profile':
+      // A device's security profile (protocol.md 6.12): a development
+      // profile with the master password typed again.
+      final device = a.positionalAt(1, 'the device');
+      final profile = a.positionalAt(
+        2,
+        'the profile (production, dev-server, dev-workstation)',
+      );
+      const profiles = ['production', 'dev-server', 'dev-workstation'];
+      if (!profiles.contains(profile)) {
+        throw TsmFailure.usage(
+          'the profile is one of ${profiles.join(', ')}, not "$profile"',
+        );
+      }
+      return _withAdmin(c, (admin) async {
+        final fields = {'device': device, 'profile': profile};
+        if (profile == 'production') {
+          await admin.request('device.profile', fields);
+        } else {
+          await admin.requestSealed(
+            'device.profile',
+            fields: fields,
+            sealed: {'password': utf8.encode(await c.password())},
+          );
+        }
+        c.io.outln('$device: profile $profile');
+        return TsmExit.ok;
+      });
     default:
-      throw TsmFailure.usage('devices takes list or label, not "$action"');
+      throw TsmFailure.usage(
+        'devices takes list, label or profile, not "$action"',
+      );
   }
 }
 

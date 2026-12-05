@@ -136,6 +136,42 @@ void main() {
     expect(File(demo.bootstrapPath).readAsStringSync(), contains('primary:'));
   });
 
+  test('tsm devices profile sets a security profile (a development one with '
+      'the master password, production without); tsm status and tsm '
+      'devices name it (protocol.md 6.12)', () async {
+    await running();
+    service.trust.cliApprovals = true;
+    await service.writeTrust();
+    final self = service.trust.device;
+    var r = await demo.tsm([
+      'devices',
+      'profile',
+      self,
+      'open-door',
+    ], keychain: keychain);
+    expect(r.code, 2, reason: 'an unknown profile');
+    r = await demo.tsm([
+      'devices',
+      'profile',
+      self,
+      'dev-workstation',
+    ], keychain: keychain);
+    expect(r.code, 0, reason: '$r');
+    expect(r.text, '$self: profile dev-workstation\n');
+    final status = await demo.tsm(['status'], keychain: keychain);
+    expect(status.text, contains('profile  dev-workstation (set by $self)\n'));
+    final listed = await demo.tsm(['devices'], keychain: keychain);
+    expect(listed.text, contains('profile: dev-workstation'));
+    // Back to production: no password is asked.
+    r = await demo.tsm(
+      ['devices', 'profile', self, 'production'],
+      keychain: keychain,
+      password: null,
+    );
+    expect(r.code, 0, reason: '$r');
+    expect(service.securityProfile.id, 'production');
+  });
+
   test('no master password to be had (no terminal): the usage error names '
       '--password-stdin', () async {
     await running();
