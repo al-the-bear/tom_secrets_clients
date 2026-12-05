@@ -1721,6 +1721,24 @@ key file without a secret, and `host.keys.set {host, vaults}` (the
 manager app only) gives the server exactly the named vaults of the
 primary's list with their keys, and the shared configuration.
 
+**Keeping it current.** Each approver compares the primary's vault list
+(and its shared configuration) with what it last wrote into the servers'
+files, at its unlock, after a save of the primary, after a refresh that
+reopened it, after `token.set` and after the vault requests: a vault entry
+that changed (new keys by hand, a guided rotation's next or switched keys,
+a token kept in the list, a shared vault re-keyed, a new location) is
+written into every server file that lists the vault, one the primary no
+longer lists is taken off. It then records what the server holds: the
+vaults' key ids in its device record, and the server leaves the `pending`
+of each running rotation whose new key its file now holds or which it has
+no part in (6.4). An approver that rotates its approver key
+(`keys.rotate`) signs its grants and revocations in each server file
+again and writes its key-change statement there, the file signed with
+the new key; a server that cannot verify a file takes the key-change
+statements in it whose old key it recorded (each signed by the old and
+the new key, 9.4) and opens the file again. A revoked server's key file is
+deleted with the revocation (`device.change`).
+
 ### 6.11 Server mode
 
 A service whose `bootstrap.yaml` names its key file (`host_keys:
