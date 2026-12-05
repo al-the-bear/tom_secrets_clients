@@ -92,9 +92,13 @@ the service or the core.
    the client endpoint), 8 (versioning) and 10 (error kinds). A client that
    only reads secrets needs nothing else.
 2. Validate what the library sends and receives against [`schema/`](schema/).
-   Each schema's `$id` is its published URL under
-   `https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/`,
-   so a validator resolves the `$ref`s into `common.json` from there.
+   Each schema's `$id` is its published URL under the base below, so a
+   validator resolves the `$ref`s into `common.json` from there:
+
+   ```text
+   https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/
+   ```
+
 3. Test the library's framing, reference parsing and formatting, and
    discovery against `frames.json`, `references.json` and `discovery.json`.
 4. Add a runner to the [conformance suite](../conformance/README.md): it runs
