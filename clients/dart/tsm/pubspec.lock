@@ -813,18 +813,18 @@ packages:
     dependency: "direct dev"
     description:
       name: tom_secrets_core
-      sha256: "2fe22a937be7cee37a2d7bced586a3ea024665e977f4a3450af0e6b07b3e50e0"
+      sha256: f509cd7828dbf2a8b129dffc7bea364f7ac49e61c64bf122791005d47166b074
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.64"
+    version: "0.2.66"
   tom_secrets_service:
     dependency: "direct dev"
     description:
       name: tom_secrets_service
-      sha256: f2bf9de87a63da05dbf887c04901620a80172899cef7e6bf1026b6a0e05de494
+      sha256: "33a148e1ffa263157e26f5817163e97d22b4b57bcd0cbf820ca7cda2fd278135"
       url: "https://pub.dev"
     source: hosted
-    version: "0.53.0"
+    version: "0.55.0"
   typed_data:
     dependency: transitive
     description:

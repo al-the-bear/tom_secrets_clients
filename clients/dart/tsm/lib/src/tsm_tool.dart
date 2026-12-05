@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.43';
+const String tsmVersion = '0.2.44';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -736,6 +736,34 @@ final ToolDefinition tsmTool = ToolDefinition(
       ],
     ),
     _command(
+      'server',
+      'A server paired before server mode moved into it: server make '
+          '<host> --vault NAME ... on a desktop that approves for it writes '
+          'its key file; server switch on the server puts it into server '
+          'mode, forgets the primary\'s keys and starts it again (both ask '
+          'for the master password).',
+      options: const [
+        OptionDefinition.multi(
+          name: 'vault',
+          description:
+              'With make: a vault of the primary\'s list the server '
+              'serves (repeatable).',
+          valueName: 'name',
+        ),
+        OptionDefinition.option(
+          name: 'service',
+          description:
+              'With switch: the service executable started again (default: '
+              'as tsm start finds it).',
+          valueName: 'path',
+        ),
+      ],
+      examples: const [
+        'tsm server make bigbeast --vault fleet',
+        'tsm server switch',
+      ],
+    ),
+    _command(
       'resolve',
       'Answer a store that waits for you: rolled back (an older file put '
           'back) or rewritten (its branch rewritten without a compaction). '
@@ -811,6 +839,7 @@ const Map<String, _Command> _commands = {
   'audit': tsmAudit,
   'settings': tsmSettings,
   'remote': tsmRemote,
+  'server': tsmServer,
   'resolve': tsmResolve,
   'compact': tsmCompact,
   'login': tsmLogin,

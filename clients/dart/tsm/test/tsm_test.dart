@@ -18,7 +18,11 @@ import 'package:test/test.dart';
 import 'package:tom_core_storage/settings.dart' show TomInMemorySecretStore;
 import 'package:tom_secrets_core/tom_secrets_core.dart'
     show
+        TomSecretsDeviceRecord,
+        TomSecretsDeviceRecords,
         TomSecretsPrimaryVaults,
+        TomSecretsRecordedHost,
+        TomSecretsTrust,
         TomSecretsServiceIdentityKey,
         TomSecretsSlotPublicKey,
         TomSecretsVaultKeys,
@@ -77,6 +81,59 @@ void main() {
     final status = await demo.tsm(['status'], keychain: keychain);
     expect(status.text, contains('server mode'));
     expect(status.text, contains('keyfile '));
+  });
+
+  test('tsm server make writes a paired device\'s key file and marks it a '
+      'server that held the primary; tsm server switch on a machine no '
+      'desktop made a server is refused (protocol.md 6.11)', () async {
+    // srv, a device paired before server mode, recorded in the primary.
+    final srv = TomSecretsTrust.create('srv');
+    final credentials = Credentials(ProtectedValue.fromString(primaryPassword));
+    final primary = await KdbxFormat().read(
+      File(demo.primaryPath).readAsBytesSync(),
+      credentials,
+    );
+    TomSecretsDeviceRecords(primary).put(
+      TomSecretsDeviceRecord(
+        device: 'srv',
+        paired: DateTime.utc(2026, 11),
+        outerKey: (await srv.slotKey()).publicKey.toBase64(),
+      ),
+    );
+    File(demo.primaryPath).writeAsBytesSync(await primary.save());
+    await running();
+    service.trust.hosts.add(
+      TomSecretsRecordedHost(
+        host: 'srv',
+        linkKey: (await srv.linkKey()).publicKey,
+        tokenKey: Uint8List(32),
+      ),
+    );
+    await service.writeTrust();
+
+    var r = await demo.tsm(['server', 'make', 'srv'], keychain: keychain);
+    expect(r.code, 2, reason: 'no --vault');
+    r = await demo.tsm([
+      'server',
+      'make',
+      'srv',
+      '--vault',
+      'team',
+    ], keychain: keychain);
+    expect(r.code, 0, reason: '$r');
+    expect(r.text, contains('srv is a server now, serving team'));
+    expect(r.text, contains('its key file: file:${demo.dir}/hosts/srv.tsmx'));
+    expect(r.text, contains('On srv: tsm server switch'));
+    expect(File('${demo.dir}/hosts/srv.tsmx').existsSync(), isTrue);
+    final record = TomSecretsDeviceRecords(service.primary!).byDevice('srv')!;
+    expect(record.serverMode, isTrue);
+    expect(record.heldPrimary, isNotNull);
+
+    // This machine is no server: the switch is refused, nothing changed.
+    r = await demo.tsm(['server', 'switch'], keychain: keychain);
+    expect(r.code, 5, reason: '$r');
+    expect(r.err, contains('make it one on a desktop first'));
+    expect(File(demo.bootstrapPath).readAsStringSync(), contains('primary:'));
   });
 
   test('status names a rolled-back store: an older file put back, the '

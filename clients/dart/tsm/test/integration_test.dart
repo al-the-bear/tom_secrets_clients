@@ -38,6 +38,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart'
         TomSecretsPairingCode,
         TomSecretsPairingPeerKeys,
         TomSecretsPairingVault,
+        TomSecretsDeviceRecords,
         TomSecretsHostKeys,
         TomSecretsSlotPublicKey,
         TomSecretsVaultKeys,
@@ -687,6 +688,112 @@ void main() {
     expect(status.text, contains('store    team  current'));
     expect(status.text, isNot(contains('store    primary')));
   }, testOn: 'mac-os || windows');
+
+  test('tsm server switch (protocol.md 6.11): a server paired before server '
+      'mode, made a server by its approver, switches itself, forgets the '
+      'primary\'s keys and is started and unlocked again without a '
+      'password, serving its key file\'s vault', () async {
+    final self = tomSecretsIdentityOf(tomSecretsProcessInfo(pid)!);
+    final adminExe = await _besideThisProcess(build, serviceExe, self.exe);
+    final adminBin = File(adminExe).parent.path;
+    final demo = await Demo.create();
+    File(demo.bootstrapPath).deleteSync();
+    final keychain = TomInMemorySecretStore();
+    Future<TsmRun> tsm(List<String> args) =>
+        demo.tsm(args, keychain: keychain, executableDirectory: adminBin);
+    addTearDown(() async {
+      await tsm(['stop']);
+      await _gone(demo);
+    });
+
+    // Paired the way a machine was paired before server mode: the primary.
+    final giver = TomSecretsTrust.create('mbp');
+    final giverApprover = await giver.approverKey();
+    final code = TomSecretsPairingCode.generate();
+    final window = await TomSecretsPairingWindow.open(
+      addresses: [InternetAddress.loopbackIPv4],
+      allowLoopback: true,
+      code: code,
+      device: 'mbp',
+      bundleFor: (_) async => TomSecretsPairingBundle(
+        vaults: [
+          TomSecretsPairingVault(
+            name: 'primary',
+            locator: 'file:${demo.primaryPath}',
+            primary: true,
+          ),
+        ],
+        giverKeys: TomSecretsPairingPeerKeys(
+          linkKey: (await giver.linkKey()).publicKey,
+          approverKey: giverApprover.publicKey,
+        ),
+      ),
+    );
+    var r = await tsm([
+      'pair',
+      '127.0.0.1:${window.port}',
+      code.text,
+      '--service',
+      adminExe,
+      '--device',
+      'srv',
+      '--device-key',
+      'keyfile',
+    ]);
+    expect(r.code, 0, reason: '$r');
+    final given = await window.result;
+    final containerKey = '${demo.dataDirectory}/device-settings.kdbx.key';
+    expect(File(containerKey).existsSync(), isTrue);
+
+    // Its approver makes it a server, as host.serverMode does: the record
+    // marked, the key file written with the team vault.
+    final credentials = Credentials(ProtectedValue.fromString(primaryPassword));
+    final primary = await KdbxFormat().read(
+      File(demo.primaryPath).readAsBytesSync(),
+      credentials,
+    );
+    final records = TomSecretsDeviceRecords(primary);
+    final record = records.byDevice('srv')!;
+    expect(record.outerKey, given.receiverKeys.slotKey);
+    records.put(
+      record.copy(serverMode: true, heldPrimary: DateTime.now().toUtc()),
+    );
+    File(demo.primaryPath).writeAsBytesSync(await primary.save());
+    final keyFile = 'file:${demo.dir}/${tomSecretsHostKeysPath('srv')}';
+    final sealed = await tomSecretsSealHostKeys(
+      TomSecretsHostKeys(host: 'srv').withVault(
+        TomSecretsVaultKeys(
+          name: 'team',
+          locator: 'file:${demo.teamPath}',
+          password: teamPassword,
+        ),
+      ),
+      writer: 'mbp',
+      signer: giverApprover,
+      serverSlot: TomSecretsSlotPublicKey.fromBase64(record.outerKey!),
+      written: DateTime.now().toUtc(),
+    );
+    File('${demo.dir}/${tomSecretsHostKeysPath('srv')}')
+      ..parent.createSync(recursive: true)
+      ..writeAsBytesSync(sealed.file);
+    expect((await tsm(['reload'])).code, 0);
+
+    r = await tsm(['server', 'switch', '--service', adminExe]);
+    expect(r.code, 0, reason: '$r');
+    expect(r.text, contains('switched to server mode: $keyFile\n'));
+    expect(r.text, contains('started\n'));
+    expect(r.text, contains('unlocked\n'));
+    expect(r.text, contains('keyfile  $keyFile  current  version 1'));
+    final bootstrap = File(demo.bootstrapPath).readAsStringSync();
+    expect(bootstrap, contains('host_keys: "$keyFile"'));
+    expect(bootstrap, isNot(contains('primary:')));
+    expect(bootstrap, isNot(contains('device_key:')));
+    expect(File(containerKey).existsSync(), isFalse);
+    final status = await tsm(['status']);
+    expect(status.text, contains('server mode'));
+    expect(status.text, contains('store    team  current'));
+    expect(status.text, isNot(contains('store    primary')));
+  }, testOn: 'mac-os');
 
   test('tsm pair through a GitHub relay (part-relay): the real service\'s '
       'pairing mode reaches the repository with this machine\'s own token '

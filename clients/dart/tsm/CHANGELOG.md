@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.44
+
+- `tsm server make <host> --vault NAME ...` (on a desktop that approves
+  for the server) and `tsm server switch` (on the server) move a server
+  paired before server mode into it (protocol.md 6.11): its key file
+  written and its grants moved there, then its device settings put under
+  its identity key, `bootstrap.yaml` naming the key file, the primary's
+  keys forgotten and the service started and unlocked again without a
+  password. Both ask for the master password.
+
 ## 0.2.43
 
 - `tsm pair --server` (protocol.md 9.8): the machine pairs as a server in

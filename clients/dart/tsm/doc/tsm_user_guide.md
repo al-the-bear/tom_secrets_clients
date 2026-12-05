@@ -1750,6 +1750,63 @@ A paired desktop that approves for this machine changes the same settings
 from its app (Pairing › Paired devices › "Settings…"), over the approval
 link.
 
+### `tsm server`
+
+Moves a server paired before server mode into it: it unlocks the primary
+like a desktop, and afterwards holds only its own vaults' keys, in its key
+file `hosts/<host>.tsmx` next to the primary (a server paired with
+[`tsm pair --server`](#tsm-pair) runs in server mode from the start).
+
+```text
+tsm server make <host> --vault <name> [--vault <name> ...]
+tsm server switch [--service <path>]
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--vault` | With `make`: a vault of the primary's list the server serves; once a vault. |
+| `--service` | With `switch`: the service executable started again (default: as [`tsm start`](#tsm-start) finds it). |
+
+`make` runs on a desktop that approves for the server (the same as the
+app's Pairing › the server › "Make it a server…"): the server's device
+record says it runs in server mode and held the primary, its grants move
+from the primary into its key file, and the key file is written with the
+vaults named. `switch` runs on the server: it checks that its key file
+opens, puts its device settings under its identity key, names the key
+file in `bootstrap.yaml` in place of the primary, forgets the primary's
+keys, stops the service and starts and unlocks it again in server mode,
+without a password. Both ask for the master password as
+[`tsm settings set`](#tsm-settings) does.
+
+```text
+$ tsm server make bigbeast --vault fleet
+Master password:
+bigbeast is a server now, serving fleet
+its key file: github:example-org/vaults/hosts/bigbeast.tsmx
+On bigbeast: tsm server switch
+bigbeast held the primary's keys: rotate them once it switched (manager app: Keys, the primary vault).
+
+$ tsm server switch
+Master password:
+switched to server mode: github:example-org/vaults/hosts/bigbeast.tsmx
+started
+unlocked
+```
+
+The server held the primary's keys until then: rotate them after the last
+server moved (the app's Pairing screen offers it on the server's line).
+On Linux install the service for the system first (`sudo tsm install
+--system`).
+
+Errors: `not_found` (exit 6, reason `device` or `vault`) for no such
+paired device or a vault the primary does not list; `conflict` (exit 11)
+for a server in server mode already; `denied` (exit 5) with reason
+`not_approver` (this desktop does not approve for it), `bad_password`, or
+reason `server_mode` on `switch` when no desktop made it a server yet
+(`not_server`), its key file does not open (`host_keys`) or the identity
+key is a plain file (`identity_store`); `unavailable` (exit 11) with
+reason `no_slot_key` for a device without its device key.
+
 ### `tsm resolve`
 
 Answers a vault that waits for you, on a machine without the manager app:

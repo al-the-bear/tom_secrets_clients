@@ -2064,6 +2064,71 @@ Future<int> tsmRemote(TsmContext c, TsmArgs a) async {
   }
 }
 
+/// `tsm server make <host> --vault NAME ...` and `tsm server switch`: a
+/// server paired before server mode moved into it (protocol.md 6.11).
+/// `make`, on a desktop that approves for the server, makes the paired
+/// device a server: its record says so, its grants move into its key file,
+/// which is written with the vaults named. `switch`, on the server, puts
+/// its device settings under the identity key, names the key file in
+/// `bootstrap.yaml` in place of the primary, forgets the primary's keys
+/// and stops the service, which is then started again and unlocked in
+/// server mode, without a password. Both ask for the master password as
+/// `tsm settings set` does.
+Future<int> tsmServer(TsmContext c, TsmArgs a) async {
+  final action = a.positionalAt(0, 'make or switch');
+  switch (action) {
+    case 'make':
+      final host = a.positionalAt(1, 'the server (its device name)');
+      final vaults = a.all('vault');
+      if (vaults.isEmpty) {
+        throw TsmFailure.usage('server make takes --vault NAME, once a vault');
+      }
+      return _withAdmin(c, (admin) async {
+        final fields = {'host': host, 'vaults': vaults};
+        final answer = admin.claimed
+            ? await admin.request('host.serverMode', fields)
+            : await admin.requestSealed(
+                'host.serverMode',
+                fields: fields,
+                sealed: {'password': utf8.encode(await c.password())},
+              );
+        c.io.outln('$host is a server now, serving ${vaults.join(', ')}');
+        c.io.outln('its key file: ${answer['hostKeys']}');
+        c.io.outln('On $host: tsm server switch');
+        c.io.outln(
+          '$host held the primary\'s keys: rotate them once it switched '
+          '(manager app: Keys, the primary vault).',
+        );
+        return TsmExit.ok;
+      });
+    case 'switch':
+      final start = (await c.runtime.readInfo())?['start'];
+      final code = await _withAdmin(c, (admin) async {
+        final answer = admin.claimed
+            ? await admin.request('server.switch')
+            : await admin.requestSealed(
+                'server.switch',
+                fields: const {},
+                sealed: {'password': utf8.encode(await c.password())},
+              );
+        c.io.outln('switched to server mode: ${answer['hostKeys']}');
+        final until = DateTime.now().add(tsmStopWait);
+        while ((await c.runtime.readInfo()) != null &&
+            DateTime.now().isBefore(until)) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+        return TsmExit.ok;
+      });
+      if (code != TsmExit.ok) return code;
+      if (start is int) await c.forgetAdminKey(start);
+      // Started again, it reads bootstrap.yaml in server mode and unlocks
+      // without a password.
+      return tsmStart(c, TsmArgs(options: {...a.options, 'unlock': true}));
+    default:
+      throw TsmFailure.usage('server takes make or switch, not "$action"');
+  }
+}
+
 /// `tsm resolve <store> --keep | --take-remote`: answers a store that waits
 /// for the user (protocol.md 6.4, 6.8) on a machine without the manager
 /// app. Rolled back (an older file put back): `--keep` writes this
