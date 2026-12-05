@@ -374,7 +374,8 @@ read is `internal`.
 | `entry` | `TomSecretEntry` | The entry it was read from |
 | `bound` | `Map<String, String>` | The bindings the winning entry carries |
 | `version` | `TomSecretVersion` | The entry's version |
-| `expires` | `DateTime?` | The entry's expiry, when it has one |
+| `expires` | `DateTime?` | The entry's expiry, when it has one; a derived credential's own expiry |
+| `derived` | `String?` | `aws` or `github` for a credential derived from a source entry (protocol.md 5.2), null for a stored value |
 | `clientToken` | `String?` | The client token the service granted; the caller's to keep |
 | `isDisposed` | `bool` | Whether `dispose` was called |
 | `text` | `String` | The value as text; a binary value is refused with a `StateError` |

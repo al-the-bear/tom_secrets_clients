@@ -234,11 +234,27 @@ void main() {
       expect(value.bound, {'env': 'prod'});
       expect(value.version.revision, 'b1946ac9');
       expect(value.expires, DateTime.utc(2027));
+      expect(value.derived, isNull);
       expect(service.received.last, {
         'op': 'get',
         'ref': '[env:prod]db.main',
         'id': 1,
       });
+    });
+
+    test('a derived credential names its kind and expiry', () async {
+      await startWith(
+        (c, r) => c.send(
+          fakeValue(
+            r['id']! as int,
+            'ghs_demo',
+            extra: {'expires': '2026-12-05T13:00:00Z', 'derived': 'github'},
+          ),
+        ),
+      );
+      final value = await client.get('ci.app');
+      expect(value.derived, 'github');
+      expect(value.expires, DateTime.utc(2026, 12, 5, 13));
     });
 
     test('the value never prints, and dispose overwrites it', () async {

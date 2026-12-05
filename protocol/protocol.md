@@ -471,12 +471,45 @@ The answer is `value`:
 | `entry` | `{store, uuid, source, fetchedAt}`: the entry's store and UUID; `source` is `github` when the store was fetched from GitHub in this refresh cycle, `file` when it is a `file:` vault read from the local disk in this cycle, and `cache` when the service serves the copy of a GitHub store it holds (in memory since the last fetch, or from its offline cache) because the store cannot be fetched now; `fetchedAt` the last successful fetch or read |
 | `bound` | the bindings the winning entry carries, `{dimension: value}` |
 | `version` | `{modified, revision}`: the entry's last modification time and the store file revision it was read from; a client caching the value compares it to see a change |
-| `expires` | the entry's expiry time, when it has one |
+| `expires` | the entry's expiry time, when it has one; a derived credential's own expiry |
+| `derived` | `aws` or `github` when the value is a credential derived from a source entry (below) |
 | `clientToken` | the client token, when one was asked for and granted |
 
 or an `error` (section 10). The service serves the copy it holds (in
 memory, or its offline cache when the device keeps one) without an age
 limit; a client that needs the latest value checks `entry.source` itself.
+
+**Derived credentials.** An entry marked as a **source** is never served
+to a program: every `get`, `getMany` or `getFile` of it that the grants
+allow is answered with a short-lived credential derived from it, `derived`
+naming what it is and `expires` when it stops working (decision 78). An
+entry is a source when it has the field `tsm.derive` (`aws` or `github`)
+or any field `tsm.derive.aws.*` or `tsm.derive.github.*`.
+
+| Source | Its fields | The answer |
+| --- | --- | --- |
+| `aws` | UserName (the access key id), Password (the secret); `tsm.derive.aws.roleArn` (optional: without it `GetSessionToken`), `tsm.derive.aws.externalId`, `tsm.derive.aws.durationSeconds` (900–43200, default 3600), `tsm.derive.aws.region` (default the global endpoint) | STS `AssumeRole` or `GetSessionToken`, signed with SigV4 by the service, session name `tsm-<host>-<program>`: the JSON AWS's `credential_process` prints, `{"Version":1,"AccessKeyId","SecretAccessKey","SessionToken","Expiration"}` |
+| `github` | `tsm.derive.github.appId`, `tsm.derive.github.installationId`, the App's private key as the attachment `github-app.pem`; `tsm.derive.github.repositories` (names, comma-separated) and `tsm.derive.github.permissions` (`name:level`, comma-separated) to narrow the token | an installation access token (one hour), asked for with a JWT the service signs (RS256) |
+
+- A login entry whose field `tsm.derive.source` names a source in the
+  same vault answers its Password with the source's credential; its other
+  fields are served as stored. A source in another vault is not followed.
+- `getFile` of a source sends the credential as `aws-credentials.json` or
+  `github-token`.
+- The service keeps a credential per program and source until 5 minutes
+  before it expires, in memory only; the lock forgets them.
+- When STS or GitHub cannot be reached or refuses, or the source's fields
+  do not make a source, the answer is `unavailable` with reason `derive`:
+  never the source.
+- On a device of a development security profile (6.12) that allows
+  `serveDerivationSource`, a development vault's source entry whose field
+  `tsm.derive.serveSource` is `allowed` is served as stored when the
+  request names a field; without a field it is derived too.
+- Each derivation is audited (outcome `derived`, `derived` naming the
+  kind, the expiry and whether it came from the cache; `unavailable:derive`
+  when it failed); the credential itself never.
+- Revoking a grant or a device stops new derivations at once; a credential
+  already handed out works until it expires.
 
 ### 5.3 `getMany` and `values`
 
@@ -2734,7 +2767,7 @@ waited). None of them is a message: no one sends them.
 | `not_found` | no candidate, or the winning entry lacks the field; for admin requests no store of that name | `dimensions` (the request's values), `entry` (`{store, path, uuid}`, when the field is missing), `field`; **[C]** `reason` `no_recipients` (a `vault.recipients` of a vault without a recipients file, 6.4), `inbox` (an `inbox.read` of a package that is gone, 6.4); `file` (a `vault.add` with no vault file there, 6.4); `store` (a `settings.set` naming a store the primary does not list, 6.3); **[B]** `no_github_app` (a `github.signIn` with no App named, 6.3) |
 | `ambiguous` | several candidates rank equal | `candidates`: `[{store, path, uuid}]`, never values |
 | `needs_unlock` | the store holding the answer could not be reopened since its key changed; **[C]** a `save` of a store served from its copy under the old key | `store`; **[C]** `reason` `key_changed` (6.4) |
-| `unavailable` | the store holding the answer could not be fetched and has no offline copy; for `propose`, no app is attached; for an admin request, something it needs is not there (6.3) | `store`, `reason` (`no_cache`, `no_app`; **[C]** `no_vault`, `offline` (a `passkeyCreate`, 5.8), `key` (a `passkeyGet` whose key cannot sign), `link` (no session to a paired host), `no_keychain`, `keychain`, `relay` with `relay`, 6.3; `remote_admin_off`, a `remote.pair` while nothing listens, 6.9; `server_mode`, a request a service in server mode does not answer, `identity_store` and `host_keys`, an unlock in server mode it cannot make, 6.11) |
+| `unavailable` | the store holding the answer could not be fetched and has no offline copy; for `propose`, no app is attached; for an admin request, something it needs is not there (6.3) | `store`, `reason` (`no_cache`, `no_app`; **[C]** `no_vault`, `offline` (a `passkeyCreate`, 5.8), `key` (a `passkeyGet` whose key cannot sign), `link` (no session to a paired host), `no_keychain`, `keychain`, `relay` with `relay`, 6.3; `remote_admin_off`, a `remote.pair` while nothing listens, 6.9; `server_mode`, a request a service in server mode does not answer, `identity_store` and `host_keys`, an unlock in server mode it cannot make, 6.11); `derive` (a derived credential that could not be made, 5.2) |
 | `offline` | admin only: a `reload` whose fetch failed for a network reason, a `save` that cannot be taken while offline (6.4), or an `unlock` whose primary cannot be fetched while the device keeps no copy of it | `stores`; `reason` `no_copy` (the `unlock`), **[C]** `recipients` (as for `token_expired`) |
 | `token_expired` | admin only: as `offline`, because GitHub answered 401 or 403 or the token is past its expiry | `stores`; `reason` `no_copy` (the `unlock`), **[C]** `recipients` (a `vault.create` whose recipients file was not written, the vault created) |
 | `malformed` | a frame, a reference, a binding or a request cannot be read | `reason` (section 4.6, 4.7, or `duplicate_id`, `frame`, `unsealed` (a claim in the clear, 6.2), `pin` (a quick-unlock PIN of fewer than 6 characters, or one that is not UTF-8, 6.4); **[B]** `url`, `propose` (5.5); **[C]** `client_data`, `credentials`, `passkey` (5.8); for admin requests the member that cannot be read, e.g. `password`, `stores`, `repository`, `retentionDays`, and `bytes` for a `save` whose file is no base64 or does not open with the store's keys, 6.4, or the request's own name where its members do not fit (`add`, `remove`, `bundle`, `history`, `move`, `create`, `inbox`, `pair`, `settings`, `device_change`); **[C]** `relay` for a `relay.*` request without a store or a path below `relay/`, or a file over 1 MiB) |
@@ -3402,3 +3435,14 @@ part-service) leaves these open; this document fixes them:
     Setting a development profile takes the master password typed again,
     as the change that relaxes checks; going back to `production` takes
     nothing, as it only tightens.
+78. A long-lived cloud key or GitHub App key is kept as a source the
+    service derives short-lived credentials from, so a program never holds
+    the key itself and what leaks from it expires by itself. The service,
+    not the program, signs with the source (SigV4, RS256); the credential
+    is kept per program until 5 minutes before its expiry, so a program
+    calling often does not ask STS or GitHub each time. A failure is
+    `unavailable` with reason `derive` and never falls back to the source.
+    A login reaches a source only in its own vault, so a writer of one
+    vault cannot draw on another's keys. Only a development vault on a
+    development profile may serve a source directly, and only when the
+    entry and a named field ask for it.

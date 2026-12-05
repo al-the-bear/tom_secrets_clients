@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.50
+
+- Derived credentials (protocol.md 5.2): `TomSecretValue.derived` names a
+  credential derived from a source entry (`aws`, `github`), whose
+  `expires` is the credential's own.
+
 ## 0.2.49
 
 - The device settings `security.<feature>` (protocol.md 6.12), one per

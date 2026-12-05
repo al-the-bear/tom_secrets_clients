@@ -193,7 +193,8 @@ VALUE_FIELDS = dict(
            'additionalProperties': STR},
     version={'type': 'object', 'required': ['modified', 'revision'],
              'properties': {'modified': ref('timestamp'), 'revision': STR}},
-    expires=ref('timestamp'), clientToken=ref('base64_32'))
+    expires=ref('timestamp'), derived={'enum': ['aws', 'github']},
+    clientToken=ref('base64_32'))
 VALUE_REQUIRED = ['value', 'encoding', 'entry', 'bound', 'version']
 message('value', 'client', 's2c', 'A', 'The answer to get: the value and where it came from.',
         ['id', *VALUE_REQUIRED], id=ref('id'), **VALUE_FIELDS)

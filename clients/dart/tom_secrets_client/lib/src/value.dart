@@ -96,6 +96,7 @@ final class TomSecretValue {
     required this.bound,
     required this.version,
     this.expires,
+    this.derived,
     this.clientToken,
   }) : _bytes = bytes;
 
@@ -133,6 +134,7 @@ final class TomSecretValue {
         expires: m['expires'] is String
             ? DateTime.parse(m['expires']! as String)
             : null,
+        derived: m['derived'] as String?,
         clientToken: m['clientToken'] as String?,
       );
     } on Object catch (e) {
@@ -161,8 +163,15 @@ final class TomSecretValue {
   /// The entry's version.
   final TomSecretVersion version;
 
-  /// The entry's expiry, when it has one.
+  /// The entry's expiry, when it has one; a derived credential's own
+  /// expiry ([derived]).
   final DateTime? expires;
+
+  /// What a derived credential is (protocol.md 5.2): `aws` (the
+  /// `credential_process` JSON of temporary keys) or `github` (an App
+  /// installation token), when the entry is a derivation source and the
+  /// value was derived from it; null for a stored value.
+  final String? derived;
 
   /// The client token the service granted, when one was asked for: the
   /// caller's to keep (7.4); the library never stores it.

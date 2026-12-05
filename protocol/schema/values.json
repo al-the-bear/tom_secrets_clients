@@ -93,6 +93,12 @@
               "expires": {
                 "$ref": "common.json#/$defs/timestamp"
               },
+              "derived": {
+                "enum": [
+                  "aws",
+                  "github"
+                ]
+              },
               "clientToken": {
                 "$ref": "common.json#/$defs/base64_32"
               }
