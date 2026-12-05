@@ -531,7 +531,13 @@ final class Installation {
       }
       if (r.code != 0) body.writeln('[exit code ${r.code}]');
     }
-    return normalize(body.toString().trimRight(), paths, DateTime.now());
+    // The dates tsm prints are UTC dates: today is UTC's too, or the shift
+    // is a day off between local and UTC midnight.
+    return normalize(
+      body.toString().trimRight(),
+      paths,
+      DateTime.now().toUtc(),
+    );
   }
 }
 
