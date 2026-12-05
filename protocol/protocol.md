@@ -1032,13 +1032,15 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | **[B]** `github.app.configure {id, clientId}` | `ok`, or `error` `malformed` (reason `clientId`), `denied` (reason `wrong_executable`), `locked` | write the client id of the user's GitHub App into the primary's metadata (`tsm.github-app-client-id`; `""` removes it); every device learns it with the primary; accepted only from the manager app's executable |
 | **[B]** `github.signIn {id, clientId?}` | `deviceCode {id, userCode, verificationUri, expiresIn, interval}`, or `error` `not_found` (reason `no_github_app`: no App named), `unsupported` (reason `no_keychain`), `denied` (reason: GitHub's refusal), `offline` | "Sign in with GitHub" (DP-6, DP-83): the service starts the device flow with the App the primary names (`clientId` only while the primary is unread) and answers the code the user enters at `verificationUri`; it then polls GitHub and sends the event `github_sign_in`. On success it keeps the access and the refresh token in the device keychain (`tsm.github-app.session`) and uses them for every `github:` vault, the pasted tokens no more. The service is the tokens' single owner: it renews both before the access token's 8 hours run out and once at GitHub's first 401 (at most once a minute), writing them back before using them; a refresh token GitHub refuses leaves `sign_in_again`. A device-flow token needs no client secret, and no App private key exists |
 | **[B]** `github.signOut {id}` | `ok` | the device's App tokens leave the keychain (a running device flow ends); the pasted tokens are used again. GitHub keeps the App's authorization: revoking it there signs every device out |
-| `pair.list {id}` | `pairedDevices {id, devices[{device, platform?, paired, pairedBy?, keyIds, approverKeyId?, approverKeySince?, linkKeySince?, revoked?, githubAuth?, githubTokenExpires?, serviceKey?, outerKey?, approverKey?, revocation?, addresses?, addressesSeen?, labels?}]}` | the device records of the primary (`addresses` the device's own, written by it at every sync, `labels` the user's, `device.label`; **[B]** `githubAuth`: how the device reaches GitHub, `app` signed in with the GitHub App or `token` a pasted token, and `githubTokenExpires` when that token expires, written by the device's own service; `serviceKey`: the public identity key of the device's secrets service, 6.1, base64; **[C]** `outerKey`, its slot public key (6.6), `approverKey`, its approver public key, and `revocation`, the approved device change that revoked it, 9.4); answered to the manager app and to `tsm` |
+| `pair.list {id}` | `pairedDevices {id, devices[{device, platform?, paired, pairedBy?, keyIds, approverKeyId?, approverKeySince?, linkKeySince?, revoked?, githubAuth?, githubTokenExpires?, serviceKey?, outerKey?, approverKey?, revocation?, addresses?, addressesSeen?, labels?, serverMode?, heldPrimary?}]}` | the device records of the primary (`serverMode` a server in server mode, 6.11, `heldPrimary` when it was moved into it while it held the primary's keys, until the primary is re-keyed; `addresses` the device's own, written by it at every sync, `labels` the user's, `device.label`; **[B]** `githubAuth`: how the device reaches GitHub, `app` signed in with the GitHub App or `token` a pasted token, and `githubTokenExpires` when that token expires, written by the device's own service; `serviceKey`: the public identity key of the device's secrets service, 6.1, base64; **[C]** `outerKey`, its slot public key (6.6), `approverKey`, its approver public key, and `revocation`, the approved device change that revoked it, 9.4); answered to the manager app and to `tsm` |
 | `subscribe {id}` | `ok`, then events (6.5) | start the event stream on this connection |
 | `approve {id, approvalId, decision, secret, folder?, pin?, clientToken?, sshHost?, withParent?, pick?}` | `ok` | answer a prompt (7.2); **[B]** `pick` the `entryId` picked at a helper's pick prompt (5.5); `clientToken` is the token the app made for an `always` of a request with `wantClientToken` (7.4); **[B]** `sshHost` limits a lasting ssh-agent grant to the request's destination host, `withParent` names the client with its parent (`exe-from`, 7.3); a confirmation (`confirmOnly`, 7.6) takes only `once` or `never` (else `malformed`) and writes nothing |
 | `approval.redeem {id, token}` | `ok` | `tsm approve <token>`: redeem a one-time approval token (7.5) |
 | `approval.issue {id, host, code, decision, secret, pin?}` | `approvalToken {id, token, written?}` | have this device make the token for a code shown on `host` (7.5, 9.6); for a decision other than `once` its app also writes the signed grant; for a server in server mode the service writes it into the server's key file (6.10), `written` saying whether it found the request published with that code |
 | `host.keys.get {id, host}` | `hostKeys {id, host, exists, version?, writer?, written?, vaults?[{name, locator}], approvers?[], grants?, available[{name, locator}]}`, or `error` `not_found` (reason `not_server`), `denied` (reason `host_keys`) | a server's key file as this approver reads it (6.10), without a secret; `available` the vaults of the primary's list it may be given |
 | `host.keys.set {id, host, vaults[]}` | `ok {id, version}`, or `error` `not_found` (reason `not_server`, `vault`), `denied` (reason `not_approver`, `host_keys`, `wrong_executable`), `unavailable` (reason `no_slot_key`) | the manager app only: the server serves exactly `vaults` of the primary's list from now on, written into its key file with their keys and the shared configuration (6.10) |
+| `host.serverMode {id, host, vaults[], password?}` | `ok {id, hostKeys, version}`, or `error` `not_found` (reason `device`, `vault`), `conflict` (reason `server_mode`), `denied` (reason `not_approver`, `password_needed`, `bad_password`, `host_keys`), `unavailable` (reason `no_slot_key`) | a paired device that holds the primary becomes a server in server mode (6.11): its record says so and that it held the primary (`heldPrimary`), its grants, revocations and approval records move from `tsm.grants/<host>` into its key file, written with `vaults`; `hostKeys` the key file's locator. The manager app, or `tsm` with `password` sealed under the bundle key (6.4) |
+| `server.switch {id, password?}` | `ok {id, hostKeys}`, then the service stops; or `error` `denied` (reason `server_mode` with `serverMode` `primary_mode`, `not_server`, `bootstrap`, `host_keys`, `identity_store`; reason `password_needed`, `bad_password`) | on a server that unlocked the primary and that an approver made a server: switch to server mode (6.11). The manager app, or `tsm` with `password` sealed under the bundle key (6.4) |
 | `grants.list {id, host?, filter?}` | `grantList {id, grants[]}`, or `error` `malformed` (reason `filter`) | the allow list of one host, or of every host, the grants `filter` selects (7.3, Grant maintenance); each grant with `kind` and, for this host's pinned grants used before, `pinHolds` |
 | `grants.add {id, grant{host, subject, secret, decision, pin?}}` | `ok` | add a grant, for another host a pre-approval; the service fills in `id`, `created` and `approver` and signs it |
 | `grants.revoke {id, host, grantId}` | `ok` | revoke a grant of any host |
@@ -1803,6 +1805,33 @@ signed by the server and sent to its approvers over the approval link
 (`held`, 9.7) until the key file brings it; a grant it used that ends
 within 30 days is sent for renewal (`renew`) at each last-use flush. The
 service writes nothing of its own.
+
+**Moving into server mode.** A server paired before server mode unlocks
+the primary. It is moved in two steps:
+
+1. An approver sends `host.serverMode {host, vaults}`: the device's record
+   gets `serverMode` and `heldPrimary` (now), its signed grants,
+   revocations and approval records are copied from the primary's
+   `tsm.grants/<host>` into its key file, which is written with the vaults
+   named, and then removed from the primary. Refused for a revoked device,
+   one in server mode already, one without a slot key and a host this
+   device does not approve for; nothing is changed then.
+2. The server sends itself `server.switch`, with the master password from
+   `tsm`. Its record must say `serverMode` and its key file must open with
+   its slot key against the approvers it recorded; the bootstrap file must
+   exist. It then writes its device settings container again under the
+   derived key of step 1 of the unlock, into a new file that replaces it;
+   writes `bootstrap.yaml` with `host_keys:` in place of `primary:` and
+   without `device_key:`; deletes the container's old key (its keychain
+   item, the key file beside the container, the primary's entry
+   `@host:<host>/.tom-secrets/device`), the primary's key file and
+   repository key and their next keys and the slot key's copy in the
+   keychain; locks completely, answers and stops. Started again it unlocks
+   in server mode.
+
+A re-keyed save of the primary (6.4) clears every `heldPrimary` set
+before it: the approver's app offers the rotation of the primary's keys
+until then.
 
 ## 7. Approvals and grants
 
@@ -3279,3 +3308,13 @@ part-service) leaves these open; this document fixes them:
     approver finds the request in the waiting file the server published;
     without it the token answers that one request, as it would for any
     host.
+76. A server paired before server mode is moved by an approver and then by
+    itself, never in one step from either side: only an approver may say
+    which vaults a server holds and move its grants (the server would
+    choose its own), and only the server can re-key its device settings
+    and forget the keys in its keychain. The switch refuses until its key
+    file opens, so a server never ends between the two modes with neither
+    the primary nor its vaults, and the container is replaced only by a
+    complete new file. The primary's keys are not rotated by the move: a
+    rotation needs the user, and one rotation after the last server moved
+    covers them all, so the record keeps the mark and the app offers it.
