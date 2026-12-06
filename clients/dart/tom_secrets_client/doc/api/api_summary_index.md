@@ -179,10 +179,10 @@ manager app, `tsm` and the service.
 ## Alphabetical Type Index
 
 | Type | Module | Link |
+| --- | --- | --- |
 | `TomSecretsIntegration` | Admin | [→](api_summary_admin.md#tomsecretsintegration) |
 | `TomSecretsIntegrations` | Admin | [→](api_summary_admin.md#tomsecretsintegrations) |
 | `TomSecretsIntegrationState` | Admin | [→](api_summary_admin.md#tomsecretsintegrationstate) |
-| --- | --- | --- |
 | `TomSecretBinding` | Client | [→](api_summary_client.md#tomsecretbinding) |
 | `TomSecretEncoding` | Client | [→](api_summary_client.md#tomsecretencoding) |
 | `TomSecretEntry` | Client | [→](api_summary_client.md#tomsecretentry) |
@@ -235,9 +235,9 @@ manager app, `tsm` and the service.
 ## Alphabetical Function Index
 
 | Function | Module | Link |
+| --- | --- | --- |
 | `tomSecretsBlockOf` | Admin | [→](api_summary_admin.md#functions) |
 | `tomSecretsWithBlock` | Admin | [→](api_summary_admin.md#functions) |
-| --- | --- | --- |
 | `currentUid` | Client | [→](api_summary_client.md#functions) |
 | `discoverTomSecrets` | Client | [→](api_summary_client.md#functions) |
 | `readTomSecretsPortFile` | Client | [→](api_summary_client.md#functions) |
@@ -265,6 +265,7 @@ manager app, `tsm` and the service.
 ## Alphabetical Constant Index
 
 | Constant | Module | Link |
+| --- | --- | --- |
 | `tomSecretsBlockBegin` | Admin | [→](api_summary_admin.md#constants) |
 | `tomSecretsBlockEnd` | Admin | [→](api_summary_admin.md#constants) |
 | `tomSecretsBundleInfo` | Admin | [→](api_summary_admin.md#constants) |
@@ -272,7 +273,6 @@ manager app, `tsm` and the service.
 | `tomSecretsCompositeKeyBytes` | Admin | [→](api_summary_admin.md#constants) |
 | `tomSecretsDockerHelperName` | Admin | [→](api_summary_admin.md#constants) |
 | `tomSecretsGitHelperName` | Admin | [→](api_summary_admin.md#constants) |
-| --- | --- | --- |
 | `tomSecretsAdminKeyIndexHandle` | Admin | [→](api_summary_admin.md#constants) |
 | `tomSecretsAdminLabel` | Admin | [→](api_summary_admin.md#constants) |
 | `tomSecretsAppExecutable` | Admin | [→](api_summary_admin.md#constants) |
