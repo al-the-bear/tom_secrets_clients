@@ -26,6 +26,7 @@ import 'tsm_tool.dart' show tsmVersion;
 import 'tsm_context.dart';
 import 'tsm_io.dart' show tsmFromSource;
 import 'approval_watch.dart';
+import 'usage_alerts.dart';
 
 /// The options and positional arguments a command was given.
 final class TsmArgs {
@@ -1441,6 +1442,12 @@ Future<int> tsmKeys(TsmContext c, TsmArgs a) => _withAdmin(c, (admin) async {
   }
   return TsmExit.ok;
 });
+
+/// `tsm alerts [--watch] [--expected ID | --revoke ID] [--all] [--json]`:
+/// the alerts on unusual use this device computes from its hosts' shipped
+/// audit (protocol.md 7.8), where command-line approvals are on.
+Future<int> tsmAlerts(TsmContext c, TsmArgs a) =>
+    _withAdmin(c, (admin) => tsmAlertsOn(c, admin, a));
 
 /// `tsm approvals [--json]`: the requests waiting on this host with their
 /// approval codes; tsm cannot answer them (DP-19).

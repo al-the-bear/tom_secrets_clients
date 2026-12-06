@@ -358,6 +358,31 @@ void main() {
     r = await tsm(['settings', 'set', 'servedStores=primary,nowhere']);
     expect(r.code, 6, reason: '$r');
     expect(r.err, contains('reason store'));
+
+    // The unusual-use alerts (protocol.md 7.8): a looser threshold refused
+    // here, stricter ones kept by the service; `tsm alerts` only where
+    // command-line approvals are on.
+    r = await tsm(['settings', 'set', 'security.alerts.refusals=6']);
+    expect(r.code, 2, reason: '$r');
+    expect(r.err, contains('1..5'));
+    r = await tsm([
+      'settings',
+      'set',
+      'security.alerts.refusals=3',
+      'security.alerts.firstUse=true',
+    ]);
+    expect(r.code, 0, reason: '$r');
+    expect(
+      (await tsm(['settings', 'get', 'security.alerts.refusals'])).text,
+      '3\n',
+    );
+    expect(
+      (await tsm(['settings', 'get', 'security.alerts.firstUse'])).text,
+      'true\n',
+    );
+    r = await tsm(['alerts']);
+    expect(r.code, isNot(0), reason: '$r');
+    expect(r.err, contains('command-line approvals'));
   });
 
   test('tsm resolve against the real service: a rolled-back store answered '

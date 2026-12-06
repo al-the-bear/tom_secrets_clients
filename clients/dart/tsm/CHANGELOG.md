@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.49
+
+- `tsm alerts [--watch] [--expected ID | --revoke ID] [--all] [--json]`:
+  the alerts on unusual use this device computes from the audit its
+  paired hosts ship (protocol.md 7.8; a secret served to a program for
+  the first time, unusual volume, repeated refusals), the same as the
+  app's Clients › Alerts and with the same state file; answered with
+  `N expected` / `N revoke` in the watch; only where command-line
+  approvals are on. `tsm settings` takes `security.alerts.*`, each only
+  stricter than its default (`tom_secrets_client` 0.2.51).
+
 ## 0.2.48
 
 - `tsm devices compromised <device> [--no-rotate] [--no-mark] [--report

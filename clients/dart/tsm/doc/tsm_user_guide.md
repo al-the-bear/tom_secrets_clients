@@ -1199,6 +1199,57 @@ It prints nothing when no request falls in the period. The approval flow
 is described in
 [the protocol, section 7](../../../../protocol/protocol.md#7-approvals-and-grants).
 
+### `tsm alerts`
+
+The alerts on unusual use, as the manager app's Clients › Alerts shows
+them: computed on this device from the audit its paired hosts ship to it,
+never on the host, so a host taken over cannot hide them without its
+audit falling behind. Only on a trusted device where command-line
+approvals are on (else exit 5).
+
+- **First use**: a host served a secret to a program (path and hash, or
+  interpreter and script) that never received it under that grant, with
+  no person answering a prompt; the first uses of one host within a
+  minute are one alert.
+- **Volume**: a program read more than 20 distinct secrets in 10
+  minutes, or in an hour more than 3 times its own 7-day hourly median
+  (at least 10).
+- **Refusals**: a program was refused 5 times in 10 minutes.
+
+On a host of a development profile, the secrets of a development vault
+raise no first-use alert and have 5 times the volume limits. The settings
+`security.alerts.*` ([`tsm settings`](#tsm-settings)) make them stricter.
+
+```text
+tsm alerts [--all] [--json]
+tsm alerts --watch [--interval 30s] [--json]
+tsm alerts --expected <alert id> | --revoke <alert id>
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--all` | Also the alerts already answered. |
+| `--watch` | Poll every `--interval` (30 s by default, 5 s to 5 min), print each new alert numbered, and take answers typed as `N expected` or `N revoke`; `q` or end of input stops. |
+| `--expected` | "Expected": the program's first use of that secret is not alerted again, and its volume (or refusal) limit rises to the peak of that burst for 7 days. |
+| `--revoke` | Revoke the grants behind the alert (`grants.revokeMany`). |
+| `--json` | One JSON object per alert (`id`, `kind`, `host`, `time`, `message`, `grants`, `items`, `decision`). |
+
+```text
+$ tsm alerts --watch
+watching the alerts every 30s; answer with N expected or N revoke, q to quit
+[1] 2026-12-06 10:00  bigbeast served `fleet/Db/main` to `/usr/bin/python3 /srv/deploy.py` for the first time (store grant).
+      bigbeast:firstUse:4711, records 4711
+1 expected
+[1] expected
+```
+
+A host that was compromised is answered with
+[`tsm devices compromised`](#tsm-devices). The first call on a device
+begins to watch: what its hosts recorded before is learnt from, never
+alerted. What was told and answered is kept in `alerts.json` beside the
+pins (shared with the app; it names alert ids, never a program or a
+secret).
+
 ## Pairing a headless host
 
 A machine that has no vaults yet is set up by **pairing** with a machine
@@ -1822,7 +1873,7 @@ Master password:
 settings written
 at the next unlock: servedStores
 $ tsm settings set refreshMinute=10
-tsm: no setting "refreshMinute"; the settings are: serviceLock.mode, serviceLock.idleSeconds, serviceLock.maxUnlockedSeconds, serviceLock.lockOnSleep, appLock.mode, appLock.idleSeconds, appLock.maxUnlockedSeconds, appLock.lockOnSleep, defaultEnvironment, servedStores, servePrimary, refreshMinutes, offlineCache, keyExpiryWarningDays, otherKeyWarningDays, approvalTimeoutSeconds, codeTimeoutSeconds, approvalLink, remoteAdmin, keyPairAgeMonths, primaryKeyAgeMonths, vaultKeyAgeMonths, memberKeyAgeMonths, allowedInjectionVariables, browserDevelopmentExtension, security.injectionVariables, security.folderPin, security.pins, security.tsmRunCommand, security.prompts, security.folderDecision, security.serveDerivationSource, security.quieterAlerts, security.ageReminders, security.auditShipDevelopment
+tsm: no setting "refreshMinute"; the settings are: serviceLock.mode, serviceLock.idleSeconds, serviceLock.maxUnlockedSeconds, serviceLock.lockOnSleep, appLock.mode, appLock.idleSeconds, appLock.maxUnlockedSeconds, appLock.lockOnSleep, defaultEnvironment, servedStores, servePrimary, refreshMinutes, offlineCache, keyExpiryWarningDays, otherKeyWarningDays, approvalTimeoutSeconds, codeTimeoutSeconds, approvalLink, remoteAdmin, keyPairAgeMonths, primaryKeyAgeMonths, vaultKeyAgeMonths, memberKeyAgeMonths, allowedInjectionVariables, browserDevelopmentExtension, security.injectionVariables, security.folderPin, security.pins, security.tsmRunCommand, security.prompts, security.folderDecision, security.serveDerivationSource, security.quieterAlerts, security.alerts.firstUse, security.alerts.volumeLimit, security.alerts.volumeFactor, security.alerts.volumeFloor, security.alerts.developmentFactor, security.alerts.refusals, security.ageReminders, security.auditShipDevelopment
 [exit code 2]
 ```
 

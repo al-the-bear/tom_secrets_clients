@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.48';
+const String tsmVersion = '0.2.49';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -636,6 +636,44 @@ final ToolDefinition tsmTool = ToolDefinition(
       ],
     ),
     _command(
+      'alerts',
+      'The alerts on unusual use this device computes from the audit its '
+          'paired hosts ship (a secret served to a program for the first '
+          'time, unusual volume, repeated refusals); with --watch, polled '
+          'and answered here (N expected, N revoke). Where command-line '
+          'approvals are on.',
+      options: const [
+        _json,
+        OptionDefinition.flag(
+          name: 'watch',
+          description: 'Poll for new alerts and answer them.',
+        ),
+        OptionDefinition.flag(
+          name: 'all',
+          description: 'Also the alerts already answered.',
+        ),
+        OptionDefinition.option(
+          name: 'interval',
+          description: 'How often to poll (30s by default; 5s to 5m).',
+        ),
+        OptionDefinition.option(
+          name: 'expected',
+          description:
+              'Answer this alert id "Expected": not alerted again, the '
+              'program\'s volume baseline raised for 7 days.',
+        ),
+        OptionDefinition.option(
+          name: 'revoke',
+          description: 'Revoke the grants behind this alert id.',
+        ),
+      ],
+      examples: const [
+        'tsm alerts',
+        'tsm alerts --watch',
+        'tsm alerts --expected bigbeast:volume:4711',
+      ],
+    ),
+    _command(
       'approve',
       'Redeem a one-time approval token (approve <token>, or approve - to '
           'read it from standard input); without a token, have the service take '
@@ -860,6 +898,7 @@ const Map<String, _Command> _commands = {
   'uninstall': tsmUninstall,
   'keys': tsmKeys,
   'approvals': tsmApprovals,
+  'alerts': tsmAlerts,
   'approve': tsmApprove,
   'approve-code': tsmApproveCode,
   'grants': tsmGrants,
