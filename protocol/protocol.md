@@ -1074,6 +1074,7 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | `host.keys.set {id, host, vaults[]}` | `ok {id, version}`, or `error` `not_found` (reason `not_server`, `vault`), `denied` (reason `not_approver`, `host_keys`, `wrong_executable`), `unavailable` (reason `no_slot_key`) | the manager app only: the server serves exactly `vaults` of the primary's list from now on, written into its key file with their keys and the shared configuration (6.10) |
 | `host.serverMode {id, host, vaults[], password?}` | `ok {id, hostKeys, version}`, or `error` `not_found` (reason `device`, `vault`), `conflict` (reason `server_mode`), `denied` (reason `not_approver`, `password_needed`, `bad_password`, `host_keys`), `unavailable` (reason `no_slot_key`) | a paired device that holds the primary becomes a server in server mode (6.11): its record says so and that it held the primary (`heldPrimary`), its grants, revocations and approval records move from `tsm.grants/<host>` into its key file, written with `vaults`; `hostKeys` the key file's locator. The manager app, or `tsm` with `password` sealed under the bundle key (6.4) |
 | `device.profile {id, device, profile, password?}` | `ok {id, profile}`, or `error` `malformed` (reason `profile`), `not_found` (reason `device`), `denied` (reason `password_needed`, `bad_password`, `cli_approvals_off`), `locked` | sets a device's security profile (6.12), this device's own included: `production`, `dev-server`, `dev-workstation`; a development profile only with `password` sealed under the bundle key (6.4) and checked even on a connection that claimed the service; the manager app, or `tsm` where command-line approvals are on |
+| **[C]** `device.compromised {id, device, rotate?, mark?, password}` | `deviceCompromised {id, report, markdown}`, or `error` `denied` (reason `password_needed`, `bad_password`, `cli_approvals_off`), `not_found` (no paired device), `malformed` (reason `device_change`: this device itself, `rotate` or `mark` no boolean), `locked` | "This device was compromised" (6.13): revokes `device` at once with its grants, approval links and waiting requests, reports what it served and what it could reach, and starts the rotations (`rotate`, `mark`, both true by default); `password` (the master password, sealed under the bundle key, 6.4) always, typed again whatever the connection proved; the revocation waits for another trusted device as `device.change` does (`report.state` `pending`, the rest as `device_compromised`); the manager app, or `tsm` where command-line approvals are on |
 | `server.switch {id, password?}` | `ok {id, hostKeys}`, then the service stops; or `error` `denied` (reason `server_mode` with `serverMode` `primary_mode`, `not_server`, `bootstrap`, `host_keys`, `identity_store`; reason `password_needed`, `bad_password`) | on a server that unlocked the primary and that an approver made a server: switch to server mode (6.11). The manager app, or `tsm` with `password` sealed under the bundle key (6.4) |
 | `grants.list {id, host?, filter?}` | `grantList {id, grants[]}`, or `error` `malformed` (reason `filter`) | the allow list of one host, or of every host, the grants `filter` selects (7.3, Grant maintenance); each grant with `kind` and, for this host's pinned grants used before, `pinHolds` |
 | `grants.add {id, grant{host, subject, secret, decision, pin?}}` | `ok` | add a grant, for another host a pre-approval; the service fills in `id`, `created` and `approver` and signs it |
@@ -1477,6 +1478,7 @@ After `subscribe` the service pushes events on that connection (no `id`):
 | **[C]** `devicechange_needed` | `approvalId, host, change{id, action, device, outerKey?, preparedBy, created}` | a paired host asks this device to approve a device change (9.4, 9.7); the id qualified as `<host>/<id>` |
 | **[C]** `devicechange_closed` | `approvalId, host, outcome` (`approved`, `refused`, `cancelled`) | such a change was answered or ended |
 | **[C]** `device_change` | `changeId, action, device, state` (`pending`, `done`, `refused`, `failed`), `approvers?`, `approver?`, `rewritten?[]`, `reason?` | a device change this device prepared waits, was carried out (`approver`; `rewritten` the stores written again), refused or failed |
+| **[C]** `device_compromised` | `device, report, markdown` | a compromise declared here (6.13) was carried out once its revocation was approved: the whole report |
 | **[B]** `github_sign_in` | `outcome, login?` | a device flow ended (`signed_in` with the user's `login`, `denied`, `expired`, `device_flow_disabled`, `bad_client_id`, `failed`), or the device signed out (`signed_out`) |
 
 ### 6.6 The outer file
@@ -1943,6 +1945,59 @@ profile needs the master password sealed under the bundle key, typed again
 whatever the connection proved; `production` needs none. Other devices
 see the change at their next refresh of the primary and send
 `security_profile` too.
+
+### 6.13 A compromised device
+
+`device.compromised {device}` is the answer to a device that was stolen,
+broken into or otherwise lost to an attacker: a desktop, a phone or a
+server. It needs the master password typed again, and where another
+trusted device approves for this host (6.3, `device.change`) that device's
+approval of the revocation too. Its steps:
+
+1. **At once.** The device's approval-link keys leave this device's
+   trust (its link closes and its waiting prompts end), and its published
+   waiting requests (`waiting/<device>.tsmx`, 7.5) are removed. Then the
+   revocation (9.4, as `device.change` `revoke`): its record revoked and
+   marked compromised (`tsm.compromised`, the time), every one of its
+   grants revoked in the same write of the primary (a server's live in its
+   key file, which is deleted), and every format-2 vault written again
+   without its slot, those of one GitHub repository in one commit. Every
+   other device drops the device's approval-link keys once it reads the
+   accepted revocation in the primary.
+2. **The report** (`report`, `TomSecretsCompromiseReport`):
+   - `served` (certain): the secrets the device's audit (7.7), as this
+     device holds it as its approver, shows it handed out (outcomes
+     `allowed`, `allowed:source`; not ssh-agent signatures), per reference
+     with its entry, the count, the last time and the programs;
+   - `derived`: the derived credentials (5.2) it handed out that are still
+     within their lifetime;
+   - `reachable` (worst case): every vault it held keys for: a server in
+     server mode the vaults of its key file, any other device the primary
+     and every vault the primary lists;
+   - `incomplete`: why the served list may be incomplete (this device holds
+     no audit of it, or its audit's alert: behind, broken, unsigned);
+   - its GitHub access (`githubAuth`, `githubTokenExpires`, the
+     repositories it reached), to revoke on GitHub as for a revoked device;
+   - `profile`, `grantsRevoked`, `state` (`pending` while the approval
+     waits, with `approvers`; else `done`).
+3. **The rotation**, once revoked:
+   - with `rotate`, a guided rotation (`tsm.rotations`) of every reachable
+     vault, prepared in one write of the primary: a new key file each, a
+     new repository key for an outer-encrypted vault under a shared key
+     (one per repository and old key); a per-device vault lost the
+     device's slot in step 1. A shared vault (re-keyed by its members) and
+     a vault whose rotation runs already are named in `rotationsSkipped`.
+     The rotations are finished as any guided rotation, "Finish now"
+     included;
+   - with `mark`, every served entry this device's vaults hold is tagged
+     `rotate` and expires today (`marked`, else `markedSkipped`); the
+     derivation sources among the served and derived are named in
+     `sources`, to be rotated at their provider.
+
+The service audits it (outcome `device_compromised`, the references the
+device and the served secrets) and sends `device_compromised` with the
+whole report; both carry it as Markdown too (`markdown`), which the app
+and `tsm` save where the user chooses.
 
 ## 7. Approvals and grants
 
@@ -2880,7 +2935,7 @@ defaults):
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 156 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 159 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for
@@ -3543,3 +3598,10 @@ part-service) leaves these open; this document fixes them:
     The device keeps its own records until an approver acknowledged them.
     Only a development workstation may keep development secrets' records to
     itself, and only when its setting asks for it.
+80. A compromised device is answered in one step: revoked with its grants,
+    approval links, waiting requests and slots, then a report of what its
+    audit shows it served (certain) beside every vault it held keys for
+    (the worst case), and the rotations of those vaults and the served
+    secrets started. The master password is typed again for it, and
+    another trusted device approves it where one exists, so an attacker
+    holding one unlocked device cannot use it to throw out the others.

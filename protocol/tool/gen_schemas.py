@@ -736,6 +736,43 @@ message('deviceChange', 'admin', 's2a', 'C', 'The answer to device.change.',
         ['id', 'changeId', 'state'], id=ref('id'), changeId=STR,
         state={'enum': ['pending', 'done']},
         approvers={'type': 'array', 'items': STR})
+COMPROMISE_REPORT = {
+    'description': '[C] What a compromised device served and could reach, and what '
+                   'was done (section 6.13).',
+    'type': 'object', 'required': ['device', 'at', 'state'],
+    'properties': {
+        'device': STR, 'at': ref('timestamp'), 'profile': STR,
+        'served': {'type': 'array', 'items': {
+            'type': 'object', 'required': ['ref', 'last', 'count'],
+            'properties': {'ref': STR, 'entry': STR, 'last': ref('timestamp'),
+                           'count': {'type': 'integer', 'minimum': 1},
+                           'programs': {'type': 'array', 'items': STR}}}},
+        'derived': {'type': 'array', 'items': {
+            'type': 'object', 'required': ['ref', 'kind', 'expires'],
+            'properties': {'ref': STR, 'kind': STR, 'expires': ref('timestamp'),
+                           'entry': STR}}},
+        'reachable': {'type': 'array', 'items': ref('storeName')},
+        'auditHeld': BOOL, 'incomplete': STR,
+        'state': {'enum': ['pending', 'done']},
+        'approvers': {'type': 'array', 'items': STR},
+        'grantsRevoked': {'type': 'integer', 'minimum': 0},
+        'rotations': {'type': 'array', 'items': ref('storeName')},
+        'rotationsSkipped': {'type': 'object', 'additionalProperties': STR},
+        'marked': {'type': 'array', 'items': STR},
+        'markedSkipped': {'type': 'object', 'additionalProperties': STR},
+        'sources': {'type': 'array', 'items': STR},
+        'githubAuth': {'enum': ['app', 'token']},
+        'githubTokenExpires': ref('timestamp'),
+        'repositories': {'type': 'array', 'items': STR}}}
+message('device.compromised', 'admin', 'a2s', 'C',
+        'This device was compromised: revoke it with its grants, links and waiting '
+        'requests, report what it served and could reach, start the rotations (the '
+        'manager app, or tsm where command-line approvals are on).',
+        ['id', 'device', 'password'], id=ref('id'), device=STR, rotate=BOOL, mark=BOOL,
+        password={'description': 'The master password, typed again.', **SEALED})
+message('deviceCompromised', 'admin', 's2a', 'C', 'The answer to device.compromised.',
+        ['id', 'report'], id=ref('id'), report=COMPROMISE_REPORT,
+        markdown={'description': 'The report as Markdown.', **STR})
 message('device.change.cancel', 'admin', 'a2s', 'C',
         'Drop a device change that waits for an approval (the manager app only).',
         ['id', 'changeId'], id=ref('id'), changeId=STR)
@@ -760,6 +797,9 @@ message('pairedDevices', 'admin', 's2a', 'A', 'The answer to pair.list.',
                            'approverKeyId': STR, 'approverKeySince': ref('timestamp'),
                            'linkKeySince': ref('timestamp'),
                            'revoked': ref('timestamp'),
+                           'compromised': dict(ref('timestamp'), description='[C] When '
+                                               'it was declared compromised (section '
+                                               '6.13).'),
                            'githubAuth': {'enum': ['app', 'token']},
                            'githubTokenExpires': ref('timestamp'),
                            'serviceKey': ref('base64'),
@@ -1025,6 +1065,10 @@ message('device_change', 'admin', 's2a', 'C',
         state={'enum': ['pending', 'done', 'refused', 'failed']},
         approvers={'type': 'array', 'items': STR}, approver=STR,
         rewritten={'type': 'array', 'items': ref('storeName')}, reason=STR)
+message('device_compromised', 'admin', 's2a', 'C',
+        'A compromise declared here was carried out once its revocation was approved.',
+        ['device', 'report'], device=STR, report=COMPROMISE_REPORT,
+        markdown={'description': 'The report as Markdown.', **STR})
 message('github_sign_in', 'admin', 's2a', 'B', 'A GitHub App device flow ended, or a sign-out.',
         ['outcome'], outcome={'enum': ['signed_in', 'denied', 'expired', 'device_flow_disabled',
                                        'bad_client_id', 'failed', 'signed_out']}, login=STR)

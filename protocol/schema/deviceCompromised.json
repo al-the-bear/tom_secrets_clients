@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/deviceCompromised.json",
+  "title": "deviceCompromised",
+  "description": "The answer to device.compromised. Endpoint: admin; direction: s2a; phase C. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "report"
+  ],
+  "properties": {
+    "op": {
+      "const": "deviceCompromised"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "report": {
+      "description": "[C] What a compromised device served and could reach, and what was done (section 6.13).",
+      "type": "object",
+      "required": [
+        "device",
+        "at",
+        "state"
+      ],
+      "properties": {
+        "device": {
+          "type": "string"
+        },
+        "at": {
+          "$ref": "common.json#/$defs/timestamp"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "served": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "ref",
+              "last",
+              "count"
+            ],
+            "properties": {
+              "ref": {
+                "type": "string"
+              },
+              "entry": {
+                "type": "string"
+              },
+              "last": {
+                "$ref": "common.json#/$defs/timestamp"
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "programs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "derived": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "ref",
+              "kind",
+              "expires"
+            ],
+            "properties": {
+              "ref": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "expires": {
+                "$ref": "common.json#/$defs/timestamp"
+              },
+              "entry": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "reachable": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/storeName"
+          }
+        },
+        "auditHeld": {
+          "type": "boolean"
+        },
+        "incomplete": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "pending",
+            "done"
+          ]
+        },
+        "approvers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "grantsRevoked": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rotations": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/storeName"
+          }
+        },
+        "rotationsSkipped": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "marked": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "markedSkipped": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "githubAuth": {
+          "enum": [
+            "app",
+            "token"
+          ]
+        },
+        "githubTokenExpires": {
+          "$ref": "common.json#/$defs/timestamp"
+        },
+        "repositories": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "markdown": {
+      "description": "The report as Markdown.",
+      "type": "string"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "C"
+  }
+}

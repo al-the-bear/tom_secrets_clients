@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/device.compromised.json",
+  "title": "device.compromised",
+  "description": "This device was compromised: revoke it with its grants, links and waiting requests, report what it served and could reach, start the rotations (the manager app, or tsm where command-line approvals are on). Endpoint: admin; direction: a2s; phase C. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "device",
+    "password"
+  ],
+  "properties": {
+    "op": {
+      "const": "device.compromised"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "device": {
+      "type": "string"
+    },
+    "rotate": {
+      "type": "boolean"
+    },
+    "mark": {
+      "type": "boolean"
+    },
+    "password": {
+      "description": "Sealed under the connection's bundle key like a bundle, the associated data naming the message and the field (section 6.4).",
+      "type": "object",
+      "required": [
+        "nonce",
+        "ciphertext"
+      ],
+      "properties": {
+        "nonce": {
+          "$ref": "common.json#/$defs/base64"
+        },
+        "ciphertext": {
+          "$ref": "common.json#/$defs/base64"
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "C"
+  }
+}

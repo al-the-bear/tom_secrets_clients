@@ -56,6 +56,10 @@
           "revoked": {
             "$ref": "common.json#/$defs/timestamp"
           },
+          "compromised": {
+            "$ref": "common.json#/$defs/timestamp",
+            "description": "[C] When it was declared compromised (section 6.13)."
+          },
           "githubAuth": {
             "enum": [
               "app",
