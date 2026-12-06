@@ -128,6 +128,7 @@ manager app, `tsm` and the service.
 | `TomSecretsIntegration` | A developer tool the product configures: `ssh`, `git`. | [→](api_summary_admin.md#tomsecretsintegration) |
 | `TomSecretsIntegrationState` | The state of one developer-tool integration. | [→](api_summary_admin.md#tomsecretsintegrationstate) |
 | `TomSecretsIntegrations` | The integrations of one user on this machine, in marked blocks of the tools' files. | [→](api_summary_admin.md#tomsecretsintegrations) |
+| `TomSecretsUsageWatch`, `TomSecretsUsageAnalyzer`, `TomSecretsUsageAlert`, `TomSecretsAlertRules`, `TomSecretsAlertState` | Alerts on unusual use an approver computes from its hosts' shipped audit (protocol.md 7.8). | [→](api_summary_admin.md#alerts-on-unusual-use) |
 
 ### Functions
 

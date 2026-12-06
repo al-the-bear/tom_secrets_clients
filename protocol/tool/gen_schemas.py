@@ -941,6 +941,9 @@ message('deviceSettings', 'admin', 's2a', 'A', 'The answer to settings.get and '
                 'type': 'object'},
         cliApprovals=BOOL,
         stores={'type': 'array', 'items': ref('storeName')},
+        development={'description': 'Phase C: the open vaults of kind development, for the '
+                     'unusual-use alerts an approver computes (section 7.8).',
+                     'type': 'array', 'items': ref('storeName')},
         host={'description': 'The paired host whose settings these are (link.settings.get).',
               **STR})
 message('settings.set', 'admin', 'a2s', 'A', 'Write the device settings: from the manager '

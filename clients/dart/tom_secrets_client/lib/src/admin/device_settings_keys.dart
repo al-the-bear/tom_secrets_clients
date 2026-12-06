@@ -343,8 +343,60 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
   TomSecretsSettingKey(
     'security.quieterAlerts',
     TomSecretsSettingType.boolean,
-    'the unusual-use alerts for development secrets have higher thresholds; only on a development profile, false turns it off '
-        '(a looser value than the profile allows is ignored)',
+    'the unusual-use alerts this approver computes for development secrets '
+        'of its hosts on a development profile are quieter (no first-use '
+        'alert, higher volume limits); false turns it off',
+    optional: true,
+  ),
+  TomSecretsSettingKey(
+    'security.alerts.firstUse',
+    TomSecretsSettingType.boolean,
+    'true: a first use of a development secret alerts on a development '
+        'profile too',
+    optional: true,
+  ),
+  TomSecretsSettingKey(
+    'security.alerts.volumeLimit',
+    TomSecretsSettingType.integer,
+    'distinct secrets a program may read in 10 minutes before it alerts '
+        '(default 20, only lower)',
+    min: 1,
+    max: 20,
+    optional: true,
+  ),
+  TomSecretsSettingKey(
+    'security.alerts.volumeFactor',
+    TomSecretsSettingType.integer,
+    'times its 7-day hourly median a program may read in an hour before it '
+        'alerts (default 3, only lower)',
+    min: 1,
+    max: 3,
+    optional: true,
+  ),
+  TomSecretsSettingKey(
+    'security.alerts.volumeFloor',
+    TomSecretsSettingType.integer,
+    'the hourly limit is at least this (default 10, only lower)',
+    min: 1,
+    max: 10,
+    optional: true,
+  ),
+  TomSecretsSettingKey(
+    'security.alerts.developmentFactor',
+    TomSecretsSettingType.integer,
+    'how many times higher the volume limits of development secrets are on '
+        'a development profile (default 5, only lower)',
+    min: 1,
+    max: 5,
+    optional: true,
+  ),
+  TomSecretsSettingKey(
+    'security.alerts.refusals',
+    TomSecretsSettingType.integer,
+    'refusals of one program in 10 minutes that alert (default 5, only '
+        'lower)',
+    min: 1,
+    max: 5,
     optional: true,
   ),
   TomSecretsSettingKey(

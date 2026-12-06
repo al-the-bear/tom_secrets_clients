@@ -131,8 +131,12 @@ void main() {
   test('the security switches (protocol.md 6.12): one per relaxation, '
       'true or false, cleared with an empty value', () {
     final keys = [
+      // The alerts' thresholds (`security.alerts.*`, 7.8) are no
+      // relaxations: tested in usage_alerts_test.dart.
       for (final k in tomSecretsSettingKeys)
-        if (k.key.startsWith('security.')) k.key,
+        if (k.key.startsWith('security.') &&
+            !k.key.startsWith('security.alerts.'))
+          k.key,
     ];
     expect(keys, hasLength(10));
     expect(keys, contains('security.auditShipDevelopment'));

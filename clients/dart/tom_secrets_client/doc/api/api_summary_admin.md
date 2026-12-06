@@ -1205,6 +1205,96 @@ values of a criterion is enough.
 | `select(grants, {devices, required now})` | `List<TomSecretsGrantInfo>` | The grants selected |
 | `toJson()` | `Map<String, Object?>` | The filter as the wire carries it |
 
+### Alerts on unusual use
+
+What an approver device computes from the audit its paired hosts ship to
+it (protocol.md 7.8): a secret served to a program for the first time, a
+program reading unusually many secrets, a program refused again and again.
+The app's Clients › Alerts and `tsm alerts` use them; the service only
+answers the records.
+
+#### TomSecretsAlertRules
+
+The thresholds; the defaults are the production rules.
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `TomSecretsAlertRules({firstUseDevelopment, volumeLimit, volumeFactor, volumeFloor, developmentFactor, refusals})` | const | Rules; every default is the production rule |
+| `TomSecretsAlertRules.fromSettings(device)` | factory | The rules of the approver whose `settings.get` answered `device`: `security.alerts.*` and `security.quieterAlerts` only make them stricter |
+| `firstUseDevelopment` | `bool` | First uses of development secrets alert on a development profile too |
+| `volumeLimit` | `int` | Distinct secrets in 10 minutes above which a program alerts (20) |
+| `volumeFactor`, `volumeFloor` | `int` | An hour alerts above this many times the program's 7-day hourly median (3), at least above the floor (10) |
+| `developmentFactor` | `int` | How many times higher a development secret's volume limits are on a development profile (5) |
+| `refusals` | `int` | Refusals of one program in 10 minutes that alert (5) |
+| `defaultVolumeLimit`, `defaultVolumeFactor`, `defaultVolumeFloor`, `defaultDevelopmentFactor`, `defaultRefusals` | static const `int` | The defaults |
+| `window`, `hour`, `baselineDays`, `grouping` | static const `Duration` | 10 minutes, an hour, 7 days (the median's span and how long "Expected" holds), a minute (first uses grouped) |
+
+#### TomSecretsAuditProgram
+
+A program as the audit measured it: `TomSecretsAuditProgram(key, label)`,
+`TomSecretsAuditProgram.of(identity)` (a record's `identity`); `key` (path
+and hash, interpreter and script, the command `tsm run` started, the
+browser extension), `label` (as a person reads it).
+
+#### TomSecretsUsageAlertItem
+
+One record behind an alert: `seq`, `time`, `program` (label), `outcome`,
+`ref` (the secret of a first use or a volume), `grantId`; `toJson()`.
+
+#### TomSecretsUsageAlert
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `kind` | `TomSecretsUsageAlertKind` | What it is about |
+| `host` | `String` | The host whose audit shows it |
+| `time` | `DateTime` | The record that raised it (a first-use group's first) |
+| `items` | `List<TomSecretsUsageAlertItem>` | The records behind it, the one that raised it first |
+| `program`, `programKey` | `String?` | The program of a volume or refusal alert |
+| `count`, `threshold` | `int` | The distinct secrets or refusals counted and the limit |
+| `window` | `Duration?` | The window counted |
+| `development` | `bool` | A volume alert of development secrets on a development profile |
+| `tenMinutes`, `hour` | `int` | A volume alert's distinct secrets in 10 minutes and in the hour |
+| `seq` | `int` | The record that raised it |
+| `id` | `String` | `<host>:<kind>:<seq>`, the same each time the records are read |
+| `grantIds` | `List<String>` | The grants behind it |
+| `message({grantLabel})` | `String` | The alert in one sentence ("bigbeast served `fleet/Db/main` to `/usr/bin/python3 deploy.py` for the first time (store grant).") |
+| `toJson()` | `Map<String, Object?>` | As `tsm alerts --json` prints it |
+
+#### TomSecretsUsageAnalyzer
+
+The analysis over the hosts' records in `seq` order, pure.
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `TomSecretsUsageAnalyzer({rules, profiles, developmentStores, decisions})` | constructor | `profiles`: host to verified security profile; `developmentStores`: the development vaults known (a key reference keeps the production rules); `decisions`: the user's |
+| `rules` | `TomSecretsAlertRules` | The thresholds, changeable |
+| `profiles`, `developmentStores` | `Map`, `Set` | Changeable |
+| `add(host, seq, record, {baseline})` | `List<TomSecretsUsageAlert>` | Takes one record (`audit.host.query`'s form; a `seq` taken is skipped); `baseline`: learnt from, never alerted |
+| `flush(now)` | `List<TomSecretsUsageAlert>` | Closes the first-use groups whose minute has passed |
+| `decide(alert, decision)` | `void` | "Expected" raises the program's baseline to its peak for 7 days |
+| `seqOf(host)` | `int` | The highest `seq` taken |
+
+#### TomSecretsAlertState
+
+What an approver keeps in `alerts.json` beside the pin file (the app and
+`tsm` share it, 0600): `since` (per host, the `seq` watching began after),
+`told` (alert ids told, kept 30 days), `decisions` (per alert id, the
+decision and when); hosts, alert ids and times only, never a program or a
+secret. `TomSecretsAlertState(file)`, `TomSecretsAlertState.forUser({environment})`,
+`load()`, `save({now})`.
+
+#### TomSecretsUsageWatch
+
+The alerts of this approver's hosts through the admin endpoint.
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `TomSecretsUsageWatch(request, {required state, now})` | constructor | Sends `settings.get`, `pair.list`, `audit.hosts`, `audit.host.query` with `request` |
+| `poll()` | `Future<List<TomSecretsUsageAlert>>` | Reads what is new (every record the first time) and answers the alerts not told before |
+| `alerts`, `open` | `List<TomSecretsUsageAlert>` | Every alert since watching began, the undecided ones; newest first |
+| `decisionOf(alert)` | `TomSecretsAlertDecision?` | The user's decision |
+| `decide(alert, decision)` | `void` | Records it (after its action succeeded) |
+
 ---
 
 ## Enums
@@ -1216,6 +1306,15 @@ app): `tsmRun` (`tsm-run`), `tsmGet` (`tsm-get`), `helper`
 (`exe-from-chain`), `browser` (`exe-from-extension`), `program` (`exe`,
 `exe-from`), `script`, `folder`, `interpreter`, `clientToken`
 (`exe-token`), `sshAgent` (an `ssh-key …` secret); `of(id)`.
+
+### TomSecretsUsageAlertKind
+
+`firstUse`, `volume`, `refusals`; `wireName`, `of(name)`.
+
+### TomSecretsAlertDecision
+
+`expected`, `revoked` ("Revoke this grant"), `compromised` ("This device
+was compromised…"); `wireName`, `of(name)`.
 
 ### TomSecretsTransport
 
@@ -1272,6 +1371,7 @@ Why an endpoint is not trusted (`details.reason` of `service_untrusted`).
 | `TomSecretsWindowsAcl` | `({String owner, List<TomSecretsWindowsAce> aces})` | A Windows file's or folder's owner and access list, by SID |
 | `TomSecretsUntrusted` | `({TomSecretsUntrustedReason reason, String message})` | A verdict against an endpoint: the reason and a sentence for the user |
 | `TomSecretsPairedVault` | `({String name, String locator, bool primary})` | One vault a pairing gave |
+| `TomSecretsAdminRequest` | `Future<Map<String, Object?>> Function(String op, [Map<String, Object?> args])` | An admin request, as `TomSecretsUsageWatch` sends them |
 
 ---
 
@@ -1318,6 +1418,7 @@ Why an endpoint is not trusted (`details.reason` of `service_untrusted`).
 | `tomSecretsChromiumExtensionIdsFor({required bool development})` | `List<String>` | The Chromium ids admitted: the store ids, and the development id only with [development] |
 | `tomSecretsChromiumExtensionOriginsFor({required bool development})` | `List<String>` | Their origins (`allowed_origins`) |
 | `tomSecretsSettingKey(String key)` | `TomSecretsSettingKey?` | The setting of the dotted key, or null |
+| `tomSecretsAlertStateFile({Map<String, String>? environment, String? operatingSystem})` | `String` | `alerts.json` beside the pin file |
 | `tomSecretsGrantKindOf` | `TomSecretsGrantKind tomSecretsGrantKindOf(String subject, String secret)` | The kind of a grant |
 | `tomSecretsGrantPrograms` | `List<String> tomSecretsGrantPrograms(String subject)` | The paths a grant's subject names |
 | `tomSecretsAddressInRange` | `bool tomSecretsAddressInRange(String address, String cidr)` | Whether an address lies in a CIDR range (a bare address is a range of one); throws `FormatException` for a range that does not read |

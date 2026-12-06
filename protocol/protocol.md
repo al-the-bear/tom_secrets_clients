@@ -1087,7 +1087,7 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | `keychain.take {id, secrets}` | `ok`, or `error` `denied` (reason `wrong_executable`, `unlocked`), `malformed` (reason `secrets`), `unsupported` (reason `no_keychain`), `unavailable` (reason `keychain`) | keep the secrets a First run made in the service's own keychain (configuration.md, The keychain): `secrets` maps handles to values, only handles a First run makes (`tsm.key-file.`, `tsm.repository-key.`, `tsm.device-settings.`, `tsm.github-token.`, `tsm.github-token-expiry.`, `tsm.slot-key.`); only while the service is locked (the app hands them over between the start and the unlock, `unlocked` otherwise); accepted only from the manager app's executable. The app keeps none of them |
 | **[B]** `derive.test {id, store, uuid}` | `ok {kind, expires}`, or `error` `unavailable` (reason `derive`, with `config` when the entry's fields make no source), `not_found` (no such entry), `locked`, `denied` (reason `wrong_executable`), `malformed` (reason `derive`) | test the derivation source `uuid` of `store` (5.2): a credential made now, never taken from or kept in the cache, and its kind (`aws`, `github`) and expiry answered, never the credential; accepted only from the manager app's executable |
 | `token.set {id, repository, token}` | `tokenSet {id, repository, where, expiresAt?}`, or `error` `denied` (reason `token_refused` when GitHub answers 401, `token_no_access` when the token does not see the repository, `token_read_only` when it may not write there, `wrong_executable`), `not_found` (no vault in that repository), `offline` (GitHub could not be reached), `unsupported` (reason `no_keychain`: nowhere to keep the token of the primary's own repository), `malformed` (reason `token`) | renew the GitHub token of a vault repository (`owner/name`, part-key-rotation §3); accepted only from the manager app's executable. The service first checks the token: it reads the repository and its default branch, creates the branch `tsm-token-check-<12 hex digits>` at the default branch's head and deletes it again (a vault repository's only workflow runs on a schedule or by hand, so the branch starts nothing), and takes the expiry GitHub reports (`GitHub-Authentication-Token-Expiration`). Then it replaces the token where the old one lives — the device keychain (`tsm.github-token.<owner>:<repository>`, its expiry in `tsm.github-token-expiry.<owner>:<repository>`, `where` `keychain`), else the primary's vault entries that keep a token for that repository (never for the primary's own repository; `where` `primary`, the primary written) — and fetches every store again; a repository with no token yet takes the keychain, else the vault list. `expiresAt` is the expiry GitHub reported, absent for a token without one. The token is never logged |
-| `settings.get {id}` | `deviceSettings {id, device, cliApprovals, stores[]}` | the device settings (`device`: `serviceLock{mode, idleSeconds, maxUnlockedSeconds?, lockOnSleep}` with `mode` `never` (a), `idle` (b) or **[B]** `osUnlock` (c), `appLock`, `defaultEnvironment?`, `servedStores?` (the stores beside the primary; absent: every store, on a server every store but the development vaults, 7.3), `servePrimary` (absent: true; false: the primary's own entries are not served), `refreshMinutes` (0: no refresh), `offlineCache`, `keyExpiryWarningDays`, `approvalTimeoutSeconds`, `codeTimeoutSeconds`, `approvalLink?`, and the rotation ages and reminder start of DP-85: `otherKeyWarningDays` (30), `keyPairAgeMonths` (24), `primaryKeyAgeMonths` (24), `vaultKeyAgeMonths` (12), **[C]** `memberKeyAgeMonths` (24), **[B]** `browserDevelopmentExtension` (off: a development build admits the browser extension's development build, 5.5), `allowedInjectionVariables?` (the injection variables a requesting process may carry, 7.1; absent: none)), whether command-line approvals are on, and the stores the primary names (the primary first); `locked` while locked |
+| `settings.get {id}` | `deviceSettings {id, device, cliApprovals, stores[], development?[]}` | the device settings (**[C]** `security` holds the `security.*` switches of 6.12 and the thresholds of the unusual-use alerts, `alerts{firstUse?, volumeLimit?, volumeFactor?, volumeFloor?, developmentFactor?, refusals?}` (7.8), each only stricter than its default; `device`: `serviceLock{mode, idleSeconds, maxUnlockedSeconds?, lockOnSleep}` with `mode` `never` (a), `idle` (b) or **[B]** `osUnlock` (c), `appLock`, `defaultEnvironment?`, `servedStores?` (the stores beside the primary; absent: every store, on a server every store but the development vaults, 7.3), `servePrimary` (absent: true; false: the primary's own entries are not served), `refreshMinutes` (0: no refresh), `offlineCache`, `keyExpiryWarningDays`, `approvalTimeoutSeconds`, `codeTimeoutSeconds`, `approvalLink?`, and the rotation ages and reminder start of DP-85: `otherKeyWarningDays` (30), `keyPairAgeMonths` (24), `primaryKeyAgeMonths` (24), `vaultKeyAgeMonths` (12), **[C]** `memberKeyAgeMonths` (24), **[B]** `browserDevelopmentExtension` (off: a development build admits the browser extension's development build, 5.5), `allowedInjectionVariables?` (the injection variables a requesting process may carry, 7.1; absent: none)), whether command-line approvals are on, the stores the primary names (the primary first) and **[C]** `development` the open ones of kind `development` (7.8); `locked` while locked |
 | `settings.set {id, device, password?}` | `ok {id, nextUnlock[]}`, or `error` `malformed` (reason `settings`), `not_found` (reason `store`), `denied` (reason `password_needed`, `bad_password`, `bad_bundle`), `locked` | write the whole device settings. The manager app's executable writes them as it is; any other admin (`tsm`) proves the master password: `password` sealed under the bundle key (6.4) and compared with the primary's held keys (a wrong one counts as a failed authentication and waits as `auth` does), or the connection claimed the service (6.2). A served store the primary does not list is refused. The lock policy, the refresh, the timeouts, the cache, the reminder period and `remoteAdmin` (6.9) apply at once, `nextUnlock` names those that apply at the next unlock (`servedStores`, `servePrimary`, `defaultEnvironment`, `approvalLink`). The quick unlock's switch is not written (it follows the PIN) |
 | `remote.pair {id}` | `remotePairing {id, code, address, expires, identity}`, or `error` `unavailable` (reason `remote_admin_off`: nothing listens) | open a remote admin pairing window (6.9): `code` pairs one device at `address` until `expires`; `identity` the service's words, which the app shows after the pairing; a window open before closes; locked or unlocked |
 | `remote.list {id}` | `remoteDevices {id, listen?, address?, devices, paired[{device, pairedAt, lastUsed?}]}` | the devices paired for remote admin (6.9) and where the service listens |
@@ -2405,6 +2405,63 @@ standalone service holds the device's chain.
 which shows as lag, and can record lies from the moment it was taken over;
 what it shipped before stays as it was.
 
+### 7.8 Alerts on unusual use [C]
+
+An approver device computes alerts from the audit its hosts shipped to it
+(7.7), in the manager app (Clients › Alerts) and in `tsm alerts --watch`
+(where command-line approvals are on), never on the host: a compromised
+host can suppress them only by stopping its audit, which shows as lag. It
+reads the records with `audit.hosts` and `audit.host.query`, the hosts'
+profiles from `pair.list` (6.12, verified), its own `security.alerts.*`
+settings and the development vaults it has open from `settings.get`; the
+service computes nothing (`tom_secrets_client`'s `TomSecretsUsageWatch`).
+
+A **program** is the identity the host measured (7.1): its executable and
+hash, or its interpreter and script with the script's hash, the command
+`tsm run` started, the browser extension; another path or hash is another
+program. A **secret** is a record's reference as asked.
+
+| Alert | Raised when (production) |
+| --- | --- |
+| `firstUse` | a host served a secret (`outcome` `allowed`) to a program that never received it under the same grant (`grantId`, or none) with no person answering a prompt for it (no `approver`); the first uses of one host within a minute make one alert |
+| `volume` | a program read more than 20 distinct secrets in 10 minutes, or in an hour more than 3 times the median of its distinct secrets per clock hour over the 7 days before (the hours it was served in), at least 10 |
+| `refusals` | a program was refused (`outcome` `denied:*`) 5 times in 10 minutes |
+
+A `volume` or `refusals` alert is raised once per crossing: again only
+after the counts fell back under the limits. On a host of a development
+profile (`dev-server`, `dev-workstation`), a secret whose reference names
+a development vault the approver knows has no `firstUse` alert, and the
+volume limits of those secrets are 5 times higher (100 in 10 minutes; 15
+times the median, at least 50), counted apart from the other secrets; a key
+reference names no vault and keeps the production rules, as does every
+other secret. The approver's device settings make every kind stricter,
+never looser: `security.alerts.firstUse` `true` alerts development
+secrets' first uses too; `volumeLimit` (1–20), `volumeFactor` (1–3),
+`volumeFloor` (1–10), `developmentFactor` (1–5) and `refusals` (1–5)
+lower the thresholds; `security.quieterAlerts` `false` takes the
+production rules for development secrets too.
+
+Each alert has the id `<host>:<kind>:<seq>` (`seq` of the record that
+raised it, a group's first), the records behind it, and three answers:
+"Revoke this grant" (`grants.revokeMany` of the grants behind it), "This
+device was compromised…" (`device.compromised`, 6.13) and "Expected": a
+first use is not alerted again (as every combination once seen), and a
+program's volume or refusal limits are raised to the peak of that
+crossing for 7 days from the alert.
+
+**The approver's state** is `alerts.json` beside the pin file (6.1; the app
+and `tsm` share it, 0600): per host the `seq` it began to watch at (the
+records before it are learnt from and never alerted, so a new approver
+does not alert the past), the alerts told (30 days) and the decisions by
+alert id. It names hosts, alert ids and times, never a program or a
+secret; the records are read again from the held audit at every start, so
+the same alerts come out with the same ids.
+
+**Not seen:** what a host never recorded (a host under an attacker's
+control records lies from then on, 7.7), a secret read through a broad
+grant at the program's usual pace, and the reads of the approver's own
+service (it holds no shipped audit of itself).
+
 ## 8. Versioning and extension
 
 - `protocol` is an integer, `1` for this document. It is raised only for an
@@ -3605,3 +3662,12 @@ part-service) leaves these open; this document fixes them:
     secrets started. The master password is typed again for it, and
     another trusted device approves it where one exists, so an attacker
     holding one unlocked device cannot use it to throw out the others.
+81. Unusual use is alerted by the approvers from the shipped audit, not by
+    the host, so a compromised host cannot silence the alerts without its
+    audit falling behind. The rules are fixed thresholds a person can read
+    (a first use under a grant, a burst against the program's own median,
+    repeated refusals), relaxed only for development secrets on a
+    development profile and only made stricter by settings; "Expected"
+    teaches one program for 7 days and nothing else. The approver keeps
+    only ids and decisions on disk and reads the records again from the
+    audit it holds, so its state names no secret.

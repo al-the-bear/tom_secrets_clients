@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.51
+
+- Alerts on unusual use (protocol.md 7.8), computed on an approver device
+  from the audit its hosts shipped (7.7): `TomSecretsUsageAnalyzer` (a
+  secret served to a program for the first time under a grant, grouped
+  per host and minute; more than 20 distinct secrets in 10 minutes or more
+  than 3 times the program's 7-day hourly median, at least 10, in an hour;
+  5 refusals in 10 minutes; development secrets on a development profile
+  without first-use alerts and with 5 times the volume limits; "Expected"
+  raises a program's baseline to its peak for 7 days),
+  `TomSecretsUsageWatch` over the admin endpoint, `TomSecretsAlertState`
+  (`alerts.json` beside the pin file, shared by the app and `tsm`),
+  `TomSecretsAlertRules`.
+- The device settings `security.alerts.firstUse`, `volumeLimit`,
+  `volumeFactor`, `volumeFloor`, `developmentFactor` and `refusals`, each
+  only stricter than its default; `security.quieterAlerts` now describes
+  what it does on an approver.
+
 ## 0.2.50
 
 - Derived credentials (protocol.md 5.2): `TomSecretValue.derived` names a

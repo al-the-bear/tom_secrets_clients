@@ -31,6 +31,13 @@
         "$ref": "common.json#/$defs/storeName"
       }
     },
+    "development": {
+      "description": "Phase C: the open vaults of kind development, for the unusual-use alerts an approver computes (section 7.8).",
+      "type": "array",
+      "items": {
+        "$ref": "common.json#/$defs/storeName"
+      }
+    },
     "host": {
       "description": "The paired host whose settings these are (link.settings.get).",
       "type": "string"
