@@ -505,10 +505,15 @@ a system unit that runs as the user:
 
 2. Seal the master password to the TPM (`--with-key=tpm2`) or, on a
    machine without one, to the host's own key (`--with-key=host`, a secret
-   only root reads):
+   only root reads). `systemd-creds has-tpm2` answers `yes` where systemd
+   can use the TPM; where it says `partial` with `-libraries`, install the
+   TPM2 libraries systemd loads first (Debian and Ubuntu: `apt install
+   tpm2-tools`, which brings them; without them sealing fails with
+   `Failed to create TPM2 context: Operation not supported`):
 
    ```sh
    mkdir -p /etc/tsm && chmod 700 /etc/tsm
+   systemd-creds has-tpm2
    systemd-ask-password -n | systemd-creds encrypt --name=tsm-master --with-key=tpm2 - /etc/tsm/tsm-master.cred
    ```
 
@@ -550,12 +555,33 @@ stops when the unit stops. A system unit has no `XDG_RUNTIME_DIR`: the
 unit names the user's (`/run/user/<uid>`, which lingering keeps), so the
 service's endpoints are in `/run/user/<uid>/tsm`, where the user's own
 programs and `tsm` look for them. systemd decrypts the credential into a
-directory only the unit's user reads (`$CREDENTIALS_DIRECTORY`, in memory)
-and removes it as soon as the start has finished. A copied disk or a
-backup does not open it, nor does another user. Root and the service's
-user still can, as they can read the unlocked service's memory anyway.
+directory only root and the unit's user read (`$CREDENTIALS_DIRECTORY`,
+in memory that is never swapped). systemd 257 shows it no more once the
+start has finished; systemd 255 (Ubuntu 24.04) keeps it in
+`/run/credentials/tsm-unlock-<user>.service` while the unit is active,
+which changes nothing about who can read it. A copied disk or a backup
+does not open the sealed file, nor does another user, and sealed to the
+TPM another machine does not either. Root and the service's user still
+can, as they can read the unlocked service's memory anyway.
+
+Sealed to the TPM, the credential is bound to PCR 7 as well (systemd's
+default): the Secure Boot state, its keys and its revocation list. After
+a change there (Secure Boot turned on or off, a firmware update, a
+revocation-list update from `fwupd`) it no longer opens: the unit fails
+at boot, and the service stays locked until the password is sealed again
+(step 2) and the unit started.
+`--tpm2-pcrs=` (empty) seals it to the TPM alone, so no update stops the
+start, but whatever runs as root on that machine opens it, a system
+booted with Secure Boot off included; keep the default unless updates
+without a person at hand matter more.
+
 `tom_secrets_build`'s `:credential` stage runs these steps on a real
-systemd with the host key.
+systemd (257) with the host key, and
+`tool/sealed_credential_tpm2_check.sh` runs them with `--with-key=tpm2`
+on Ubuntu 24.04 (systemd 255) in two virtual machines with a TPM 2.0
+each: started and unlocked at the first start, after a reboot and after a
+power cycle, the sealed file refused on the other machine and after a
+change of PCR 7.
 
 **Process hardening a server needs.** A server (`tsm pair --server`) on
 the `production` profile refuses to unlock while core dumps are on or
