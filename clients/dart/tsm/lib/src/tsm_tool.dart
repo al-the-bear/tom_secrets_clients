@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.47';
+const String tsmVersion = '0.2.48';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -679,9 +679,34 @@ final ToolDefinition tsmTool = ToolDefinition(
           'profiles: devices [list]; devices label <device> [label ...] sets '
           'a device\'s labels (none: removes them); devices profile <device> '
           '<production|dev-server|dev-workstation> sets its security profile '
-          '(a development profile asks for the master password; where '
-          'command-line approvals are on).',
-      options: const [_json],
+          '(a development profile asks for the master password); devices '
+          'compromised <device> revokes a compromised device at once with its '
+          'grants and links, reports what it served and could reach, and '
+          'starts the rotations (asks for the master password). Where '
+          'command-line approvals are on.',
+      options: const [
+        _json,
+        OptionDefinition.flag(
+          name: 'no-rotate',
+          description:
+              'compromised: start no guided rotation of the vaults it '
+              'reached.',
+        ),
+        OptionDefinition.flag(
+          name: 'no-mark',
+          description: 'compromised: mark no served secret for rotation.',
+        ),
+        OptionDefinition.option(
+          name: 'report',
+          description: 'compromised: also write the report (Markdown) here.',
+          valueName: 'file',
+        ),
+      ],
+      examples: const [
+        'tsm devices',
+        'tsm devices profile bigbeast dev-server',
+        'tsm --password-stdin devices compromised laptop --report laptop.md',
+      ],
     ),
     _command(
       'allow',

@@ -172,6 +172,69 @@ void main() {
     expect(service.securityProfile.id, 'production');
   });
 
+  test('tsm devices compromised revokes the device at once, prints the '
+      'report and writes it; refused with a wrong master password '
+      '(protocol.md 6.13)', () async {
+    final srv = TomSecretsTrust.create('srv');
+    final primary = await KdbxFormat().read(
+      File(demo.primaryPath).readAsBytesSync(),
+      Credentials(ProtectedValue.fromString(primaryPassword)),
+    );
+    TomSecretsDeviceRecords(primary).put(
+      TomSecretsDeviceRecord(
+        device: 'srv',
+        paired: DateTime.utc(2026, 11),
+        outerKey: (await srv.slotKey()).publicKey.toBase64(),
+      ),
+    );
+    File(demo.primaryPath).writeAsBytesSync(await primary.save());
+    await running();
+    service.trust.hosts.add(
+      TomSecretsRecordedHost(
+        host: 'srv',
+        linkKey: (await srv.linkKey()).publicKey,
+        tokenKey: Uint8List(32),
+      ),
+    );
+    await service.writeTrust();
+    final report = '${demo.dir}/srv-report.md';
+
+    service.trust.cliApprovals = true;
+    await service.writeTrust();
+    var r = await demo.tsm(
+      ['devices', 'compromised', 'srv'],
+      keychain: keychain,
+      password: 'wrong-password',
+    );
+    expect(r.code, isNot(0));
+    expect(r.err, contains('the master password is wrong'));
+    expect(
+      TomSecretsDeviceRecords(service.primary!).byDevice('srv')!.isRevoked,
+      isFalse,
+    );
+
+    r = await demo.tsm([
+      'devices',
+      'compromised',
+      'srv',
+      '--no-mark',
+      '--report',
+      report,
+    ], keychain: keychain);
+    expect(r.code, 0, reason: '$r');
+    expect(r.text, contains('# srv was declared compromised'));
+    expect(r.text, contains('## Reachable (worst case)'));
+    expect(r.text, contains('may be incomplete'));
+    expect(r.text, contains('report written to $report'));
+    expect(File(report).readAsStringSync(), contains('## Served (certain)'));
+    final record = TomSecretsDeviceRecords(service.primary!).byDevice('srv')!;
+    expect(record.isRevoked, isTrue);
+    expect(record.compromised, isNotNull);
+    expect(service.trust.host('srv'), isNull);
+    final listed = await demo.tsm(['devices'], keychain: keychain);
+    expect(listed.text, contains('srv  revoked  compromised'));
+  });
+
   test('no master password to be had (no terminal): the usage error names '
       '--password-stdin', () async {
     await running();

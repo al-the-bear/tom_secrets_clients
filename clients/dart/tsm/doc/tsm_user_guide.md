@@ -1123,6 +1123,7 @@ and the labels the grant filters select devices by (`--label`).
 tsm devices [list] [--json]
 tsm devices label <device> [label ...]
 tsm devices profile <device> <production|dev-server|dev-workstation>
+tsm devices compromised <device> [--no-rotate] [--no-mark] [--report <file>]
 ```
 
 `--json` prints JSON instead of lines. `label` replaces the device's
@@ -1150,6 +1151,26 @@ The profile is not a local setting: this machine's own `security.*`
 settings ([`tsm settings`](#tsm-settings)) can turn a relaxation off,
 never on beyond what the profile allows; `tsm status` names the profile
 and the settings it ignores.
+
+`compromised` answers a device that was stolen, broken into or lost to an
+attacker. It asks for the master password again; the service closes the
+device's approval links, drops its waiting requests and revokes it with
+all its grants (approved by another trusted device where one approves for
+this machine; until then the report says `pending` and the rest is done
+once it is approved). It prints the report as Markdown: what the device's
+audit shows it served (certain), every vault it held keys for (the worst
+case), whether the served list may be incomplete, and what was done. By
+default it starts a guided rotation of every reachable vault (finish it
+in the app's Keys screen) and tags every served secret `rotate`, expiring
+today; `--no-rotate` and `--no-mark` leave those out. `--report` also
+writes the report to a file.
+
+```text
+$ tsm --password-stdin devices compromised laptop --report laptop.md
+# laptop was declared compromised
+...
+report written to laptop.md
+```
 
 ### `tsm audit`
 

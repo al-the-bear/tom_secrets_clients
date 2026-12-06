@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.48
+
+- `tsm devices compromised <device> [--no-rotate] [--no-mark] [--report
+  <file>]` (protocol.md 6.13): the master password typed again; the device
+  revoked at once with its grants, approval links and waiting requests,
+  the report printed as Markdown (served, reachable, whether the served
+  list may be incomplete, what was done) and written with `--report`; the
+  guided rotation of every reachable vault and the served secrets tagged
+  `rotate` unless left out. `tsm devices` names a compromised device.
+  Where command-line approvals are on.
+
 ## 0.2.47
 
 - Derived credentials (protocol.md 5.2): `tsm aws-credentials` of an AWS

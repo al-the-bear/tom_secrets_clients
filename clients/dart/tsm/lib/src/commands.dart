@@ -1767,9 +1767,10 @@ Future<int> tsmGrants(TsmContext c, TsmArgs a) async {
   });
 }
 
-/// `tsm devices [list]`, `tsm devices label DEVICE [LABEL ...]` and `tsm
-/// devices profile DEVICE PROFILE`: the paired devices with their
-/// addresses, labels and security profiles (protocol.md 7.3, 6.12).
+/// `tsm devices [list]`, `tsm devices label DEVICE [LABEL ...]`, `tsm
+/// devices profile DEVICE PROFILE` and `tsm devices compromised DEVICE`:
+/// the paired devices with their addresses, labels and security profiles
+/// (protocol.md 7.3, 6.12); a device declared compromised (6.13).
 Future<int> tsmDevices(TsmContext c, TsmArgs a) async {
   final action = a.positional.isEmpty ? 'list' : a.positional.first;
   switch (action) {
@@ -1787,6 +1788,7 @@ Future<int> tsmDevices(TsmContext c, TsmArgs a) async {
               [
                 d['device'],
                 if (d['revoked'] != null) 'revoked',
+                if (d['compromised'] != null) 'compromised',
                 'profile: ${d['profile'] ?? 'production'}',
                 'addresses: ${(d['addresses'] as List? ?? const []).join(', ')}',
                 'labels: ${(d['labels'] as List? ?? const []).join(', ')}',
@@ -1837,9 +1839,37 @@ Future<int> tsmDevices(TsmContext c, TsmArgs a) async {
         c.io.outln('$device: profile $profile');
         return TsmExit.ok;
       });
+    case 'compromised':
+      // "This device was compromised" (protocol.md 6.13): revoked at once
+      // with its grants, links and waiting requests, the report, the
+      // rotations; the master password typed again.
+      final device = a.positionalAt(1, 'the device');
+      final reportFile = a.option('report');
+      return _withAdmin(c, (admin) async {
+        final answer = await admin.requestSealed(
+          'device.compromised',
+          fields: {
+            'device': device,
+            'rotate': !a.flag('no-rotate'),
+            'mark': !a.flag('no-mark'),
+          },
+          sealed: {'password': utf8.encode(await c.password())},
+        );
+        final markdown = '${answer['markdown'] ?? ''}';
+        if (a.flag('json')) {
+          _json(c, answer['report']);
+        } else {
+          c.io.out(markdown);
+        }
+        if (reportFile != null) {
+          await File(reportFile).writeAsString(markdown);
+          if (!a.flag('json')) c.io.outln('report written to $reportFile');
+        }
+        return TsmExit.ok;
+      });
     default:
       throw TsmFailure.usage(
-        'devices takes list, label or profile, not "$action"',
+        'devices takes list, label, profile or compromised, not "$action"',
       );
   }
 }

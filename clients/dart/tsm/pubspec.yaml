@@ -3,7 +3,7 @@ description: >-
   tsm, the Tom Secrets Manager on the command line: reads secrets from the
   local secrets service (get, run) and starts, unlocks and administers it.
   License: BSD-3-Clause.
-version: 0.2.47
+version: 0.2.48
 homepage: https://enterprise-flutter.dev
 repository: https://github.com/al-the-bear/tom_secrets_clients
 
@@ -30,10 +30,10 @@ dev_dependencies:
   # Tests run tsm against the real service in-process and as a built binary,
   # with demo vaults (dev dependencies are not linked: the licence boundary
   # keeps tsm off the core and the KDBX layer).
-  tom_secrets_service: ^0.58.0
+  tom_secrets_service: ^0.60.0
   # The fake GitHub server the relay test pairs through.
   tom_github_api: ^1.5.0
-  tom_secrets_core: ^0.2.69
+  tom_secrets_core: ^0.2.71
   # The demo vaults' light Argon2id.
   tom_kdbx_store: ^0.2.4
   lints: ^6.0.0
