@@ -163,6 +163,9 @@ final class TomSecretsGrantInfo {
   /// Whether it is pinned.
   bool get pinned => pin != null && pin != 'off';
 
+  /// The systemd unit it holds in (protocol.md 7.3), or null.
+  String? get unit => json['unit'] as String?;
+
   /// For a pinned grant of the answering host: whether the program is still
   /// the one pinned; null where the host could not tell (another host's
   /// grant, a grant never used).

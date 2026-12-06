@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.52
+
+- The device setting `secretMaxAgeDays` (`tomSecretsSettingKeys`): the
+  longest a system secret may go unchanged on the device (tsm_vuln28).
+- `TomSecretsGrantInfo.unit`: the systemd unit a grant holds in.
+
 ## 0.2.51
 
 - Alerts on unusual use (protocol.md 7.8), computed on an approver device

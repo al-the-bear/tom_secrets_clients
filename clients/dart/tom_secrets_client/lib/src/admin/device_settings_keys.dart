@@ -224,6 +224,14 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     max: 365,
   ),
   TomSecretsSettingKey(
+    'secretMaxAgeDays',
+    TomSecretsSettingType.integer,
+    'the longest a system secret may go unchanged here (shortens a '
+        "vault's tsm.maxAgeDays, never lengthens it)",
+    min: 1,
+    max: 3650,
+  ),
+  TomSecretsSettingKey(
     'approvalTimeoutSeconds',
     TomSecretsSettingType.integer,
     'how long a prompt waits for an answer',
