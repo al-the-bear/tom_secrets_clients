@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/audit.host.query.json",
+  "title": "audit.host.query",
+  "description": "Read a host's audit records this device holds (section 7.7); answered with auditRecords. Endpoint: admin; direction: a2s; phase C. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "host",
+    "from",
+    "to"
+  ],
+  "properties": {
+    "op": {
+      "const": "audit.host.query"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "host": {
+      "type": "string"
+    },
+    "from": {
+      "$ref": "common.json#/$defs/timestamp"
+    },
+    "to": {
+      "$ref": "common.json#/$defs/timestamp"
+    },
+    "subject": {
+      "type": "string"
+    },
+    "ref": {
+      "type": "string"
+    },
+    "outcome": {
+      "type": "string"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "C"
+  }
+}

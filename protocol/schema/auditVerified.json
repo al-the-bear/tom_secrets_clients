@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/auditVerified.json",
+  "title": "auditVerified",
+  "description": "The answer to audit.verify. Endpoint: admin; direction: s2a; phase C. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "host",
+    "ok",
+    "baseSeq",
+    "seq",
+    "signedSeq"
+  ],
+  "properties": {
+    "op": {
+      "const": "auditVerified"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "host": {
+      "type": "string"
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "baseSeq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "signedSeq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "signedTime": {
+      "$ref": "common.json#/$defs/timestamp"
+    },
+    "brokenSeq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "brokenReason": {
+      "enum": [
+        "gap",
+        "reordered",
+        "changed",
+        "bad_head"
+      ]
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "C"
+  }
+}

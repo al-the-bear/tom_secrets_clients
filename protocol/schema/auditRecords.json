@@ -101,9 +101,20 @@
                 "type": "string"
               }
             }
+          },
+          "derived": {
+            "type": "object"
+          },
+          "seq": {
+            "description": "audit.host.query: the entry's number in the host's chain (section 7.7).",
+            "type": "integer",
+            "minimum": 0
           }
         }
       }
+    },
+    "host": {
+      "type": "string"
     }
   },
   "x-tsm": {

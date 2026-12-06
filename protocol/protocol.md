@@ -1031,7 +1031,7 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | `quickUnlock.remove {id, pin?, token?}` | `ok`, or `error` `locked` (`pin` while locked), `denied` (reason `wrong_executable`), `unsupported` (a connection that claimed the service) | forget the PIN (`pin` `true`; its switch off) and/or the token (`token` `true`) (6.4) |
 | `lock {id, completely?}` | `ok` | lock: clear every secret from memory; with `completely` the quick unlock ends too |
 | `shutdown {id}` | `ok`, then the connection closes | lock and stop |
-| `status {id}` | `statusReport {id, locked, lockMode, protocol, service{version, start}, mode, hostKeys?{locator, state?, reason?, version?, writer?}, securityProfile?{profile, approver?, set?, ignored?[], refused?}, quickUnlock{pin, pinArmed, token, attemptsLeft, until?}, identity{fingerprint, words, since, kept}, stores[{name, state, source, fetchedAt?, notPushed, rewritten?{head}, keyChanged?, reason?, rollback?{known, found}}], slotKey?, slotKeyId?, keepsUnwritten?, offlineCacheRemoved?, admins, hardening, expiring?[{kind, key, vault?, expiresAt, daysLeft}], links?[{device, role, state, via?, reason?}], remoteAdmin?{listen?, address?, devices}, agent?, github?{state, login?}, browser?{developmentBuild, developmentExtension}}` | the service's state; `mode` is `primary`, or `server` in server mode with its key file's state `hostKeys` (6.11); `securityProfile` (while unlocked) this device's security profile (6.12): `profile`, the `approver` that set it and when (`set`), `ignored` the `security.*` settings looser than the profile, `refused` (server mode) a vault its key file names that the profile may not serve; `quickUnlock` is the quick unlock's state (6.4); `identity` is the service's identity key (6.1): its fingerprint, its words, when it was made and where its secret is kept (`kept`: `keychain` the macOS keychain item that trusts the service's signature, `dpapi` Windows' DPAPI, `system` a system install's directory (Linux: the group's, Windows: the data folder of the service's own account), `tpm` a Windows system install's data folder with the secret sealed to the TPM (a non-exportable key of the service's account wraps it), `file` the key file); `lockMode` is the service's lock mode (DP-14): `a` never relocks, `b` relocks on idle, `c` (phase B) on idle or screen lock; a store's `state` is `current`, `offline`, `token_expired`, `needs_unlock`, `unavailable` or `rolled_back` (its file is older than the version this device has seen, 6.8; `rollback` names the version known and the one found); its `source` is as in 5.2 (`github`, `file` or `cache`); `notPushed` counts its changes not yet written to GitHub; `rewritten` names the head of a branch rewritten without a compaction awaiting `history.resolve` (6.4); **[C]** `keyChanged` (with `needs_unlock`, `source` `cache`) marks a store served read-only from a copy under its old key, because another device re-keyed it and its new key is not listed here yet (6.4); a store's `reason` says why an `unavailable` store waits for its remote while no copy of it is held (`offline`, `token_expired`); **[C]** `slotKey` is this device's slot public key (6.6, base64), made at its first unlock and kept across a lock, with `slotKeyId` its key id in hex (the first 8 bytes of its SHA-256): what another device sets for it by hand (`device.change` `slot`) when its record has none; `keepsUnwritten` (while unlocked) whether a save the remote cannot take waits in memory (6.4); `offlineCacheRemoved` when this start applied the in-memory default to device settings stored before it and deleted their offline cache (the app tells the user once); `hardening` names the protections achieved at start, each `true` or `false`: `noCoreDumps` (no core file; on Windows the error mode against crash dumps), `notDumpable` (Linux: not dumpable, so no debugger of the same user attaches), `privateFiles` (Linux and macOS: umask 077, every file the service writes 0600), `memoryAccessDenied` (Windows: the process DACL refuses `PROCESS_VM_READ` and `PROCESS_VM_WRITE` to all but SYSTEM); `expiring` lists the keys due for a reminder now (part-key-rotation), each with its `kind`, its `vault` when it has one, `expiresAt` and the whole `daysLeft` (negative once expired): `github_token` (key `github-token:<owner>/<repository>`, from the device setting's warning period, default 14 days, before the expiry GitHub reports for the token, or before the expiry recorded with the token when it was entered while GitHub has reported none), `vault_keys` (key `vault-keys:<vault>`, a vault's key file and repository key, from 30 days before their due date: for a further vault the Expires of its entry in the primary, for the primary its metadata's `tsm.keys-due`), `approver_key` and `link_key` (keys `approver-key:<device>` and `link-key:<device>`, this device's approver and approval-link key pairs and those of the peers it recorded, from 30 days before their rotation age of 24 months is over, counted from their creation, their recording at pairing, a key change or a new link key), **[B]** `github_app` (key `github-app:<device>`, this device's GitHub App sign-in, from the warning period of the GitHub token before its refresh token runs out unused); **[C]** `member_key` (key `member-key:<the first 16 characters of its fingerprint>`, the user's member key, from 30 days before its rotation age, `memberKeyAgeMonths`, default 24 months, counted from its entry's creation, is over); **[C]** `certificate` and `pgp_key` (keys `certificate:<vault>/<title>` and `pgp-key:<vault>/<title>`, with `vault`, a typed certificate or PGP key entry of an open vault whose Expires is set (a certificate's notAfter, a PGP key's own expiry), from 30 days before it); `tsm status` shows it where no app is attached; **[B]** `agent` is the ssh-agent's endpoint (`{socket}` or `{pipe}`) while it runs; **[B]** `github` is the GitHub App sign-in's `state` (as `github.app`) and the signed-in user's `login`; **[C]** `links` (while unlocked) are the approval links (9.7): `role` `host` for a host this device approves for, `approver` for an approver of this host; `state` `connected`, `waiting` (a relay channel open, the other side not there), `connecting` or `unreachable`; `via` `address` (the VPN or the LAN) or `relay`; `reason` what failed (a relay that refuses the link, e.g. without the instance token, reads as an unreachable link with the relay's reason); `remoteAdmin` (a standalone service, 6.9): `listen` the device setting `remoteAdmin`, `address` where the listener is bound while it runs, `devices` how many devices are paired; **[B]** `browser` (a development build only, 5.5): `developmentBuild` `true`, and `developmentExtension` whether it admits the browser extension's development build now |
+| `status {id}` | `statusReport {id, locked, lockMode, protocol, service{version, start}, mode, hostKeys?{locator, state?, reason?, version?, writer?}, securityProfile?{profile, approver?, set?, ignored?[], refused?}, audit?{seq, signedSeq, acked, signedAt?}, quickUnlock{pin, pinArmed, token, attemptsLeft, until?}, identity{fingerprint, words, since, kept}, stores[{name, state, source, fetchedAt?, notPushed, rewritten?{head}, keyChanged?, reason?, rollback?{known, found}}], slotKey?, slotKeyId?, keepsUnwritten?, offlineCacheRemoved?, admins, hardening, expiring?[{kind, key, vault?, expiresAt, daysLeft}], links?[{device, role, state, via?, reason?}], remoteAdmin?{listen?, address?, devices}, agent?, github?{state, login?}, browser?{developmentBuild, developmentExtension}}` | the service's state; `mode` is `primary`, or `server` in server mode with its key file's state `hostKeys` (6.11); `securityProfile` (while unlocked) this device's security profile (6.12): `profile`, the `approver` that set it and when (`set`), `ignored` the `security.*` settings looser than the profile, `refused` (server mode) a vault its key file names that the profile may not serve; `audit` (while unlocked) this device's audit chain (7.7): its last entry, the last one a signed head covers (signed at `signedAt`) and the last one an approver acknowledged; `quickUnlock` is the quick unlock's state (6.4); `identity` is the service's identity key (6.1): its fingerprint, its words, when it was made and where its secret is kept (`kept`: `keychain` the macOS keychain item that trusts the service's signature, `dpapi` Windows' DPAPI, `system` a system install's directory (Linux: the group's, Windows: the data folder of the service's own account), `tpm` a Windows system install's data folder with the secret sealed to the TPM (a non-exportable key of the service's account wraps it), `file` the key file); `lockMode` is the service's lock mode (DP-14): `a` never relocks, `b` relocks on idle, `c` (phase B) on idle or screen lock; a store's `state` is `current`, `offline`, `token_expired`, `needs_unlock`, `unavailable` or `rolled_back` (its file is older than the version this device has seen, 6.8; `rollback` names the version known and the one found); its `source` is as in 5.2 (`github`, `file` or `cache`); `notPushed` counts its changes not yet written to GitHub; `rewritten` names the head of a branch rewritten without a compaction awaiting `history.resolve` (6.4); **[C]** `keyChanged` (with `needs_unlock`, `source` `cache`) marks a store served read-only from a copy under its old key, because another device re-keyed it and its new key is not listed here yet (6.4); a store's `reason` says why an `unavailable` store waits for its remote while no copy of it is held (`offline`, `token_expired`); **[C]** `slotKey` is this device's slot public key (6.6, base64), made at its first unlock and kept across a lock, with `slotKeyId` its key id in hex (the first 8 bytes of its SHA-256): what another device sets for it by hand (`device.change` `slot`) when its record has none; `keepsUnwritten` (while unlocked) whether a save the remote cannot take waits in memory (6.4); `offlineCacheRemoved` when this start applied the in-memory default to device settings stored before it and deleted their offline cache (the app tells the user once); `hardening` names the protections achieved at start, each `true` or `false`: `noCoreDumps` (no core file; on Windows the error mode against crash dumps), `notDumpable` (Linux: not dumpable, so no debugger of the same user attaches), `privateFiles` (Linux and macOS: umask 077, every file the service writes 0600), `memoryAccessDenied` (Windows: the process DACL refuses `PROCESS_VM_READ` and `PROCESS_VM_WRITE` to all but SYSTEM); `expiring` lists the keys due for a reminder now (part-key-rotation), each with its `kind`, its `vault` when it has one, `expiresAt` and the whole `daysLeft` (negative once expired): `github_token` (key `github-token:<owner>/<repository>`, from the device setting's warning period, default 14 days, before the expiry GitHub reports for the token, or before the expiry recorded with the token when it was entered while GitHub has reported none), `vault_keys` (key `vault-keys:<vault>`, a vault's key file and repository key, from 30 days before their due date: for a further vault the Expires of its entry in the primary, for the primary its metadata's `tsm.keys-due`), `approver_key` and `link_key` (keys `approver-key:<device>` and `link-key:<device>`, this device's approver and approval-link key pairs and those of the peers it recorded, from 30 days before their rotation age of 24 months is over, counted from their creation, their recording at pairing, a key change or a new link key), **[B]** `github_app` (key `github-app:<device>`, this device's GitHub App sign-in, from the warning period of the GitHub token before its refresh token runs out unused); **[C]** `member_key` (key `member-key:<the first 16 characters of its fingerprint>`, the user's member key, from 30 days before its rotation age, `memberKeyAgeMonths`, default 24 months, counted from its entry's creation, is over); **[C]** `certificate` and `pgp_key` (keys `certificate:<vault>/<title>` and `pgp-key:<vault>/<title>`, with `vault`, a typed certificate or PGP key entry of an open vault whose Expires is set (a certificate's notAfter, a PGP key's own expiry), from 30 days before it); `tsm status` shows it where no app is attached; **[B]** `agent` is the ssh-agent's endpoint (`{socket}` or `{pipe}`) while it runs; **[B]** `github` is the GitHub App sign-in's `state` (as `github.app`) and the signed-in user's `login`; **[C]** `links` (while unlocked) are the approval links (9.7): `role` `host` for a host this device approves for, `approver` for an approver of this host; `state` `connected`, `waiting` (a relay channel open, the other side not there), `connecting` or `unreachable`; `via` `address` (the VPN or the LAN) or `relay`; `reason` what failed (a relay that refuses the link, e.g. without the instance token, reads as an unreachable link with the relay's reason); `remoteAdmin` (a standalone service, 6.9): `listen` the device setting `remoteAdmin`, `address` where the listener is bound while it runs, `devices` how many devices are paired; **[B]** `browser` (a development build only, 5.5): `developmentBuild` `true`, and `developmentExtension` whether it admits the browser extension's development build now |
 | `reload {id}` | `ok`, or `error` `offline` / `token_expired` | fetch every store now and reopen those whose file moved; on a failed fetch the stores stay on the copy held or cached, and the error's `stores` names them (`token_expired` when GitHub refused a token, else `offline`) |
 | `vaultKeys {id, stores?}` | `vaultKeySet {id, stores[{store, location, served?, keys}], unserved?[{store, location}], slots?{self, devices[], scoped?{}}}` | the keys of the open vaults, for the app's editing path (6.4); **[B]** a vault the service opened with an OS unlock's bundle carries `keys.compositeKey` (base64) in place of `password` and `keyFile`; **[C]** during a guided rotation's migration period `keys.previousOuterKey` (base64) names the old repository key the `.tsmx` file keeps a slot for, which every write keeps (6.4); `stores` may also name a vault the primary lists that this machine does not serve (`served` false); `unserved` lists those vaults, without keys; **[C]** `slots{self, devices[], scoped?}`: this device's slot secret (base64, written from its bytes), the slot public keys every format-2 write carries and, in `scoped`, by vault identity, the ones only that vault's writes carry (the servers in server mode, 6.6), so the app opens and writes a format-2 file |
 | `vaultFile {id, store}` | `vaultFileData {id, store, location, revision, served?, bytes}`, or `error` `not_found` (neither an open store nor a vault the primary lists), `needs_unlock` (a vault not served whose listed keys do not open it), `unavailable` (one that cannot be read), `offline` / `token_expired` (`stores`), `unsupported` reason `too_large` | the copy of a store the service holds, for the app's editing path (6.4): an open store, or a vault not served, which the service then reads and holds for editing |
@@ -1093,7 +1093,10 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | `remote.revoke {id, device}` | `ok {id}`, or `error` `not_found` (reason `device`), `malformed` (reason `device`) | forget a remote admin device (6.9): it is refused from now on and its sessions end (a device revoking itself gets `ok` first) |
 | **[C]** `link.settings.get {id, host}` | `deviceSettings {id, host, device, cliApprovals, stores[]}`, or `error` `unavailable` (reason `link`: no session to `host`), the host's own error | the device settings of a paired host this device approves for, read over its approval link (9.7); the manager app only |
 | **[C]** `link.settings.set {id, host, device}` | `ok {id, nextUnlock[]}`, or `error` `unavailable` (reason `link`), the host's own error with `details.host` (e.g. `not_found`, reason `store`) | write a paired host's device settings over its approval link (9.7); the manager app only |
-| `audit.query {id, from, to, subject?, ref?}` | `auditRecords {id, records[{time, host, identity, refs, outcome, grantId?, approver?, entries?, ssh?}]}` | the audit log; `outcome` is `allowed`, `denied:<reason>`, an error kind, or for a lookup `matched` / `proposed`; `entries` the UUIDs of the entries decided; **[B]** `ssh` an ssh-agent signature's `{key, keyType, title?, host?, hostNames?, forwarded, purpose, namespace?}` (7.6) |
+| `audit.query {id, from, to, subject?, ref?}` | `auditRecords {id, records[{time, host, identity, refs, outcome, grantId?, approver?, entries?, ssh?}]}` | the audit log; `outcome` is `allowed`, `denied:<reason>`, an error kind, or for a lookup `matched` / `proposed`; `entries` the UUIDs of the entries decided; **[B]** `ssh` an ssh-agent signature's `{key, keyType, title?, host?, hostNames?, forwarded, purpose, namespace?}` (7.6); `derived` a derived credential's `{kind, expires, cached}` (5.2); this device's own records, those it keeps local included (7.7) |
+| **[C]** `audit.hosts {id}` | `auditHosts {id, hosts[{host, since, baseSeq, seq, hash, signedSeq, signedTime?, received?, unsignedSince?, brokenSeq?, brokenReason?, alert?{kind, message}}]}` | the audit chains this device holds of the hosts it approves for (7.7): from which entry it holds the chain (`baseSeq`), how far it is verified (`seq`, `hash`), how far a signed head covers it (`signedSeq`, signed at `signedTime`), when anything last came, since when entries wait for a signature, where and why it broke (`gap`, `reordered`, `changed`, `bad_head`) and the alert now (`lag`, `broken`, `unsigned`) |
+| **[C]** `audit.host.query {id, host, from, to, subject?, ref?, outcome?}` | `auditRecords {id, host, records[{seq, time, ...}]}` | a host's records this device holds (7.7), from `from` to `to`, of a client whose identity names `subject`, of the reference `ref`, with an outcome starting with `outcome`; each with its `seq` in the host's chain |
+| **[C]** `audit.verify {id, host}` | `auditVerified {id, host, ok, baseSeq, seq, signedSeq, signedTime?, brokenSeq?, brokenReason?}` | "Verify the audit of `<host>`": the held chain walked again from `baseSeq` with the heads held; `ok` when it is whole up to the state's `seq` |
 | `approvals.list {id}` | `approvalList {id, approvals[]}` | the requests waiting on this host (`tsm approvals`), each as its `approval_needed` event reads without `op`: `approvalId`, `host`, `identity`, `refs`, `resolved`, `approvalCode?`, … (6.5, 7.2) |
 | `approvals.watch {id, host}` | `watchedApprovals {id, host, published?, requests[{approvalId, approvalCode, since, expires, identity, refs, resolved, …}]}`, or `error` `not_found` (`host` is no host this device approves for; reason `no_host_key`: its device record names no approver key), `denied` (reason `no_slot_key`: this device has no slot key; `no_slot`: the file has no slot for it; `unsigned`: not signed by the host's approver key), `malformed` | the requests a paired host published for its approvers while they wait with an approval code (7.5), the ones not yet expired; `published` absent when it published none |
 | `approvals.watch.answer {id, host, approvalId, decision, secret?, folder?, pin?}` | `ok {id}`, or `error` `not_found` (no such request waits), `malformed` (reason `approval`), `not_allowed` (`tsm` without command-line approvals) | answer a published request (7.5): `decision` and `secret` as `approve` (7.2), `pin` `hash` or `off`; a lasting decision is a grant signed into the host's group, and every decision an approval record (9.4) the host takes at its fast refresh |
@@ -1468,6 +1471,7 @@ After `subscribe` the service pushes events on that connection (no `id`):
 | `store_state` | `store, state, source, fetchedAt?, notPushed, rewritten?{head}, keyChanged?, rollback?{known, found}` | a store's state or source changed (at a refresh, a `reload`, an unlock of the store), or its branch was found rewritten without a compaction (`rewritten`, 6.4) or the rewrite answered; **[C]** `keyChanged` as in `statusReport` |
 | `key_expiry` | `key, expiresAt, daysLeft` | a key the product rotates or keeps expires soon (the GitHub tokens, the vaults' key files and repository keys, the approver and approval-link key pairs, **[C]** the certificates and PGP keys of the vaults; the keys of `statusReport.expiring`): sent when it reaches a reminder step (the first day of its warning period, 7 days and 1 day before, and once a day once expired); an admin that subscribes gets the reminders due at that moment |
 | `security_profile` | `device, profile` | a device's security profile changed (6.12): this device's (set here or read anew from its record or key file), or another device's as this device sees it in the primary or sets it |
+| **[C]** `audit_alert` | `host, kind, message?` | the audit of a host this device approves for is behind, broken or unsigned (7.7, `kind` `lag`, `broken`, `unsigned`), told once per kind; `kind` null when it cleared |
 | `rate_limited` | `identity, until` | an identity is held back |
 | **[B]** `proposal` | `url, title?, userName, password` | a login the browser host proposed |
 | **[C]** `devicechange_needed` | `approvalId, host, change{id, action, device, outerKey?, preparedBy, created}` | a paired host asks this device to approve a device change (9.4, 9.7); the id qualified as `<host>/<id>` |
@@ -2265,6 +2269,87 @@ it). Private keys never leave the service.
   next method.
 - **Audit:** every decision is audited (6.3 `audit.query`) with `ssh`.
 
+### 7.7 The audit a device cannot erase [C]
+
+Every service keeps an audit log (6.3 `audit.query`): who asked for what
+and what they got, never a value. A device's approvers hold a copy it
+cannot change afterwards, so root on a compromised device cannot erase or
+rewrite what happened before.
+
+**What is recorded:** every `get`, `getMany` and `getFile` (allowed,
+refused, or derived, 5.2) with the client's measured identity, the
+references and the entries; every lookup (`match`, `propose`); every
+approval and grant decision and grant maintenance; every unlock
+(`unlock`), lock (`lock`, the reason in `refs`) and failed unlock
+(`unlock_failed:<reason>`, made while locked and written at the next
+unlock); every admin request that changes something (`admin:<op>`, or
+`admin:<op>:<error kind>` when it was refused, `refs` naming its `store`,
+`host`, `device`, `vault` or `repository`), the key-file, profile,
+settings and device changes included.
+
+**The chain.** Each record is an entry `{seq, prev, record}`: `seq` counts
+from 1, `prev` is the hash of the entry before (64 zeros before the first),
+the hash is SHA-256 (hex) over the entry's canonical JSON (members sorted
+by name at every depth, no white space). The device signs its chain head
+with its own approver key, as the signed objects of 9.4 are signed: the
+object `tsm-audithead-v1` with the members `host`, `seq` (decimal text),
+`hash` and `time`, after 100 entries, a minute after the last head when
+entries came, and at least every hour (a heartbeat). A gap, a reordering or
+a changed record breaks the chain where it happened; a head that does not
+verify under the device's approver key (its device record), or that names
+another hash for its `seq`, breaks it too (`bad_head`, `changed`). The log
+keeps the chain's state and heads beside its day files.
+
+**Shipped to the approvers**, the devices that approve for it (recorded at
+pairing):
+
+- **Over the approval link** (9.7): the approver says how far it holds the
+  chain (`auditHave {seq}`) when the session opens; the host answers with
+  the entries after it and the heads (`audit`); the approver verifies
+  them, holds them and acknowledges with `auditHave` again. New entries
+  and heads follow within the minute.
+- **Through the repository**, while no approver is connected: the entries
+  after the last acknowledged (or written) one, at most every five minutes,
+  as the file `hosts/<host>.audit/<from>-<to>.tsmx` beside the primary
+  vault (`from`, `to` twelve digits wide): `{host, entries[], heads[]}` as
+  JSON in a format-2 outer file (6.6) sealed to the slot keys of the
+  host's approvers and its own, its path bound in. A heartbeat head alone
+  goes at most every six hours. An approver opens the files of the hosts
+  it approves for at the same interval, takes them as it takes `audit`,
+  and deletes those it holds whole; the host counts a deleted file as
+  acknowledged. The history compaction cuts the old commits.
+
+The host keeps a day file of its log past the retention (90 days) until an
+approver acknowledged every entry in it; a device without approvers keeps
+the retention alone.
+
+**On an approver** each host's chain is kept in its data directory
+(`audit-hosts/<host>/`, encrypted under its audit-log key): the entries,
+the heads taken, and how far it is verified. A host's first entries may
+start after 1 (earlier ones were acknowledged to another approver and
+deleted): the chain is held from there (`baseSeq`). A broken chain is not
+walked on. The approver alerts (`audit_alert`, a red line in the app's
+device list and a notification):
+
+- `broken`, at once: "the audit of `<host>` was changed or cut";
+- `unsigned`: entries held for more than 10 minutes that no signed head
+  covers (the same words);
+- `lag`: nothing signed for more than 24 hours, 7 days for a host on a
+  development profile (6.12), counted from the newest head, else from when
+  the approver began to hold the host.
+
+**Profiles** (6.12): every record is shipped on every profile, except on a
+`dev-workstation` whose setting `security.auditShipDevelopment` is `false`:
+a record whose every reference is in a development vault is written to
+the device's own log outside the chain (it stays in `audit.query`). A
+manager app's own service running beside the standalone one of the same
+device (6.7) keeps its records apart (`audit-app/`) and ships none: the
+standalone service holds the device's chain.
+
+**Not protected:** a device under an attacker's control can stop shipping,
+which shows as lag, and can record lies from the moment it was taken over;
+what it shipped before stays as it was.
+
 ## 8. Versioning and extension
 
 - `protocol` is an integer, `1` for this document. It is raised only for an
@@ -2568,6 +2653,8 @@ the link. The messages are the JSON messages of section 2.2, each with `op`:
 | host | `devicechange_needed {approvalId, host, change}` | — | **[C]** a device change this host prepared (9.4) waits for this approver's answer; sent only to approvers other than the device it changes |
 | approver | `devicechange.answer {id, approvalId, decision, change?}` | `ok` or `error` | **[C]** the answer: `never` refuses it; `approve` carries `change` signed by this approver (`by` `device`), which the host checks against the change it prepared and the approver key it recorded at pairing, then carries out |
 | host | `devicechange_closed {approvalId, host, outcome}` | — | **[C]** the change was approved, refused or cancelled |
+| approver | `auditHave {seq}` | — | **[C]** how far it holds the host's audit chain (7.7), at the start of a session and after every `audit` it took: an acknowledgement up to `seq`, and where the host goes on |
+| host | `audit {host, entries[], heads[]}` | — | **[C]** the entries of its audit chain after the approver's `seq` (at most 1,000) and the signed heads that cover them with the newest one (7.7) |
 | either | `rekey` | — | after sending it the sender replaces its sending key `k` by Noise's REKEY (the first 32 bytes of ChaCha20-Poly1305(`k`, 2^64 − 1, empty ad, 32 zero bytes)); the receiver does the same to its receiving key after decrypting it. The counter goes on. Each side sends it after 2^20 frames or an hour |
 
 The answers are `ok {id}` and `error {id, kind, message, details?}` of
@@ -2793,7 +2880,7 @@ defaults):
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 151 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 156 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for
@@ -3447,3 +3534,12 @@ part-service) leaves these open; this document fixes them:
     vault cannot draw on another's keys. Only a development vault on a
     development profile may serve a source directly, and only when the
     entry and a named field ask for it.
+79. A device's audit is a hash chain whose head it signs with its approver
+    key, shipped to its approvers over the approval link and, without one,
+    through the repository sealed to their slot keys; the approvers verify
+    and hold it, and alert when it breaks, goes unsigned or falls behind.
+    Root on the device can then stop the audit or lie from the moment of
+    the compromise, but not change or remove what went before unnoticed.
+    The device keeps its own records until an approver acknowledged them.
+    Only a development workstation may keep development secrets' records to
+    itself, and only when its setting asks for it.

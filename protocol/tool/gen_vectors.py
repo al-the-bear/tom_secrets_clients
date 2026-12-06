@@ -521,6 +521,18 @@ FRAMES = [
     ('auditRecords', 'admin', {'op': 'auditRecords', 'id': 19, 'records': [
         {'time': '2026-11-13T09:00:01Z', 'host': 'bigbeast', 'identity': IDENTITY,
          'refs': ['[env:prod]db.main'], 'outcome': 'allowed', 'grantId': 'g-0001'}]}),
+    ('audit.hosts', 'admin', {'op': 'audit.hosts', 'id': 253}),
+    ('auditHosts', 'admin', {'op': 'auditHosts', 'id': 253, 'hosts': [
+        {'host': 'bigbeast', 'since': '2026-12-01T00:00:00Z', 'baseSeq': 0, 'seq': 42,
+         'hash': '5' * 64, 'signedSeq': 42, 'signedTime': '2026-12-06T09:00:00Z',
+         'received': '2026-12-06T09:00:02Z'}]}),
+    ('audit.host.query', 'admin', {'op': 'audit.host.query', 'id': 254, 'host': 'bigbeast',
+                                   'from': '2026-12-06T00:00:00Z',
+                                   'to': '2026-12-07T00:00:00Z', 'outcome': 'allowed'}),
+    ('audit.verify', 'admin', {'op': 'audit.verify', 'id': 255, 'host': 'bigbeast'}),
+    ('auditVerified', 'admin', {'op': 'auditVerified', 'id': 255, 'host': 'bigbeast',
+                                'ok': False, 'baseSeq': 0, 'seq': 17, 'signedSeq': 16,
+                                'brokenSeq': 18, 'brokenReason': 'gap'}),
     ('event unlock_needed', 'admin', {'op': 'unlock_needed', 'identity': IDENTITY}),
     ('event approval_needed', 'admin',
      {'op': 'approval_needed', 'approvalId': 'a-17', 'host': 'bigbeast', 'identity': IDENTITY,

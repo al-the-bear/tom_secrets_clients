@@ -949,7 +949,36 @@ message('auditRecords', 'admin', 's2a', 'A', 'The answer to audit.query.', ['id'
                                        **STR},
                            'grantId': STR, 'approver': STR,
                            'entries': {'type': 'array', 'items': STR},
-                           'ssh': SSH_USE}}})
+                           'ssh': SSH_USE,
+                           'derived': {'type': 'object'},
+                           'seq': {'description': 'audit.host.query: the entry\'s number '
+                                   'in the host\'s chain (section 7.7).', **INT0}}}},
+        host=STR)
+AUDIT_HOST = {'type': 'object', 'required': ['host', 'since', 'seq', 'hash', 'signedSeq'],
+              'properties': {'host': STR, 'since': ref('timestamp'), 'baseSeq': INT0,
+                             'seq': INT0, 'hash': STR, 'signedSeq': INT0,
+                             'signedTime': ref('timestamp'), 'received': ref('timestamp'),
+                             'unsignedSince': ref('timestamp'), 'brokenSeq': INT0,
+                             'brokenReason': {'enum': ['gap', 'reordered', 'changed',
+                                                       'bad_head']},
+                             'alert': {'type': 'object', 'required': ['kind', 'message'],
+                                       'properties': {
+                                           'kind': {'enum': ['lag', 'broken', 'unsigned']},
+                                           'message': STR}}}}
+message('audit.hosts', 'admin', 'a2s', 'C', 'The audit chains this device holds of the '
+        'hosts it approves for (section 7.7).', ['id'], id=ref('id'))
+message('auditHosts', 'admin', 's2a', 'C', 'The answer to audit.hosts.', ['id', 'hosts'],
+        id=ref('id'), hosts={'type': 'array', 'items': AUDIT_HOST})
+message('audit.host.query', 'admin', 'a2s', 'C', 'Read a host\'s audit records this device '
+        'holds (section 7.7); answered with auditRecords.', ['id', 'host', 'from', 'to'],
+        id=ref('id'), host=STR, **{'from': ref('timestamp')}, to=ref('timestamp'),
+        subject=STR, ref=STR, outcome=STR)
+message('audit.verify', 'admin', 'a2s', 'C', 'Walk a host\'s held audit chain again '
+        '(section 7.7).', ['id', 'host'], id=ref('id'), host=STR)
+message('auditVerified', 'admin', 's2a', 'C', 'The answer to audit.verify.',
+        ['id', 'host', 'ok', 'baseSeq', 'seq', 'signedSeq'], id=ref('id'), host=STR,
+        ok=BOOL, baseSeq=INT0, seq=INT0, signedSeq=INT0, signedTime=ref('timestamp'),
+        brokenSeq=INT0, brokenReason={'enum': ['gap', 'reordered', 'changed', 'bad_head']})
 # events, pushed after subscribe (section 6.5)
 message('unlock_needed', 'admin', 's2a', 'A', 'A client waits for an unlock.', [],
         identity=ref('identity'))
