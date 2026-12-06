@@ -7,6 +7,9 @@
 
 - every schema is a valid draft 2020-12 schema, and protocol.md names every
   message, every error kind and every malformed reason;
+- every message protocol.md's tables name (the requests and answers of the
+  client and admin endpoints, the events, the approval link's messages) has a
+  schema, and every member its table lists is a property of that schema;
 - every frame of frames.json decodes to its JSON and validates against the
   schema its op names, and every message schema has a frame;
 - references.json, hmac.json, discovery.json and approval_codes.json are what
@@ -51,6 +54,71 @@ MALFORMED_REASONS = [
 ]
 
 LINK_FRAME_LIMIT = 1024 * 1024
+
+# The message tables of protocol.md: their header row, and the columns that
+# name messages (None: the events table, whose second column lists the
+# members of the event its first column names).
+MESSAGE_TABLES = {
+    '| Request | Answer | What |': (0, 1),
+    '| Event | Members | When |': (0, None),
+    '| From | Message | Answer | Meaning |': (1, 2),
+}
+MESSAGE_SPAN = re.compile(r'`([A-Za-z_][A-Za-z0-9_.]*)( \{[^`]*\})?`')
+# Answers whose members depend on the request they answer.
+GENERIC_ANSWERS = {'ok', 'error'}
+
+
+def _top_members(body: str) -> set[str]:
+    """The member names of `{a, b?, c[...], d{...}}` at its top level."""
+    names, depth, current = [], 0, ''
+    for ch in body.strip()[1:-1]:
+        if ch in '{[':
+            depth += 1
+        elif ch in '}]':
+            depth -= 1
+        elif ch == ',' and depth == 0:
+            names.append(current)
+            current = ''
+        elif depth == 0:
+            current += ch
+    names.append(current)
+    return {re.sub(r'[?\s]', '', n) for n in names if n.strip() not in ('', '...')}
+
+
+def table_messages(doc: str) -> dict[str, tuple[int, set[str]]]:
+    """Every message the tables of protocol.md name, with the line it is first
+    named on and the members its table rows list."""
+    found: dict[str, tuple[int, set[str]]] = {}
+    columns = None
+    for number, line in enumerate(doc.splitlines(), 1):
+        if line in MESSAGE_TABLES:
+            columns = MESSAGE_TABLES[line]
+            continue
+        if not line.startswith('|'):
+            columns = None
+        if columns is None or line.startswith('| ---'):
+            continue
+        cells = [c.strip() for c in line.strip().strip('|').split(' | ')]
+        named: list[tuple[str, set[str]]] = []
+        if columns[1] is None:
+            spans = MESSAGE_SPAN.findall(cells[0])
+            if len(spans) == 1:
+                members = set() if cells[1] == '—' else _top_members(
+                    '{' + re.sub(r' \([^)]*\)', '', cells[1].replace('`', '')) + '}')
+                named.append((spans[0][0], members))
+        else:
+            for k, column in enumerate(columns):
+                cell = re.sub(r'\*\*\[[ABC]\]\*\* ?', '', cells[column])
+                for m in MESSAGE_SPAN.finditer(cell):
+                    # A request is any message the cell names; an answer only the
+                    # first one, or one written with its members.
+                    if k == 0 or m.start() == 0 or m.group(2):
+                        named.append((m.group(1), _top_members(m.group(2)) if m.group(2)
+                                      else set()))
+        for name, members in named:
+            line_no, known = found.get(name, (number, set()))
+            found[name] = (line_no, known | members)
+    return found
 
 failures: list[str] = []
 
@@ -265,6 +333,16 @@ def main() -> int:
     for name, data in regenerated.items():
         check(load(name) == json.loads(json.dumps(data)),
               f'{name} is not what gen_vectors.py writes now')
+
+    for name, (line_no, members) in sorted(table_messages(doc).items()):
+        if name not in schemas:
+            failures.append(f'protocol.md line {line_no}: `{name}` has no schema')
+            continue
+        if name in GENERIC_ANSWERS:
+            continue
+        missing = members - set(schemas[name].get('properties', {})) - {'op'}
+        check(not missing, f'protocol.md line {line_no}: `{name}` lists members its schema '
+              f'does not have: {", ".join(sorted(missing))}')
 
     claimed = re.findall(r'(\d+) message schemas', doc)
     check(str(len(ops)) in claimed, f'protocol.md does not state {len(ops)} message schemas')

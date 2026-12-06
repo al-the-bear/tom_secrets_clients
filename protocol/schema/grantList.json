@@ -19,7 +19,17 @@
     "grants": {
       "type": "array",
       "items": {
-        "$ref": "common.json#/$defs/grant"
+        "$ref": "common.json#/$defs/grant",
+        "properties": {
+          "kind": {
+            "description": "[C] What the grant covers (section 7.3).",
+            "type": "string"
+          },
+          "pinHolds": {
+            "description": "[C] Whether its pin still holds for the program found now.",
+            "type": "boolean"
+          }
+        }
       }
     }
   },

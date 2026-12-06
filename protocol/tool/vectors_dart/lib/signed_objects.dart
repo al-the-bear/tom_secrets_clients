@@ -38,6 +38,7 @@ abstract final class Labels {
   static const approval = 'tsm-approval-v1';
   static const keyChange = 'tsm-keychange-v1';
   static const approverKey = 'tsm-approver-key-v1';
+  static const auditHead = 'tsm-audithead-v1';
 }
 
 /// The members of each signed object, in the order they are signed.
@@ -54,6 +55,7 @@ const signedFields = <String, List<String>>{
   ],
   Labels.revoke: ['host', 'grantId', 'revoked', 'approver'],
   Labels.approval: ['host', 'code', 'decision', 'approver', 'created'],
+  Labels.auditHead: ['host', 'seq', 'hash', 'time'],
   Labels.keyChange: [
     'device', 'oldKeyId', 'newKeyId', 'newEd25519', 'newMlDsa65', 'time', //
   ],

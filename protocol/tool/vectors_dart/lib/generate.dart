@@ -32,6 +32,16 @@ Uint8List derive(String label, [int n = 32]) {
 String hex(List<int> bytes) =>
     bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 
+/// [value] with object members sorted by name at every depth: canonical
+/// JSON once encoded, as the audit chain hashes its entries (7.7).
+Object? _canonical(Object? value) => switch (value) {
+  final Map<String, Object?> m => {
+    for (final k in (m.keys.toList()..sort())) k: _canonical(m[k]),
+  },
+  final List<Object?> l => [for (final e in l) _canonical(e)],
+  _ => value,
+};
+
 void _expect(bool condition, String what) {
   if (!condition) throw StateError('vector expectation failed: $what');
 }
@@ -462,6 +472,85 @@ Future<Map<String, Object?>> linkVectors(
     'host': 'bigbeast',
     'outcome': 'refused',
   });
+
+  // A server in server mode hands its own lasting answer and the grants
+  // that end soon to the approver, which writes them into its key file
+  // (6.11).
+  await send('host', {'op': 'held', 'grant': signedObject('grant')});
+  await send('host', {
+    'op': 'renew',
+    'grantIds': ['g-0001'],
+  });
+
+  // The host's audit (7.7): the approver says what it holds, the host
+  // sends the entries after it with the signed head covering them. The
+  // chain is computed as the service computes it.
+  await send('approver', {'op': 'auditHave', 'seq': 0});
+  final entries = <Map<String, Object?>>[];
+  var prev = '0' * 64;
+  for (final (seq, record) in [
+    (
+      1,
+      {
+        'time': '2026-12-06T09:00:00Z',
+        'host': 'bigbeast',
+        'identity': {
+          'kind': 'exe',
+          'exe': '/usr/local/bin/backup',
+          'args': ['backup', '--nightly'],
+          'cwd': '/srv',
+          'uid': 1000,
+        },
+        'refs': ['store-key.backup'],
+        'outcome': 'allowed',
+        'grantId': 'g-0001',
+      },
+    ),
+    (
+      2,
+      {
+        'time': '2026-12-06T09:00:05Z',
+        'host': 'bigbeast',
+        'identity': {
+          'kind': 'exe',
+          'exe': '/usr/local/bin/backup',
+          'args': ['backup', '--nightly'],
+          'cwd': '/srv',
+          'uid': 1000,
+        },
+        'refs': ['db.main'],
+        'outcome': 'denied',
+      },
+    ),
+  ]) {
+    final entry = {'seq': seq, 'prev': prev, 'record': record};
+    entries.add(entry);
+    prev = hex(
+      crypto.sha256.convert(utf8.encode(jsonEncode(_canonical(entry)))).bytes,
+    );
+  }
+  final hostApprover = await _key('approver bigbeast');
+  final head = {
+    'host': 'bigbeast',
+    'seq': '2',
+    'hash': prev,
+    'time': '2026-12-06T09:00:06Z',
+  };
+  await send('host', {
+    'op': 'audit',
+    'host': 'bigbeast',
+    'entries': entries,
+    'heads': [
+      {
+        ...head,
+        'signatures': await hostApprover.signDeterministic(
+          Labels.auditHead,
+          signedBytes(Labels.auditHead, head),
+        ),
+      },
+    ],
+  });
+  await send('approver', {'op': 'auditHave', 'seq': 2});
 
   // Failures the responder must detect.
   final failures = <Map<String, Object?>>[];

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/security_profile.json",
+  "title": "security_profile",
+  "description": "A device's security profile was set (section 6.12). Endpoint: admin; direction: s2a; phase C. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "device",
+    "profile"
+  ],
+  "properties": {
+    "op": {
+      "const": "security_profile"
+    },
+    "device": {
+      "type": "string"
+    },
+    "profile": {
+      "description": "A device security profile (section 6.12).",
+      "enum": [
+        "production",
+        "dev-server",
+        "dev-workstation"
+      ]
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "C"
+  }
+}

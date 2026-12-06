@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/audit_alert.json",
+  "title": "audit_alert",
+  "description": "A host's shipped audit raised an alert, or the alert ended (section 7.7). Endpoint: admin; direction: s2a; phase C. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "host",
+    "kind"
+  ],
+  "properties": {
+    "op": {
+      "const": "audit_alert"
+    },
+    "host": {
+      "type": "string"
+    },
+    "kind": {
+      "description": "broken, unsigned or lag; null when the alert ended.",
+      "enum": [
+        "broken",
+        "unsigned",
+        "lag",
+        null
+      ]
+    },
+    "message": {
+      "type": "string"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "C"
+  }
+}

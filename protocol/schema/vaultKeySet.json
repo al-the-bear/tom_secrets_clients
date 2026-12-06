@@ -82,7 +82,7 @@
       }
     },
     "slots": {
-      "description": "[C] What opens and writes a format-2 outer file (section 6.6): this device's slot secret and the devices a write carries.",
+      "description": "[C] What opens and writes a format-2 outer file (section 6.6): this device's slot secret, the devices a write carries, and per vault identity the servers in server mode that serve it (scoped: a write of that vault carries them too, 6.11).",
       "type": "object",
       "required": [
         "self",
@@ -96,6 +96,15 @@
           "type": "array",
           "items": {
             "$ref": "common.json#/$defs/base64"
+          }
+        },
+        "scoped": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "common.json#/$defs/base64"
+            }
           }
         }
       }

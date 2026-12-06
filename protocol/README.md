@@ -63,11 +63,12 @@ python3 protocol/tool/check_protocol.py
 
 `check_protocol.py` exits 0 when every schema is a valid draft 2020-12
 schema, the document names every message, error kind and malformed reason,
-every frame of `frames.json` decodes to its JSON and validates against its
-schema (and every message schema has a frame), the computed vectors are what
-the reference implementation computes now, and every message of the
-approval link's handshake vectors is valid and allowed on the link from its
-side.
+every message the document's tables name has a schema holding every member
+its row lists, every frame of `frames.json` decodes to its JSON and
+validates against its schema (and every message schema has a frame), the
+computed vectors are what the reference implementation computes now, and
+every message of the approval link's handshake vectors is valid and allowed
+on the link from its side.
 
 After changing the document, regenerate in this order (the Dart tool first:
 `frames.json` carries its signed grant), then check:

@@ -134,7 +134,8 @@
         "offline",
         "token_expired",
         "needs_unlock",
-        "unavailable"
+        "unavailable",
+        "rolled_back"
       ]
     },
     "source": {

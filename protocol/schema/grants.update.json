@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/grants.update.json",
+  "title": "grants.update",
+  "description": "Turn a selection of grants into confirm, or renew or shorten them, in one write (section 7.3): this host's and approved hosts' grants. Endpoint: admin; direction: a2s; phase C. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "grants"
+  ],
+  "properties": {
+    "op": {
+      "const": "grants.update"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "grants": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "host",
+          "grantId"
+        ],
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "grantId": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "decision": {
+      "const": "confirm"
+    },
+    "expires": {
+      "$ref": "common.json#/$defs/timestamp"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "C"
+  }
+}

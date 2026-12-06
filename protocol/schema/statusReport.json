@@ -11,6 +11,7 @@
     "lockMode",
     "protocol",
     "service",
+    "mode",
     "stores",
     "admins",
     "hardening"
@@ -31,6 +32,105 @@
         "b",
         "c"
       ]
+    },
+    "mode": {
+      "description": "primary, or server in server mode (section 6.11).",
+      "enum": [
+        "primary",
+        "server"
+      ]
+    },
+    "hostKeys": {
+      "description": "Server mode: its key file (section 6.11), where it is and its state.",
+      "type": "object",
+      "required": [
+        "locator"
+      ],
+      "properties": {
+        "locator": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "writer": {
+          "type": "string"
+        }
+      }
+    },
+    "securityProfile": {
+      "description": "While unlocked: this device's security profile (section 6.12), the approver that set it and when, the security.* settings looser than it (ignored), and in server mode a vault its key file names that it may not serve (refused).",
+      "type": "object",
+      "required": [
+        "profile"
+      ],
+      "properties": {
+        "profile": {
+          "description": "A device security profile (section 6.12).",
+          "enum": [
+            "production",
+            "dev-server",
+            "dev-workstation"
+          ]
+        },
+        "approver": {
+          "type": "string"
+        },
+        "set": {
+          "$ref": "common.json#/$defs/timestamp"
+        },
+        "ignored": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "refused": {
+          "type": "string"
+        }
+      }
+    },
+    "audit": {
+      "description": "While unlocked: this device's audit chain (section 7.7): its last entry, the last one a signed head covers, the last one an approver acknowledged.",
+      "type": "object",
+      "required": [
+        "seq",
+        "signedSeq",
+        "acked"
+      ],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "signedSeq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "acked": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "signedAt": {
+          "$ref": "common.json#/$defs/timestamp"
+        }
+      }
+    },
+    "slotKey": {
+      "description": "[C] This device's slot public key (section 6.6).",
+      "$ref": "common.json#/$defs/base64"
+    },
+    "slotKeyId": {
+      "description": "[C] Its key id: the first 8 bytes of its SHA-256, hex.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$"
     },
     "protocol": {
       "type": "integer",
@@ -75,6 +175,7 @@
             "keychain",
             "dpapi",
             "system",
+            "tpm",
             "file"
           ]
         }
@@ -157,6 +258,24 @@
               "offline",
               "token_expired"
             ]
+          },
+          "rollback": {
+            "description": "With rolled_back: the version of the vault this device has seen and the older one found (section 6.8).",
+            "type": "object",
+            "required": [
+              "known",
+              "found"
+            ],
+            "properties": {
+              "known": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "found": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
           }
         }
       }

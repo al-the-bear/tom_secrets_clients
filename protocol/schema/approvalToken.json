@@ -19,6 +19,10 @@
     "token": {
       "type": "string",
       "pattern": "^[A-Z2-7]{26}$"
+    },
+    "written": {
+      "description": "[C] A server in server mode: the lasting decision was written into its key file (section 6.11).",
+      "type": "boolean"
     }
   },
   "x-tsm": {

@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/grantsUpdated.json",
+  "title": "grantsUpdated",
+  "description": "The answer to grants.update. Endpoint: admin; direction: s2a; phase C. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "updated",
+    "refused"
+  ],
+  "properties": {
+    "op": {
+      "const": "grantsUpdated"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "updated": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "host",
+          "grantId",
+          "delivered"
+        ],
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "grantId": {
+            "type": "string"
+          },
+          "delivered": {
+            "description": "Sent over the approval link now.",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "refused": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "host",
+          "grantId",
+          "reason"
+        ],
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "grantId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "C"
+  }
+}

@@ -17,6 +17,82 @@
     },
     "host": {
       "type": "string"
+    },
+    "filter": {
+      "description": "A grant selection (section 7.3, TomSecretsGrantFilter): every member given must hold; none selects every grant.",
+      "type": "object",
+      "properties": {
+        "hosts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "hostsIn": {
+          "description": "Address ranges (CIDR) a device's recorded addresses fall in.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "kinds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "program": {
+          "description": "A program path prefix.",
+          "type": "string"
+        },
+        "secret": {
+          "type": "string"
+        },
+        "store": {
+          "$ref": "common.json#/$defs/storeName"
+        },
+        "decisions": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "allow",
+              "never",
+              "confirm"
+            ]
+          }
+        },
+        "approver": {
+          "type": "string"
+        },
+        "createdBefore": {
+          "$ref": "common.json#/$defs/timestamp"
+        },
+        "unusedSince": {
+          "$ref": "common.json#/$defs/timestamp"
+        },
+        "neverUsed": {
+          "type": "boolean"
+        },
+        "expiringWithinDays": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "pinBroken": {
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string"
+        }
+      }
     }
   },
   "x-tsm": {

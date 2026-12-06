@@ -59,7 +59,8 @@ COMMON = {
     'entryLocation': {'type': 'object', 'required': ['store', 'path', 'uuid'],
                       'properties': {'store': {'$ref': '#/$defs/storeName'}, 'path': STR,
                                      'uuid': {'$ref': '#/$defs/uuid'}}},
-    'storeState': {'enum': ['current', 'offline', 'token_expired', 'needs_unlock', 'unavailable']},
+    'storeState': {'enum': ['current', 'offline', 'token_expired', 'needs_unlock', 'unavailable',
+                            'rolled_back']},
     'source': {'enum': ['github', 'file', 'cache']},
     'decision': {'enum': ['once', 'always', 'folder', 'never']},
     'secretScope': {'description': 'What a decision covers: the reference, its store, or all.',
@@ -373,11 +374,45 @@ KEY_CHANGED = {'description': '[C] Served from a copy under the old key, read-on
                'type': 'boolean'}
 WAIT_REASON = {'description': 'Why an unavailable store waits for its remote while no copy '
                'of it is held (section 6.3).', 'enum': ['offline', 'token_expired']}
+ROLLBACK = {'description': 'With rolled_back: the version of the vault this device has seen '
+            'and the older one found (section 6.8).',
+            'type': 'object', 'required': ['known', 'found'],
+            'properties': {'known': INT0, 'found': INT0}}
+SECURITY_PROFILE = {'description': 'A device security profile (section 6.12).',
+                    'enum': ['production', 'dev-server', 'dev-workstation']}
+SIGNED_PROFILE = {'description': 'The statement tsm-profile-v1 that set the device\'s security '
+                  'profile, signed by that approver (sections 6.12, 9.4).',
+                  'type': 'object',
+                  'required': ['device', 'profile', 'approver', 'set', 'signatures'],
+                  'properties': {'device': STR, 'profile': SECURITY_PROFILE, 'approver': STR,
+                                 'set': ref('timestamp'), 'signatures': ref('signatures')}}
+NAMED_VAULT = {'type': 'object', 'required': ['name', 'locator'],
+               'properties': {'name': ref('storeName'), 'locator': STR}}
+GRANT_FILTER = {'description': 'A grant selection (section 7.3, TomSecretsGrantFilter): every '
+                'member given must hold; none selects every grant.',
+                'type': 'object',
+                'properties': {'hosts': {'type': 'array', 'items': STR},
+                               'hostsIn': {'description': 'Address ranges (CIDR) a device\'s '
+                                           'recorded addresses fall in.',
+                                           'type': 'array', 'items': STR},
+                               'labels': {'type': 'array', 'items': STR},
+                               'kinds': {'type': 'array', 'items': STR},
+                               'program': {'description': 'A program path prefix.', **STR},
+                               'secret': STR, 'store': ref('storeName'),
+                               'decisions': {'type': 'array', 'items': {
+                                   'enum': ['allow', 'never', 'confirm']}},
+                               'approver': STR, 'createdBefore': ref('timestamp'),
+                               'unusedSince': ref('timestamp'), 'neverUsed': BOOL,
+                               'expiringWithinDays': INT0, 'pinned': BOOL, 'pinBroken': BOOL,
+                               'text': STR}}
+GRANT_TARGET = {'type': 'object', 'required': ['host', 'grantId'],
+                'properties': {'host': STR, 'grantId': STR}}
 STORE_STATUS = {'type': 'object', 'required': ['name', 'state', 'source', 'notPushed'],
                 'properties': {'name': ref('storeName'), 'state': ref('storeState'),
                                'source': ref('source'), 'fetchedAt': ref('timestamp'),
                                'notPushed': INT0, 'rewritten': REWRITTEN,
-                               'keyChanged': KEY_CHANGED, 'reason': WAIT_REASON}}
+                               'keyChanged': KEY_CHANGED, 'reason': WAIT_REASON,
+                               'rollback': ROLLBACK}}
 EXPIRING_KEY = {'type': 'object', 'required': ['kind', 'key', 'expiresAt', 'daysLeft'],
                 'properties': {'kind': {'enum': ['github_token', 'vault_keys',
                                                  'approver_key', 'link_key',
@@ -402,8 +437,35 @@ SSH_USE = {'description': '[B] An ssh-agent signature: the key, the destination,
                           'namespace': STR}}
 message('status', 'admin', 'a2s', 'A', 'Ask for the service state.', ['id'], id=ref('id'))
 message('statusReport', 'admin', 's2a', 'A', 'The answer to status.',
-        ['id', 'locked', 'lockMode', 'protocol', 'service', 'stores', 'admins', 'hardening'],
+        ['id', 'locked', 'lockMode', 'protocol', 'service', 'mode', 'stores', 'admins',
+         'hardening'],
         id=ref('id'), locked=BOOL, lockMode={'enum': ['a', 'b', 'c']},
+        mode={'description': 'primary, or server in server mode (section 6.11).',
+              'enum': ['primary', 'server']},
+        hostKeys={'description': 'Server mode: its key file (section 6.11), where it is and '
+                  'its state.',
+                  'type': 'object', 'required': ['locator'],
+                  'properties': {'locator': STR, 'state': STR, 'reason': STR,
+                                 'version': INT0, 'writer': STR}},
+        securityProfile={'description': 'While unlocked: this device\'s security profile '
+                         '(section 6.12), the approver that set it and when, the security.* '
+                         'settings looser than it (ignored), and in server mode a vault its '
+                         'key file names that it may not serve (refused).',
+                         'type': 'object', 'required': ['profile'],
+                         'properties': {'profile': SECURITY_PROFILE, 'approver': STR,
+                                        'set': ref('timestamp'),
+                                        'ignored': {'type': 'array', 'items': STR},
+                                        'refused': STR}},
+        audit={'description': 'While unlocked: this device\'s audit chain (section 7.7): its '
+               'last entry, the last one a signed head covers, the last one an approver '
+               'acknowledged.',
+               'type': 'object', 'required': ['seq', 'signedSeq', 'acked'],
+               'properties': {'seq': INT0, 'signedSeq': INT0, 'acked': INT0,
+                              'signedAt': ref('timestamp')}},
+        slotKey={'description': '[C] This device\'s slot public key (section 6.6).',
+                 **ref('base64')},
+        slotKeyId={'description': '[C] Its key id: the first 8 bytes of its SHA-256, hex.',
+                   'type': 'string', 'pattern': '^[0-9a-f]{16}$'},
         protocol={'type': 'integer', 'minimum': 1},
         service={'type': 'object', 'required': ['version', 'start'],
                  'properties': {'version': STR, 'start': ref('epochMs')}},
@@ -412,7 +474,7 @@ message('statusReport', 'admin', 's2a', 'A', 'The answer to status.',
                   'properties': {'fingerprint': {'type': 'string',
                                                  'pattern': '^[0-9a-f]{64}$'},
                                  'words': STR, 'since': ref('timestamp'),
-                                 'kept': {'enum': ['keychain', 'dpapi', 'system',
+                                 'kept': {'enum': ['keychain', 'dpapi', 'system', 'tpm',
                                                    'file']}}},
         quickUnlock={'description': 'The quick unlock (section 6.4): never a key or a PIN.',
                      'type': 'object',
@@ -497,10 +559,15 @@ message('vaultKeySet', 'admin', 's2a', 'A', 'The answer to vaultKeys.', ['id', '
                                                        **ref('base64')},
                                                    'compositeKey': ref('base64_32')}}}}},
         slots={'description': '[C] What opens and writes a format-2 outer file (section '
-               '6.6): this device\'s slot secret and the devices a write carries.',
+               '6.6): this device\'s slot secret, the devices a write carries, and per '
+               'vault identity the servers in server mode that serve it (scoped: a write of '
+               'that vault carries them too, 6.11).',
                'type': 'object', 'required': ['self', 'devices'],
                'properties': {'self': ref('base64_32'),
-                              'devices': {'type': 'array', 'items': ref('base64')}}})
+                              'devices': {'type': 'array', 'items': ref('base64')},
+                              'scoped': {'type': 'object',
+                                         'additionalProperties': {
+                                             'type': 'array', 'items': ref('base64')}}}})
 message('vaultFile', 'admin', 'a2s', 'A', 'Get the copy of a store the service holds, for editing: an open store, or a vault the primary lists that this machine does not serve.',
         ['id', 'store'], id=ref('id'), store=ref('storeName'))
 message('vaultFileData', 'admin', 's2a', 'A', 'The answer to vaultFile; a `bytes` over the '
@@ -677,7 +744,10 @@ message('pair.identity', 'admin', 'a2s', 'A',
         relay=dict(LINK_RELAY, description='[C] A relay server the approval link may also go '
                    'through: the identity then names it with a fresh link id.'))
 message('pairIdentity', 'admin', 's2a', 'A', 'The answer to pair.identity.',
-        ['id', 'device', 'approverKey', 'linkKey'], id=ref('id'), device=STR,
+        ['id', 'device', 'approverKey', 'linkKey', 'vaultVersions'], id=ref('id'), device=STR,
+        vaultVersions={'description': 'The highest version this device has seen of each '
+                       'vault (section 6.8), by vault identity, for the bundle.',
+                       'type': 'object', 'additionalProperties': INT0},
         approverKey=APPROVER_KEY, linkKey=LINK_KEY, linkAddress=STR,
         linkRelay=LINK_RELAY, linkId=LINK_ID,
         serviceKey={'description': 'The service\'s public identity key (section 6.1).',
@@ -789,6 +859,43 @@ message('device.compromised', 'admin', 'a2s', 'C',
 message('deviceCompromised', 'admin', 's2a', 'C', 'The answer to device.compromised.',
         ['id', 'report'], id=ref('id'), report=COMPROMISE_REPORT,
         markdown={'description': 'The report as Markdown.', **STR})
+message('host.keys.get', 'admin', 'a2s', 'C',
+        'What a server-mode host\'s key file holds (section 6.11; the manager app only).',
+        ['id', 'host'], id=ref('id'), host=STR)
+message('hostKeys', 'admin', 's2a', 'C', 'The answer to host.keys.get.',
+        ['id', 'host', 'exists', 'available'], id=ref('id'),
+        host=STR, exists=BOOL,
+        version={'description': 'The key file\'s version, when it exists.', **INT0},
+        writer={'description': 'The approver that wrote it last.', **STR},
+        written=ref('timestamp'),
+        vaults={'description': 'The vaults it serves.', 'type': 'array', 'items': NAMED_VAULT},
+        approvers={'type': 'array', 'items': STR},
+        grants={'description': 'How many grants it holds.', **INT0},
+        available={'description': 'The vaults the primary lists that it could serve.',
+                   'type': 'array', 'items': NAMED_VAULT})
+message('host.keys.set', 'admin', 'a2s', 'C',
+        'Write the vaults a server-mode host serves into its key file (section 6.11; the '
+        'manager app only).',
+        ['id', 'host', 'vaults'], id=ref('id'), host=STR,
+        vaults={'description': 'Vault names the primary lists.', 'type': 'array',
+                'items': ref('storeName')})
+message('host.serverMode', 'admin', 'a2s', 'C',
+        'Make a paired host a server: mark its record, move its grants into its key file and '
+        'write the vaults chosen (section 6.11).',
+        ['id', 'host', 'vaults'], id=ref('id'), host=STR,
+        vaults={'type': 'array', 'items': ref('storeName')},
+        password={'description': 'The master password (tsm).', **SEALED})
+message('server.switch', 'admin', 'a2s', 'C',
+        'Switch this machine into server mode once its key file opens; the service stops '
+        'after the answer (section 6.11).',
+        ['id'], id=ref('id'),
+        password={'description': 'The master password (tsm).', **SEALED})
+message('device.profile', 'admin', 'a2s', 'C',
+        'Set a device\'s security profile, signed (section 6.12); a development profile with '
+        'the master password typed again.',
+        ['id', 'device', 'profile'], id=ref('id'), device=STR, profile=SECURITY_PROFILE,
+        password={'description': 'The master password, typed again (a development '
+                  'profile).', **SEALED})
 message('device.change.cancel', 'admin', 'a2s', 'C',
         'Drop a device change that waits for an approval (the manager app only).',
         ['id', 'changeId'], id=ref('id'), changeId=STR)
@@ -822,7 +929,26 @@ message('pairedDevices', 'admin', 's2a', 'A', 'The answer to pair.list.',
                            'outerKey': dict(ref('base64'), description='[C] The '
                                             'device\'s slot public key (section 6.6).'),
                            'approverKey': APPROVER_KEY,
-                           'revocation': DEVICE_CHANGE}}})
+                           'revocation': DEVICE_CHANGE,
+                           'addresses': {'description': '[C] The addresses it wrote into its '
+                                         'record at its last sync (section 7.3).',
+                                         'type': 'array', 'items': STR},
+                           'addressesSeen': ref('timestamp'),
+                           'labels': {'description': '[C] Its device labels (device.label).',
+                                      'type': 'array', 'items': STR},
+                           'serverMode': {'description': '[C] A server in server mode '
+                                          '(section 6.11).', **BOOL},
+                           'heldPrimary': dict(ref('timestamp'), description='[C] A server '
+                                               'moved into server mode that held the '
+                                               'primary\'s keys before (section 6.11), '
+                                               'until a re-keyed save of the primary.'),
+                           'servedVaults': {'description': '[C] A server: the vaults its key '
+                                            'file gives it (section 6.6).',
+                                            'type': 'array', 'items': STR},
+                           'securityProfile': SIGNED_PROFILE,
+                           'profile': dict(SECURITY_PROFILE, description='[C] Its security '
+                                           'profile as verified (section 6.12): '
+                                           'production when unsigned or unknown.')}}})
 message('subscribe', 'admin', 'a2s', 'A', 'Start the event stream on this connection.',
         ['id'], id=ref('id'))
 message('approve', 'admin', 'a2s', 'A', 'The answer to an approval prompt.',
@@ -843,11 +969,18 @@ message('approval.issue', 'admin', 'a2s', 'A', 'Have the approver key make a tok
         code={'type': 'string', 'pattern': '^[A-Z2-7]{10}$'}, decision=ref('decision'),
         secret=ref('secretScope'), pin=ref('pin'))
 message('approvalToken', 'admin', 's2a', 'A', 'The answer to approval.issue.',
-        ['id', 'token'], id=ref('id'), token={'type': 'string', 'pattern': '^[A-Z2-7]{26}$'})
+        ['id', 'token'], id=ref('id'), token={'type': 'string', 'pattern': '^[A-Z2-7]{26}$'},
+        written={'description': '[C] A server in server mode: the lasting decision was '
+                 'written into its key file (section 6.11).', **BOOL})
 message('grants.list', 'admin', 'a2s', 'A', 'List the allow list, of one host or all.',
-        ['id'], id=ref('id'), host=STR)
+        ['id'], id=ref('id'), host=STR, filter=GRANT_FILTER)
 message('grantList', 'admin', 's2a', 'A', 'The answer to grants.list.', ['id', 'grants'],
-        id=ref('id'), grants={'type': 'array', 'items': ref('grant')})
+        id=ref('id'), grants={'type': 'array', 'items': {
+            **ref('grant'),
+            'properties': {'kind': {'description': '[C] What the grant covers (section 7.3).',
+                                    **STR},
+                           'pinHolds': {'description': '[C] Whether its pin still holds for '
+                                        'the program found now.', **BOOL}}}})
 message('grants.add', 'admin', 'a2s', 'A', 'Add a grant (a pre-approval for another host).',
         ['id', 'grant'], id=ref('id'),
         grant={'description': 'The grant without id, created, approver and signatures, '
@@ -864,6 +997,35 @@ message('grants.add', 'admin', 'a2s', 'A', 'Add a grant (a pre-approval for anot
                                        'pattern': '^[^/\\s]+[.]service$'}}})
 message('grants.revoke', 'admin', 'a2s', 'A', 'Revoke a grant of any host.',
         ['id', 'host', 'grantId'], id=ref('id'), host=STR, grantId=STR)
+message('grants.revokeMany', 'admin', 'a2s', 'C',
+        'Revoke a selection of grants in one write, audited once (section 7.3).',
+        ['id', 'grants'], id=ref('id'), grants={'type': 'array', 'items': GRANT_TARGET})
+message('grantsRevoked', 'admin', 's2a', 'C', 'The answer to grants.revokeMany.',
+        ['id', 'revoked'], id=ref('id'),
+        revoked={'type': 'array', 'items': {
+            'type': 'object', 'required': ['host', 'grantId', 'delivered'],
+            'properties': {'host': STR, 'grantId': STR,
+                           'delivered': {'description': 'Sent over the approval link now.',
+                                         **BOOL}}}})
+message('grants.update', 'admin', 'a2s', 'C',
+        'Turn a selection of grants into confirm, or renew or shorten them, in one write '
+        '(section 7.3): this host\'s and approved hosts\' grants.',
+        ['id', 'grants'], id=ref('id'), grants={'type': 'array', 'items': GRANT_TARGET},
+        decision={'const': 'confirm'}, expires=ref('timestamp'))
+message('grantsUpdated', 'admin', 's2a', 'C', 'The answer to grants.update.',
+        ['id', 'updated', 'refused'], id=ref('id'),
+        updated={'type': 'array', 'items': {
+            'type': 'object', 'required': ['host', 'grantId', 'delivered'],
+            'properties': {'host': STR, 'grantId': STR,
+                           'delivered': {'description': 'Sent over the approval link now.',
+                                         **BOOL}}}},
+        refused={'type': 'array', 'items': {
+            'type': 'object', 'required': ['host', 'grantId', 'reason'],
+            'properties': {'host': STR, 'grantId': STR, 'reason': STR}}})
+message('device.label', 'admin', 'a2s', 'C',
+        'Set a device\'s labels in its record, for grant selections (section 7.3).',
+        ['id', 'device', 'labels'], id=ref('id'), device=STR,
+        labels={'type': 'array', 'items': STR})
 message('approvers.cliSwitch', 'admin', 'a2s', 'A', 'Switch command-line approvals on or off.',
         ['id', 'on'], id=ref('id'), on=BOOL)
 message('approvals.list', 'admin', 'a2s', 'A', 'List the requests waiting on this host.',
@@ -1060,6 +1222,13 @@ message('approval_needed', 'admin', 's2a', 'A', 'A request needs an approval.',
             'properties': {'store': ref('storeName'), 'path': STR, 'kind': STR}}},
         hostHint=STR, approvalCode={'type': 'string', 'pattern': '^[A-Z2-7]{10}$'},
         wantClientToken=BOOL, ssh=SSH_USE,
+        development={'description': 'The checks relaxed for a request of development '
+                     'secrets only (section 7.3).',
+                     'type': 'array', 'items': {'enum': [
+                         'injection-variables', 'folder-pin', 'pins', 'tsm-run-command',
+                         'prompts', 'folder-decision']}},
+        profile=dict(SECURITY_PROFILE, description='The asking device\'s security profile '
+                     '(section 6.12).'),
         confirmOnly={'description': '[B] A confirmation of one ssh-agent signature a grant '
                      'allows: answered once or never, nothing written (section 7.6).', **BOOL},
         pick={'description': '[B] A helper\'s pick prompt: the logins to pick from '
@@ -1109,7 +1278,8 @@ message('store_changed', 'admin', 's2a', 'A', 'A store was reopened with new con
 message('store_state', 'admin', 's2a', 'A', 'A store changed state.',
         ['store', 'state', 'source', 'notPushed'], store=ref('storeName'),
         state=ref('storeState'), source=ref('source'), fetchedAt=ref('timestamp'),
-        notPushed=INT0, rewritten=REWRITTEN, keyChanged=KEY_CHANGED, reason=WAIT_REASON)
+        notPushed=INT0, rewritten=REWRITTEN, keyChanged=KEY_CHANGED, reason=WAIT_REASON,
+        rollback=ROLLBACK)
 message('key_expiry', 'admin', 's2a', 'A', 'A key the product rotates expires soon.',
         ['key', 'expiresAt', 'daysLeft'], key=STR, expiresAt=ref('timestamp'),
         daysLeft={'type': 'integer'})
@@ -1117,6 +1287,15 @@ message('rate_limited', 'admin', 's2a', 'A', 'An identity is held back.',
         ['identity', 'until'], identity=ref('identity'), until=ref('timestamp'))
 message('proposal', 'admin', 's2a', 'B', 'A login the browser host proposed.',
         ['url', 'userName', 'password'], url=STR, title=STR, userName=STR, password=STR)
+message('security_profile', 'admin', 's2a', 'C',
+        'A device\'s security profile was set (section 6.12).',
+        ['device', 'profile'], device=STR, profile=SECURITY_PROFILE)
+message('audit_alert', 'admin', 's2a', 'C',
+        'A host\'s shipped audit raised an alert, or the alert ended (section 7.7).',
+        ['host', 'kind'], host=STR,
+        kind={'description': 'broken, unsigned or lag; null when the alert ended.',
+              'enum': ['broken', 'unsigned', 'lag', None]},
+        message=STR)
 
 # ---- the approval link (section 9.7) -------------------------------------
 message('ready', 'link', 'a2h', 'A', 'The approver\'s first transport frame; confirms the '
@@ -1140,6 +1319,37 @@ message('linkKey', 'link', 'both', 'A', 'The sender\'s new approval-link public 
         ['id', 'device', 'x25519', 'mlKem768'], id=ref('id'), device=STR,
         x25519=ref('base64_32'),
         mlKem768={'description': '1,184 bytes, standard base64.', **ref('base64')})
+message('held', 'link', 'h2a', 'C',
+        'A server\'s own lasting answer (an approval code answered there), for the approver '
+        'to write into its key file (section 6.11).',
+        ['grant'], grant=ref('grant'))
+message('renew', 'link', 'h2a', 'C',
+        'Grants a server used that end soon, for the approver to renew in its key file '
+        '(section 6.11).',
+        ['grantIds'], grantIds={'type': 'array', 'items': STR})
+message('auditHave', 'link', 'a2h', 'C',
+        'The last audit entry of the host the approver holds (section 7.7): an '
+        'acknowledgement, and where the host goes on.',
+        ['seq'], seq=INT0)
+message('audit', 'link', 'h2a', 'C',
+        'Audit entries of the host after the approver\'s auditHave, with the signed heads '
+        'covering them (section 7.7).',
+        ['host', 'entries', 'heads'], host=STR,
+        entries={'type': 'array', 'items': {
+            'type': 'object', 'required': ['seq', 'prev', 'record'],
+            'properties': {'seq': {'type': 'integer', 'minimum': 1},
+                           'prev': {'description': 'SHA-256 of the canonical entry before, '
+                                    'hex.', 'type': 'string', 'pattern': '^[0-9a-f]{64}$'},
+                           'record': {'description': 'The audit record (section 7.7).',
+                                      'type': 'object'}}}},
+        heads={'type': 'array', 'items': {
+            'description': 'A chain head tsm-audithead-v1, signed with the host\'s approver '
+                           'key (sections 7.7, 9.4).',
+            'type': 'object', 'required': ['host', 'seq', 'hash', 'time', 'signatures'],
+            'properties': {'host': STR,
+                           'seq': {'type': 'string', 'pattern': '^(0|[1-9][0-9]*)$'},
+                           'hash': {'type': 'string', 'pattern': '^[0-9a-f]{64}$'},
+                           'time': ref('timestamp'), 'signatures': ref('signatures')}}})
 
 
 def schema_for(op, endpoint, direction, phase, description, required, also, properties):

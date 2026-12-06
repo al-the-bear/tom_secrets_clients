@@ -137,6 +137,79 @@
                 "$ref": "common.json#/$defs/signatures"
               }
             }
+          },
+          "addresses": {
+            "description": "[C] The addresses it wrote into its record at its last sync (section 7.3).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "addressesSeen": {
+            "$ref": "common.json#/$defs/timestamp"
+          },
+          "labels": {
+            "description": "[C] Its device labels (device.label).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "serverMode": {
+            "description": "[C] A server in server mode (section 6.11).",
+            "type": "boolean"
+          },
+          "heldPrimary": {
+            "$ref": "common.json#/$defs/timestamp",
+            "description": "[C] A server moved into server mode that held the primary's keys before (section 6.11), until a re-keyed save of the primary."
+          },
+          "servedVaults": {
+            "description": "[C] A server: the vaults its key file gives it (section 6.6).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "securityProfile": {
+            "description": "The statement tsm-profile-v1 that set the device's security profile, signed by that approver (sections 6.12, 9.4).",
+            "type": "object",
+            "required": [
+              "device",
+              "profile",
+              "approver",
+              "set",
+              "signatures"
+            ],
+            "properties": {
+              "device": {
+                "type": "string"
+              },
+              "profile": {
+                "description": "A device security profile (section 6.12).",
+                "enum": [
+                  "production",
+                  "dev-server",
+                  "dev-workstation"
+                ]
+              },
+              "approver": {
+                "type": "string"
+              },
+              "set": {
+                "$ref": "common.json#/$defs/timestamp"
+              },
+              "signatures": {
+                "$ref": "common.json#/$defs/signatures"
+              }
+            }
+          },
+          "profile": {
+            "description": "[C] Its security profile as verified (section 6.12): production when unsigned or unknown.",
+            "enum": [
+              "production",
+              "dev-server",
+              "dev-workstation"
+            ]
           }
         }
       }

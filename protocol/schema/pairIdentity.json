@@ -9,7 +9,8 @@
     "id",
     "device",
     "approverKey",
-    "linkKey"
+    "linkKey",
+    "vaultVersions"
   ],
   "properties": {
     "op": {
@@ -20,6 +21,14 @@
     },
     "device": {
       "type": "string"
+    },
+    "vaultVersions": {
+      "description": "The highest version this device has seen of each vault (section 6.8), by vault identity, for the bundle.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
     },
     "approverKey": {
       "type": "object",

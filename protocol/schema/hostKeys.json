@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/hostKeys.json",
+  "title": "hostKeys",
+  "description": "The answer to host.keys.get. Endpoint: admin; direction: s2a; phase C. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "host",
+    "exists",
+    "available"
+  ],
+  "properties": {
+    "op": {
+      "const": "hostKeys"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "host": {
+      "type": "string"
+    },
+    "exists": {
+      "type": "boolean"
+    },
+    "version": {
+      "description": "The key file's version, when it exists.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "writer": {
+      "description": "The approver that wrote it last.",
+      "type": "string"
+    },
+    "written": {
+      "$ref": "common.json#/$defs/timestamp"
+    },
+    "vaults": {
+      "description": "The vaults it serves.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "locator"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "common.json#/$defs/storeName"
+          },
+          "locator": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "approvers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "grants": {
+      "description": "How many grants it holds.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "available": {
+      "description": "The vaults the primary lists that it could serve.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "locator"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "common.json#/$defs/storeName"
+          },
+          "locator": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "C"
+  }
+}

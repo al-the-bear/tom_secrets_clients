@@ -53,6 +53,24 @@
         "offline",
         "token_expired"
       ]
+    },
+    "rollback": {
+      "description": "With rolled_back: the version of the vault this device has seen and the older one found (section 6.8).",
+      "type": "object",
+      "required": [
+        "known",
+        "found"
+      ],
+      "properties": {
+        "known": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "found": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
     }
   },
   "x-tsm": {

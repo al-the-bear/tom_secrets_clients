@@ -3035,7 +3035,7 @@ defaults):
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 159 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 176 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for
@@ -3070,9 +3070,10 @@ defaults):
   computable parts (references, frames, the MAC, discovery);
   `gen_schemas.py` and `gen_vectors.py`, which write `schema/` and
   `vectors/`; and `check_protocol.py`, which checks that this document, the
-  schemas and the vectors agree. Of section 9, `tsm_protocol.py` computes the
-  signed bytes, key ids, codes and tokens; the signatures and the link need
-  ML-DSA and ML-KEM:
+  schemas and the vectors agree (every message its tables name has a schema
+  with every member its row lists, and a frame). Of section 9,
+  `tsm_protocol.py` computes the signed bytes, key ids, codes and tokens;
+  the signatures and the link need ML-DSA and ML-KEM:
   - `vectors_dart/` (Dart, on `tom_pqc`) writes `signatures.json` and
     `link_handshake.json` and tests both roles of the link against them;
   - `vectors_go/` recomputes every signature, handshake message, key and

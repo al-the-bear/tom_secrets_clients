@@ -106,6 +106,28 @@
         }
       }
     },
+    "development": {
+      "description": "The checks relaxed for a request of development secrets only (section 7.3).",
+      "type": "array",
+      "items": {
+        "enum": [
+          "injection-variables",
+          "folder-pin",
+          "pins",
+          "tsm-run-command",
+          "prompts",
+          "folder-decision"
+        ]
+      }
+    },
+    "profile": {
+      "description": "The asking device's security profile (section 6.12).",
+      "enum": [
+        "production",
+        "dev-server",
+        "dev-workstation"
+      ]
+    },
     "confirmOnly": {
       "description": "[B] A confirmation of one ssh-agent signature a grant allows: answered once or never, nothing written (section 7.6).",
       "type": "boolean"

@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/audit.json",
+  "title": "audit",
+  "description": "Audit entries of the host after the approver's auditHave, with the signed heads covering them (section 7.7). Endpoint: link; direction: h2a; phase C. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "host",
+    "entries",
+    "heads"
+  ],
+  "properties": {
+    "op": {
+      "const": "audit"
+    },
+    "host": {
+      "type": "string"
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "seq",
+          "prev",
+          "record"
+        ],
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "prev": {
+            "description": "SHA-256 of the canonical entry before, hex.",
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "record": {
+            "description": "The audit record (section 7.7).",
+            "type": "object"
+          }
+        }
+      }
+    },
+    "heads": {
+      "type": "array",
+      "items": {
+        "description": "A chain head tsm-audithead-v1, signed with the host's approver key (sections 7.7, 9.4).",
+        "type": "object",
+        "required": [
+          "host",
+          "seq",
+          "hash",
+          "time",
+          "signatures"
+        ],
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "time": {
+            "$ref": "common.json#/$defs/timestamp"
+          },
+          "signatures": {
+            "$ref": "common.json#/$defs/signatures"
+          }
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "link",
+    "direction": "h2a",
+    "phase": "C"
+  }
+}
