@@ -335,14 +335,17 @@ final class TsmContext {
       io.err.writeln('tsm: $tomSecretsKeyChangedAdvice');
     }
     // A program started with an injection variable (protocol.md 7.1):
-    // which ones, and how the device allows one it should.
+    // which ones, and what to do. The device setting lets them through for
+    // development secrets on a development device only (decision 83).
     if (kind == 'denied' &&
         details['reason'] == 'injected' &&
         details['variables'] is List) {
       final names = (details['variables']! as List).join(',');
       io.err.writeln(
-        'tsm: started with $names; unset them, or allow them on this device: '
-        'tsm settings set allowedInjectionVariables=$names',
+        'tsm: started with $names; start the program without them (a '
+        'wrapper that unsets them, or the setting in the program\'s own '
+        'configuration). Only for development secrets on a development '
+        'device: tsm settings set allowedInjectionVariables=$names',
       );
     }
     // A grant pinned to a systemd unit (protocol.md 7.3), asked for from

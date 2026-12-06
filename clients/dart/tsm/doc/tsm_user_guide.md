@@ -275,11 +275,15 @@ code, so the service refuses a request from a process started with one:
 
 ```text
 tsm: denied: the program was started with PYTHONPATH, which can run other code inside it (reason injected)
-tsm: started with PYTHONPATH; unset them, or allow them on this device: tsm settings set allowedInjectionVariables=PYTHONPATH
+tsm: started with PYTHONPATH; start the program without them (a wrapper that unsets them, or the setting in the program's own configuration). Only for development secrets on a development device: tsm settings set allowedInjectionVariables=PYTHONPATH
 ```
 
-Unset the variable, or, where your setup needs it, allow it on this device
-with [`tsm settings`](#tsm-settings) (exit 5 until then).
+Start the program without the variable: a wrapper that unsets it, or the
+same setting in the program's own configuration (exit 5 until then). On a
+`dev-server` or `dev-workstation` device,
+[`tsm settings`](#tsm-settings) can let a named variable through for the
+secrets of development vaults; on `production` the setting is ignored, and
+it never covers a personal, shared or system secret.
 
 **Who the approval is for.** `tsm get` hands the value to the program that
 called it, so an "Always" answer names that program: its script when it is
@@ -1905,7 +1909,7 @@ store again). A list is comma-separated. The keys:
 | `approvalLink` | `address:port`, or empty |
 | `keyPairAgeMonths`, `primaryKeyAgeMonths`, `vaultKeyAgeMonths`, `memberKeyAgeMonths` | 1..120 |
 | `browserDevelopmentExtension` | `true`, `false`; only a development build of the service takes `true` (it admits the browser extension's development build, whose key is public); a release build refuses it |
-| `allowedInjectionVariables` | injection variables (`PYTHONPATH`, `NODE_OPTIONS`, `LD_LIBRARY_PATH`, ...), or empty (none) |
+| `allowedInjectionVariables` | injection variables (`PYTHONPATH`, `NODE_OPTIONS`, `LD_LIBRARY_PATH`, ...), or empty (none); let through for development secrets on a development device only |
 | `security.injectionVariables`, `security.folderPin`, `security.pins`, `security.tsmRunCommand`, `security.prompts`, `security.folderDecision`, `security.serveDerivationSource`, `security.quieterAlerts` | `true`, `false`, or empty: on a development profile `false` turns that relaxation off for this machine; `true` cannot turn on what the profile does not allow (ignored, named by `tsm status`) |
 | `security.ageReminders`, `security.auditShipDevelopment` | `true`, `false`, or empty: `false` turns the age reminders of development secrets off, or (`dev-workstation` only) keeps their audit on this machine |
 

@@ -1087,7 +1087,7 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | `keychain.take {id, secrets}` | `ok`, or `error` `denied` (reason `wrong_executable`, `unlocked`), `malformed` (reason `secrets`), `unsupported` (reason `no_keychain`), `unavailable` (reason `keychain`) | keep the secrets a First run made in the service's own keychain (configuration.md, The keychain): `secrets` maps handles to values, only handles a First run makes (`tsm.key-file.`, `tsm.repository-key.`, `tsm.device-settings.`, `tsm.github-token.`, `tsm.github-token-expiry.`, `tsm.slot-key.`); only while the service is locked (the app hands them over between the start and the unlock, `unlocked` otherwise); accepted only from the manager app's executable. The app keeps none of them |
 | **[B]** `derive.test {id, store, uuid}` | `ok {kind, expires}`, or `error` `unavailable` (reason `derive`, with `config` when the entry's fields make no source), `not_found` (no such entry), `locked`, `denied` (reason `wrong_executable`), `malformed` (reason `derive`) | test the derivation source `uuid` of `store` (5.2): a credential made now, never taken from or kept in the cache, and its kind (`aws`, `github`) and expiry answered, never the credential; accepted only from the manager app's executable |
 | `token.set {id, repository, token}` | `tokenSet {id, repository, where, expiresAt?}`, or `error` `denied` (reason `token_refused` when GitHub answers 401, `token_no_access` when the token does not see the repository, `token_read_only` when it may not write there, `wrong_executable`), `not_found` (no vault in that repository), `offline` (GitHub could not be reached), `unsupported` (reason `no_keychain`: nowhere to keep the token of the primary's own repository), `malformed` (reason `token`) | renew the GitHub token of a vault repository (`owner/name`, part-key-rotation §3); accepted only from the manager app's executable. The service first checks the token: it reads the repository and its default branch, creates the branch `tsm-token-check-<12 hex digits>` at the default branch's head and deletes it again (a vault repository's only workflow runs on a schedule or by hand, so the branch starts nothing), and takes the expiry GitHub reports (`GitHub-Authentication-Token-Expiration`). Then it replaces the token where the old one lives — the device keychain (`tsm.github-token.<owner>:<repository>`, its expiry in `tsm.github-token-expiry.<owner>:<repository>`, `where` `keychain`), else the primary's vault entries that keep a token for that repository (never for the primary's own repository; `where` `primary`, the primary written) — and fetches every store again; a repository with no token yet takes the keychain, else the vault list. `expiresAt` is the expiry GitHub reported, absent for a token without one. The token is never logged |
-| `settings.get {id}` | `deviceSettings {id, device, cliApprovals, stores[], development?[]}` | the device settings (**[C]** `security` holds the `security.*` switches of 6.12 and the thresholds of the unusual-use alerts, `alerts{firstUse?, volumeLimit?, volumeFactor?, volumeFloor?, developmentFactor?, refusals?}` (7.8), each only stricter than its default; `device`: `serviceLock{mode, idleSeconds, maxUnlockedSeconds?, lockOnSleep}` with `mode` `never` (a), `idle` (b) or **[B]** `osUnlock` (c), `appLock`, `defaultEnvironment?`, `servedStores?` (the stores beside the primary; absent: every store, on a server every store but the development vaults, 7.3), `servePrimary` (absent: true; false: the primary's own entries are not served), `refreshMinutes` (0: no refresh), `offlineCache`, `keyExpiryWarningDays`, `approvalTimeoutSeconds`, `codeTimeoutSeconds`, `approvalLink?`, and the rotation ages and reminder start of DP-85: `otherKeyWarningDays` (30), `keyPairAgeMonths` (24), `primaryKeyAgeMonths` (24), `vaultKeyAgeMonths` (12), **[C]** `memberKeyAgeMonths` (24), `secretMaxAgeDays?` (the longest a system secret may go unchanged here, 1 to 3650 days: shortens every vault's and entry's `tsm.maxAgeDays`, never lengthens one, 7.3), **[B]** `browserDevelopmentExtension` (off: a development build admits the browser extension's development build, 5.5), `allowedInjectionVariables?` (the injection variables a requesting process may carry, 7.1; absent: none)), whether command-line approvals are on, the stores the primary names (the primary first) and **[C]** `development` the open ones of kind `development` (7.8); `locked` while locked |
+| `settings.get {id}` | `deviceSettings {id, device, cliApprovals, stores[], development?[]}` | the device settings (**[C]** `security` holds the `security.*` switches of 6.12 and the thresholds of the unusual-use alerts, `alerts{firstUse?, volumeLimit?, volumeFactor?, volumeFloor?, developmentFactor?, refusals?}` (7.8), each only stricter than its default; `device`: `serviceLock{mode, idleSeconds, maxUnlockedSeconds?, lockOnSleep}` with `mode` `never` (a), `idle` (b) or **[B]** `osUnlock` (c), `appLock`, `defaultEnvironment?`, `servedStores?` (the stores beside the primary; absent: every store, on a server every store but the development vaults, 7.3), `servePrimary` (absent: true; false: the primary's own entries are not served), `refreshMinutes` (0: no refresh), `offlineCache`, `keyExpiryWarningDays`, `approvalTimeoutSeconds`, `codeTimeoutSeconds`, `approvalLink?`, and the rotation ages and reminder start of DP-85: `otherKeyWarningDays` (30), `keyPairAgeMonths` (24), `primaryKeyAgeMonths` (24), `vaultKeyAgeMonths` (12), **[C]** `memberKeyAgeMonths` (24), `secretMaxAgeDays?` (the longest a system secret may go unchanged here, 1 to 3650 days: shortens every vault's and entry's `tsm.maxAgeDays`, never lengthens one, 7.3), **[B]** `browserDevelopmentExtension` (off: a development build admits the browser extension's development build, 5.5), `allowedInjectionVariables?` (the injection variables a requesting process may carry for development secrets on a development profile, 7.1, decision 83; absent: none)), whether command-line approvals are on, the stores the primary names (the primary first) and **[C]** `development` the open ones of kind `development` (7.8); `locked` while locked |
 | `settings.set {id, device, password?}` | `ok {id, nextUnlock[]}`, or `error` `malformed` (reason `settings`), `not_found` (reason `store`), `denied` (reason `password_needed`, `bad_password`, `bad_bundle`), `locked` | write the whole device settings. The manager app's executable writes them as it is; any other admin (`tsm`) proves the master password: `password` sealed under the bundle key (6.4) and compared with the primary's held keys (a wrong one counts as a failed authentication and waits as `auth` does), or the connection claimed the service (6.2). A served store the primary does not list is refused. The lock policy, the refresh, the timeouts, the cache, the reminder period and `remoteAdmin` (6.9) apply at once, `nextUnlock` names those that apply at the next unlock (`servedStores`, `servePrimary`, `defaultEnvironment`, `approvalLink`). The quick unlock's switch is not written (it follows the PIN) |
 | `remote.pair {id}` | `remotePairing {id, code, address, expires, identity}`, or `error` `unavailable` (reason `remote_admin_off`: nothing listens) | open a remote admin pairing window (6.9): `code` pairs one device at `address` until `expires`; `identity` the service's words, which the app shows after the pairing; a window open before closes; locked or unlocked |
 | `remote.list {id}` | `remoteDevices {id, listen?, address?, devices, paired[{device, pairedAt, lastUsed?}]}` | the devices paired for remote admin (6.9) and where the service listens |
@@ -1935,7 +1935,10 @@ that read the profile): a value can turn one off, and a value that would
 relax what the profile does not allow is ignored and named in
 `status.securityProfile.ignored`. The relaxed ones are on by default on a
 profile that allows them, but for `auditShipDevelopment`, which needs
-`false` written.
+`false` written. The device setting `allowedInjectionVariables` (7.1)
+reaches development secrets on a development profile only, like the
+relaxation it narrows; on `production` it is named there too (decision
+83).
 
 **The statement.** A profile is the signed object `tsm-profile-v1`
 (9.4) `{device, profile, approver, set}`, signed by the approver key of the
@@ -2054,11 +2057,18 @@ Windows in any case). They make a program run code it was not started to run,
 so another program that starts a granted program with one set runs its own
 code inside it. Only their names are kept, never their values. A request
 (`get`, `getMany`, `getFile`, `match`, `propose`, the passkey requests, an
-ssh-agent request) from a process carrying one the device setting
-`allowedInjectionVariables` does not name is answered `error` `denied`,
-reason `injected`, `details.variables` the names, and audited, unless it is
-a `get`, `getMany` or `getFile` of development secrets relaxing it (7.3,
-Development vaults); for the
+ssh-agent request) from a process carrying one is answered `error`
+`denied`, reason `injected`, `details.variables` the names, and audited,
+unless it is a `get`, `getMany` or `getFile` of development secrets
+relaxing it on a development profile (7.3, Development vaults; 6.12). The
+device setting `allowedInjectionVariables` lets the variables it names
+through only for such a request (every secret in a `development` vault
+relaxing the injection check, a profile allowing that relaxation), also
+where the device turned the broad relaxation off
+(`security.injectionVariables: false`, so it narrows it to those names);
+for any other request, and on `production` for every request, it counts
+for nothing and is named in `status.securityProfile.ignored` (decision
+83); for the
 service's own `tsm get` the caller's injection variables count too. A process
 whose environment cannot be read (macOS hides that of Apple's own programs)
 is not refused for it (decision 68).
@@ -3569,7 +3579,8 @@ part-service) leaves these open; this document fixes them:
     script: the measured program and its hash were the granted ones while
     the attacker's code ran inside it. Refusing is stricter than binding a
     grant to the variables, and a developer who needs one names it in
-    `allowedInjectionVariables`. The folder pin takes every file's
+    `allowedInjectionVariables` (development secrets on a development
+    profile only, decision 83). The folder pin takes every file's
     contents, so an edited sibling module asks again too. The loaded
     libraries are not compared (no expected set exists, and a preloaded
     one is caught by its variable), and no signature is required (most
@@ -3727,3 +3738,16 @@ part-service) leaves these open; this document fixes them:
     runs in (`tsm-grant-v3`), preselected at the approval of a program a
     unit started, and the same program outside it is refused (`unit`).
     Root can still place a process in the unit; a user's process cannot.
+83. The device setting `allowedInjectionVariables` lets the injection
+    variables it names through only for value requests of development
+    secrets on a development profile; on `production`, for a personal,
+    shared or system secret and for the ssh-agent it counts for nothing
+    (status names it ignored). It was the one local setting that loosened
+    a check for every secret, which the profiles' rule (a device's own
+    settings only tighten) forbids; a program that needs such a variable
+    for production secrets is started without it (a wrapper that unsets
+    it, or the setting in the program's own configuration). On a
+    development device it narrows the development relaxation to the names
+    listed when `security.injectionVariables` turns the relaxation off,
+    and it never reaches a development vault whose `tsm.development` keeps
+    the injection check.

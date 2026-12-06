@@ -4,8 +4,10 @@
 /// The injection variables (protocol.md 7.1): environment variables that
 /// make a program run code it was not started to run, so another program
 /// that starts a granted program with one of them set runs its own code
-/// inside it. The service refuses a request from a process that carries one
-/// unless the device setting `allowedInjectionVariables` names it.
+/// inside it. The service refuses a request from a process that carries
+/// one; the device setting `allowedInjectionVariables` lets the named ones
+/// through for development secrets on a development profile only
+/// (protocol.md decision 83).
 library;
 
 /// The variables, by exact name: the dynamic linker's preload and search

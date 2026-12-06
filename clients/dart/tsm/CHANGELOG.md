@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.51
+
+- A request refused for an injection variable says to start the program
+  without it, and names `allowedInjectionVariables` for development
+  secrets on a development device only (protocol.md decision 83).
+- On `tom_secrets_service` 0.62.0 and `tom_secrets_core` 0.2.74.
+
 ## 0.2.50
 
 - `tsm status` prints a server's hardening warnings and the system
