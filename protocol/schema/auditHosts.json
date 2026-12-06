@@ -88,6 +88,13 @@
                 "type": "string"
               }
             }
+          },
+          "hardening": {
+            "description": "The server's hardening warnings at its last unlock (section 6.11).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       }

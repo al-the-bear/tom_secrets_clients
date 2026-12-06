@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.49';
+const String tsmVersion = '0.2.50';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -633,6 +633,13 @@ final ToolDefinition tsmTool = ToolDefinition(
           name: 'pin',
           description: 'With --answer: hash (default) or off.',
         ),
+        OptionDefinition.option(
+          name: 'unit',
+          description:
+              'With --answer: on (default: the grant holds only inside the '
+              'systemd unit the program runs in, where it runs in one) or '
+              'off.',
+        ),
       ],
     ),
     _command(
@@ -755,6 +762,12 @@ final ToolDefinition tsmTool = ToolDefinition(
         OptionDefinition.option(
           name: 'pin',
           description: 'The pin: hash (the file as it is now) or off.',
+        ),
+        OptionDefinition.option(
+          name: 'unit',
+          description:
+              'Only when the program runs in this systemd unit (Linux, '
+              'name.service).',
         ),
       ],
     ),

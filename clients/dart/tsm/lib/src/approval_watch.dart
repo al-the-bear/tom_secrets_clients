@@ -54,8 +54,10 @@ Duration tsmWatchIntervalOf(String? text) {
   return d;
 }
 
-/// An answer typed in the watch, `N DECISION [ref|store|all] [nopin]`, a
-/// folder decision `N folder PATH [nopin]`; null when it is none.
+/// An answer typed in the watch, `N DECISION [ref|store|all] [nopin]
+/// [nounit]`, a folder decision `N folder PATH [nopin] [nounit]`; null when
+/// it is none. A lasting answer holds only in the systemd unit the program
+/// was measured in (protocol.md 7.3) unless `nounit` says otherwise.
 ({int number, Map<String, Object?> answer})? tsmParseWatchAnswer(String line) {
   final words = line.trim().split(RegExp(r'\s+'));
   if (words.length < 2) return null;
@@ -71,11 +73,14 @@ Duration tsmWatchIntervalOf(String? text) {
   }
   var secret = 'ref';
   var pin = 'hash';
+  var unit = true;
   for (final w in rest) {
     if (const ['ref', 'store', 'all'].contains(w)) {
       secret = w;
     } else if (w == 'nopin') {
       pin = 'off';
+    } else if (w == 'nounit') {
+      unit = false;
     } else {
       return null;
     }
@@ -88,6 +93,8 @@ Duration tsmWatchIntervalOf(String? text) {
       'folder': ?folder,
       // Pinned by default: the program's file and its folder as they are.
       if (decision != 'once' && decision != 'never') 'pin': pin,
+      // The service pins it only where the program runs in a unit.
+      if (decision != 'once' && decision != 'never' && unit) 'unit': true,
     },
   );
 }
@@ -104,10 +111,12 @@ String tsmWatchProgram(Map<String, Object?> request) {
   final hash = '${identity['scriptHash'] ?? identity['exeHash'] ?? ''}';
   final command = identity['command'];
   final started = parent['script'] ?? parent['exe'];
+  final unit = identity['unit'];
   return [
     hash.length < 12 ? what : '$what (sha256 ${hash.substring(0, 12)})',
     if (command != null) 'starts $command',
     if (started != null) 'started by $started',
+    if (unit != null) 'in $unit',
   ].join(', ');
 }
 
@@ -146,13 +155,20 @@ Future<int> tsmAnswerWatched(
   if (pin != 'hash' && pin != 'off') {
     throw TsmFailure.usage('--pin is hash or off');
   }
+  final unit = a.option('unit') ?? 'on';
+  if (unit != 'on' && unit != 'off') {
+    throw TsmFailure.usage('--unit is on or off');
+  }
+  final lasting = decision != 'once' && decision != 'never';
   await admin.request('approvals.watch.answer', {
     'host': host,
     'approvalId': approvalId,
     'decision': decision,
     'secret': a.option('secret') ?? 'ref',
     'folder': ?folder,
-    if (decision != 'once' && decision != 'never') 'pin': pin,
+    if (lasting) 'pin': pin,
+    // Only inside the systemd unit the program runs in (protocol.md 7.3).
+    if (lasting && unit == 'on') 'unit': true,
   });
   c.io.outln('answered $approvalId on $host: $decision');
   return TsmExit.ok;
@@ -204,7 +220,7 @@ Future<int> tsmWatchLoop({
   if (!json && !once) {
     out(
       'watching $host every ${interval.inSeconds}s; answer with '
-      'N once|always|confirm|never [ref|store|all] [nopin], '
+      'N once|always|confirm|never [ref|store|all] [nopin] [nounit], '
       'N folder PATH, q to quit',
     );
   }
@@ -258,8 +274,8 @@ Future<int> tsmWatchLoop({
     final parsed = tsmParseWatchAnswer(line);
     if (parsed == null) {
       err(
-        'tsm: N once|always|confirm|never [ref|store|all] [nopin], '
-        'N folder PATH, or q',
+        'tsm: N once|always|confirm|never [ref|store|all] [nopin] '
+        '[nounit], N folder PATH, or q',
       );
       continue;
     }

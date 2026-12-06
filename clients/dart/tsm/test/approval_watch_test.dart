@@ -25,6 +25,8 @@ Map<String, Object?> _request(String id, String exe, List<String> refs) => {
     'exe': exe,
     if (exe.endsWith('api')) 'exeHash': '3f2a9c1be04d7a55e1c0',
     'parent': {'exe': '/usr/lib/systemd/systemd'},
+    // The systemd unit it runs in (protocol.md 7.1, tsm_vuln28).
+    if (exe.endsWith('api')) 'unit': 'api.service',
   },
   'refs': refs,
 };
@@ -95,7 +97,7 @@ void main() {
     await endpoint.polled.stream.firstWhere((n) => n >= 2);
     expect(out.skip(1).toList(), [
       '/opt/demo/bin/api (sha256 3f2a9c1be04d), started by '
-          '/usr/lib/systemd/systemd',
+          '/usr/lib/systemd/systemd, in api.service',
       startsWith('  [1] team/Api/Token  (code K7QX2MBR4D'),
       startsWith('  [2] team/Db/Main  (code K7QX2MBR4D'),
       '/opt/demo/bin/worker, started by /usr/lib/systemd/systemd',
@@ -123,6 +125,7 @@ void main() {
         'decision': 'always',
         'secret': 'ref',
         'pin': 'hash',
+        'unit': true,
       },
       {
         'host': 'server1',
@@ -131,6 +134,7 @@ void main() {
         'secret': 'store',
         'folder': '/opt/demo/bin',
         'pin': 'hash',
+        'unit': true,
       },
       {
         'host': 'server1',
@@ -202,6 +206,14 @@ void main() {
       'decision': 'confirm',
       'secret': 'all',
       'pin': 'off',
+      'unit': true,
+    });
+    // Pinned to the program's systemd unit unless nounit says otherwise
+    // (tsm_vuln28).
+    expect(tsmParseWatchAnswer('1 always nounit')?.answer, {
+      'decision': 'always',
+      'secret': 'ref',
+      'pin': 'hash',
     });
     expect(tsmParseWatchAnswer('4 never')?.answer, {
       'decision': 'never',

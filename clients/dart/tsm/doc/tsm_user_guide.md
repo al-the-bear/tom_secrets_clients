@@ -527,6 +527,9 @@ a system unit that runs as the user:
    RemainAfterExit=yes
    User=<user>
    Environment=XDG_RUNTIME_DIR=/run/user/<uid>
+   # The process hardening a server needs (below).
+   LimitCORE=0
+   LimitMEMLOCK=infinity
    LoadCredentialEncrypted=tsm-master:/etc/tsm/tsm-master.cred
    ExecStart=/bin/sh -c 'exec tsm --password-stdin start --unlock < "$CREDENTIALS_DIRECTORY/tsm-master"'
 
@@ -553,6 +556,17 @@ backup does not open it, nor does another user. Root and the service's
 user still can, as they can read the unlocked service's memory anyway.
 `tom_secrets_build`'s `:credential` stage runs these steps on a real
 systemd with the host key.
+
+**Process hardening a server needs.** A server (`tsm pair --server`) on
+the `production` profile refuses to unlock while core dumps are on or
+another process of the user could attach to it, and the service stops:
+`tsm start --unlock` exits 11 with `unavailable: a production server needs
+this protection: … (reason hardening)`, naming the fix: `LimitCORE=0` in
+the unit, `sysctl kernel.yama.ptrace_scope=2`. It locks its memory when
+the unit says `LimitMEMLOCK=infinity` (a finite limit: no lock, a warning)
+and warns of unencrypted swap; `tsm status` prints the warnings. On the
+development profiles all four are warnings (the service guide, Process
+hardening a server needs).
 
 Errors: `tsm: no bootstrap file at …` (exit 6: the machine is not set up;
 see [`tsm pair`](#tsm-pair)); `tsm: no service executable at …` (exit 6;
@@ -666,7 +680,13 @@ store    team  current  file  fetched just now
 - `remote` says where the service listens for the manager apps paired
   with it and how many are (or `off`); see [`tsm remote`](#tsm-remote).
 - Lines starting with `expiring` name the keys a reminder is due for, with
-  their expiry date (as [`tsm keys`](#tsm-keys) shows them).
+  their expiry date (as [`tsm keys`](#tsm-keys) shows them), and the
+  system secrets this service serves within 30 days of their maximum age
+  (`secret_age`, `secret-age:<reference>`).
+- In server mode, lines starting with `warning` name what the process
+  lacks: `memory_lock` (set `LimitMEMLOCK=infinity`), `swap` (unencrypted
+  swap), and on a development profile `core_dumps` and `attach`, which a
+  production server cannot unlock without (see [`tsm start`](#tsm-start)).
 
 Errors: with no service running, `status` prints `not running` (with
 `--json`, `{"running": false}`) and exits 3, so a script can check it.
@@ -866,7 +886,7 @@ tsm approvals [--json]
 tsm approvals --watch --host H [--interval 15s] [--json]
 tsm approvals --once --host H [--json]
 tsm approvals --host H --answer ID --decision D [--secret S]
-              [--folder PATH] [--pin hash|off]
+              [--folder PATH] [--pin hash|off] [--unit on|off]
 ```
 
 | Option | Meaning |
@@ -881,6 +901,7 @@ tsm approvals --host H --answer ID --decision D [--secret S]
 | `--secret` | With `--answer`: what a lasting decision covers, `ref` (the default), `store` or `all`. |
 | `--folder` | With `--answer` and `folder`: the folder the grant covers. |
 | `--pin` | With `--answer`: `hash` (the default: the program's file and its folder as they are now) or `off`. |
+| `--unit` | With `--answer`: `on` (the default: a lasting grant holds only while the program runs in the systemd unit it was measured in, where it runs in one) or `off`. |
 
 <!-- transcript approvals -->
 ```text
@@ -905,8 +926,8 @@ code and how long it waits:
 
 ```text
 $ tsm approvals --watch --host server1
-watching server1 every 15s; answer with N once|always|confirm|never [ref|store|all] [nopin], N folder PATH, q to quit
-/opt/app/bin/server (sha256 3f2a9c1be04d), started by /usr/lib/systemd/systemd
+watching server1 every 15s; answer with N once|always|confirm|never [ref|store|all] [nopin] [nounit], N folder PATH, q to quit
+/opt/app/bin/server (sha256 3f2a9c1be04d), started by /usr/lib/systemd/systemd, in app.service
   [1] fleet/Db/Main  (code K7QX2MBR4D, waiting since 10:00, until 10:15)
   [2] fleet/Api/Token  (code M4TQ8XWB2C, waiting since 10:00, until 10:15)
 1 always
@@ -920,8 +941,12 @@ An answer is the request's number and a decision: `once` (this request
 only), `always`, `confirm` (always, each later use confirmed), `folder
 PATH` (every program below the folder) or `never`. A lasting decision
 covers this reference unless `store` or `all` follows, and is pinned to
-the program as it is now unless `nopin` follows; folder and store are
-never chosen for you. The device signs the grant and an approval record
+the program as it is now unless `nopin` follows; for a program a systemd
+unit started (`in app.service`), it holds only while the program runs in
+that unit unless `nounit` follows: the same program started outside it is
+refused (`denied`, reason `unit`). Root can move a process into a unit,
+a process of the user cannot. Folder and store are never chosen for you.
+The device signs the grant and an approval record
 into the primary vault, and the server answers its waiting request at its
 next fetch. Answering needs command-line approvals switched on on this
 device (manager app, Settings). The list is taken only when the server's
@@ -993,13 +1018,14 @@ Only where command-line approvals are switched on.
 
 ```text
 tsm allow <host> <subject> <reference|'store NAME'|all> [--never]
-          [--pin hash|off]
+          [--pin hash|off] [--unit NAME.service]
 ```
 
 | Option | Meaning |
 | --- | --- |
 | `--never` | A never grant: refused without asking. |
 | `--pin` | `hash` binds the grant to the program file as it is now; `off` does not. |
+| `--unit` | Linux: the grant holds only while the program runs in this systemd system unit; started outside it, the program is refused (`denied`, reason `unit`). |
 
 - The host is the machine the grant holds on; the subject is the program,
   as `exe <path>`, `script <interpreter> <path>`, `interpreter <path>` or
@@ -1759,9 +1785,13 @@ $ tsm keys
 ```
 
 It lists the GitHub tokens, the vaults' key files and repository keys, this
-device's approver and link key pairs (rotated after 24 months), and the
+device's approver and link key pairs (rotated after 24 months), the
 certificates and PGP keys stored in the vaults (due from 30 days before
-they expire). Keys are rotated in the manager app (Keys).
+they expire), and every entry of a system vault served here against its
+maximum age (`secret_age`: 365 days from its secret's last change unless
+the vault or the entry says otherwise, the device setting
+`secretMaxAgeDays` shortening it; due from 30 days before). Keys are
+rotated in the manager app (Keys); a secret is changed in its entry.
 
 ### `tsm login` and `tsm logout`
 
@@ -1873,7 +1903,7 @@ Master password:
 settings written
 at the next unlock: servedStores
 $ tsm settings set refreshMinute=10
-tsm: no setting "refreshMinute"; the settings are: serviceLock.mode, serviceLock.idleSeconds, serviceLock.maxUnlockedSeconds, serviceLock.lockOnSleep, appLock.mode, appLock.idleSeconds, appLock.maxUnlockedSeconds, appLock.lockOnSleep, defaultEnvironment, servedStores, servePrimary, refreshMinutes, offlineCache, keyExpiryWarningDays, otherKeyWarningDays, approvalTimeoutSeconds, codeTimeoutSeconds, approvalLink, remoteAdmin, keyPairAgeMonths, primaryKeyAgeMonths, vaultKeyAgeMonths, memberKeyAgeMonths, allowedInjectionVariables, browserDevelopmentExtension, security.injectionVariables, security.folderPin, security.pins, security.tsmRunCommand, security.prompts, security.folderDecision, security.serveDerivationSource, security.quieterAlerts, security.alerts.firstUse, security.alerts.volumeLimit, security.alerts.volumeFactor, security.alerts.volumeFloor, security.alerts.developmentFactor, security.alerts.refusals, security.ageReminders, security.auditShipDevelopment
+tsm: no setting "refreshMinute"; the settings are: serviceLock.mode, serviceLock.idleSeconds, serviceLock.maxUnlockedSeconds, serviceLock.lockOnSleep, appLock.mode, appLock.idleSeconds, appLock.maxUnlockedSeconds, appLock.lockOnSleep, defaultEnvironment, servedStores, servePrimary, refreshMinutes, offlineCache, keyExpiryWarningDays, otherKeyWarningDays, secretMaxAgeDays, approvalTimeoutSeconds, codeTimeoutSeconds, approvalLink, remoteAdmin, keyPairAgeMonths, primaryKeyAgeMonths, vaultKeyAgeMonths, memberKeyAgeMonths, allowedInjectionVariables, browserDevelopmentExtension, security.injectionVariables, security.folderPin, security.pins, security.tsmRunCommand, security.prompts, security.folderDecision, security.serveDerivationSource, security.quieterAlerts, security.alerts.firstUse, security.alerts.volumeLimit, security.alerts.volumeFactor, security.alerts.volumeFloor, security.alerts.developmentFactor, security.alerts.refusals, security.ageReminders, security.auditShipDevelopment
 [exit code 2]
 ```
 

@@ -94,7 +94,9 @@ COMMON = {
                                  'it (sections 5.2, 7.3).', **STR},
                      'injection': {'description': 'The injection variables the process was started '
                                    'with, by name (section 7.1).',
-                                   'type': 'array', 'items': STR}}},
+                                   'type': 'array', 'items': STR},
+                     'unit': {'description': 'Linux: the systemd system unit the process runs '
+                              'in, from its cgroup (section 7.1).', **STR}}},
     'keyId': {'description': 'An approver key id (section 9.2): 16 bytes in lower-case hex.',
               'type': 'string', 'pattern': '^[0-9a-f]{32}$'},
     'signature': {'description': 'One item of a signature list (section 9.3); an item of an '
@@ -121,6 +123,9 @@ COMMON = {
                   'created': {'$ref': '#/$defs/timestamp'},
                   'lastUsed': {'$ref': '#/$defs/timestamp'},
                   'pin': {'$ref': '#/$defs/pin'}, 'approver': STR,
+                  'expires': {'$ref': '#/$defs/timestamp'},
+                  'unit': {'description': 'Only while the program runs in this systemd unit '
+                           '(section 7.3; signed as tsm-grant-v3).', **STR},
                   'signatures': {'$ref': '#/$defs/signatures'}}},
     'revocation': {'description': 'A signed revocation (section 9.4).',
                    'type': 'object',
@@ -377,7 +382,8 @@ EXPIRING_KEY = {'type': 'object', 'required': ['kind', 'key', 'expiresAt', 'days
                 'properties': {'kind': {'enum': ['github_token', 'vault_keys',
                                                  'approver_key', 'link_key',
                                                  'github_app', 'member_key',
-                                                 'certificate', 'pgp_key']},
+                                                 'certificate', 'pgp_key',
+                                                 'secret_age']},
                                'key': STR, 'vault': ref('storeName'),
                                'expiresAt': ref('timestamp'),
                                'daysLeft': {'type': 'integer'}}}
@@ -415,6 +421,16 @@ message('statusReport', 'admin', 's2a', 'A', 'The answer to status.',
                                     'attemptsLeft': INT0, 'until': ref('timestamp')}},
         stores={'type': 'array', 'items': STORE_STATUS}, admins=INT0,
         hardening={'type': 'object', 'additionalProperties': BOOL},
+        hardeningWarnings={'description': 'Server mode (section 6.11): what the process '
+                           'lacks, warnings only; a production server refuses to unlock '
+                           'without core_dumps and attach.',
+                           'type': 'array', 'items': {
+                               'type': 'object', 'required': ['kind', 'message'],
+                               'properties': {
+                                   'kind': {'enum': ['core_dumps', 'attach', 'memory_lock',
+                                                     'swap']},
+                                   'message': STR, 'limit': INT0,
+                                   'areas': {'type': 'array', 'items': STR}}}},
         keepsUnwritten={'description': 'While unlocked: whether a save the remote cannot take '
                         'waits in memory (the offline cache off; section 6.4).',
                         'type': 'boolean'},
@@ -816,6 +832,8 @@ message('approve', 'admin', 'a2s', 'A', 'The answer to an approval prompt.',
         sshHost={'description': '[B] Limit a lasting ssh-agent grant to the destination host.',
                  **BOOL},
         withParent={'description': '[B] Name the client with its parent (exe-from).', **BOOL},
+        unit={'description': 'A lasting grant holds only in the systemd unit the client '
+              'runs in (section 7.3).', **BOOL},
         pick={'description': '[B] The entryId picked at a helper\'s pick prompt.', **STR})
 message('approval.redeem', 'admin', 'a2s', 'A', 'Redeem a one-time approval token.',
         ['id', 'token'], id=ref('id'),
@@ -839,7 +857,11 @@ message('grants.add', 'admin', 'a2s', 'A', 'Add a grant (a pre-approval for anot
                               'secret': {'description': 'As a grant\'s; a reference is made '
                                          'canonical.', **STR},
                               'decision': {'enum': ['allow', 'never', 'confirm']},
-                              'pin': ref('pin')}})
+                              'pin': ref('pin'),
+                              'unit': {'description': 'A systemd unit, name.service: the '
+                                       'grant holds only inside it (section 7.3).',
+                                       'type': 'string',
+                                       'pattern': '^[^/\\s]+[.]service$'}}})
 message('grants.revoke', 'admin', 'a2s', 'A', 'Revoke a grant of any host.',
         ['id', 'host', 'grantId'], id=ref('id'), host=STR, grantId=STR)
 message('approvers.cliSwitch', 'admin', 'a2s', 'A', 'Switch command-line approvals on or off.',
@@ -870,7 +892,9 @@ message('approvals.watch.answer', 'admin', 'a2s', 'A',
         ['id', 'host', 'approvalId', 'decision'], id=ref('id'), host=STR,
         approvalId=STR,
         decision={'enum': ['once', 'always', 'confirm', 'folder', 'never']},
-        secret={'enum': ['ref', 'store', 'all']}, folder=STR, pin=ref('pin'))
+        secret={'enum': ['ref', 'store', 'all']}, folder=STR, pin=ref('pin'),
+        unit={'description': 'A lasting grant holds only in the systemd unit the program '
+              'runs in (section 7.3).', **BOOL})
 message('keys', 'admin', 'a2s', 'A', 'List every key with its due date.', ['id'], id=ref('id'))
 message('keyList', 'admin', 's2a', 'A', 'The answer to keys.', ['id', 'keys'], id=ref('id'),
         keys={'type': 'array', 'items': {
@@ -1007,7 +1031,10 @@ AUDIT_HOST = {'type': 'object', 'required': ['host', 'since', 'seq', 'hash', 'si
                              'alert': {'type': 'object', 'required': ['kind', 'message'],
                                        'properties': {
                                            'kind': {'enum': ['lag', 'broken', 'unsigned']},
-                                           'message': STR}}}}
+                                           'message': STR}},
+                             'hardening': {'description': 'The server\'s hardening warnings '
+                                           'at its last unlock (section 6.11).',
+                                           'type': 'array', 'items': STR}}}
 message('audit.hosts', 'admin', 'a2s', 'C', 'The audit chains this device holds of the '
         'hosts it approves for (section 7.7).', ['id'], id=ref('id'))
 message('auditHosts', 'admin', 's2a', 'C', 'The answer to audit.hosts.', ['id', 'hosts'],

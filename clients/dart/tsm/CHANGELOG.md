@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.50
+
+- `tsm status` prints a server's hardening warnings and the system
+  secrets near their maximum age (`secret_age`).
+- `tsm allow --unit`, `tsm approvals --answer … --unit on|off`, the
+  watch's `nounit`: grants pinned to the systemd unit (protocol.md 7.3);
+  `tsm grants` names a grant's unit; a `unit` refusal says what to do.
+- `tsm settings` knows `secretMaxAgeDays`.
+
 ## 0.2.49
 
 - `tsm alerts [--watch] [--expected ID | --revoke ID] [--all] [--json]`:

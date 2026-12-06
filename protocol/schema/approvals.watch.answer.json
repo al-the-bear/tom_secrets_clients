@@ -45,6 +45,10 @@
     },
     "pin": {
       "$ref": "common.json#/$defs/pin"
+    },
+    "unit": {
+      "description": "A lasting grant holds only in the systemd unit the program runs in (section 7.3).",
+      "type": "boolean"
     }
   },
   "x-tsm": {

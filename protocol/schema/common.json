@@ -292,6 +292,10 @@
           "items": {
             "type": "string"
           }
+        },
+        "unit": {
+          "description": "Linux: the systemd system unit the process runs in, from its cgroup (section 7.1).",
+          "type": "string"
         }
       }
     },
@@ -374,6 +378,13 @@
           "$ref": "#/$defs/pin"
         },
         "approver": {
+          "type": "string"
+        },
+        "expires": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "unit": {
+          "description": "Only while the program runs in this systemd unit (section 7.3; signed as tsm-grant-v3).",
           "type": "string"
         },
         "signatures": {

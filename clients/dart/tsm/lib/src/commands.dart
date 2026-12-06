@@ -1362,6 +1362,13 @@ Future<int> tsmStatus(TsmContext c, TsmArgs a) async {
         );
       }
     }
+    // Server mode (security.md, Process hardening): what the process
+    // lacks, warnings only (a production server without core dumps off and
+    // attaching denied refuses to unlock).
+    for (final w
+        in (report['hardeningWarnings'] as List? ?? const []).cast<Map>()) {
+      c.io.outln('warning  ${w['kind']}: ${w['message']}');
+    }
     // The words the other devices show for this machine's service.
     final identity = report['identity'];
     if (identity is Map) c.io.outln('identity ${identity['words']}');
@@ -1641,6 +1648,7 @@ String _grantLine(TomSecretsGrantInfo g) => [
       : 'used ${g.lastUsed!.toIso8601String().substring(0, 10)}',
   if (g.expires != null)
     'ends ${g.expires!.toIso8601String().substring(0, 10)}',
+  if (g.unit != null) 'in ${g.unit}',
   if (g.pinHolds == false) 'PIN BROKEN',
 ].join('  ');
 
@@ -1881,8 +1889,9 @@ Future<int> tsmDevices(TsmContext c, TsmArgs a) async {
   }
 }
 
-/// `tsm allow <host> <subject> <ref> [--never] [--pin P]`: a pre-approval
-/// for [host], where command-line approvals are switched on.
+/// `tsm allow <host> <subject> <ref> [--never] [--pin P] [--unit U]`: a
+/// pre-approval for [host], where command-line approvals are switched on;
+/// `--unit` pins it to a systemd unit (protocol.md 7.3).
 Future<int> tsmAllow(TsmContext c, TsmArgs a) async {
   final host = a.positionalAt(0, 'the host');
   final subject = a.positionalAt(1, 'the subject');
@@ -1895,6 +1904,7 @@ Future<int> tsmAllow(TsmContext c, TsmArgs a) async {
         'secret': ref,
         'decision': a.flag('never') ? 'never' : 'allow',
         'pin': ?a.option('pin'),
+        'unit': ?a.option('unit'),
       },
     });
     c.io.outln('granted');

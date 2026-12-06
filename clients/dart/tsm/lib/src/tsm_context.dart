@@ -345,6 +345,14 @@ final class TsmContext {
         'tsm settings set allowedInjectionVariables=$names',
       );
     }
+    // A grant pinned to a systemd unit (protocol.md 7.3), asked for from
+    // outside it.
+    if (kind == 'denied' && details['reason'] == 'unit') {
+      io.err.writeln(
+        'tsm: the grant holds only when the program is started by its '
+        'systemd unit; run it there (systemctl start <unit>)',
+      );
+    }
     // A service installed on its own admits its own tsm and the programs
     // its record names: another copy of tsm is told which to use.
     if (kind == 'denied' && details['reason'] == 'wrong_executable') {

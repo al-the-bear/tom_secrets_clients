@@ -45,6 +45,11 @@
         },
         "pin": {
           "$ref": "common.json#/$defs/pin"
+        },
+        "unit": {
+          "description": "A systemd unit, name.service: the grant holds only inside it (section 7.3).",
+          "type": "string",
+          "pattern": "^[^/\\s]+[.]service$"
         }
       }
     }

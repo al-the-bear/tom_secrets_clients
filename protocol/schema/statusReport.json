@@ -171,6 +171,40 @@
         "type": "boolean"
       }
     },
+    "hardeningWarnings": {
+      "description": "Server mode (section 6.11): what the process lacks, warnings only; a production server refuses to unlock without core_dumps and attach.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "message"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "core_dumps",
+              "attach",
+              "memory_lock",
+              "swap"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "areas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
     "keepsUnwritten": {
       "description": "While unlocked: whether a save the remote cannot take waits in memory (the offline cache off; section 6.4).",
       "type": "boolean"
@@ -199,7 +233,8 @@
               "github_app",
               "member_key",
               "certificate",
-              "pgp_key"
+              "pgp_key",
+              "secret_age"
             ]
           },
           "key": {

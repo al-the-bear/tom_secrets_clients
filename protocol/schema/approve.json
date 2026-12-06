@@ -44,6 +44,10 @@
       "description": "[B] Name the client with its parent (exe-from).",
       "type": "boolean"
     },
+    "unit": {
+      "description": "A lasting grant holds only in the systemd unit the client runs in (section 7.3).",
+      "type": "boolean"
+    },
     "pick": {
       "description": "[B] The entryId picked at a helper's pick prompt.",
       "type": "string"

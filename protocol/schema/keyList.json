@@ -37,7 +37,8 @@
               "github_app",
               "member_key",
               "certificate",
-              "pgp_key"
+              "pgp_key",
+              "secret_age"
             ]
           },
           "key": {
