@@ -2307,7 +2307,7 @@ pairing):
   chain (`auditHave {seq}`) when the session opens; the host answers with
   the entries after it and the heads (`audit`); the approver verifies
   them, holds them and acknowledges with `auditHave` again. New entries
-  and heads follow within the minute.
+  follow within seconds, the heads that sign them within the minute.
 - **Through the repository**, while no approver is connected: the entries
   after the last acknowledged (or written) one, at most every five minutes,
   as the file `hosts/<host>.audit/<from>-<to>.tsmx` beside the primary
