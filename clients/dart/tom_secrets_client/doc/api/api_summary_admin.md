@@ -1163,6 +1163,7 @@ One grant of the allow list as `grants.list` answers it (protocol.md 7.3).
 | `created`, `expires`, `lastUsed` | `DateTime?` | When it was made, ends, was last used (null: never) |
 | `pin` | `Object?` | Its pin as written |
 | `pinned` | `bool` | Whether it is pinned |
+| `unit` | `String?` | The systemd unit it holds in (protocol.md 7.3), or null |
 | `pinHolds` | `bool?` | For the answering host's pinned grant: whether the program is still the one pinned |
 | `accepted` | `bool` | Whether its signatures verify for the answering device |
 | `kind` | `TomSecretsGrantKind` | The kind of client it names |
