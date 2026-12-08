@@ -111,5 +111,27 @@ void main() {
       tomSecretsSamePackagedApp('/Applications/x', '/Applications/x'),
       isFalse,
     );
+    // The Microsoft Store's package (identity name with a dot, its own
+    // publisher id): admitted across a Store update, never as the
+    // self-signed package or the other way round.
+    const store =
+        r'C:\Program Files\WindowsApps\PeterKyaw.TomSecretsManager_0.1.34.0_x64__9gpmp480srycc\tom_secrets_app.exe';
+    expect(
+      tomSecretsSamePackagedApp(
+        store,
+        r'C:\Program Files\WindowsApps\PeterKyaw.TomSecretsManager_0.1.35.0_x64__9gpmp480srycc\tom_secrets_app.exe',
+      ),
+      isTrue,
+    );
+    expect(tomSecretsSamePackagedApp(store, admitted), isFalse);
+    expect(tomSecretsSamePackagedApp(admitted, store), isFalse);
+    expect(
+      tomSecretsSamePackagedApp(
+        store,
+        r'C:\Program Files\WindowsApps\PeterKyaw.TomSecretsManager_0.1.35.0_x64__wfdps04423ncr\tom_secrets_app.exe',
+      ),
+      isFalse,
+      reason: 'the Store name under another publisher',
+    );
   });
 }
