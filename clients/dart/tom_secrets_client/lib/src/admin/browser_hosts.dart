@@ -83,7 +83,7 @@ List<String> tomSecretsChromiumExtensionOriginsFor({
 
 /// The bundle id of the macOS app's Safari Web Extension
 /// (`tom_secrets_app/macos/TomSecretsSafari`), signed with the app.
-const String tomSecretsSafariExtensionId = 'com.althebear.tomSecretsApp.safari';
+const String tomSecretsSafariExtensionId = 'de.kyaw.tomSecretsApp.safari';
 
 /// The browser family of an extension.
 enum TomSecretsBrowserFamily {

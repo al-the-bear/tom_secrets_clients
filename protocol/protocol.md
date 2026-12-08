@@ -578,7 +578,7 @@ The service admits:
 - the published Chromium extension (its Chrome Web Store and Edge Add-ons
   ids, fixed by keys only the stores hold);
 - the Firefox extension `tom-secrets@enterprise-flutter.dev`;
-- the Safari extension `com.althebear.tomSecretsApp.safari`, signed with
+- the Safari extension `de.kyaw.tomSecretsApp.safari`, signed with
   the app;
 - the Chromium development build (`lcejninmlbnhfnpedlgjjfeelhbgmach`),
   whose key is public, only in a **development build** of the service

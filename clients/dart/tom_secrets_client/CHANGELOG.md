@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.53
+
+- `tomSecretsSafariExtensionId` is `de.kyaw.tomSecretsApp.safari`: the
+  macOS app's bundle ids are `de.kyaw.tomSecretsApp` and its extensions
+  `.autofill` and `.safari`, as registered for the team 76GL2352WM.
+
 ## 0.2.52
 
 - The device setting `secretMaxAgeDays` (`tomSecretsSettingKeys`): the
