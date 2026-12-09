@@ -1202,8 +1202,8 @@ Future<String> _besideThisProcess(
     final relative = e.path.substring(bundle.path.length + 1);
     final target = '${copy.path}/$relative';
     // Only the service and its libraries: never a tsm placed beside it.
-    if (relative.split('/').last.startsWith('tsm') ||
-        relative.split('/').last.contains('credential-tsm')) {
+    final name = relative.split(RegExp(r'[/\\]')).last;
+    if (name.startsWith('tsm') || name.contains('credential-tsm')) {
       continue;
     }
     if (e is Directory) {
@@ -1213,8 +1213,12 @@ Future<String> _besideThisProcess(
       e.copySync(target);
     }
   }
-  Process.runSync('chmod', ['755', copied]);
-  Link('${copy.path}/bin/tsm').createSync(exe);
+  if (!Platform.isWindows) Process.runSync('chmod', ['755', copied]);
+  // `tsm` beside the service, as the service looks for it (tsm.exe on
+  // Windows).
+  Link(
+    '${copy.path}/bin/tsm${Platform.isWindows ? '.exe' : ''}',
+  ).createSync(exe);
   return copied;
 }
 
