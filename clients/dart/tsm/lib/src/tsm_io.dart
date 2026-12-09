@@ -114,8 +114,12 @@ final class TsmIo {
 
     TomSecretStore? keychain;
     var keychainChecked = false;
+    // A reader that went (`tsm status | head -1`) ends tsm quietly with
+    // 141; a write error of another kind stays loud.
+    tsmWatchOutput(stdout);
+    tsmWatchOutput(stderr);
     return TsmIo(
-      writeOut: stdout.add,
+      writeOut: tsmGuardedWrite(stdout.add, onClosed: tsmEndAtClosedPipe),
       err: stderr,
       readSecret: (prompt) async {
         if (!stdin.hasTerminal) return line();
@@ -258,6 +262,58 @@ final class TsmIo {
 
   /// Writes [text] and a line break to standard output.
   void outln([String text = '']) => out('$text\n');
+}
+
+/// The exit code of tsm whose output pipe closed: 128 + SIGPIPE, as a shell
+/// tool that the signal ended.
+const int tsmClosedPipeExitCode = 141;
+
+/// Whether [error] is a write into a pipe whose reader has gone (EPIPE;
+/// on Windows ERROR_BROKEN_PIPE and ERROR_NO_DATA).
+bool tsmIsBrokenPipe(Object error) {
+  final OSError? os = switch (error) {
+    FileSystemException(:final osError) => osError,
+    SocketException(:final osError) => osError,
+    StdoutException(:final osError) => osError,
+    _ => null,
+  };
+  final code = os?.errorCode;
+  if (code == null) return false;
+  return Platform.isWindows ? code == 109 || code == 232 : code == 32;
+}
+
+/// [write] that takes a broken pipe as the reader gone: [onClosed] instead
+/// of the error. Every other error is thrown as it came.
+void Function(List<int> bytes) tsmGuardedWrite(
+  void Function(List<int> bytes) write, {
+  required void Function() onClosed,
+}) => (bytes) {
+  try {
+    write(bytes);
+  } on Object catch (e) {
+    if (!tsmIsBrokenPipe(e)) rethrow;
+    onClosed();
+  }
+};
+
+/// Ends tsm because its output's reader has gone (`tsm status | head -1`):
+/// quietly, with [tsmClosedPipeExitCode].
+Never tsmEndAtClosedPipe() => exit(tsmClosedPipeExitCode);
+
+/// Watches [sink] (standard output or error): its writes fail later than
+/// they are made (the sink writes in the background), so a broken pipe is
+/// seen at its `done`; it ends tsm quietly. Any other failure is thrown on
+/// as before, unhandled and loud.
+void tsmWatchOutput(IOSink sink) {
+  unawaited(
+    sink.done.then<void>(
+      (_) {},
+      onError: (Object e, StackTrace stack) {
+        if (tsmIsBrokenPipe(e)) tsmEndAtClosedPipe();
+        Error.throwWithStackTrace(e, stack);
+      },
+    ),
+  );
 }
 
 /// The signals `tsm run` passes on to its command instead of ending at

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.53
+
+- A pipe whose reader went (`tsm status | head -1`, tsm 0.2.52 printed an
+  unhandled `FileSystemException: ... Broken pipe` with a stack trace):
+  tsm stops writing and ends quietly with exit code 141 (128 + SIGPIPE, as
+  a shell tool does), on standard output and standard error alike
+  (`tsmIsBrokenPipe`, `tsmGuardedWrite`, `tsmWatchOutput`); every other
+  write error stays loud.
+
 ## 0.2.52
 
 - `tsm integrations install git` and `install docker` work for a `tsm`

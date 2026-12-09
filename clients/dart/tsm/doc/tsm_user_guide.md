@@ -2344,6 +2344,7 @@ the store the service named, and exits with the code of the kind:
 | 11 | (tsm's own) | The service did not start, an install step failed, or the pairing mode failed; the message names it. |
 | 12 | `service_untrusted`, `service_impostor` | The endpoint is not this user's service (for `get` and `run`: the runtime directory, `client.sock` or the process answering), the admin endpoint is not pinned yet, or the service could not prove its identity key; nothing was sent and no password was asked for. See [below](#service_untrusted). |
 | 13 | `service_key_changed` | The service presents another identity key than the one pinned; nothing was sent. See [`tsm trust`](#tsm-trust). |
+| 141 | (the output's reader went) | The program reading `tsm`'s output ended first (`tsm status \| head -1`): `tsm` stops writing and ends quietly, as a shell tool does (128 + SIGPIPE). Not a failure of `tsm`. |
 
 Common situations:
 

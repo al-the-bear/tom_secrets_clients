@@ -19,7 +19,13 @@ Future<void> main(List<String> arguments) async {
     tsmDockerCredentialName => await tsmDockerCredential(arguments, io),
     _ => await tsmMain(arguments, io),
   };
-  await stdout.flush();
-  await stderr.flush();
+  try {
+    await stdout.flush();
+    await stderr.flush();
+  } on Object catch (e) {
+    // The reader of the output went (`tsm status | head -1`): quietly.
+    if (tsmIsBrokenPipe(e)) tsmEndAtClosedPipe();
+    rethrow;
+  }
   exit(code);
 }
