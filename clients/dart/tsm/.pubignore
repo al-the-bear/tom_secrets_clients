@@ -1,0 +1,10 @@
+# What `dart pub publish` leaves out (it reads this file instead of
+# .gitignore, so .gitignore's entries are repeated).
+.dart_tool/
+build/
+testlog/
+ztmp/
+# The derived-credential test holds published demo keys (RFC 7515 A.2's
+# RSA key, a fake AWS key id), which pub.dev's secret scan refuses; the
+# repository keeps it.
+test/derived_test.dart
