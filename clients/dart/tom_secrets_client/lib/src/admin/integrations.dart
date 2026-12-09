@@ -656,10 +656,45 @@ final class TomSecretsIntegrations {
     return null;
   }
 
+  /// The helper [name] a package put on `PATH` (the Debian package's
+  /// `/usr/bin`), leading to this `tsm`, or null. Such a `tsm` lives in a
+  /// folder the user cannot write, so its helpers are taken as they are
+  /// instead of linked beside it (not on Windows, whose helpers are hard
+  /// links or copies).
+  String? packagedHelperOf(String name) {
+    final tsm = tsmExecutable;
+    if (_windows || tsm == null) return null;
+    final String real;
+    try {
+      real = File(tsm).resolveSymbolicLinksSync();
+    } on FileSystemException {
+      return null;
+    }
+    final beside = helperLinkOf(name);
+    for (final dir in path.split(':')) {
+      if (dir.isEmpty) continue;
+      final candidate = '$dir$_sep$name';
+      if (candidate == beside) continue;
+      if (FileSystemEntity.typeSync(candidate) ==
+          FileSystemEntityType.notFound) {
+        continue;
+      }
+      try {
+        if (File(candidate).resolveSymbolicLinksSync() == real) {
+          return candidate;
+        }
+      } on FileSystemException {
+        continue;
+      }
+    }
+    return null;
+  }
+
   Future<List<String>> _linkProblems(String name) async {
     final link = helperLinkOf(name);
     final tsm = tsmExecutable;
     if (link == null || tsm == null) return ['tsm is not known here'];
+    if (packagedHelperOf(name) != null) return const [];
     final type = FileSystemEntity.typeSync(link, followLinks: false);
     if (type == FileSystemEntityType.notFound) {
       return ['$link is missing'];
@@ -703,6 +738,7 @@ final class TomSecretsIntegrations {
     final link = helperLinkOf(name);
     final tsm = tsmExecutable;
     if (link == null || tsm == null) throw StateError('tsm is not known here');
+    if (packagedHelperOf(name) != null) return;
     if (FileSystemEntity.typeSync(link, followLinks: false) !=
         FileSystemEntityType.notFound) {
       File(link).deleteSync();

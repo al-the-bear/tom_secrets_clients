@@ -200,6 +200,47 @@ void main() {
       );
     });
 
+    test('a packaged install: tsm in a folder the user cannot write, its '
+        'helpers on PATH leading to it (the Debian package\'s /usr/bin); '
+        'install, status and uninstall take them as they are', () async {
+      final pkg = Directory('${home.path}/usr-bin')..createSync();
+      for (final name in [
+        tomSecretsGitHelperName,
+        tomSecretsDockerHelperName,
+      ]) {
+        Link('${pkg.path}/$name').createSync(tsm);
+      }
+      // tsm's folder is root's in the package: nothing is created there.
+      Process.runSync('chmod', ['555', '${home.path}/bin']);
+      addTearDown(() => Process.runSync('chmod', ['755', '${home.path}/bin']));
+      final i = integrations(path: '/usr/bin:${pkg.path}');
+      var state = await i.install(TomSecretsIntegration.git);
+      expect(state.current, isTrue, reason: '${state.problems}');
+      expect(
+        FileSystemEntity.typeSync(
+          '${home.path}/bin/$tomSecretsGitHelperName',
+          followLinks: false,
+        ),
+        FileSystemEntityType.notFound,
+      );
+      state = await i.install(
+        TomSecretsIntegration.docker,
+        dockerRegistries: const ['registry.example.com'],
+      );
+      expect(state.current, isTrue, reason: '${state.problems}');
+      await i.uninstall(TomSecretsIntegration.git);
+      expect(Link('${pkg.path}/$tomSecretsGitHelperName').targetSync(), tsm);
+      // A helper on PATH leading to another tsm is not this one's.
+      final other = File('${home.path}/other-tsm')..writeAsStringSync('x');
+      Link('${pkg.path}/$tomSecretsGitHelperName')
+        ..deleteSync()
+        ..createSync(other.path);
+      await expectLater(
+        i.install(TomSecretsIntegration.git),
+        throwsA(isA<FileSystemException>()),
+      );
+    });
+
     test('aws: per profile credential_process naming tsm and the reference, '
         'at the end of a config the user has; as botocore reads it (Python\'s '
         'configparser and shlex); a profile the user defines outside the '

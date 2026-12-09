@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.54
+
+- `TomSecretsIntegrations.packagedHelperOf`: a `tsm` installed by a
+  package (the Debian package's `/usr/lib/tom-secrets-manager`, root's)
+  has its `git-credential-tsm` and `docker-credential-tsm` on `PATH`
+  (`/usr/bin`), leading to it; installing, checking and repairing the git
+  and Docker integrations take those instead of linking beside `tsm`,
+  which failed with "Permission denied".
+
 ## 0.2.53
 
 - `tomSecretsSafariExtensionId` is `de.kyaw.tomSecretsApp.safari`: the
