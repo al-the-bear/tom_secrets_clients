@@ -66,7 +66,10 @@ void main() {
         root: root,
         isRunning: (p) => p == 4000002,
       );
-      expect(removed, [dead.path]);
+      // The sweep names the folder with the platform's separator.
+      expect(removed, [
+        dead.path.replaceAll('/', Platform.pathSeparator),
+      ]);
       expect(dead.existsSync(), isFalse);
       for (final kept in [running, mine, unowned, other]) {
         expect(kept.existsSync(), isTrue, reason: kept.path);
