@@ -805,10 +805,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_secrets_client
-      sha256: "4fb1ead106ae83da6f47cf2979bb0fa0c41dfa3e2806efbd8ca6695bdaa4fb4f"
+      sha256: "8d52ece7908242109271a1b4799fcd56077f4015771204cc75049d50fc65bfc7"
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.52"
+    version: "0.2.54"
   tom_secrets_core:
     dependency: "direct dev"
     description:

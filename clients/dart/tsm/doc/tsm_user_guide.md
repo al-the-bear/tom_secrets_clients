@@ -70,12 +70,13 @@ the output; `[exit code N]` marks a command that failed.
 
 ## Installing tsm
 
-There are three ways to get `tsm`. Which one decides what it may do:
+There are four ways to get `tsm`. Which one decides what it may do:
 
 | Where from | Reads secrets | Administers the service |
 | --- | --- | --- |
 | The manager app's `tsm/bin` folder | yes | yes |
 | The tools archive `tom_secrets_tsm-<version>-<platform>` | yes | yes |
+| The APT package `tom-secrets-service` (Ubuntu, Debian) | yes | yes |
 | pub.dev (`dart pub global activate tom_secrets_tsm`) | yes | no |
 
 The service accepts admin commands only from the `tsm` beside it; a `tsm`
@@ -110,6 +111,26 @@ from elsewhere is refused with `denied` (`wrong_executable`).
 
 4. Set the machine up with [`tsm pair`](#tsm-pair), or start a service
    that has a `bootstrap.yaml` with [`tsm start`](#tsm-start).
+
+**To install tsm on Ubuntu or Debian** (amd64 or arm64), with or without
+a desktop:
+
+1. Add the project's APT repository (its page,
+   <https://al-the-bear.github.io/tom_apt_repository>, has the key and the
+   `sources.list` line; `testing` in place of `stable` takes the test
+   releases).
+2. `sudo apt install tom-secrets-service`. `tsm`, `git-credential-tsm` and
+   `docker-credential-tsm` are in `/usr/bin`, the service beside the real
+   `tsm` in `/usr/lib/tom-secrets-manager/tsm/bin`.
+3. To start the service at every login:
+   `systemctl --user enable --now tom-secrets-manager.service` (it runs
+   `tsm start`; unlock it with [`tsm unlock`](#tsm-unlock-and-tsm-lock)).
+   The package enables nothing by itself, and the system install stays
+   `sudo tsm install --system`.
+4. Set the machine up with [`tsm pair`](#tsm-pair), as above.
+
+`tom-secrets-manager` installs the desktop app with it. Updates come with
+`sudo apt upgrade`.
 
 **To install tsm from pub.dev** (reading only, for a machine whose service
 was installed another way):

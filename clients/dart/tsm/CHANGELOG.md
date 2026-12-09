@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.52
+
+- `tsm integrations install git` and `install docker` work for a `tsm`
+  installed by the Debian package `tom-secrets-service`: the helpers the
+  package puts into `/usr/bin` are taken as they are (`tom_secrets_client`
+  0.2.54).
+- The user guide says how to install `tsm` on Ubuntu and Debian from the
+  APT repository.
+
 ## 0.2.51
 
 - A request refused for an injection variable says to start the program
