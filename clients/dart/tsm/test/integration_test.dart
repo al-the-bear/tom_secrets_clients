@@ -18,6 +18,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
@@ -48,11 +49,15 @@ import 'package:tom_secrets_core/tom_secrets_core.dart'
         TomSecretsPairingWindow,
         TomSecretsRelayId,
         TomSecretsTrust,
+        TomSecretsIdentityKeyUnavailable,
         tomSecretsSetVaultVersion;
 import 'package:tom_kdbx_store/tom_kdbx_store.dart'
     show Credentials, KdbxFormat, ProtectedValue;
 import 'package:tom_secrets_service/tom_secrets_service.dart'
-    show tomSecretsIdentityOf, tomSecretsProcessInfo;
+    show
+        TomSecretsDpapiIdentityStore,
+        tomSecretsIdentityOf,
+        tomSecretsProcessInfo;
 import 'package:tom_secrets_tsm/tom_secrets_tsm.dart' show tsmRunInheriting;
 
 import 'support/demo.dart';
@@ -628,6 +633,12 @@ void main() {
   test('tsm pair --server (protocol.md 9.8): a server\'s bundle, set up in '
       'server mode with no master password, started and unlocked without '
       'one; it takes the key file the giver writes', () async {
+    // Server mode needs the identity key behind DPAPI on Windows, which a
+    // session without the user's credentials (a key-based SSH logon) lacks.
+    if (Platform.isWindows && !await _dpapiAnswers()) {
+      markTestSkipped('DPAPI does not answer in this session');
+      return;
+    }
     final self = tomSecretsIdentityOf(tomSecretsProcessInfo(pid)!);
     final adminExe = await _besideThisProcess(build, serviceExe, self.exe);
     final adminBin = File(adminExe).parent.path;
@@ -1220,6 +1231,22 @@ Future<String> _besideThisProcess(
     '${copy.path}/bin/tsm${Platform.isWindows ? '.exe' : ''}',
   ).createSync(exe);
   return copied;
+}
+
+/// Whether DPAPI protects a secret in this session.
+Future<bool> _dpapiAnswers() async {
+  final dir = Directory.systemTemp.createTempSync('tsm_dpapi');
+  try {
+    await const TomSecretsDpapiIdentityStore().seal(
+      Uint8List.fromList(List.filled(32, 7)),
+      File('${dir.path}/probe'),
+    );
+    return true;
+  } on TomSecretsIdentityKeyUnavailable {
+    return false;
+  } finally {
+    dir.deleteSync(recursive: true);
+  }
 }
 
 /// Waits until the service's runtime files are gone.
