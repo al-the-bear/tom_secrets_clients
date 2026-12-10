@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.54
+
+- Without a keychain (an SSH session on Linux, a server in server mode),
+  `tsm` keeps the admin key of the service it started or claimed in the
+  runtime directory (`admin-key`, 0600; `tsmWriteRuntimeAdminKey`,
+  `tsmReadRuntimeAdminKey`), and holds it for the rest of the command: `tsm
+  pair --server` and `tsm start --unlock` no longer ask for the master
+  password right after starting the service (which a server refuses), and
+  later commands (`status`, `reload`, `grants`) administer it without a
+  claim. `stop` removes the file. Before, every admin command without a
+  keychain claimed the service again.
+
 ## 0.2.53
 
 - A pipe whose reader went (`tsm status | head -1`, tsm 0.2.52 printed an

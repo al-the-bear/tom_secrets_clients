@@ -32,7 +32,12 @@ import 'package:tom_secrets_core/tom_secrets_core.dart'
 import 'package:tom_github_api/testing.dart' show FakeCommit, FakeGitHubServer;
 import 'package:tom_kdbx_store/tom_kdbx_store.dart';
 import 'package:tom_secrets_service/tom_secrets_service.dart';
-import 'package:tom_secrets_tsm/tom_secrets_tsm.dart' show tsmPairingAddress;
+import 'package:tom_secrets_tsm/tom_secrets_tsm.dart'
+    show
+        tsmPairingAddress,
+        tsmReadRuntimeAdminKey,
+        tsmRuntimeAdminKeyPath,
+        tsmWriteRuntimeAdminKey;
 
 import 'support/demo.dart';
 
@@ -81,6 +86,46 @@ void main() {
     final status = await demo.tsm(['status'], keychain: keychain);
     expect(status.text, contains('server mode'));
     expect(status.text, contains('keyfile '));
+  });
+
+  test('no keychain (a server over SSH): the admin key tsm start kept in the '
+      'runtime directory administers the service from a later command, '
+      'without a password; a key of another start is not taken', () async {
+    File(
+      demo.bootstrapPath,
+    ).writeAsStringSync('host_keys: file:${demo.dir}/hosts/demo-host.tsmx\n');
+    final key = tomSecretsRandomBytes();
+    service = await demo.startInProcess(adminKey: key);
+    // What `tsm start` leaves where no keychain answers.
+    await tsmWriteRuntimeAdminKey(
+      demo.runtimeDirectory,
+      service.startedAt,
+      key,
+    );
+    final file = File(tsmRuntimeAdminKeyPath(demo.runtimeDirectory));
+    if (!Platform.isWindows) {
+      expect(file.statSync().mode & 0x1ff, 0x180, reason: 'mode 0600');
+    }
+    final unlocked = await demo.tsm(['unlock'], password: null);
+    expect(unlocked.code, 0, reason: '$unlocked');
+    expect(unlocked.text, contains('unlocked'));
+    final status = await demo.tsm(['status'], password: null);
+    expect(status.code, 0, reason: '$status');
+    expect(status.text, contains('server mode'));
+
+    // A key file of another start of the service is not used: the claim
+    // that follows has no password to ask for (no terminal here).
+    await tsmWriteRuntimeAdminKey(
+      demo.runtimeDirectory,
+      service.startedAt + 1,
+      tomSecretsRandomBytes(),
+    );
+    final other = await demo.tsm(['status'], password: null);
+    expect(other.code, isNot(0));
+    expect(
+      tsmReadRuntimeAdminKey(demo.runtimeDirectory, service.startedAt),
+      isNull,
+    );
   });
 
   test('tsm server make writes a paired device\'s key file and marks it a '
@@ -971,21 +1016,22 @@ void main() {
       expect(demo.passwordPrompts, 1);
     });
 
-    test('without a keychain each admin command claims with the master '
-        'password (asked once); with one the claimed key is kept', () async {
+    test('without a keychain the claimed key is kept in the runtime '
+        'directory (asked once); with a keychain it is kept there', () async {
       await running(unlock: false);
       var r = await demo.tsm(['unlock']);
       expect(r.code, 0, reason: '$r');
       expect(demo.passwordPrompts, 1, reason: 'one password: claim + unlock');
-      r = await demo.tsm(['status']);
-      expect(demo.passwordPrompts, 1, reason: 'claimed again');
-      r = await demo.tsm(['status'], password: 'wrong');
-      expect(r.code, 5, reason: 'denied: $r');
-      r = await demo.tsm(
-        ['--password-stdin', 'lock'],
-        password: null,
-        stdinLines: [primaryPassword],
+      expect(
+        File(tsmRuntimeAdminKeyPath(demo.runtimeDirectory)).existsSync(),
+        isTrue,
       );
+      r = await demo.tsm(['status']);
+      expect(r.code, 0, reason: '$r');
+      expect(demo.passwordPrompts, 0, reason: 'the runtime directory\'s key');
+      r = await demo.tsm(['status'], password: 'wrong');
+      expect(r.code, 0, reason: 'no password needed: $r');
+      r = await demo.tsm(['lock'], password: null);
       expect(r.code, 0, reason: '$r');
       expect(demo.passwordPrompts, 0);
       // The keychain's key was revoked by the claims: claim, keep the new one.

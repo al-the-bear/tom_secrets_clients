@@ -167,7 +167,8 @@ About `run`:
 - The admin key the service hands over at start goes into the OS keychain
   (under `tsm.admin.<start>`, recorded in `tsm.admin.index`). Keeping or using
   a key removes those of services that are gone; `stop` removes the stopped
-  service's.
+  service's. Where no keychain answers (an SSH session on Linux), it goes
+  into `admin-key` in the runtime directory (0600, removed by `stop`).
 
 ### Status and audit
 
@@ -249,8 +250,10 @@ switched command-line approvals on.
 Passwords are read from the terminal without echo, never from an argument.
 Without a terminal, the first line of standard input is read. Between
 invocations the admin key stays in the OS keychain; where no keychain answers,
-each admin command asks for the master password and claims the service,
-which issues a new admin key.
+in the file `admin-key` in the runtime directory (the user's alone, 0600),
+so a server in server mode, which refuses a claim, is administered over SSH.
+Without either, an admin command asks for the master password and claims the
+service, which issues a new admin key.
 
 Before an admin command sends anything, and before it asks for the master
 password, it checks who answers on the admin endpoint: the runtime

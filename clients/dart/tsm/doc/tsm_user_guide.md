@@ -41,8 +41,13 @@ the output; `[exit code N]` marks a command that failed.
   program reads without a prompt, so for a service the manager app started
   the first admin command asks for the master password once and claims a
   key of `tsm`'s own (the app's key stays). Where no keychain answers, for
-  example in an SSH session on Linux, every admin command asks for the
-  master password and claims the service, which issues a new admin key.
+  example in an SSH session on Linux, the key is kept in the file
+  `admin-key` in the runtime directory (the user's alone, 0600, on Linux in
+  tmpfs; removed when the service stops): the `tsm` that started the
+  service, or claimed it once with the master password, leaves it there,
+  and the next commands use it. The key alone administers nothing: the
+  service also checks that the program asking is its own `tsm` or the app.
+  A server in server mode, which refuses a claim, is administered this way.
 - **Who answers is checked first.** Before an admin command sends its key
   proof or a master password, and before it asks for the password, it
   checks that the admin endpoint is this user's service: the runtime
@@ -486,7 +491,8 @@ that the service runs inside the manager app and exit 3. For programs
 
 ### `tsm start`
 
-Starts the service; its admin key is kept in the keychain.
+Starts the service; its admin key is kept in the keychain, or where none
+answers in the runtime directory (`admin-key`).
 
 ```text
 tsm start [--unlock] [--bootstrap FILE] [--service EXE] [--key-file F]

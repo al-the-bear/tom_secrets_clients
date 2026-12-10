@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 /// What every tsm command shares: its input and output, the runtime
-/// directory, the admin connection (the admin key from the keychain, else a
-/// `claim` with the master password, DP-22), the exit codes, and the way
-/// errors are told.
+/// directory, the admin connection (the admin key from the keychain, else
+/// from the runtime directory where no keychain answers, else a `claim`
+/// with the master password, DP-22), the exit codes, and the way errors are
+/// told.
 library;
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -15,6 +17,50 @@ import 'package:tom_secrets_client/admin.dart';
 import 'package:tom_secrets_client/tom_secrets_client.dart';
 
 import 'tsm_io.dart';
+
+/// The file in the runtime directory that holds the admin key of the
+/// running service where no keychain answers (a server over SSH): written by
+/// the tsm that started the service, removed when it stops. The runtime
+/// directory is the user's alone (0700, on Linux tmpfs); the file is 0600.
+/// The key alone administers nothing: the service also checks that the
+/// program asking is its own tsm or the app (protocol.md 6.1).
+const String tsmRuntimeAdminKeyFile = 'admin-key';
+
+/// The admin key file in [runtimeDirectory].
+String tsmRuntimeAdminKeyPath(String runtimeDirectory) =>
+    '$runtimeDirectory${Platform.pathSeparator}$tsmRuntimeAdminKeyFile';
+
+/// Keeps [key], the admin key of the service started at [start], in the
+/// runtime directory: created empty, made the user's alone, then written.
+Future<void> tsmWriteRuntimeAdminKey(
+  String runtimeDirectory,
+  int start,
+  Uint8List key,
+) async {
+  final path = tsmRuntimeAdminKeyPath(runtimeDirectory);
+  final tmp = File('$path.tmp');
+  if (tmp.existsSync()) tmp.deleteSync();
+  tmp.createSync(recursive: true);
+  if (!Platform.isWindows) await Process.run('chmod', ['600', tmp.path]);
+  tmp.writeAsStringSync(
+    jsonEncode({'start': start, 'key': base64.encode(key)}),
+    flush: true,
+  );
+  tmp.renameSync(path);
+}
+
+/// The admin key the runtime directory keeps for the service started at
+/// [start], or null (none, another start's, unreadable).
+Uint8List? tsmReadRuntimeAdminKey(String runtimeDirectory, int start) {
+  final file = File(tsmRuntimeAdminKeyPath(runtimeDirectory));
+  try {
+    final json = jsonDecode(file.readAsStringSync());
+    if (json is! Map || json['start'] != start) return null;
+    return base64.decode(json['key'] as String);
+  } on Object {
+    return null;
+  }
+}
 
 /// tsm's exit codes (part-clients): scripts can tell the cases apart.
 abstract final class TsmExit {
@@ -199,9 +245,15 @@ final class TsmContext {
             '(tsm install)'
       : 'the service is not running';
 
-  /// Connects to the admin endpoint: with the admin key the keychain keeps
-  /// for this start of the service, else by `claim` with the master
-  /// password, keeping the new key in the keychain where there is one.
+  /// The admin key this tsm kept in this command, by the start of its
+  /// service: a service it just started is administered with it even where
+  /// no keychain answers.
+  ({int start, Uint8List key})? _heldAdminKey;
+
+  /// Connects to the admin endpoint: with the admin key this command holds,
+  /// the keychain keeps or (no keychain) the runtime directory keeps for
+  /// this start of the service, else by `claim` with the master password,
+  /// keeping the new key.
   Future<TomSecretsAdminClient> admin() async {
     final rt = runtime;
     final info = await rt.readInfo();
@@ -210,6 +262,30 @@ final class TsmContext {
       throw TsmFailure(TsmExit.of('not_running'), await notRunningMessage());
     }
     final keyring = await adminKeyring();
+    final held = _heldAdminKey?.start == start
+        ? _heldAdminKey!.key
+        : keyring == null
+        ? tsmReadRuntimeAdminKey(rt.directory, start)
+        : null;
+    if (held != null) {
+      try {
+        return await TomSecretsAdminClient.connect(
+          rt,
+          held,
+          trust: serviceTrust,
+        );
+      } on TomSecretsAdminException catch (e) {
+        // Another admin claimed the service since: claim again.
+        if (const {
+          'not_running',
+          tomSecretsServiceUntrusted,
+          tomSecretsServiceKeyChanged,
+          'service_impostor',
+        }.contains(e.kind)) {
+          rethrow;
+        }
+      }
+    }
     if (keyring != null) {
       Uint8List? stored;
       try {
@@ -268,20 +344,43 @@ final class TsmContext {
   /// keychain where there is one, and removes the keys of services that are
   /// gone.
   Future<void> keepAdminKey(int start, Uint8List key) async {
+    _heldAdminKey = (start: start, key: key);
     final keyring = await adminKeyring();
-    if (keyring == null) return;
+    if (keyring == null) {
+      await _keepInRuntime(start, key);
+      return;
+    }
     try {
       await keyring.keep(start, key);
     } on TomSecretStoreException {
-      // Without the keychain the next command claims again (DP-22).
+      await _keepInRuntime(start, key);
       return;
     }
     await _pruneOthers(keyring, start);
   }
 
+  /// Without a keychain: the runtime directory keeps the key, so a later
+  /// command administers the service without a claim (a server in server
+  /// mode refuses one).
+  Future<void> _keepInRuntime(int start, Uint8List key) async {
+    try {
+      await tsmWriteRuntimeAdminKey(runtime.directory, start, key);
+    } on FileSystemException {
+      // Not kept: the next command claims again (DP-22).
+    }
+  }
+
   /// Removes the admin key of the service started at [start], which was
   /// stopped.
   Future<void> forgetAdminKey(int start) async {
+    if (_heldAdminKey?.start == start) _heldAdminKey = null;
+    if (tsmReadRuntimeAdminKey(runtime.directory, start) != null) {
+      try {
+        File(tsmRuntimeAdminKeyPath(runtime.directory)).deleteSync();
+      } on FileSystemException {
+        // Gone already.
+      }
+    }
     final keyring = await adminKeyring();
     if (keyring == null) return;
     try {
