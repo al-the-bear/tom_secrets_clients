@@ -1863,9 +1863,10 @@ the approvers recorded at pairing.
 **Status.** `status` names `mode` (`primary` or `server`) and, in server
 mode, `hostKeys {locator, state?, reason?, version?, writer?, fetchedAt?}`:
 `state` `current`, `offline` (the remote cannot be reached, reason
-`offline` or `token_expired`, and the key file was taken from the offline
-cache, read from the remote at `fetchedAt`), `unavailable` (reason
-`missing`, `offline`, `token_expired`) or `refused` (the reason of 6.10's
+`offline` or `token_expired`, and the key file held is served: taken
+earlier, or from the offline cache, then read from the remote at
+`fetchedAt`), `unavailable` (no key file held; reason `missing`,
+`offline`, `token_expired`) or `refused` (the reason of 6.10's
 refusal: `no_slot`, `unsigned`, `wrong_host`, `rolled_back`, `malformed`,
 `too_large`), with the version taken; while locked only `locator`.
 

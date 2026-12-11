@@ -489,6 +489,16 @@ void main() {
       '(GitHub cannot be reached: the cached copy from 2026-12-11 10:00 UTC, '
       '2 h 30 min old)',
     );
+    expect(
+      tsmHostKeysLine({
+        'locator': locator,
+        'state': 'offline',
+        'reason': 'offline',
+        'version': 3,
+      }),
+      'keyfile  $locator  offline  version 3  '
+      '(GitHub cannot be reached: the key file taken before)',
+    );
   });
 
   group('reading', () {

@@ -1126,6 +1126,10 @@ String tsmHostKeysLine(Map keys, {DateTime? now}) {
     note =
         '  ($why: the cached copy from ${_utcMinute(fetched)}, '
         '${_ageText(age)} old)';
+  } else if (state == 'offline') {
+    note = keys['reason'] == 'token_expired'
+        ? '  (GitHub refuses the token: the key file taken before)'
+        : '  (GitHub cannot be reached: the key file taken before)';
   } else {
     note = switch (keys['reason']) {
       null => '',

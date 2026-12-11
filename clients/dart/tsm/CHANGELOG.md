@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.56
+
+- A server's key file that is `offline` without a cached copy (taken
+  before GitHub stopped answering) says so: "the key file taken before".
+
 ## 0.2.55
 
 - `tsm status` and `tsm unlock` on a server say when its key file came
