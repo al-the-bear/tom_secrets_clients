@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.55
+
+- `tsm status` and `tsm unlock` on a server say when its key file came
+  from the offline cache (`offline`): why (GitHub not reachable, or the
+  token refused), when the copy was read and how old it is
+  (`tsmHostKeysLine`).
+
 ## 0.2.54
 
 - Without a keychain (an SSH session on Linux, a server in server mode),

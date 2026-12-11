@@ -34,6 +34,7 @@ import 'package:tom_kdbx_store/tom_kdbx_store.dart';
 import 'package:tom_secrets_service/tom_secrets_service.dart';
 import 'package:tom_secrets_tsm/tom_secrets_tsm.dart'
     show
+        tsmHostKeysLine,
         tsmPairingAddress,
         tsmReadRuntimeAdminKey,
         tsmRuntimeAdminKeyPath,
@@ -466,6 +467,27 @@ void main() {
     expect(
       now.body.rootGroup.getAllEntries().map((e) => e.label),
       contains('Rewritten meanwhile'),
+    );
+  });
+
+  test('the key file line: a key file taken from the offline cache says so '
+      'with its age (protocol.md 6.11)', () {
+    const locator = 'github:al-the-bear/demo-vaults/hosts/demo-host.tsmx';
+    expect(
+      tsmHostKeysLine({'locator': locator, 'state': 'current', 'version': 3}),
+      'keyfile  $locator  current  version 3',
+    );
+    expect(
+      tsmHostKeysLine({
+        'locator': locator,
+        'state': 'offline',
+        'reason': 'offline',
+        'version': 3,
+        'fetchedAt': '2026-12-11T10:00:00Z',
+      }, now: DateTime.utc(2026, 12, 11, 12, 30)),
+      'keyfile  $locator  offline  version 3  '
+      '(GitHub cannot be reached: the cached copy from 2026-12-11 10:00 UTC, '
+      '2 h 30 min old)',
     );
   });
 

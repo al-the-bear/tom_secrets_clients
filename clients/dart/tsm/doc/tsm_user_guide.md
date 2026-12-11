@@ -667,8 +667,13 @@ its device list: when you look at them there, they are the same.
 (`host_keys:`) in place of the primary is unlocked without a master
 password: `tsm unlock` (and `tsm start --unlock`) asks for none and prints
 the key file's state on a `keyfile` line, as `tsm status` does: `current`
-with its version, `unavailable` (missing, GitHub not reachable) or
-`refused` with the reason. Such a service is not claimed: start it with
+with its version, `offline` (GitHub not reachable or refusing the token:
+the copy in the offline cache, with when it was read and how old it is),
+`unavailable` (missing, GitHub not reachable without a cached copy) or
+`refused` with the reason. A server keeps its key file in the offline cache
+only while the device setting `offlineCache` is on, which a paired desktop
+sets (Pairing › the server › Settings…); without it, a start while GitHub
+cannot be reached serves nothing until GitHub answers. Such a service is not claimed: start it with
 `tsm start`, which keeps its admin key. The service's guide (Server mode)
 says what it refuses.
 

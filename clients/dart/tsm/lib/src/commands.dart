@@ -1069,7 +1069,7 @@ Future<int> _pairWith(
       if (keys?['state'] == 'current') break;
       await Future<void>.delayed(tsmServerKeyFilePause);
     }
-    if (keys != null) c.io.outln(_hostKeysLine(keys));
+    if (keys != null) c.io.outln(tsmHostKeysLine(keys));
     if (keys?['state'] != 'current') {
       c.io.outln(
         'the key file is fetched again at every refresh (tsm reload) once '
@@ -1101,7 +1101,7 @@ Future<int> tsmUnlock(TsmContext c, TsmArgs a) async {
       await admin.unlockServer();
       await _unlocked(c, admin);
       final keys = (await admin.request('status'))['hostKeys'];
-      if (keys is Map) c.io.outln(_hostKeysLine(keys));
+      if (keys is Map) c.io.outln(tsmHostKeysLine(keys));
       return TsmExit.ok;
     }
     await admin.unlock(await c.password(), keyFile: c.keyFile);
@@ -1110,19 +1110,45 @@ Future<int> tsmUnlock(TsmContext c, TsmArgs a) async {
   });
 }
 
-/// The `status.hostKeys` of a service in server mode as one line.
-String _hostKeysLine(Map keys) {
+/// The `status.hostKeys` of a service in server mode as one line; a key
+/// file taken from the offline cache (`state` `offline`) names when the
+/// copy was read from the remote and how old it is at [now].
+String tsmHostKeysLine(Map keys, {DateTime? now}) {
   final state = keys['state'];
   final version = keys['version'] == null ? '' : '  version ${keys['version']}';
-  final note = switch (keys['reason']) {
-    null => '',
-    'missing' => '  (no key file yet: a paired desktop writes it)',
-    'no_slot' => '  (refused: it holds no slot for this device)',
-    'unsigned' => '  (refused: not signed by an approver of this server)',
-    'rolled_back' => '  (refused: older than the one taken before)',
-    final reason => '  ($reason)',
-  };
+  final fetched = DateTime.tryParse('${keys['fetchedAt']}')?.toUtc();
+  final String note;
+  if (state == 'offline' && fetched != null) {
+    final age = (now ?? DateTime.now()).toUtc().difference(fetched);
+    final why = keys['reason'] == 'token_expired'
+        ? 'GitHub refuses the token'
+        : 'GitHub cannot be reached';
+    note =
+        '  ($why: the cached copy from ${_utcMinute(fetched)}, '
+        '${_ageText(age)} old)';
+  } else {
+    note = switch (keys['reason']) {
+      null => '',
+      'missing' => '  (no key file yet: a paired desktop writes it)',
+      'no_slot' => '  (refused: it holds no slot for this device)',
+      'unsigned' => '  (refused: not signed by an approver of this server)',
+      'rolled_back' => '  (refused: older than the one taken before)',
+      final reason => '  ($reason)',
+    };
+  }
   return 'keyfile  ${keys['locator']}  ${state ?? 'locked'}$version$note';
+}
+
+String _utcMinute(DateTime t) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${t.year}-${two(t.month)}-${two(t.day)} '
+      '${two(t.hour)}:${two(t.minute)} UTC';
+}
+
+String _ageText(Duration age) {
+  if (age.inDays >= 1) return '${age.inDays} d ${age.inHours % 24} h';
+  if (age.inHours >= 1) return '${age.inHours} h ${age.inMinutes % 60} min';
+  return '${age.inMinutes} min';
 }
 
 /// After an unlock: the service's identity words, and the keys of the
@@ -1344,7 +1370,7 @@ Future<int> tsmStatus(TsmContext c, TsmArgs a) async {
     );
     // Server mode (protocol.md 6.11): its key file in place of a primary.
     if (report['hostKeys'] case final Map keys) {
-      c.io.outln(_hostKeysLine(keys));
+      c.io.outln(tsmHostKeysLine(keys));
     }
     // The security profile (protocol.md 6.12), and the local settings it
     // ignores because they would loosen it.
