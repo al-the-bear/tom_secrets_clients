@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.56
+
+- `TomSecretsAdminClient.unlock(password, keyFile:, repositoryKey:)`: the
+  emergency sheet's repository key (or a format-2 vault's recovery key)
+  where the device lost it; an unlock missing it is refused `denied` reason
+  `needs_key` naming the key (protocol.md 6.4).
+
 ## 0.2.55
 
 - `tomSecretsOsKeychainService`: the OS keychain's service name for a data

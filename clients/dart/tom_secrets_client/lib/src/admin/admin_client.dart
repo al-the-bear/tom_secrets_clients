@@ -766,11 +766,22 @@ final class TomSecretsAdminClient {
   Future<void> unlockServer() => request('unlock');
 
   /// Unlocks with the master password (and key file).
-  Future<void> unlock(String password, {List<int>? keyFile}) =>
-      request('unlock', {
-        'password': password,
-        'keyFile': ?(keyFile == null ? null : base64.encode(keyFile)),
-      });
+  ///
+  /// [keyFile] and [repositoryKey] give the primary's key file and
+  /// repository key (or a format-2 vault's recovery key) where this device
+  /// does not hold them, from the emergency sheet: an unlock missing one is
+  /// refused `denied` reason `needs_key`, `key` naming it (`keyFile`,
+  /// `repositoryKey`). A key file and a format-1 repository key that
+  /// opened the primary are kept in the keychain (protocol.md 6.4).
+  Future<void> unlock(
+    String password, {
+    List<int>? keyFile,
+    String? repositoryKey,
+  }) => request('unlock', {
+    'password': password,
+    'keyFile': ?(keyFile == null ? null : base64.encode(keyFile)),
+    'outerKey': ?repositoryKey,
+  });
 
   /// Unlocks [vault] (a store's name as `status` lists it: the primary
   /// unlocks the service, another store a locked store of an unlocked

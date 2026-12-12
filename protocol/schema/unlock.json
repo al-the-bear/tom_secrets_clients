@@ -21,6 +21,10 @@
     "keyFile": {
       "$ref": "common.json#/$defs/base64"
     },
+    "outerKey": {
+      "description": "The primary's repository key, or a format-2 primary's recovery key, from the emergency sheet, where this device does not hold it (section 6.4).",
+      "type": "string"
+    },
     "vault": {
       "type": "string"
     },

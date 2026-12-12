@@ -221,6 +221,29 @@ void main() {
     },
   );
 
+  test('unlock carries the emergency sheet\'s key file and repository key '
+      'only when given (tsm_do16b)', () async {
+    final e = await _Endpoint.start(
+      dir,
+      adminKey,
+      onRequest: (e, socket, m) =>
+          socket.add(tomSecretsJsonFrame({'op': 'ok', 'id': m['id']})),
+    );
+    addTearDown(e.server.close);
+    final admin = await TomSecretsAdminClient.connect(
+      e.runtime,
+      adminKey,
+      trust: _trusted,
+    );
+    addTearDown(admin.close);
+    await admin.unlock('pw');
+    await admin.unlock('pw', keyFile: [1, 2, 3], repositoryKey: 'rk');
+    expect(e.requests[0].keys, isNot(contains('outerKey')));
+    expect(e.requests[0].keys, isNot(contains('keyFile')));
+    expect(e.requests[1]['keyFile'], base64.encode([1, 2, 3]));
+    expect(e.requests[1]['outerKey'], 'rk');
+  });
+
   test('a service without the feature is sent whole messages', () async {
     final e = await _Endpoint.start(
       dir,
