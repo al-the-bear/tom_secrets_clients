@@ -35,6 +35,7 @@ import 'package:tom_secrets_service/tom_secrets_service.dart';
 import 'package:tom_secrets_tsm/tom_secrets_tsm.dart'
     show
         tsmHostKeysLine,
+        tsmOsKeychainStore,
         tsmPairingAddress,
         tsmReadRuntimeAdminKey,
         tsmRuntimeAdminKeyPath,
@@ -498,6 +499,20 @@ void main() {
       }),
       'keyfile  $locator  offline  version 3  '
       '(GitHub cannot be reached: the key file taken before)',
+    );
+  });
+
+  test('tsm\'s OS keychain (Windows, Linux) is the user\'s own only for '
+      'the user\'s own data directory (tsm_do16b)', () {
+    final env = Map.of(Platform.environment)..remove('TSM_DATA_DIR');
+    expect(tsmOsKeychainStore(env).service, tomSecretsKeychainService);
+    final other = Directory.systemTemp.createTempSync('tsm_ks_other');
+    addTearDown(() => other.deleteSync(recursive: true));
+    final scoped = tsmOsKeychainStore({...env, 'TSM_DATA_DIR': other.path});
+    expect(scoped.service, isNot(tomSecretsKeychainService));
+    expect(
+      scoped.service,
+      tomSecretsOsKeychainService(dataDirectory: other.path, environment: env),
     );
   });
 

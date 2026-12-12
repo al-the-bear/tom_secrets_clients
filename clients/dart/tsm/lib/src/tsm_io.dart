@@ -27,6 +27,7 @@ import 'package:tom_secrets_client/admin.dart'
         tomSecretsDataDirectory,
         tomSecretsIsAdminProgramHandle,
         tomSecretsKeychainFileFor,
+        tomSecretsOsKeychainService,
         tomSecretsTsmKeychainAccount,
         TomSecretsEndpointInspector,
         TomSecretsIdentityTrust,
@@ -174,7 +175,7 @@ final class TsmIo {
           }
           store = own;
         } else {
-          store = TomDesktopSecretStore(service: tomSecretsKeychainService);
+          store = tsmOsKeychainStore(Platform.environment);
         }
         keychain = await (store as TomSecretStoreAvailability).isAvailable()
             ? store
@@ -404,4 +405,25 @@ final class TsmKeychainStore
       // A keychain that cannot be read now: the next run tries again.
     }
   }
+}
+
+/// `tsm`'s OS keychain on Windows and Linux: the Credential Manager or
+/// libsecret under [tomSecretsOsKeychainService] of the data directory
+/// [environment] names (`TSM_DATA_DIR`, else the user's own), so a test's or
+/// the smoke run's `tsm` never touches the user's items (tsm_do16b).
+TomDesktopSecretStore tsmOsKeychainStore(Map<String, String> environment) {
+  String? dataDirectory;
+  try {
+    dataDirectory = tomSecretsDataDirectory(environment: environment);
+  } on StateError {
+    dataDirectory = null;
+  }
+  return TomDesktopSecretStore(
+    service: dataDirectory == null
+        ? tomSecretsKeychainService
+        : tomSecretsOsKeychainService(
+            dataDirectory: dataDirectory,
+            environment: environment,
+          ),
+  );
 }

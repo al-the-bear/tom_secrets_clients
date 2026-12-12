@@ -837,8 +837,9 @@ void main() {
     // The pairing mode keeps this machine's token for the repository in
     // the OS keychain, which a session without one (a server over SSH)
     // lacks: a machine there is set up without a token of its own.
+    // Asked under a test's name: the probe never touches the user's items.
     if (!await TomDesktopSecretStore(
-      service: tomSecretsKeychainService,
+      service: 'tom-secrets-manager-test',
     ).isAvailable()) {
       markTestSkipped('no keychain answers in this session');
       return;

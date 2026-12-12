@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.57
+
+- On Windows and Linux `tsm`'s OS keychain is the user's own
+  (`tom-secrets-manager`) only for the user's own data directory; with
+  another `TSM_DATA_DIR` (a test, the release smoke run's demo
+  installation) it is a name of its own, so it never reads, writes or
+  deletes the user's own items.
+
 ## 0.2.56
 
 - A server's key file that is `offline` without a cached copy (taken
