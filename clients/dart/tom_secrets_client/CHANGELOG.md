@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.55
+
+- `tomSecretsOsKeychainService`: the OS keychain's service name for a data
+  directory (Windows Credential Manager, libsecret). The user's own data
+  directory keeps `tom-secrets-manager`; any other (a test's, the release
+  smoke run's demo installation) gets `tom-secrets-manager.<16 hex>`, so it
+  never reads, writes or deletes the user's own items.
+
 ## 0.2.54
 
 - `TomSecretsIntegrations.packagedHelperOf`: a `tsm` installed by a
