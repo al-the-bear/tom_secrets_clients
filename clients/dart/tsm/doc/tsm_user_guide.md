@@ -524,15 +524,24 @@ line of standard input. The password is then exactly as safe as the file
 or pipe it comes from, and it opens the whole primary vault from any
 machine. On Linux (systemd 250 or later) keep it as a systemd credential
 sealed to the machine rather than a plain file, and start the service from
-a system unit that runs as the user:
+a system unit that runs as the user. A server in server mode uses the same
+unit without the credential (steps 2 and 3 below say what to leave out).
 
-1. As root, install the service for the system and let the user's
-   runtime directory live without a login:
+1. As root, install the service for the system:
 
    ```sh
    tsm install --system
-   loginctl enable-linger <user>
    ```
+
+   Lingering (`loginctl enable-linger <user>`) is optional: the unit's
+   `Requires=user-runtime-dir@<uid>.service` creates the user's runtime
+   directory `/run/user/<uid>` itself and keeps it while the unit is
+   active. Turn it on only when the user's own systemd manager should run
+   without a login for other reasons. In some containers (Virtuozzo, for
+   example) it fails: `user@<uid>.service` cannot create its control group
+   (`Failed to create /user.slice/…/init.scope control group: Permission
+   denied`) and the runtime directory is removed again. Leave it off there,
+   so no failed unit is left at boot; the unit below works without it.
 
 2. Seal the master password to the TPM (`--with-key=tpm2`) or, on a
    machine without one, to the host's own key (`--with-key=host`, a secret
@@ -547,6 +556,9 @@ a system unit that runs as the user:
    systemd-creds has-tpm2
    systemd-ask-password -n | systemd-creds encrypt --name=tsm-master --with-key=tpm2 - /etc/tsm/tsm-master.cred
    ```
+
+   A server in server mode skips this step: it unlocks without a
+   password.
 
 3. Write `/etc/systemd/system/tsm-unlock-<user>.service`, with the user's
    name for `<user>` and its id (`id -u <user>`) for `<uid>`:
@@ -573,6 +585,13 @@ a system unit that runs as the user:
    WantedBy=multi-user.target
    ```
 
+   For a server in server mode leave out the `LoadCredentialEncrypted=`
+   line and start without `--password-stdin`:
+
+   ```ini
+   ExecStart=/usr/local/bin/tsm start --unlock
+   ```
+
 4. Enable and start it:
 
    ```sh
@@ -582,8 +601,13 @@ a system unit that runs as the user:
 
 `tsm start` returns once the service runs and is unlocked, so the unit is
 a `oneshot` that stays active; the service runs as the user inside it and
-stops when the unit stops. A system unit has no `XDG_RUNTIME_DIR`: the
-unit names the user's (`/run/user/<uid>`, which lingering keeps), so the
+stops when the unit stops. Restart it with `systemctl restart
+tsm-unlock-<user>`, not with `tsm start --unlock` in a shell: a service
+started by hand gets the shell's memory-lock limit (often 4 MB, not the
+unit's `LimitMEMLOCK=infinity`), so it does not lock its memory and
+`tsm status` warns. A system unit has no `XDG_RUNTIME_DIR`: the
+unit names the user's (`/run/user/<uid>`, which `user-runtime-dir@<uid>`
+creates and keeps while the unit is active), so the
 service's endpoints are in `/run/user/<uid>/tsm`, where the user's own
 programs and `tsm` look for them. systemd decrypts the credential into a
 directory only root and the unit's user read (`$CREDENTIALS_DIRECTORY`,
