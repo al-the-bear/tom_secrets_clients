@@ -802,8 +802,12 @@ Windows' dialog, which the page cannot reach. Audited
 
 **`passkeyCreate`** asks the approvers whether to save a passkey for
 `userName` at `rpId` (`approval_needed` with `passkeyCreate`
-`{rpId, userName, url}` and `confirmOnly` `true`: answered `once` or
-`never`, no grant written; `progress` `pending` `approval`). With no
+`{rpId, userName, url, vaults, home?}` and `confirmOnly` `true`: answered
+`once` or `never`, no grant written; `progress` `pending` `approval`).
+`vaults` are the vaults that may take it (item 4), `home` the one that
+does, when one holds the site. Without `home` and with more than one vault
+the approver picks the vault: `approve` carries `store`, one of `vaults`;
+an answer `once` without it, or naming another, is `malformed`. With no
 approver connected it is `denied` (reason `no_approver`); refused or
 unanswered, `denied` (reason `refused`, `timeout`).
 
@@ -819,7 +823,8 @@ unanswered, `denied` (reason `refused`, `timeout`).
 4. Once confirmed, the service makes the key pair and keeps the passkey in
    a personal or shared vault this machine serves and may write. It goes
    into the vault holding a passkey of that site and user, else one with a
-   login of the site, else the first. In the vault it goes into the login
+   login of the site (`home`); when none does, into the vault the approver
+   picked (`store`), or the only one. In the vault it goes into the login
    entry of the site and user name, else a new login entry.
 5. It writes the vault as an edit of the app is written. When no vault
    may take it, `unavailable` (reason `no_vault`); when the vault cannot
@@ -1070,7 +1075,7 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | **[B]** `github.signOut {id}` | `ok` | the device's App tokens leave the keychain (a running device flow ends); the pasted tokens are used again. GitHub keeps the App's authorization: revoking it there signs every device out |
 | `pair.list {id}` | `pairedDevices {id, devices[{device, platform?, paired, pairedBy?, keyIds, approverKeyId?, approverKeySince?, linkKeySince?, revoked?, githubAuth?, githubTokenExpires?, serviceKey?, outerKey?, approverKey?, revocation?, addresses?, addressesSeen?, labels?, serverMode?, heldPrimary?, servedVaults?, securityProfile?, profile}]}` | the device records of the primary (`securityProfile` the signed statement of its security profile and `profile` what it verifies to, `production` without one, 6.12; `serverMode` a server in server mode, 6.11, `heldPrimary` when it was moved into it while it held the primary's keys, until the primary is re-keyed, `servedVaults` the vaults its key file gives it, 6.6; `addresses` the device's own, written by it at every sync, `labels` the user's, `device.label`; **[B]** `githubAuth`: how the device reaches GitHub, `app` signed in with the GitHub App or `token` a pasted token, and `githubTokenExpires` when that token expires, written by the device's own service; `serviceKey`: the public identity key of the device's secrets service, 6.1, base64; **[C]** `outerKey`, its slot public key (6.6), `approverKey`, its approver public key, and `revocation`, the approved device change that revoked it, 9.4); answered to the manager app and to `tsm` |
 | `subscribe {id}` | `ok`, then events (6.5) | start the event stream on this connection |
-| `approve {id, approvalId, decision, secret, folder?, pin?, clientToken?, sshHost?, withParent?, pick?, unit?}` | `ok` | answer a prompt (7.2); **[B]** `pick` the `entryId` picked at a helper's pick prompt (5.5); `clientToken` is the token the app made for an `always` of a request with `wantClientToken` (7.4); **[B]** `sshHost` limits a lasting ssh-agent grant to the request's destination host, `withParent` names the client with its parent (`exe-from`, 7.3); `unit` `true` pins a lasting grant to the systemd unit the client runs in (`identity.unit`, 7.3), ignored where it names none; a confirmation (`confirmOnly`, 7.6) takes only `once` or `never` (else `malformed`) and writes nothing |
+| `approve {id, approvalId, decision, secret, folder?, pin?, clientToken?, sshHost?, withParent?, pick?, unit?, store?}` | `ok` | answer a prompt (7.2); **[B]** `pick` the `entryId` picked at a helper's pick prompt (5.5); **[C]** `store` the vault picked for a new passkey at a `passkeyCreate` prompt without `home` (5.8); `clientToken` is the token the app made for an `always` of a request with `wantClientToken` (7.4); **[B]** `sshHost` limits a lasting ssh-agent grant to the request's destination host, `withParent` names the client with its parent (`exe-from`, 7.3); `unit` `true` pins a lasting grant to the systemd unit the client runs in (`identity.unit`, 7.3), ignored where it names none; a confirmation (`confirmOnly`, 7.6) takes only `once` or `never` (else `malformed`) and writes nothing |
 | `approval.redeem {id, token}` | `ok` | `tsm approve <token>`: redeem a one-time approval token (7.5) |
 | `approval.issue {id, host, code, decision, secret, pin?}` | `approvalToken {id, token, written?}` | have this device make the token for a code shown on `host` (7.5, 9.6); for a decision other than `once` its app also writes the signed grant; for a server in server mode the service writes it into the server's key file (6.10), `written` saying whether it found the request published with that code |
 | `host.keys.get {id, host}` | `hostKeys {id, host, exists, version?, writer?, written?, vaults?[{name, locator}], approvers?[], grants?, available[{name, locator}]}`, or `error` `not_found` (reason `not_server`), `denied` (reason `host_keys`) | a server's key file as this approver reads it (6.10), without a secret; `available` the vaults of the primary's list it may be given |
@@ -1468,7 +1473,7 @@ After `subscribe` the service pushes events on that connection (no `id`):
 | Event | Members | When |
 | --- | --- | --- |
 | `unlock_needed` | `identity?` | a client waits for an unlock |
-| `approval_needed` | `approvalId, host, identity, refs[], resolved[{store, path, kind}], hostHint?, approvalCode?, wantClientToken?, ssh?, confirmOnly?, pick?, url?, browser?, passkey?, passkeyCreate?, development?, profile` | a request needs an approval (7.2); `development` the checks relaxed for a request of development secrets only (7.3); `profile` the asking device's security profile (6.12); `wantClientToken` when the client asked for a client token (7.4); **[B]** `ssh` and `confirmOnly` for an ssh-agent signature (7.6); `pick` and `url` for a helper's pick prompt (5.5); `browser` and `url` for a browser prompt (5.5); **[C]** `passkey` for a browser prompt of passkeys, `passkeyCreate` `{rpId, userName, url}` (with `confirmOnly`, no entries) for a new passkey (5.8) |
+| `approval_needed` | `approvalId, host, identity, refs[], resolved[{store, path, kind}], hostHint?, approvalCode?, wantClientToken?, ssh?, confirmOnly?, pick?, url?, browser?, passkey?, passkeyCreate?, development?, profile` | a request needs an approval (7.2); `development` the checks relaxed for a request of development secrets only (7.3); `profile` the asking device's security profile (6.12); `wantClientToken` when the client asked for a client token (7.4); **[B]** `ssh` and `confirmOnly` for an ssh-agent signature (7.6); `pick` and `url` for a helper's pick prompt (5.5); `browser` and `url` for a browser prompt (5.5); **[C]** `passkey` for a browser prompt of passkeys, `passkeyCreate` `{rpId, userName, url, vaults, home?}` (with `confirmOnly`, no entries) for a new passkey (5.8) |
 | `approval_closed` | `approvalId, outcome` (`approved`, `denied`, `timeout`, `abandoned`, `no_approver`, `unreachable`: a paired host's prompt whose link ended, 7.2) | a prompt was answered or ended elsewhere |
 | `locked`, `unlocked` | — | the service locked or unlocked |
 | `store_changed` | `store, revision?` | a store was reopened with new content |
@@ -2820,7 +2825,7 @@ the link. The messages are the JSON messages of section 2.2, each with `op`:
 | --- | --- | --- | --- |
 | approver | `ready` | — | its first transport frame; the host sends nothing after message 2 before it has decrypted `ready`, which proves the approver holds its static ML-KEM key |
 | host | `approval_needed` | — | as on the admin endpoint (7.2) |
-| approver | `approve {id, approvalId, decision, secret, folder?, pin?}` | `ok` or `error` | the answer to a prompt; for a decision other than `once` the app also writes the signed grant |
+| approver | `approve {id, approvalId, decision, secret, folder?, pin?, pick?, store?}` | `ok` or `error` | the answer to a prompt; for a decision other than `once` the app also writes the signed grant |
 | host | `approval_closed` | — | the prompt was answered or ended |
 | approver | `grant {id, grant, clientToken?, approvalId?}` | `ok` or `error` | a signed grant (9.4) for the host to apply at once, before the vault copy arrives; with `approvalId` it answers that waiting request, with `clientToken` it brings the token its `exe-token` subject names (7.4) |
 | approver | `revoke {id, host, grantId, revoked, approver, signatures}` | `ok` or `error` | a signed revocation (9.4), applied at once |

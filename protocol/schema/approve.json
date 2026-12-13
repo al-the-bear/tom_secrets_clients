@@ -51,6 +51,10 @@
     "pick": {
       "description": "[B] The entryId picked at a helper's pick prompt.",
       "type": "string"
+    },
+    "store": {
+      "description": "[C] The vault a new passkey is kept in, picked at a passkeyCreate prompt that names no home (section 5.8).",
+      "type": "string"
     }
   },
   "x-tsm": {

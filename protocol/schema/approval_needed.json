@@ -177,7 +177,8 @@
       "required": [
         "rpId",
         "userName",
-        "url"
+        "url",
+        "vaults"
       ],
       "properties": {
         "rpId": {
@@ -187,6 +188,17 @@
           "type": "string"
         },
         "url": {
+          "type": "string"
+        },
+        "vaults": {
+          "description": "The vaults that may take the passkey, in the app's order.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "home": {
+          "description": "The vault holding a passkey or login of the site, which takes it; absent when none does and the approver picks one of vaults (store of approve).",
           "type": "string"
         }
       }
