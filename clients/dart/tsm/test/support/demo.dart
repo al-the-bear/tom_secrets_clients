@@ -220,6 +220,30 @@ final class Demo {
     return cert;
   }
 
+  /// Moves the primary vault under outer encryption (`primary.kdbx.tsmx`,
+  /// format 1) with a new repository key, which it answers, and names it
+  /// in the bootstrap; before the service starts.
+  Future<String> encryptPrimary() async {
+    final key = TomSecretsRepositoryKey.generate().toBase64();
+    final locator = 'file:$dir/primary.kdbx.tsmx';
+    final primary = await KdbxFormat().read(
+      File(primaryPath).readAsBytesSync(),
+      Credentials(ProtectedValue.fromString(primaryPassword)),
+    );
+    File('$dir/primary.kdbx.tsmx').writeAsBytesSync(
+      await tomSecretsEncodeStored(locator, primary, outerKey: key),
+    );
+    File(primaryPath).deleteSync();
+    final bootstrap = File(bootstrapPath);
+    bootstrap.writeAsStringSync(
+      bootstrap.readAsStringSync().replaceFirst(
+        'primary: file:$primaryPath\n',
+        'primary: $locator\n',
+      ),
+    );
+    return key;
+  }
+
   /// The directory.
   final String dir;
 
@@ -332,6 +356,8 @@ final class Demo {
     TomSecretStore? keychain,
     List<String> stdinLines = const [],
     String? password = primaryPassword,
+    Map<String, String> secrets = const {},
+    bool terminal = true,
     Future<int> Function(List<String>, Map<String, String>)? run,
     String executableDirectory = '/nonexistent',
     DateTime Function()? clock,
@@ -351,9 +377,13 @@ final class Demo {
         readSecret: (prompt) async {
           prompts++;
           err.write(prompt);
+          for (final MapEntry(:key, :value) in secrets.entries) {
+            if (prompt.startsWith(key)) return value;
+          }
           return password;
         },
         readLine: () async => lines.isEmpty ? null : lines.removeAt(0),
+        stdinIsTerminal: () => terminal,
         environment: environment,
         keychain: () async => keychain,
         executableDirectory: executableDirectory,

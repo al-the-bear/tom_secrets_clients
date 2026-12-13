@@ -156,7 +156,9 @@ and `-h` also after it.
 | `--password-stdin` | Read the master password from the first line of standard input instead of the terminal. For automation; the password then passes through whatever feeds standard input (a file, a pipe, the shell history), so keep that as safe as the password. With `pair` there is no second try. |
 | `-v`, `--verbose` | Verbose output. |
 | `-h`, `--help` | The help: `tsm --help` lists the commands, `tsm <command> --help` the command's options. |
-| `--version` | Print tsm's version. |
+| `-V`, `--version` | Print tsm's version. |
+| `-l`, `--list` | List tsm's commands and run nothing. |
+| `--nested` | Accepted from the command-line base tsm shares with the build tools (a build tool's nested run); it changes nothing for tsm. |
 | `--dump-definitions` | Print every command and option as YAML (the tool's definition). |
 | `--completion=<shell>` | Print a shell completion script for `bash`, `zsh` or `fish`, e.g. `tsm --completion=zsh > ~/.zfunc/_tsm`. |
 
@@ -660,13 +662,14 @@ secret from memory. The service keeps running while locked, and requests
 wait for the next unlock.
 
 ```text
-tsm unlock [--key-file F]
+tsm unlock [--key-file F] [--repository-key-stdin]
 tsm lock
 ```
 
 | Option | Meaning |
 | --- | --- |
 | `--key-file` | (`unlock`) The key file the primary vault is opened with. |
+| `--repository-key-stdin` | (`unlock`) The primary vault's repository key (or recovery key) from the emergency sheet, read as a line of standard input: the line after the master password with `--password-stdin`. |
 
 <!-- transcript lock-unlock -->
 ```text
@@ -706,8 +709,32 @@ Windows Hello are the manager app's quick unlock: they undo the app's
 locks, never `tsm`'s, and `tsm` cannot send them. `tsm lock` keeps the
 app's quick unlock; the app's "Lock completely" ends it.
 
+**A lost repository key.** When this device's keychain no longer holds
+the repository key of an outer-encrypted primary (`.kdbx.tsmx`), the
+service answers `denied` (`needs_key`). At a terminal `tsm unlock` then
+asks for it, without echo, and unlocks again:
+
+```text
+$ tsm unlock
+Master password:
+tsm: this device holds no key that opens the primary vault's file: give its repository key (or recovery key) from the emergency sheet
+Repository key (or recovery key):
+unlocked
+```
+
+A script pipes it as the line after the master password:
+`tsm --password-stdin unlock --repository-key-stdin`. A repository key
+that opened the primary is kept in the service's keychain, so the next
+unlock takes the master password alone. A per-device primary's recovery
+key opens it this once and is never kept: give this device its own key
+again from another device's Pairing screen. Without a terminal and without
+the option the unlock is refused (exit 5) with the command to use. A wrong
+password while this device holds no key file adds that the vault may have
+a key file: give it with `--key-file <path>`.
+
 Errors: `denied` (`bad_password`, exit 5) after a wrong password;
-`not_running` (exit 3); `service_untrusted` (`unpinned`, exit 12) and
+`denied` (`needs_key`, exit 5) when the repository key is missing and not
+given; `not_running` (exit 3); `service_untrusted` (`unpinned`, exit 12) and
 `service_key_changed` (exit 13), see [`tsm trust`](#tsm-trust).
 
 ### `tsm status`

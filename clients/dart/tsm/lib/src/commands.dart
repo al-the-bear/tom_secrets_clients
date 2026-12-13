@@ -1104,10 +1104,58 @@ Future<int> tsmUnlock(TsmContext c, TsmArgs a) async {
       if (keys is Map) c.io.outln(tsmHostKeysLine(keys));
       return TsmExit.ok;
     }
-    await admin.unlock(await c.password(), keyFile: c.keyFile);
+    final password = await c.password();
+    // The emergency sheet's repository key, piped after the password.
+    String? repositoryKey;
+    if (a.flag('repository-key-stdin')) {
+      repositoryKey = (await c.io.readLine())?.trim();
+      if (repositoryKey == null || repositoryKey.isEmpty) {
+        throw TsmFailure.usage(
+          'no repository key given on standard input '
+          '(--repository-key-stdin reads the line after the master password)',
+        );
+      }
+    }
+    try {
+      await admin.unlock(
+        password,
+        keyFile: c.keyFile,
+        repositoryKey: repositoryKey,
+      );
+    } on TomSecretsAdminException catch (e) {
+      final typed = repositoryKey == null && tsmNeedsRepositoryKey(e)
+          ? await _askRepositoryKey(c)
+          : null;
+      if (typed == null) rethrow;
+      // The device lost the key from its keychain: unlocked again with the
+      // one typed, which the service keeps for the next unlock (format 1).
+      await admin.unlock(password, keyFile: c.keyFile, repositoryKey: typed);
+    }
     await _unlocked(c, admin);
     return TsmExit.ok;
   });
+}
+
+/// Whether [e] is the service's answer to an unlock that no held key
+/// opens: the primary's repository key is missing (protocol.md 6.4).
+bool tsmNeedsRepositoryKey(TomSecretsAdminException e) =>
+    e.kind == 'denied' &&
+    e.details['reason'] == 'needs_key' &&
+    e.details['key'] == 'repositoryKey';
+
+/// Asks for the emergency sheet's repository key at the terminal, without
+/// echo; null where standard input is no terminal (or nothing was typed):
+/// the refusal is then told with what to do.
+Future<String?> _askRepositoryKey(TsmContext c) async {
+  if (c.passwordFromStdin || !c.io.stdinIsTerminal()) return null;
+  c.io.err.writeln(
+    'tsm: this device holds no key that opens the primary vault\'s file: '
+    'give its repository key (or recovery key) from the emergency sheet',
+  );
+  final typed = (await c.io.readSecret(
+    'Repository key (or recovery key): ',
+  ))?.trim();
+  return typed == null || typed.isEmpty ? null : typed;
 }
 
 /// The `status.hostKeys` of a service in server mode as one line; a key

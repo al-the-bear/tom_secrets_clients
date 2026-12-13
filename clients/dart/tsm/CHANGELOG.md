@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.58
+
+- `tsm unlock` on a device that lost the primary's repository key (the
+  service answers `denied`, reason `needs_key`): at a terminal it asks for
+  the emergency sheet's repository key (or recovery key) without echo and
+  unlocks again; `--repository-key-stdin` reads it as the line after the
+  master password. The service keeps a repository key that opened the
+  primary for the next unlock. A refusal says what to give; a wrong
+  password while the device holds no key file points to `--key-file`.
+  Needs `tom_secrets_client` 0.2.56.
+- The guide's global options name `-V`, `-l` / `--list` and `--nested`,
+  which `tom_build_base` 2.61 lists for every tool (and accepts only
+  those it lists).
+
 ## 0.2.57
 
 - On Windows and Linux `tsm`'s OS keychain is the user's own

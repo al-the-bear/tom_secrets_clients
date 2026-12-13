@@ -725,10 +725,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_core_storage
-      sha256: "665cc24b89b067b68c5ca2abfc0aae4862b54f8328f017accf4eca1b84d032db"
+      sha256: a2bb45a0507c87fdf8c225852d07ad8ab7cb7a7f704f3b6c90601a09f1188706
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.3"
+    version: "0.1.5"
   tom_core_sync:
     dependency: transitive
     description:
@@ -753,6 +753,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "10.4.7+tom.1"
+  tom_file_system:
+    dependency: transitive
+    description:
+      name: tom_file_system
+      sha256: "4f47d08d7a31bb972f9d83e2680f4025325272f5b28ae87aa6cc35a52c0398c3"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.2.1"
   tom_git:
     dependency: transitive
     description:
@@ -765,10 +773,10 @@ packages:
     dependency: "direct dev"
     description:
       name: tom_github_api
-      sha256: "034e4309a376ea09aa40201218ee3d9c55d48c9f738e30f8d7dac55f7b496c0b"
+      sha256: dcf902665fc91404ba9a0fa9a737c6d8eb9474265a53fe63f0f1149064f388ec
       url: "https://pub.dev"
     source: hosted
-    version: "1.5.0"
+    version: "1.6.1"
   tom_kdbx_store:
     dependency: "direct dev"
     description:
@@ -805,26 +813,26 @@ packages:
     dependency: "direct main"
     description:
       name: tom_secrets_client
-      sha256: "35df6ebda2456a78c48bbaa724461a630cfb472f5b151910a843a3592d2aeceb"
+      sha256: "388d61c0e0a8bca9f012e8249cefe46f81c0fa342dddf24cd11e4bbe6b3d87d0"
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.55"
+    version: "0.2.56"
   tom_secrets_core:
     dependency: "direct dev"
     description:
       name: tom_secrets_core
-      sha256: "4ba822aaaa29cb421a336039567492399c90d9b2b78dbd081c872aa67bbbc81a"
+      sha256: "03ce5c41ce0f4e6e7188c7cff16592077f142bec42c535a28b127855a2ab0f86"
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.74"
+    version: "0.2.77"
   tom_secrets_service:
     dependency: "direct dev"
     description:
       name: tom_secrets_service
-      sha256: b63aeb4a51c8807086625077bdbe52cd8dc37b191481b0f08c53e204b9e767a3
+      sha256: f38ff331599557354f7c98d94c06c90d43694558ab70bbe4f83c54bbb4fadd0c
       url: "https://pub.dev"
     source: hosted
-    version: "0.62.0"
+    version: "0.62.8"
   typed_data:
     dependency: transitive
     description:

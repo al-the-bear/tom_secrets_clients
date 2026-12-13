@@ -180,7 +180,7 @@ void main() {
     }
     r = await tsm(['start', '--service', serviceExe]);
     expect(r.text, 'already running\n');
-    r = await tsm(['trust', '--service', serviceExe]);
+    r = await tsm(['trust']);
     expect(r.text, contains('identity ${pin.words}\n'));
     expect(r.text, endsWith('pinned\n'));
     // After the unlock the device record's key is pinned for the host.
@@ -388,6 +388,57 @@ void main() {
     r = await tsm(['alerts']);
     expect(r.code, isNot(0), reason: '$r');
     expect(r.err, contains('command-line approvals'));
+  });
+
+  test('tsm unlock against the real service: a .tsmx primary whose '
+      'repository key this device lost is unlocked with the emergency '
+      'sheet\'s key, piped, and the service keeps it (tsm_do20)', () async {
+    final self = tomSecretsIdentityOf(tomSecretsProcessInfo(pid)!);
+    final demo = await Demo.create(adminExecutables: [self.exe]);
+    final repositoryKey = await demo.encryptPrimary();
+    final keychain = TomInMemorySecretStore();
+    Future<TsmRun> tsm(
+      List<String> args, {
+      List<String> stdinLines = const [],
+    }) => demo.tsm(
+      args,
+      keychain: keychain,
+      executableDirectory: serviceBin,
+      stdinLines: stdinLines,
+      terminal: false,
+    );
+    addTearDown(() async {
+      await tsm(['stop']);
+      await _gone(demo);
+    });
+    expect((await tsm(['start', '--service', serviceExe])).code, 0);
+
+    var r = await tsm(
+      ['--password-stdin', 'unlock'],
+      stdinLines: [primaryPassword],
+    );
+    expect(r.code, 5, reason: '$r');
+    expect(r.err, contains('reason needs_key'));
+    expect(r.err, contains('--repository-key-stdin'));
+
+    r = await tsm(
+      ['--password-stdin', 'unlock', '--repository-key-stdin'],
+      stdinLines: [primaryPassword, repositoryKey],
+    );
+    expect(r.code, 0, reason: '$r');
+    expect(r.text, contains('unlocked'));
+
+    // Kept where the service has a keychain (macOS: its own item for this
+    // data directory, removed with the demo): the next unlock takes the
+    // master password alone.
+    if (Platform.isMacOS) {
+      expect((await tsm(['lock'])).code, 0);
+      r = await tsm(
+        ['--password-stdin', 'unlock'],
+        stdinLines: [primaryPassword],
+      );
+      expect(r.code, 0, reason: '$r');
+    }
   });
 
   test('tsm resolve against the real service: a rolled-back store answered '

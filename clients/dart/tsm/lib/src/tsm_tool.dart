@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.57';
+const String tsmVersion = '0.2.58';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -445,7 +445,17 @@ final ToolDefinition tsmTool = ToolDefinition(
     _command(
       'unlock',
       'Unlock with the master password.',
-      options: const [_keyFile],
+      options: const [
+        _keyFile,
+        OptionDefinition.flag(
+          name: 'repository-key-stdin',
+          description:
+              'Read the primary vault\'s repository key (or recovery key) '
+              'from the emergency sheet as a line of standard input, after '
+              'the master password with --password-stdin; for a device '
+              'that no longer holds it.',
+        ),
+      ],
     ),
     _command(
       'trust',

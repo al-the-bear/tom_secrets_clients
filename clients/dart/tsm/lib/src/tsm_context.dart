@@ -447,6 +447,25 @@ final class TsmContext {
         'device: tsm settings set allowedInjectionVariables=$names',
       );
     }
+    // An unlock no held key opens (protocol.md 6.4): the emergency sheet's
+    // repository key, or the key file, is what this device lost.
+    if (kind == 'denied' && details['reason'] == 'needs_key') {
+      io.err.writeln(
+        'tsm: give the repository key (or recovery key) from the emergency '
+        'sheet: tsm unlock at a terminal asks for it, or pipe it as the '
+        'line after the master password: tsm --password-stdin unlock '
+        '--repository-key-stdin',
+      );
+    }
+    if (kind == 'denied' &&
+        details['reason'] == 'bad_password' &&
+        details['keyFileHeld'] == false) {
+      io.err.writeln(
+        'tsm: the master password is wrong, or the primary vault has a key '
+        'file this device does not hold: give it from the emergency sheet '
+        'with --key-file <path>',
+      );
+    }
     // A grant pinned to a systemd unit (protocol.md 7.3), asked for from
     // outside it.
     if (kind == 'denied' && details['reason'] == 'unit') {

@@ -85,6 +85,7 @@ final class TsmIo {
     required this.executableDirectory,
     required this.runCommand,
     this.resolveCommand = tsmResolveCommand,
+    this.stdinIsTerminal = _noTerminal,
     this.endpointInspector = const TomSecretsSystemEndpointInspector(),
     this.identity,
     this.systemInstall = TomSecretsSystemInstall.read,
@@ -142,6 +143,7 @@ final class TsmIo {
         }
       },
       readLine: line,
+      stdinIsTerminal: () => stdin.hasTerminal,
       environment: Platform.environment,
       keychain: () async {
         if (keychainChecked) return keychain;
@@ -207,6 +209,10 @@ final class TsmIo {
 
   /// Reads one line of standard input; null at its end.
   final Future<String?> Function() readLine;
+
+  /// Whether standard input is a terminal, where [readSecret] asks without
+  /// echo (otherwise it reads a line of standard input).
+  final bool Function() stdinIsTerminal;
 
   /// The environment (`TSM_RUNTIME_DIR`, `TSM_DATA_DIR`, `TSM_SERVICE`).
   final Map<String, String> environment;
@@ -427,3 +433,5 @@ TomDesktopSecretStore tsmOsKeychainStore(Map<String, String> environment) {
           ),
   );
 }
+
+bool _noTerminal() => false;

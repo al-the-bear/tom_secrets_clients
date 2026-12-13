@@ -26,6 +26,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart'
         TomSecretsServiceIdentityKey,
         TomSecretsSlotPublicKey,
         TomSecretsVaultKeys,
+        TomSecretsVaultLocator,
         tomSecretsGitHubTokenHandle,
         tomSecretsSetVaultVersion,
         tomSecretsVaultVersionOf;
@@ -65,6 +66,91 @@ void main() {
   setUp(() async {
     demo = await Demo.create();
     keychain = TomInMemorySecretStore();
+  });
+
+  group('the primary\'s repository key lost from the keychain (tsm_do20)', () {
+    late String repositoryKey;
+    late TomInMemorySecretStore serviceKeys;
+    late String handle;
+
+    /// A service over a .tsmx primary whose repository key is in no
+    /// keychain: its admin key in tsm's keychain as `tsm start` leaves it.
+    Future<void> runningWithoutKey() async {
+      repositoryKey = await demo.encryptPrimary();
+      handle = TomSecretsVaultLocator.parse(
+        'file:${demo.dir}/primary.kdbx.tsmx',
+      ).repositoryKeyHandle;
+      serviceKeys = TomInMemorySecretStore();
+      final key = tomSecretsRandomBytes();
+      service = await demo.startInProcess(adminKey: key, keychain: serviceKeys);
+      await keychain.write(
+        tomSecretsAdminKeyHandle(service.startedAt),
+        base64.encode(key),
+      );
+    }
+
+    test('at a terminal tsm unlock asks for it, unlocks, and the service '
+        'keeps it for the next unlock', () async {
+      await runningWithoutKey();
+      final r = await demo.tsm(
+        ['unlock'],
+        keychain: keychain,
+        secrets: {'Repository key': repositoryKey},
+      );
+      expect(r.code, 0, reason: '$r');
+      expect(r.err, contains('holds no key that opens the primary'));
+      expect(r.err, contains('Repository key (or recovery key): '));
+      expect(r.text, contains('unlocked'));
+      expect(await serviceKeys.read(handle), repositoryKey);
+
+      await demo.tsm(['lock'], keychain: keychain);
+      final again = await demo.tsm(['unlock'], keychain: keychain);
+      expect(again.code, 0, reason: '$again');
+      expect(again.err, isNot(contains('Repository key')));
+    });
+
+    test('piped as the line after the master password with '
+        '--repository-key-stdin', () async {
+      await runningWithoutKey();
+      final r = await demo.tsm(
+        ['--password-stdin', 'unlock', '--repository-key-stdin'],
+        keychain: keychain,
+        stdinLines: [primaryPassword, repositoryKey],
+        terminal: false,
+      );
+      expect(r.code, 0, reason: '$r');
+      expect(r.text, contains('unlocked'));
+      expect(await serviceKeys.read(handle), repositoryKey);
+    });
+
+    test('without a terminal and without the option: refused, naming what '
+        'to do (exit 5)', () async {
+      await runningWithoutKey();
+      final r = await demo.tsm(
+        ['--password-stdin', 'unlock'],
+        keychain: keychain,
+        stdinLines: [primaryPassword],
+        terminal: false,
+      );
+      expect(r.code, 5, reason: '$r');
+      expect(r.err, contains('reason needs_key'));
+      expect(r.err, contains('--repository-key-stdin'));
+      expect(service.isLocked, isTrue);
+    });
+
+    test('a wrong master password while no key file is held points to '
+        '--key-file', () async {
+      await runningWithoutKey();
+      final r = await demo.tsm(
+        ['--password-stdin', 'unlock', '--repository-key-stdin'],
+        keychain: keychain,
+        stdinLines: ['wrong-password', repositoryKey],
+        terminal: false,
+      );
+      expect(r.code, 5, reason: '$r');
+      expect(r.err, contains('reason bad_password'));
+      expect(r.err, contains('--key-file <path>'));
+    });
   });
 
   test('a service in server mode: tsm unlock asks for no password and shows '
