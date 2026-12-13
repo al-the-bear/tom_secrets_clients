@@ -701,8 +701,8 @@ the copy in the offline cache, with when it was read and how old it is),
 only while the device setting `offlineCache` is on, which a paired desktop
 sets (Pairing › the server › Settings…); without it, a start while GitHub
 cannot be reached serves nothing until GitHub answers. Such a service is
-not claimed: start it with `tsm start`, which keeps its admin key. The service's guide (Server mode)
-says what it refuses.
+not claimed: start it with `tsm start`, which keeps its admin key. The
+service's guide (Server mode) says what it refuses.
 
 `tsm unlock` takes the master password only. A PIN and Touch ID or
 Windows Hello are the manager app's quick unlock: they undo the app's
