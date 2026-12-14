@@ -2148,10 +2148,11 @@ from 5 s to 5 minutes). It passes the host's `approval_needed` and
 or it locks; the host sends what still waits when the link is open again.
 The app answers with `approve` and the qualified id as for its own host's
 prompts; the service carries it over the link: `once` as `approve`, a lasting
-decision as grants it signs and writes into the host's group, sent as
-`grant` to apply at once and followed by `approve`, an `always` with a
-client token as its `exe-token` grant with `clientToken` and `approvalId`
-(7.4), which answers the request. A host it cannot reach answers
+decision as grants it signs, sent as `grant` to apply at once and followed
+by `approve`, and only then written into the host's group (a server's key
+file, 6.11, which takes seconds on GitHub: the host has the answer before
+it), an `always` with a client token as its `exe-token` grant with
+`clientToken` and `approvalId` (7.4), which answers the request. A host it cannot reach answers
 `unavailable` with `host`. `approvals.list` stays this host's. Unanswered
 within the approval timeout the request ends `timeout`; with no approver
 connected it falls back to the approval code
