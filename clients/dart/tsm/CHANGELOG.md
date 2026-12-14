@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.59
+
+- `tsm --version` on Windows prints the binary's path with its
+  backslashes (`binary: C:\Code\...\tsm.exe`): tom_build_base 2.63.1
+  writes the origin line past the console markdown, and 2.64.0 prints
+  code spans as written. Needs `tom_build_base` 2.64.0.
+
 ## 0.2.58
 
 - `tsm unlock` on a device that lost the primary's repository key (the
