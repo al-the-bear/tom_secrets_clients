@@ -345,7 +345,11 @@ SEALED = {'description': 'Sealed under the connection\'s bundle key like a bundl
 message('unlock', 'admin', 'a2s', 'A', 'Open the primary file and the stores (phase A), or '
         'a vault with a sealed key bundle (phase B), or with the quick unlock\'s sealed PIN or '
         'token (the manager app only).', ['id'], id=ref('id'),
-        password=STR, keyFile=ref('base64'), vault=STR,
+        password=STR, keyFile=ref('base64'),
+        outerKey={'description': 'The primary\'s repository key, or a format-2 primary\'s '
+                  'recovery key, from the emergency sheet, where this device does not hold '
+                  'it (section 6.4).', **STR},
+        vault=STR,
         bundle={'type': 'object', 'required': ['nonce', 'ciphertext'],
                 'properties': {'nonce': ref('base64'), 'ciphertext': ref('base64')}},
         pin={'description': 'The quick unlock\'s PIN (section 6.4).', **SEALED},
@@ -413,6 +417,22 @@ STORE_STATUS = {'type': 'object', 'required': ['name', 'state', 'source', 'notPu
                                'notPushed': INT0, 'rewritten': REWRITTEN,
                                'keyChanged': KEY_CHANGED, 'reason': WAIT_REASON,
                                'rollback': ROLLBACK}}
+HOST_KEYS_STATE = {'description': 'A server\'s key file state (section 6.11): current, '
+                   'offline (served from the copy held; fetchedAt when that copy was read), '
+                   'refused or unavailable, with the reason, its version and writer.',
+                   'type': 'object', 'required': ['state'],
+                   'properties': {'state': STR, 'reason': STR, 'version': INT0,
+                                  'writer': STR, 'fetchedAt': ref('timestamp')}}
+HOST_STATE = {'type': 'object', 'required': ['host', 'received', 'connected', 'stores'],
+              'properties': {'host': STR,
+                             'received': {'description': 'When the host last sent its '
+                                          'state over the approval link.',
+                                          **ref('timestamp')},
+                             'connected': {'description': 'Whether its approval link is '
+                                           'open now (else the state is as of received).',
+                                           **BOOL},
+                             'hostKeys': HOST_KEYS_STATE,
+                             'stores': {'type': 'array', 'items': STORE_STATUS}}}
 EXPIRING_KEY = {'type': 'object', 'required': ['kind', 'key', 'expiresAt', 'daysLeft'],
                 'properties': {'kind': {'enum': ['github_token', 'vault_keys',
                                                  'approver_key', 'link_key',
@@ -446,7 +466,10 @@ message('statusReport', 'admin', 's2a', 'A', 'The answer to status.',
                   'its state.',
                   'type': 'object', 'required': ['locator'],
                   'properties': {'locator': STR, 'state': STR, 'reason': STR,
-                                 'version': INT0, 'writer': STR}},
+                                 'version': INT0, 'writer': STR,
+                                 'fetchedAt': {'type': 'string', 'format': 'date-time',
+                                               'description': 'With state offline: when '
+                                               'the cached copy was read from the remote.'}}},
         securityProfile={'description': 'While unlocked: this device\'s security profile '
                          '(section 6.12), the approver that set it and when, the security.* '
                          'settings looser than it (ignored), and in server mode a vault its '
@@ -960,7 +983,9 @@ message('approve', 'admin', 'a2s', 'A', 'The answer to an approval prompt.',
         withParent={'description': '[B] Name the client with its parent (exe-from).', **BOOL},
         unit={'description': 'A lasting grant holds only in the systemd unit the client '
               'runs in (section 7.3).', **BOOL},
-        pick={'description': '[B] The entryId picked at a helper\'s pick prompt.', **STR})
+        pick={'description': '[B] The entryId picked at a helper\'s pick prompt.', **STR},
+        store={'description': '[C] The vault a new passkey is kept in, picked at a '
+               'passkeyCreate prompt that names no home (section 5.8).', **STR})
 message('approval.redeem', 'admin', 'a2s', 'A', 'Redeem a one-time approval token.',
         ['id', 'token'], id=ref('id'),
         token={'type': 'string', 'pattern': '^[A-Z2-7]{26}$'})
@@ -1211,6 +1236,11 @@ message('auditVerified', 'admin', 's2a', 'C', 'The answer to audit.verify.',
         ['id', 'host', 'ok', 'baseSeq', 'seq', 'signedSeq'], id=ref('id'), host=STR,
         ok=BOOL, baseSeq=INT0, seq=INT0, signedSeq=INT0, signedTime=ref('timestamp'),
         brokenSeq=INT0, brokenReason={'enum': ['gap', 'reordered', 'changed', 'bad_head']})
+message('hosts.state', 'admin', 'a2s', 'C', 'The key file and store states the hosts this '
+        'device approves for last sent over the approval link (section 9.7).', ['id'],
+        id=ref('id'))
+message('hostsState', 'admin', 's2a', 'C', 'The answer to hosts.state.', ['id', 'hosts'],
+        id=ref('id'), hosts={'type': 'array', 'items': HOST_STATE})
 # events, pushed after subscribe (section 6.5)
 message('unlock_needed', 'admin', 's2a', 'A', 'A client waits for an unlock.', [],
         identity=ref('identity'))
@@ -1244,8 +1274,15 @@ message('approval_needed', 'admin', 's2a', 'A', 'A request needs an approval.',
                  'section 5.5).', **BOOL},
         passkey={'description': '[C] A browser prompt of passkeys (section 5.8).', **BOOL},
         passkeyCreate={'description': '[C] A new passkey to confirm (section 5.8).',
-                       'type': 'object', 'required': ['rpId', 'userName', 'url'],
-                       'properties': {'rpId': STR, 'userName': STR, 'url': STR}})
+                       'type': 'object', 'required': ['rpId', 'userName', 'url', 'vaults'],
+                       'properties': {'rpId': STR, 'userName': STR, 'url': STR,
+                                      'vaults': {'description': 'The vaults that may take '
+                                                 'the passkey, in the app\'s order.',
+                                                 'type': 'array', 'items': STR},
+                                      'home': {'description': 'The vault holding a passkey '
+                                               'or login of the site, which takes it; absent '
+                                               'when none does and the approver picks one of '
+                                               'vaults (store of approve).', **STR}}})
 message('approval_closed', 'admin', 's2a', 'A', 'A prompt was answered or ended elsewhere.',
         ['approvalId', 'outcome'], also=['link'], approvalId=STR,
         outcome={'enum': ['approved', 'denied', 'timeout', 'abandoned', 'no_approver',
@@ -1290,6 +1327,10 @@ message('proposal', 'admin', 's2a', 'B', 'A login the browser host proposed.',
 message('security_profile', 'admin', 's2a', 'C',
         'A device\'s security profile was set (section 6.12).',
         ['device', 'profile'], device=STR, profile=SECURITY_PROFILE)
+message('host_state', 'admin', 's2a', 'C',
+        'A host this device approves for sent a new key file or store state over the '
+        'approval link (section 9.7); hosts.state reads it.',
+        ['host'], host=STR)
 message('audit_alert', 'admin', 's2a', 'C',
         'A host\'s shipped audit raised an alert, or the alert ended (section 7.7).',
         ['host', 'kind'], host=STR,
@@ -1327,6 +1368,12 @@ message('renew', 'link', 'h2a', 'C',
         'Grants a server used that end soon, for the approver to renew in its key file '
         '(section 6.11).',
         ['grantIds'], grantIds={'type': 'array', 'items': STR})
+message('hostState', 'link', 'h2a', 'C',
+        'The host\'s key file state (server mode) and its stores\' states, as its status '
+        'reports them (sections 6.3, 6.11): when an approver connects and whenever they '
+        'change.',
+        ['host', 'stores'], host=STR, hostKeys=HOST_KEYS_STATE,
+        stores={'type': 'array', 'items': STORE_STATUS})
 message('auditHave', 'link', 'a2h', 'C',
         'The last audit entry of the host the approver holds (section 7.7): an '
         'acknowledgement, and where the host goes on.',

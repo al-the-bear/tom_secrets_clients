@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/hostsState.json",
+  "title": "hostsState",
+  "description": "The answer to hosts.state. Endpoint: admin; direction: s2a; phase C. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "hosts"
+  ],
+  "properties": {
+    "op": {
+      "const": "hostsState"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "hosts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "host",
+          "received",
+          "connected",
+          "stores"
+        ],
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "received": {
+            "description": "When the host last sent its state over the approval link.",
+            "$ref": "common.json#/$defs/timestamp"
+          },
+          "connected": {
+            "description": "Whether its approval link is open now (else the state is as of received).",
+            "type": "boolean"
+          },
+          "hostKeys": {
+            "description": "A server's key file state (section 6.11): current, offline (served from the copy held; fetchedAt when that copy was read), refused or unavailable, with the reason, its version and writer.",
+            "type": "object",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "writer": {
+                "type": "string"
+              },
+              "fetchedAt": {
+                "$ref": "common.json#/$defs/timestamp"
+              }
+            }
+          },
+          "stores": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "state",
+                "source",
+                "notPushed"
+              ],
+              "properties": {
+                "name": {
+                  "$ref": "common.json#/$defs/storeName"
+                },
+                "state": {
+                  "$ref": "common.json#/$defs/storeState"
+                },
+                "source": {
+                  "$ref": "common.json#/$defs/source"
+                },
+                "fetchedAt": {
+                  "$ref": "common.json#/$defs/timestamp"
+                },
+                "notPushed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "rewritten": {
+                  "description": "The branch was rewritten without a compaction: the head of the rewritten branch, until the manager app answers with history.resolve (section 6.4).",
+                  "type": "object",
+                  "required": [
+                    "head"
+                  ],
+                  "properties": {
+                    "head": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "keyChanged": {
+                  "description": "[C] Served from a copy under the old key, read-only: another device re-keyed the store and its new key is not listed here yet (section 6.4).",
+                  "type": "boolean"
+                },
+                "reason": {
+                  "description": "Why an unavailable store waits for its remote while no copy of it is held (section 6.3).",
+                  "enum": [
+                    "offline",
+                    "token_expired"
+                  ]
+                },
+                "rollback": {
+                  "description": "With rolled_back: the version of the vault this device has seen and the older one found (section 6.8).",
+                  "type": "object",
+                  "required": [
+                    "known",
+                    "found"
+                  ],
+                  "properties": {
+                    "known": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "found": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "C"
+  }
+}

@@ -485,6 +485,28 @@ Future<Map<String, Object?>> linkVectors(
   // The host's audit (7.7): the approver says what it holds, the host
   // sends the entries after it with the signed head covering them. The
   // chain is computed as the service computes it.
+  // The host's key file and store states (section 9.7), sent when the
+  // approver connects and whenever they change.
+  await send('host', {
+    'op': 'hostState',
+    'host': 'bigbeast',
+    'hostKeys': {
+      'state': 'offline',
+      'reason': 'offline',
+      'version': 7,
+      'writer': 'mbp',
+      'fetchedAt': '2026-12-11T17:42:00Z',
+    },
+    'stores': [
+      {
+        'name': 'dev_vault',
+        'state': 'offline',
+        'source': 'cache',
+        'fetchedAt': '2026-12-11T17:42:00Z',
+        'notPushed': 0,
+      },
+    ],
+  });
   await send('approver', {'op': 'auditHave', 'seq': 0});
   final entries = <Map<String, Object?>>[];
   var prev = '0' * 64;
