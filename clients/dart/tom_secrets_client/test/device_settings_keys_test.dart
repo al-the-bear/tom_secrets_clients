@@ -9,6 +9,28 @@ import 'package:test/test.dart';
 import 'package:tom_secrets_client/admin.dart';
 
 void main() {
+  test('every setting has a label for a person, which is not its key; '
+      'every choice of a lock mode has one (tsm_ux12)', () {
+    for (final k in tomSecretsSettingKeys) {
+      expect(k.label.trim(), isNotEmpty, reason: k.key);
+      expect(k.label, isNot(k.key), reason: k.key);
+      expect(
+        k.label,
+        isNot(contains('.')),
+        reason: 'no dotted key in ${k.key}',
+      );
+      for (final c in k.choices) {
+        expect(k.choiceLabel(c), isNot(c), reason: '${k.key} $c');
+      }
+    }
+    final labels = tomSecretsSettingKeys.map((k) => k.label).toList();
+    expect(labels.toSet(), hasLength(labels.length), reason: 'unique');
+    expect(
+      tomSecretsSettingKey('serviceLock.mode')!.choiceLabel('idle'),
+      '(b) when idle',
+    );
+  });
+
   const device = <String, Object?>{
     'serviceLock': {'mode': 'idle', 'idleSeconds': 1800, 'lockOnSleep': false},
     'refreshMinutes': 5,

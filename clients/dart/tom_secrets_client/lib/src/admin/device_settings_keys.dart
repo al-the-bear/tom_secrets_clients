@@ -40,8 +40,21 @@ final class TomSecretsSettingKey {
     this.min,
     this.max,
     this.choices = const [],
+    this.choiceLabels = const {},
     this.optional = false,
+    required this.label,
   });
+
+  /// Its name for a person, in English (the app's labels; `tsm` takes the
+  /// key).
+  final String label;
+
+  /// A person's word for each of [choices], in English; a choice without
+  /// one is shown as written.
+  final Map<String, String> choiceLabels;
+
+  /// The person's word for the choice [value].
+  String choiceLabel(String value) => choiceLabels[value] ?? value;
 
   /// The dotted key (`serviceLock.mode`).
   final String key;
@@ -120,6 +133,11 @@ final class TomSecretsSettingKey {
 }
 
 const _lockModes = ['never', 'idle', 'osUnlock'];
+const _lockModeLabels = {
+  'never': '(a) never',
+  'idle': '(b) when idle',
+  'osUnlock': '(c) idle or screen lock',
+};
 const _week = 7 * 24 * 3600;
 
 /// The device settings a person may change (configuration.md, the device
@@ -131,6 +149,8 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     TomSecretsSettingType.choice,
     'how the service locks itself',
     choices: _lockModes,
+    choiceLabels: _lockModeLabels,
+    label: 'Service lock',
   ),
   TomSecretsSettingKey(
     'serviceLock.idleSeconds',
@@ -138,6 +158,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'idle time before the service locks',
     min: 60,
     max: _week,
+    label: 'Service: idle seconds before it locks',
   ),
   TomSecretsSettingKey(
     'serviceLock.maxUnlockedSeconds',
@@ -146,17 +167,21 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     min: 60,
     max: _week,
     optional: true,
+    label: 'Service: longest unlocked time, seconds',
   ),
   TomSecretsSettingKey(
     'serviceLock.lockOnSleep',
     TomSecretsSettingType.boolean,
     'the app locks the service when the machine sleeps',
+    label: 'Service: lock when the system sleeps',
   ),
   TomSecretsSettingKey(
     'appLock.mode',
     TomSecretsSettingType.choice,
     'how the app locks itself',
     choices: _lockModes,
+    choiceLabels: _lockModeLabels,
+    label: 'App lock',
   ),
   TomSecretsSettingKey(
     'appLock.idleSeconds',
@@ -164,6 +189,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'idle time before the app locks',
     min: 60,
     max: _week,
+    label: 'App: idle seconds before it locks',
   ),
   TomSecretsSettingKey(
     'appLock.maxUnlockedSeconds',
@@ -172,17 +198,20 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     min: 60,
     max: _week,
     optional: true,
+    label: 'App: longest unlocked time, seconds',
   ),
   TomSecretsSettingKey(
     'appLock.lockOnSleep',
     TomSecretsSettingType.boolean,
     'the app locks when the machine sleeps',
+    label: 'App: lock when the system sleeps',
   ),
   TomSecretsSettingKey(
     'defaultEnvironment',
     TomSecretsSettingType.text,
     'the environment a reference without one resolves in (next unlock)',
     optional: true,
+    label: 'Default environment',
   ),
   TomSecretsSettingKey(
     'servedStores',
@@ -190,12 +219,14 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'the vaults beside the primary this machine serves; empty: every one '
         '(next unlock)',
     optional: true,
+    label: 'Vaults served beside the primary',
   ),
   TomSecretsSettingKey(
     'servePrimary',
     TomSecretsSettingType.boolean,
     'whether this machine serves the primary vault\'s own entries; false on '
         'a server (next unlock)',
+    label: 'Serve the primary vault\'s own entries',
   ),
   TomSecretsSettingKey(
     'refreshMinutes',
@@ -203,11 +234,13 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'minutes between refreshes from GitHub; 0: off',
     min: 0,
     max: 24 * 60,
+    label: 'Minutes between pulls of the GitHub vaults',
   ),
   TomSecretsSettingKey(
     'offlineCache',
     TomSecretsSettingType.boolean,
     'keep encrypted copies of the vaults on this disk',
+    label: 'Offline copies on this disk',
   ),
   TomSecretsSettingKey(
     'keyExpiryWarningDays',
@@ -215,6 +248,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'days before a GitHub token expires that it is reminded',
     min: 1,
     max: 365,
+    label: 'Days before a GitHub token expires that the reminders start',
   ),
   TomSecretsSettingKey(
     'otherKeyWarningDays',
@@ -222,6 +256,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'days before another key is due that it is reminded',
     min: 1,
     max: 365,
+    label: 'Days before another key is due that the reminders start',
   ),
   TomSecretsSettingKey(
     'secretMaxAgeDays',
@@ -230,6 +265,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
         "vault's tsm.maxAgeDays, never lengthens it)",
     min: 1,
     max: 3650,
+    label: 'Longest a system secret may go unchanged, days',
   ),
   TomSecretsSettingKey(
     'approvalTimeoutSeconds',
@@ -237,6 +273,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'how long a prompt waits for an answer',
     min: 5,
     max: 3600,
+    label: 'Seconds a request waits for an approval',
   ),
   TomSecretsSettingKey(
     'codeTimeoutSeconds',
@@ -244,12 +281,14 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'how long an approval code is valid',
     min: 60,
     max: 3600,
+    label: 'Seconds an approval code is valid',
   ),
   TomSecretsSettingKey(
     'approvalLink',
     TomSecretsSettingType.text,
     'address:port this machine listens on for approvers (next unlock)',
     optional: true,
+    label: 'Approval link: address and port',
   ),
   TomSecretsSettingKey(
     'remoteAdmin',
@@ -257,6 +296,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'address:port a standalone service listens on for paired remote '
         'admins (at once)',
     optional: true,
+    label: 'Remote admin: address and port',
   ),
   TomSecretsSettingKey(
     'keyPairAgeMonths',
@@ -264,6 +304,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'months before this device\'s key pairs are due',
     min: 1,
     max: 120,
+    label: 'Months before this device\'s key pairs are due',
   ),
   TomSecretsSettingKey(
     'primaryKeyAgeMonths',
@@ -271,6 +312,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'months before the primary\'s keys are due',
     min: 1,
     max: 120,
+    label: 'Months before the primary\'s keys are due',
   ),
   TomSecretsSettingKey(
     'vaultKeyAgeMonths',
@@ -278,6 +320,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'months before a further vault\'s keys are due',
     min: 1,
     max: 120,
+    label: 'Months before a further vault\'s keys are due',
   ),
   TomSecretsSettingKey(
     'memberKeyAgeMonths',
@@ -285,6 +328,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'months before the member key is due',
     min: 1,
     max: 120,
+    label: 'Months before the member key is due',
   ),
   TomSecretsSettingKey(
     'allowedInjectionVariables',
@@ -292,12 +336,14 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'injection variables (LD_PRELOAD, PYTHONPATH, NODE_OPTIONS, ...) a '
         'requesting program may carry; empty: none',
     optional: true,
+    label: 'Injection variables allowed for development secrets',
   ),
   TomSecretsSettingKey(
     'browserDevelopmentExtension',
     TomSecretsSettingType.boolean,
     'a development build admits the browser extension\'s development '
         'build, whose key is public (a release build never does)',
+    label: 'Trust the browser extension\'s development build',
   ),
   TomSecretsSettingKey(
     'security.injectionVariables',
@@ -305,6 +351,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'a development secret is served to a program carrying an injection variable; only on a development profile, false turns it off '
         '(a looser value than the profile allows is ignored)',
     optional: true,
+    label: 'Development: allow injection variables',
   ),
   TomSecretsSettingKey(
     'security.folderPin',
@@ -312,6 +359,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'a pinned grant for a development secret pins the program file only; only on a development profile, false turns it off '
         '(a looser value than the profile allows is ignored)',
     optional: true,
+    label: 'Development: pin the program file only',
   ),
   TomSecretsSettingKey(
     'security.pins',
@@ -319,6 +367,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'lasting grants for development secrets are written without a pin; only on a development profile, false turns it off '
         '(a looser value than the profile allows is ignored)',
     optional: true,
+    label: 'Development: grants without a pin',
   ),
   TomSecretsSettingKey(
     'security.tsmRunCommand',
@@ -326,6 +375,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'a tsm run grant for development secrets does not pin its command; only on a development profile, false turns it off '
         '(a looser value than the profile allows is ignored)',
     optional: true,
+    label: 'Development: tsm run grants don\'t pin the command',
   ),
   TomSecretsSettingKey(
     'security.prompts',
@@ -333,6 +383,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'prompts for development secrets wait longer and are not rate limited; only on a development profile, false turns it off '
         '(a looser value than the profile allows is ignored)',
     optional: true,
+    label: 'Development: prompts wait longer, no rate limit',
   ),
   TomSecretsSettingKey(
     'security.folderDecision',
@@ -340,6 +391,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'the prompt for a development secret preselects "Always for this folder"; only on a development profile, false turns it off '
         '(a looser value than the profile allows is ignored)',
     optional: true,
+    label: 'Development: preselect "Always for this folder"',
   ),
   TomSecretsSettingKey(
     'security.serveDerivationSource',
@@ -347,6 +399,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'a development derivation source may be served directly when its entry allows it; only on a development profile, false turns it off '
         '(a looser value than the profile allows is ignored)',
     optional: true,
+    label: 'Development: serve derivation sources directly',
   ),
   TomSecretsSettingKey(
     'security.quieterAlerts',
@@ -355,6 +408,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
         'of its hosts on a development profile are quieter (no first-use '
         'alert, higher volume limits); false turns it off',
     optional: true,
+    label: 'Development: quieter unusual-use alerts',
   ),
   TomSecretsSettingKey(
     'security.alerts.firstUse',
@@ -362,6 +416,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'true: a first use of a development secret alerts on a development '
         'profile too',
     optional: true,
+    label: 'Alerts: a first use of a development secret alerts',
   ),
   TomSecretsSettingKey(
     'security.alerts.volumeLimit',
@@ -371,6 +426,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     min: 1,
     max: 20,
     optional: true,
+    label: 'Alerts: distinct secrets in 10 minutes',
   ),
   TomSecretsSettingKey(
     'security.alerts.volumeFactor',
@@ -380,6 +436,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     min: 1,
     max: 3,
     optional: true,
+    label: 'Alerts: times the hourly median',
   ),
   TomSecretsSettingKey(
     'security.alerts.volumeFloor',
@@ -388,6 +445,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     min: 1,
     max: 10,
     optional: true,
+    label: 'Alerts: smallest hourly limit',
   ),
   TomSecretsSettingKey(
     'security.alerts.developmentFactor',
@@ -397,6 +455,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     min: 1,
     max: 5,
     optional: true,
+    label: 'Alerts: factor for development secrets',
   ),
   TomSecretsSettingKey(
     'security.alerts.refusals',
@@ -406,6 +465,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     min: 1,
     max: 5,
     optional: true,
+    label: 'Alerts: refusals in 10 minutes',
   ),
   TomSecretsSettingKey(
     'security.ageReminders',
@@ -413,6 +473,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'false: no age reminders for development secrets; only on a development profile, false turns it off '
         '(a looser value than the profile allows is ignored)',
     optional: true,
+    label: 'Development: age reminders',
   ),
   TomSecretsSettingKey(
     'security.auditShipDevelopment',
@@ -420,6 +481,7 @@ const List<TomSecretsSettingKey> tomSecretsSettingKeys = [
     'false: the audit of development secrets stays on the device (dev-workstation); only on a development profile, false turns it off '
         '(a looser value than the profile allows is ignored)',
     optional: true,
+    label: 'Development: ship the audit of development secrets',
   ),
 ];
 

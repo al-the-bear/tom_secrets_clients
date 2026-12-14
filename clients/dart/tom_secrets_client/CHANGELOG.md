@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.57
+
+- Every device setting (`tomSecretsSettingKeys`) has a `label` for a
+  person, in English, and a choice setting its `choiceLabels`
+  (`choiceLabel(value)`): the app labels the settings with them instead of
+  their dotted keys.
+
 ## 0.2.56
 
 - `TomSecretsAdminClient.unlock(password, keyFile:, repositoryKey:)`: the

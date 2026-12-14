@@ -1136,9 +1136,11 @@ read `key=value` with it.
 | --- | --- | --- |
 | `key` | `String` | The dotted key, e.g. `serviceLock.idleSeconds` |
 | `type` | `TomSecretsSettingType` | Its type |
+| `label` | `String` | Its name for a person, in English (the app's label; `tsm` takes the key) |
 | `description` | `String` | What it does, in one line |
 | `min`, `max` | `int?` | The range of an integer |
 | `choices` | `List<String>` | The words a choice takes |
+| `choiceLabels` | `Map<String, String>` | A person's word for each choice, in English |
 | `optional` | `bool` | Whether `key=` clears it |
 | `domain` | `String` | The values it takes, for the user (`60..604800`, `never\|idle\|osUnlock`) |
 
@@ -1147,6 +1149,7 @@ read `key=value` with it.
 | Method | Return Type | Description |
 | --- | --- | --- |
 | `parse(String text)` | `Object?` | The text as this setting's value (null clears an optional one); throws `FormatException` when it is not one |
+| `choiceLabel(String value)` | `String` | The person's word for a choice (the value itself when it has none) |
 
 ---
 
