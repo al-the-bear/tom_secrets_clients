@@ -484,7 +484,7 @@ EXPIRING_KEY = {'type': 'object', 'required': ['kind', 'key', 'expiresAt', 'days
                                                  'approver_key', 'link_key',
                                                  'github_app', 'member_key',
                                                  'certificate', 'pgp_key',
-                                                 'secret_age']},
+                                                 'secret_age', 'server_token']},
                                'key': STR, 'vault': ref('storeName'),
                                'expiresAt': ref('timestamp'),
                                'daysLeft': {'type': 'integer'}}}
@@ -925,6 +925,8 @@ COMPROMISE_REPORT = {
         'sources': {'type': 'array', 'items': STR},
         'githubAuth': {'enum': ['app', 'token']},
         'githubTokenExpires': ref('timestamp'),
+        'githubTokenName': {'description': 'A server\'s own token\'s name on GitHub '
+                            '(tsm-<host>, section 6.14), the one to delete.', **STR},
         'repositories': {'type': 'array', 'items': STR}}}
 message('device.compromised', 'admin', 'a2s', 'C',
         'This device was compromised: revoke it with its grants, links and waiting '
@@ -982,7 +984,14 @@ message('host.token.set', 'admin', 'a2s', 'C',
         ['id', 'host', 'token'], id=ref('id'), host=STR,
         token={'description': 'The token, sealed under the bundle key.', **SEALED},
         allowWrite={'description': 'Take a token that can write for a read-only server.',
-                    **BOOL})
+                    **BOOL},
+        check={'description': 'Check only, write nothing; the host need not be a server '
+               'yet (a server being paired).', **BOOL},
+        repositories={'description': 'With check: the repositories it must reach.',
+                      'type': 'array', 'items': STR},
+        readOnly={'description': 'With check: whether the server is read-only (default '
+                  'true).', **BOOL},
+        password={'description': 'The master password (tsm).', **SEALED})
 message('host.serverMode', 'admin', 'a2s', 'C',
         'Make a paired host a server: mark its record, move its grants into its key file and '
         'write the vaults chosen (section 6.11).',

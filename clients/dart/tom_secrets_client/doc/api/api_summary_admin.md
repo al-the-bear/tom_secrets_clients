@@ -1302,6 +1302,21 @@ The alerts of this approver's hosts through the admin endpoint.
 
 ---
 
+### Server token guide
+
+`lib/src/admin/server_token_guide.dart`: what a server machine's own GitHub token must be (protocol.md 6.14), for the app's dialog and `tsm server token`.
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `TomSecretsServerTokenGuide({required host, required repositories, required readOnly, expiresInDays, githubUrl})` | constructor | The token for `host`, reaching exactly `repositories`, read-only when `readOnly`, expiring in `expiresInDays` (default 366). |
+| `name` | `String` | `tsm-<host>`. |
+| `description` | `String` | The description GitHub shows. |
+| `owner` | `String?` | The repositories' owner when they share one. |
+| `permissions` | `Map<String, String>` | `contents` (`read` or `write`) and `metadata` (`read`). |
+| `newTokenPage` | `Uri` | GitHub's new fine-grained token page, prefilled (name, description, owner, expiry, permissions). |
+| `steps` | `List<String>` | The steps in English, for a terminal. |
+| `host`, `repositories`, `readOnly`, `expiresInDays`, `githubUrl` | — | As given. |
+
 ### Control-location findings
 
 `lib/src/admin/control_doctor.dart`: what `tsm doctor` flags about the servers' control locations (protocol.md 6.14).

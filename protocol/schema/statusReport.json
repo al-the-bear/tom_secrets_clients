@@ -362,7 +362,8 @@
               "member_key",
               "certificate",
               "pgp_key",
-              "secret_age"
+              "secret_age",
+              "server_token"
             ]
           },
           "key": {

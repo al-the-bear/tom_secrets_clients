@@ -129,6 +129,7 @@ manager app, `tsm` and the service.
 | `TomSecretsIntegrationState` | The state of one developer-tool integration. | [→](api_summary_admin.md#tomsecretsintegrationstate) |
 | `TomSecretsIntegrations` | The integrations of one user on this machine, in marked blocks of the tools' files. | [→](api_summary_admin.md#tomsecretsintegrations) |
 | `TomSecretsUsageWatch`, `TomSecretsUsageAnalyzer`, `TomSecretsUsageAlert`, `TomSecretsAlertRules`, `TomSecretsAlertState` | Alerts on unusual use an approver computes from its hosts' shipped audit (protocol.md 7.8). | [→](api_summary_admin.md#alerts-on-unusual-use) |
+| `TomSecretsServerTokenGuide` | What a server machine's own GitHub token must be, and GitHub's page prefilled (protocol.md 6.14). | [→](api_summary_admin.md#server-token-guide) |
 | `tomSecretsControlFindings`, `TomSecretsControlFinding` | What `tsm doctor` flags about the servers' control locations (protocol.md 6.14). | [→](api_summary_admin.md#control-location-findings) |
 
 ### Functions

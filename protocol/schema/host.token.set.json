@@ -39,6 +39,37 @@
     "allowWrite": {
       "description": "Take a token that can write for a read-only server.",
       "type": "boolean"
+    },
+    "check": {
+      "description": "Check only, write nothing; the host need not be a server yet (a server being paired).",
+      "type": "boolean"
+    },
+    "repositories": {
+      "description": "With check: the repositories it must reach.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "readOnly": {
+      "description": "With check: whether the server is read-only (default true).",
+      "type": "boolean"
+    },
+    "password": {
+      "description": "Sealed under the connection's bundle key like a bundle, the associated data naming the message and the field (section 6.4).",
+      "type": "object",
+      "required": [
+        "nonce",
+        "ciphertext"
+      ],
+      "properties": {
+        "nonce": {
+          "$ref": "common.json#/$defs/base64"
+        },
+        "ciphertext": {
+          "$ref": "common.json#/$defs/base64"
+        }
+      }
     }
   },
   "x-tsm": {

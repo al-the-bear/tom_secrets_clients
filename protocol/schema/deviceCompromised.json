@@ -158,6 +158,10 @@
         "githubTokenExpires": {
           "$ref": "common.json#/$defs/timestamp"
         },
+        "githubTokenName": {
+          "description": "A server's own token's name on GitHub (tsm-<host>, section 6.14), the one to delete.",
+          "type": "string"
+        },
         "repositories": {
           "type": "array",
           "items": {

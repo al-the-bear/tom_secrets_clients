@@ -14,6 +14,7 @@ export 'src/admin/byte_channel.dart';
 export 'src/admin/admin_keyring.dart';
 export 'src/admin/chunked.dart';
 export 'src/admin/control_doctor.dart';
+export 'src/admin/server_token_guide.dart';
 export 'src/admin/browser_hosts.dart';
 export 'src/admin/data_directory.dart';
 export 'src/admin/device_settings_keys.dart';

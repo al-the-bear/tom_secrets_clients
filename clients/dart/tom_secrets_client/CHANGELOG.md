@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.59
+
+- `TomSecretsServerTokenGuide`: what a server machine's own fine-grained
+  GitHub token must be (protocol.md 6.14: `tsm-<host>`, exactly its
+  layout's repositories, Contents read for a read-only server) and GitHub's
+  new-token page prefilled, for the app's dialog and `tsm server token`.
+
 ## 0.2.58
 
 - `tomSecretsControlFindings` / `TomSecretsControlFinding`: what `tsm
