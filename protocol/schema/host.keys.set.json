@@ -26,6 +26,17 @@
       "items": {
         "$ref": "common.json#/$defs/storeName"
       }
+    },
+    "readOnly": {
+      "description": "The server writes nothing to any repository (section 6.14).",
+      "type": "boolean"
+    },
+    "relays": {
+      "description": "The relay servers (tsm:) it may put into; their instance tokens are taken from this device's keychain.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     }
   },
   "x-tsm": {

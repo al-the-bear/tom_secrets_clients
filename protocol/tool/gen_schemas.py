@@ -144,6 +144,51 @@ COMMON = {
                                       'decision': {'$ref': '#/$defs/decision'}, 'approver': STR,
                                       'created': {'$ref': '#/$defs/timestamp'},
                                       'signatures': {'$ref': '#/$defs/signatures'}}},
+    'layout': {'description': 'Where a server\'s vaults and control files live (section '
+                          '6.14): L1 per_server, L2 per_type, L3 separate_control, L4 '
+                          'all_servers, L0 beside_primary.',
+               'enum': ['per_server', 'per_type', 'separate_control', 'all_servers',
+                        'beside_primary']},
+    'route': {'description': 'How a server sends a waiting request or its audit (section '
+                         '6.14), in this order: the approval link, the approvers\' relay '
+                         'mailboxes, its control location (writable servers), or none.',
+              'enum': ['link', 'relay', 'control', 'no_route']},
+    'tokenReach': {'description': 'What a server\'s own GitHub token reaches (section 6.14), '
+                                  'never the token.',
+                   'type': 'object', 'required': ['repositories', 'readOnly'],
+                   'properties': {'repositories': {'type': 'array', 'items': STR},
+                                  'readOnly': BOOL,
+                                  'expires': {'$ref': '#/$defs/timestamp'}}},
+    'controlState': {'description': 'A server\'s control location as its status reports it '
+                                    '(section 6.14).',
+                     'type': 'object',
+                     'required': ['location', 'layout', 'readOnly', 'routes'],
+                     'properties': {
+                         'location': {'description': 'The control location\'s locator.',
+                                      **STR},
+                         'layout': {'$ref': '#/$defs/layout'}, 'readOnly': BOOL,
+                         'routes': {'description': 'The routes it has now.',
+                                    'type': 'array', 'items': {'$ref': '#/$defs/route'}},
+                         'token': {'$ref': '#/$defs/tokenReach'},
+                         'warnings': {'type': 'array', 'items': {
+                             'enum': ['control_beside_primary', 'token_writes',
+                                      'token_reaches_primary']}}}},
+    'serverMail': {'description': 'The plaintext of a package a server puts into an '
+                                  'approver\'s relay mailbox, sealed with age to the '
+                                  'approver\'s slot key (section 6.14).',
+                   'type': 'object', 'required': ['version', 'host', 'kind', 'sent'],
+                   'properties': {
+                       'version': {'const': 1}, 'host': STR,
+                       'kind': {'enum': ['waiting', 'withdrawn', 'audit']},
+                       'sent': {'$ref': '#/$defs/timestamp'},
+                       'waiting': {'description': 'kind waiting: the tsm-waiting-v1 signed '
+                                   'object (section 7.5), base64.', **STR},
+                       'approvalIds': {'description': 'kind withdrawn: the requests answered '
+                                       'or expired.', 'type': 'array', 'items': STR},
+                       'entries': {'description': 'kind audit: the chain entries (section '
+                                   '7.7).', 'type': 'array', 'items': {'type': 'object'}},
+                       'heads': {'description': 'kind audit: the signed heads.',
+                                 'type': 'array', 'items': {'type': 'object'}}}},
     'keyChange': {'description': 'A key-change statement, signed by the old and the new '
                                  'approver key (section 9.4).',
                   'type': 'object',
@@ -470,6 +515,8 @@ message('statusReport', 'admin', 's2a', 'A', 'The answer to status.',
                                  'fetchedAt': {'type': 'string', 'format': 'date-time',
                                                'description': 'With state offline: when '
                                                'the cached copy was read from the remote.'}}},
+        control={'description': 'Server mode: its control location, layout, read-only flag, '
+                 'routes and token reach (section 6.14).', **ref('controlState')},
         securityProfile={'description': 'While unlocked: this device\'s security profile '
                          '(section 6.12), the approver that set it and when, the security.* '
                          'settings looser than it (ignored), and in server mode a vault its '
@@ -894,6 +941,12 @@ message('hostKeys', 'admin', 's2a', 'C', 'The answer to host.keys.get.',
         vaults={'description': 'The vaults it serves.', 'type': 'array', 'items': NAMED_VAULT},
         approvers={'type': 'array', 'items': STR},
         grants={'description': 'How many grants it holds.', **INT0},
+        server={'description': 'Its key file\'s server section (section 6.14), without a '
+                'secret.',
+                'type': 'object', 'required': ['control', 'layout', 'readOnly', 'relays'],
+                'properties': {'control': STR, 'layout': ref('layout'), 'readOnly': BOOL,
+                               'relays': {'type': 'array', 'items': STR},
+                               'token': ref('tokenReach')}},
         available={'description': 'The vaults the primary lists that it could serve.',
                    'type': 'array', 'items': NAMED_VAULT})
 message('host.keys.set', 'admin', 'a2s', 'C',
@@ -901,12 +954,32 @@ message('host.keys.set', 'admin', 'a2s', 'C',
         'manager app only).',
         ['id', 'host', 'vaults'], id=ref('id'), host=STR,
         vaults={'description': 'Vault names the primary lists.', 'type': 'array',
-                'items': ref('storeName')})
+                'items': ref('storeName')},
+        readOnly={'description': 'The server writes nothing to any repository (section '
+                  '6.14).', **BOOL},
+        relays={'description': 'The relay servers (tsm:) it may put into; their instance '
+                'tokens are taken from this device\'s keychain.',
+                'type': 'array', 'items': STR})
+message('host.control.move', 'admin', 'a2s', 'C',
+        'Move a server\'s control files to a control location of its own (section 6.14).',
+        ['id', 'host', 'control', 'layout'], id=ref('id'), host=STR,
+        control={'description': 'A github: or file: folder, never the primary\'s.', **STR},
+        layout=ref('layout'))
+message('host.token.set', 'admin', 'a2s', 'C',
+        'Check a server\'s own GitHub token and write it into its key file (section 6.14).',
+        ['id', 'host', 'token'], id=ref('id'), host=STR,
+        token={'description': 'The token, sealed under the bundle key.', **SEALED},
+        allowWrite={'description': 'Take a token that can write for a read-only server.',
+                    **BOOL})
 message('host.serverMode', 'admin', 'a2s', 'C',
         'Make a paired host a server: mark its record, move its grants into its key file and '
         'write the vaults chosen (section 6.11).',
         ['id', 'host', 'vaults'], id=ref('id'), host=STR,
         vaults={'type': 'array', 'items': ref('storeName')},
+        control={'description': 'Its control location (section 6.14); without it beside the '
+                 'primary.', **STR},
+        layout=ref('layout'),
+        readOnly={'description': 'Its key file\'s read-only flag; default true.', **BOOL},
         password={'description': 'The master password (tsm).', **SEALED})
 message('server.switch', 'admin', 'a2s', 'C',
         'Switch this machine into server mode once its key file opens; the service stops '
@@ -1061,7 +1134,9 @@ message('approvalList', 'admin', 's2a', 'A', 'The answer to approvals.list.',
             'type': 'object', 'required': ['approvalId', 'host', 'identity', 'refs'],
             'properties': {'approvalId': STR, 'host': STR, 'identity': ref('identity'),
                            'refs': {'type': 'array', 'items': ref('reference')},
-                           'approvalCode': STR}}})
+                           'approvalCode': STR,
+                           'route': {'description': 'On a server: how the request was '
+                                     'sent (section 6.14).', **ref('route')}}}})
 WATCHED_REQUEST = {
     'type': 'object',
     'required': ['approvalId', 'approvalCode', 'expires', 'identity', 'refs'],

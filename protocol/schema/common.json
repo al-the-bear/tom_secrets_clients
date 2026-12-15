@@ -454,6 +454,142 @@
         }
       }
     },
+    "layout": {
+      "description": "Where a server's vaults and control files live (section 6.14): L1 per_server, L2 per_type, L3 separate_control, L4 all_servers, L0 beside_primary.",
+      "enum": [
+        "per_server",
+        "per_type",
+        "separate_control",
+        "all_servers",
+        "beside_primary"
+      ]
+    },
+    "route": {
+      "description": "How a server sends a waiting request or its audit (section 6.14), in this order: the approval link, the approvers' relay mailboxes, its control location (writable servers), or none.",
+      "enum": [
+        "link",
+        "relay",
+        "control",
+        "no_route"
+      ]
+    },
+    "tokenReach": {
+      "description": "What a server's own GitHub token reaches (section 6.14), never the token.",
+      "type": "object",
+      "required": [
+        "repositories",
+        "readOnly"
+      ],
+      "properties": {
+        "repositories": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "expires": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "controlState": {
+      "description": "A server's control location as its status reports it (section 6.14).",
+      "type": "object",
+      "required": [
+        "location",
+        "layout",
+        "readOnly",
+        "routes"
+      ],
+      "properties": {
+        "location": {
+          "description": "The control location's locator.",
+          "type": "string"
+        },
+        "layout": {
+          "$ref": "#/$defs/layout"
+        },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "routes": {
+          "description": "The routes it has now.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/route"
+          }
+        },
+        "token": {
+          "$ref": "#/$defs/tokenReach"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "control_beside_primary",
+              "token_writes",
+              "token_reaches_primary"
+            ]
+          }
+        }
+      }
+    },
+    "serverMail": {
+      "description": "The plaintext of a package a server puts into an approver's relay mailbox, sealed with age to the approver's slot key (section 6.14).",
+      "type": "object",
+      "required": [
+        "version",
+        "host",
+        "kind",
+        "sent"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "host": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "waiting",
+            "withdrawn",
+            "audit"
+          ]
+        },
+        "sent": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "waiting": {
+          "description": "kind waiting: the tsm-waiting-v1 signed object (section 7.5), base64.",
+          "type": "string"
+        },
+        "approvalIds": {
+          "description": "kind withdrawn: the requests answered or expired.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "entries": {
+          "description": "kind audit: the chain entries (section 7.7).",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "heads": {
+          "description": "kind audit: the signed heads.",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
     "keyChange": {
       "description": "A key-change statement, signed by the old and the new approver key (section 9.4).",
       "type": "object",

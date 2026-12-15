@@ -26,6 +26,17 @@
         "$ref": "common.json#/$defs/storeName"
       }
     },
+    "control": {
+      "description": "Its control location (section 6.14); without it beside the primary.",
+      "type": "string"
+    },
+    "layout": {
+      "$ref": "common.json#/$defs/layout"
+    },
+    "readOnly": {
+      "description": "Its key file's read-only flag; default true.",
+      "type": "boolean"
+    },
     "password": {
       "description": "Sealed under the connection's bundle key like a bundle, the associated data naming the message and the field (section 6.4).",
       "type": "object",

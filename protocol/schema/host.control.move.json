@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/host.control.move.json",
+  "title": "host.control.move",
+  "description": "Move a server's control files to a control location of its own (section 6.14). Endpoint: admin; direction: a2s; phase C. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "host",
+    "control",
+    "layout"
+  ],
+  "properties": {
+    "op": {
+      "const": "host.control.move"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "host": {
+      "type": "string"
+    },
+    "control": {
+      "description": "A github: or file: folder, never the primary's.",
+      "type": "string"
+    },
+    "layout": {
+      "$ref": "common.json#/$defs/layout"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "C"
+  }
+}

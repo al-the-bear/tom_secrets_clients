@@ -44,6 +44,10 @@
           },
           "approvalCode": {
             "type": "string"
+          },
+          "route": {
+            "description": "On a server: how the request was sent (section 6.14).",
+            "$ref": "common.json#/$defs/route"
           }
         }
       }

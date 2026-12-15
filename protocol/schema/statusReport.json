@@ -70,6 +70,10 @@
         }
       }
     },
+    "control": {
+      "description": "Server mode: its control location, layout, read-only flag, routes and token reach (section 6.14).",
+      "$ref": "common.json#/$defs/controlState"
+    },
     "securityProfile": {
       "description": "While unlocked: this device's security profile (section 6.12), the approver that set it and when, the security.* settings looser than it (ignored), and in server mode a vault its key file names that it may not serve (refused).",
       "type": "object",
