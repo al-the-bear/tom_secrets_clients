@@ -2256,8 +2256,15 @@ Future<int> tsmServer(TsmContext c, TsmArgs a) async {
       if (vaults.isEmpty) {
         throw TsmFailure.usage('server make takes --vault NAME, once a vault');
       }
+      final control = a.option('control');
+      final layout = _layoutOption(a, control == null ? null : 'per_server');
       return _withAdmin(c, (admin) async {
-        final fields = {'host': host, 'vaults': vaults};
+        final fields = {
+          'host': host,
+          'vaults': vaults,
+          'control': ?control,
+          'layout': ?layout,
+        };
         final answer = admin.claimed
             ? await admin.request('host.serverMode', fields)
             : await admin.requestSealed(
@@ -2297,9 +2304,92 @@ Future<int> tsmServer(TsmContext c, TsmArgs a) async {
       // Started again, it reads bootstrap.yaml in server mode and unlocks
       // without a password.
       return tsmStart(c, TsmArgs(options: {...a.options, 'unlock': true}));
+    case 'move-control':
+      final host = a.positionalAt(1, 'the server (its device name)');
+      final to = a.option('to');
+      if (to == null) {
+        throw TsmFailure.usage('server move-control takes --to <locator>');
+      }
+      final layout = _layoutOption(a, 'per_server')!;
+      return _withAdmin(c, (admin) async {
+        final fields = {'host': host, 'control': to, 'layout': layout};
+        final answer = admin.claimed
+            ? await admin.request('host.control.move', fields)
+            : await admin.requestSealed(
+                'host.control.move',
+                fields: fields,
+                sealed: {'password': utf8.encode(await c.password())},
+              );
+        c.io.outln(
+          '$host\'s key file is written at $to (version '
+          '${answer['version']}); the old one points there.',
+        );
+        c.io.outln(
+          '$host follows at its next fetch; the old files are deleted once '
+          'it reported the new place.',
+        );
+        c.io.outln(
+          'Compact the primary\'s repository afterwards to drop them from '
+          'its history: tsm compact <owner/name>.',
+        );
+        return TsmExit.ok;
+      });
     default:
-      throw TsmFailure.usage('server takes make or switch, not "$action"');
+      throw TsmFailure.usage(
+        'server takes make, switch or move-control, not "$action"',
+      );
   }
+}
+
+/// The layout `--layout` names (protocol.md 6.14), else [fallback].
+String? _layoutOption(TsmArgs a, String? fallback) {
+  final layout = a.option('layout') ?? fallback;
+  const layouts = {'per_server', 'per_type', 'separate_control', 'all_servers'};
+  if (layout != null && !layouts.contains(layout)) {
+    throw TsmFailure.usage(
+      '--layout is one of ${layouts.join(', ')}, not "$layout"',
+    );
+  }
+  return layout;
+}
+
+/// `tsm doctor`: what to fix about this machine's setup. On a desktop that
+/// approves for servers, from their device records (`pair.list`); on a
+/// server, from its own `status` (protocol.md 6.14). Exit 0 when nothing
+/// is found, 1 otherwise.
+Future<int> tsmDoctor(TsmContext c, TsmArgs a) async {
+  return _withAdmin(c, (admin) async {
+    final status = await admin.request('status');
+    var devices = const <Map<String, Object?>>[];
+    if (status['mode'] != 'server' && status['locked'] != true) {
+      try {
+        final listed = await admin.request('pair.list');
+        devices = [
+          for (final d in (listed['devices'] as List? ?? const []))
+            (d as Map).cast<String, Object?>(),
+        ];
+      } on TomSecretsAdminException {
+        // Not unlocked, or not allowed: the server's own status only.
+      }
+    }
+    final findings = tomSecretsControlFindings(
+      devices: devices,
+      status: status,
+    );
+    if (a.flag('json')) {
+      _json(c, {
+        'findings': [for (final f in findings) f.toJson()],
+      });
+    } else if (findings.isEmpty) {
+      c.io.outln('nothing to fix');
+    } else {
+      for (final f in findings) {
+        c.io.outln('${f.kind}: ${f.message}');
+        c.io.outln('  fix: ${f.fix}');
+      }
+    }
+    return findings.isEmpty ? TsmExit.ok : 1;
+  });
 }
 
 /// `tsm resolve <store> --keep | --take-remote`: answers a store that waits

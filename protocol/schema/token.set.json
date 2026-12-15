@@ -23,6 +23,10 @@
     },
     "token": {
       "type": "string"
+    },
+    "control": {
+      "description": "[C] A control repository that holds no vault (section 6.14): the token is kept in the primary for every approver.",
+      "type": "boolean"
     }
   },
   "x-tsm": {

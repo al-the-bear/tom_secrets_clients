@@ -1106,7 +1106,7 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | **[C]** `link.settings.set {id, host, device}` | `ok {id, nextUnlock[]}`, or `error` `unavailable` (reason `link`), the host's own error with `details.host` (e.g. `not_found`, reason `store`) | write a paired host's device settings over its approval link (9.7); the manager app only |
 | `audit.query {id, from, to, subject?, ref?}` | `auditRecords {id, records[{time, host, identity, refs, outcome, grantId?, approver?, entries?, ssh?}]}` | the audit log; `outcome` is `allowed`, `denied:<reason>`, an error kind, or for a lookup `matched` / `proposed`; `entries` the UUIDs of the entries decided; **[B]** `ssh` an ssh-agent signature's `{key, keyType, title?, host?, hostNames?, forwarded, purpose, namespace?}` (7.6); `derived` a derived credential's `{kind, expires, cached}` (5.2); this device's own records, those it keeps local included (7.7) |
 | **[C]** `audit.hosts {id}` | `auditHosts {id, hosts[{host, since, baseSeq, seq, hash, signedSeq, signedTime?, received?, unsignedSince?, brokenSeq?, brokenReason?, alert?{kind, message}, hardening?[]}]}` | the audit chains this device holds of the hosts it approves for (7.7): from which entry it holds the chain (`baseSeq`), how far it is verified (`seq`, `hash`), how far a signed head covers it (`signedSeq`, signed at `signedTime`), when anything last came, since when entries wait for a signature, where and why it broke (`gap`, `reordered`, `changed`, `bad_head`) and the alert now (`lag`, `broken`, `unsigned`); `hardening` the warnings a server recorded at its last unlock (6.11) |
-| **[C]** `hosts.state {id}` | `hostsState {id, hosts[{host, received, connected, hostKeys?{state, reason?, version?, writer?, fetchedAt?}, stores[{name, state, source, fetchedAt?, notPushed, rewritten?{head}, keyChanged?, reason?, rollback?{known, found}}]}]}` | the state the hosts this device approves for last sent over the approval link (`hostState`, 9.7): a server's key file (6.11: `offline` served from the copy held, read at `fetchedAt`; `refused` or `unavailable` with its `reason`) and every store's state as its `status` reports it; `received` when it came, `connected` whether the link is open now (else the state is as of `received`); a host that sent nothing yet is not listed. The app shows it on the Pairing screen's device line |
+| **[C]** `hosts.state {id}` | `hostsState {id, hosts[{host, received, connected, hostKeys?{state, reason?, version?, writer?, fetchedAt?}, control?, stores[{name, state, source, fetchedAt?, notPushed, rewritten?{head}, keyChanged?, reason?, rollback?{known, found}}]}]}` | the state the hosts this device approves for last sent over the approval link (`hostState`, 9.7): a server's key file (6.11: `offline` served from the copy held, read at `fetchedAt`; `refused` or `unavailable` with its `reason`) and every store's state as its `status` reports it; `received` when it came, `connected` whether the link is open now (else the state is as of `received`); a host that sent nothing yet is not listed. The app shows it on the Pairing screen's device line |
 | **[C]** `audit.host.query {id, host, from, to, subject?, ref?, outcome?}` | `auditRecords {id, host, records[{seq, time, ...}]}` | a host's records this device holds (7.7), from `from` to `to`, of a client whose identity names `subject`, of the reference `ref`, with an outcome starting with `outcome`; each with its `seq` in the host's chain |
 | **[C]** `audit.verify {id, host}` | `auditVerified {id, host, ok, baseSeq, seq, signedSeq, signedTime?, brokenSeq?, brokenReason?}` | "Verify the audit of `<host>`": the held chain walked again from `baseSeq` with the heads held; `ok` when it is whole up to the state's `seq` |
 | `approvals.list {id}` | `approvalList {id, approvals[]}` | the requests waiting on this host (`tsm approvals`), each as its `approval_needed` event reads without `op`: `approvalId`, `host`, `identity`, `refs`, `resolved`, `approvalCode?`, … (6.5, 7.2), and on a server the `route?` its request took (`link`, `relay`, `control`, `no_route`, 6.14) |
@@ -2063,9 +2063,13 @@ A server (a service in server mode, 6.11) needs no access to the primary
 vault's repository. Its files go to a **control location** of its own, laid
 out as its owner chooses, and it may run with a token that only reads.
 
-This section is specified ahead of the service: a service that does not
-implement it keeps every server on L0 and writable, and its `status` names
-no `control`.
+The service implements the control location, the layouts, the move off
+L0, `status.control` and `unavailable` reason `control`. Read-only servers,
+the routes `relay` and `no_route`, the server's own token (`server.token`,
+`host.token.set`) and `server.auditAcks` are specified ahead of it: until
+it implements them a server writes its waiting requests and audit into its
+control location, takes the tokens its pairing gave, and its `status`
+names the routes `link` and `control` only.
 
 **The control location** is a folder, `github:<owner>/<repository>[/<path>]`
 or `file:<folder>`, that holds a server's control files:
@@ -2076,7 +2080,9 @@ or `file:<folder>`, that holds a server's control files:
 
 It is named in the server's device record (`control`, with `layout`) and in
 its `bootstrap.yaml`: `host_keys:` takes the locator of the key file in any
-control location. The key file binds its own path as before (6.10), so a
+control location. A control location is never in the primary vault's
+repository (nor, for `file:`, its folder): `host.serverMode` and
+`host.control.move` refuse it with `malformed`, reason `control`. The key file binds its own path as before (6.10), so a
 file copied to another place or another host's name does not open. Several
 servers may share one control location: each server's files stay sealed to
 its own slot key and its approvers' slot keys, so a server reads no other
@@ -2102,8 +2108,19 @@ more with only `moved {locator}` (and the version raised), which a server
 that reads it takes as a pointer: it checks the new file opens with its slot
 key under the approvers it recorded, writes `bootstrap.yaml` with the new
 `host_keys:` and reads from there; once the server reported the new place
-(`status.control`, over the approval link) the approver deletes the old
-files. The primary's history keeps them until its next compaction.
+(`hostState.control` over the approval link, 9.7) the approver deletes the
+old files: the pointer and the waiting requests, and the audit batches
+there once it took them. Until then its device record names the old key
+file (`controlMovedFrom`) and its audit intake reads both places. The key
+file at the new place is written one version above the pointer, so a server
+that took the pointer takes it. The primary's history keeps the old files
+until its next compaction.
+
+**The approvers' tokens.** An approver reaches a control repository with
+its own token, kept as a vault repository's is: in its keychain, else in
+the primary vault, for a repository that holds no vault in
+`.tom-secrets/control-repositories` (`token.set` with `control: true`, so
+every approver writes the key files there).
 
 **The key file's server section.** The key file (6.10) gains the member
 `server` (a JSON text), written by its approvers:
@@ -2216,10 +2233,12 @@ An approver checks a server's token before it writes it (`host.token.set`,
   `token_writes` (taken anyway) and `token_reaches_primary` (a token given
   before these checks).
 
-`tsm doctor`, on an approver and on a server, flags a server on L0, a
-server token that reaches the primary's repository, a read-only server
-whose token writes, and a control location shared with a writable server
-(whose token can then delete the other servers' files).
+`tsm doctor`, on an approver and on a server, flags a server on L0
+(`control_beside_primary`), a server token that reaches the primary's
+repository (`token_reaches_primary`), a read-only server whose token writes
+(`token_writes`), and a control location shared with a writable server
+(`control_shared_with_writable`, whose token can then delete the other
+servers' files). It exits 1 with findings, 0 without; `--json` lists them.
 
 ## 7. Approvals and grants
 
@@ -3018,7 +3037,7 @@ the link. The messages are the JSON messages of section 2.2, each with `op`:
 | approver | `settings.set {id, device}` | `ok {id, nextUnlock[]}` or `error` | **[C]** writes the host's device settings as 6.3 does (no password: the approver's link key is the proof); refused with the reason 6.3 gives (e.g. `not_found`, reason `store`); the host audits the change (outcome `settings`, the changed keys in `refs`, the approver) |
 | host | `held {grant}` | — | a server in server mode (6.11): a grant it signed itself for a lasting answer given on it, which the approver writes into its key file unless revoked or there already; sent again at every connection and last-use flush until the key file brings it |
 | host | `renew {grantIds[]}` | — | a server in server mode: grants it used that end within 30 days; the approver signs each again for a year in its key file (never a revoked or ended one) |
-| host | `hostState {host, hostKeys?, stores[]}` | — | **[C]** its key file's state (server mode, as `status.hostKeys` without `locator`) and its stores' states (as `status.stores`), when the session opens and whenever they change; the approver keeps the last one per host and reports it with `hosts.state`, so the approver's app shows a headless server offline with the cached copy's age. A host sends it locked too, with no stores |
+| host | `hostState {host, hostKeys?, control?, stores[]}` | — | **[C]** its key file's state (server mode, as `status.hostKeys` without `locator`), where it reads its control files (server mode, as `status.control`, 6.14: an approver deletes a move's old files once it names the new place) and its stores' states (as `status.stores`), when the session opens and whenever they change; the approver keeps the last one per host and reports it with `hosts.state`, so the approver's app shows a headless server offline with the cached copy's age. A host sends it locked too, with no stores |
 | host | `devicechange_needed {approvalId, host, change}` | — | **[C]** a device change this host prepared (9.4) waits for this approver's answer; sent only to approvers other than the device it changes |
 | approver | `devicechange.answer {id, approvalId, decision, change?}` | `ok` or `error` | **[C]** the answer: `never` refuses it; `approve` carries `change` signed by this approver (`by` `device`), which the host checks against the change it prepared and the approver key it recorded at pairing, then carries out |
 | host | `devicechange_closed {approvalId, host, outcome}` | — | **[C]** the change was approved, refused or cancelled |

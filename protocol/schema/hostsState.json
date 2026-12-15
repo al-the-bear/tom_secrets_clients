@@ -63,6 +63,9 @@
               }
             }
           },
+          "control": {
+            "$ref": "common.json#/$defs/controlState"
+          },
           "stores": {
             "type": "array",
             "items": {

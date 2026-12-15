@@ -105,6 +105,17 @@
         "slotKey": {
           "$ref": "common.json#/$defs/base64",
           "description": "[C] The new device's slot public key (section 6.6)."
+        },
+        "serverMode": {
+          "description": "[C] It pairs as a server in server mode (section 9.8).",
+          "type": "boolean"
+        },
+        "control": {
+          "description": "[C] A server: its control location (section 6.14).",
+          "type": "string"
+        },
+        "layout": {
+          "$ref": "common.json#/$defs/layout"
         }
       }
     },

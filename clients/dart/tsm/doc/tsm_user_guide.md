@@ -2031,17 +2031,23 @@ link.
 
 Moves a server paired before server mode into it: it unlocks the primary
 like a desktop, and afterwards holds only its own vaults' keys, in its key
-file `hosts/<host>.tsmx` next to the primary (a server paired with
+file `hosts/<host>.tsmx` in its control location (a server paired with
 [`tsm pair --server`](#tsm-pair) runs in server mode from the start).
+`move-control` moves a server's control files (key file, waiting requests,
+audit) off the primary's repository to a control location of its own.
 
 ```text
-tsm server make <host> --vault <name> [--vault <name> ...]
+tsm server make <host> --vault <name> [--vault <name> ...] [--control <locator> --layout <layout>]
 tsm server switch [--service <path>]
+tsm server move-control <host> --to <locator> [--layout <layout>]
 ```
 
 | Option | Meaning |
 | --- | --- |
 | `--vault` | With `make`: a vault of the primary's list the server serves; once a vault. |
+| `--control` | With `make`: the control location, `github:<owner>/<repo>[/<folder>]` or `file:<folder>`; without it the key file goes beside the primary (L0), which `tsm doctor` flags. |
+| `--to` | With `move-control`: the new control location. |
+| `--layout` | With `make` and `move-control`: `per_server` (L1, the default), `per_type` (L2), `separate_control` (L3) or `all_servers` (L4); the server guide says which to choose. |
 | `--service` | With `switch`: the service executable started again (default: as [`tsm start`](#tsm-start) finds it). |
 
 `make` runs on a desktop that approves for the server (the same as the
@@ -2075,14 +2081,63 @@ server moved (the app's Pairing screen offers it on the server's line).
 On Linux install the service for the system first (`sudo tsm install
 --system`).
 
+`move-control` runs on a desktop that approves for the server (the app's
+Pairing › the server › "Control location…"). It writes the key file at the
+new place, then leaves the old one as a pointer to it. The server follows
+the pointer at its next fetch: it checks the new file, names it in its
+`bootstrap.yaml` and serves on without a stop. Once it reported the new
+place over the approval link, the old files are deleted. The primary's
+repository still holds them in its history: cut it with
+[`tsm compact`](#tsm-compact). A control location is never in the
+primary's repository. The token the approvers use for a new control
+repository is kept in the primary (the app's control-location dialog, or
+the app's Keys › renew token).
+
+```text
+$ tsm server move-control bigbeast --to github:example-org/tsm-bigbeast
+Master password:
+bigbeast's key file is written at github:example-org/tsm-bigbeast (version 12); the old one points there.
+bigbeast follows at its next fetch; the old files are deleted once it reported the new place.
+Compact the primary's repository afterwards to drop them from its history: tsm compact <owner/name>.
+```
+
 Errors: `not_found` (exit 6, reason `device` or `vault`) for no such
-paired device or a vault the primary does not list; `conflict` (exit 11)
-for a server in server mode already; `denied` (exit 5) with reason
-`not_approver` (this desktop does not approve for it), `bad_password`, or
-reason `server_mode` on `switch` when no desktop made it a server yet
-(`not_server`), its key file does not open (`host_keys`) or the identity
-key is a plain file (`identity_store`); `unavailable` (exit 11) with
-reason `no_slot_key` for a device without its device key.
+paired device or a vault the primary does not list, reason `not_server`
+or `host_keys` for `move-control` of a device that is no server or has no
+key file; `conflict` (exit 11) for a server in server mode already;
+`malformed` (exit 8, reason `control` or `layout`) for a control location
+that is not a `github:` or `file:` folder, or one in the primary's
+repository; `denied` (exit 5) with reason `not_approver` (this desktop
+does not approve for it), `bad_password`, or reason `server_mode` on
+`switch` when no desktop made it a server yet (`not_server`), its key file
+does not open (`host_keys`) or the identity key is a plain file
+(`identity_store`); `unavailable` (exit 11) with reason `no_slot_key` for a
+device without its device key, reason `control` when a control location
+cannot be read.
+
+### `tsm doctor`
+
+Says what to fix about this machine's setup. On a desktop that approves
+for servers it reads their device records; on a server, its own status.
+
+```text
+tsm doctor [--json]
+```
+
+| Finding | Meaning |
+| --- | --- |
+| `control_beside_primary` | A server keeps its control files beside the primary vault (L0): its token reaches the primary's repository. Move them with `tsm server move-control`. |
+| `control_shared_with_writable` | Several servers share a control location and one of them may write there: its token can delete the others' files. |
+| `token_reaches_primary`, `token_writes` | A server's own status warns that its token reaches the primary's repository, or that a read-only server's token can write. |
+
+```text
+$ tsm doctor
+control_beside_primary: bigbeast keeps its control files beside the primary vault (L0): its token reaches the primary's repository
+  fix: move them to a control location of its own: tsm server move-control bigbeast --to <locator> --layout per_server (or Pairing in the manager app)
+```
+
+Exit 0 when nothing is found, 1 otherwise; `--json` prints
+`{findings: [{kind, host?, hosts?, message, fix}]}`.
 
 ### `tsm resolve`
 

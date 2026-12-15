@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.59';
+const String tsmVersion = '0.2.60';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -830,9 +830,32 @@ final ToolDefinition tsmTool = ToolDefinition(
       'A server paired before server mode moved into it: server make '
           '<host> --vault NAME ... on a desktop that approves for it writes '
           'its key file; server switch on the server puts it into server '
-          'mode, forgets the primary\'s keys and starts it again (both ask '
-          'for the master password).',
+          'mode, forgets the primary\'s keys and starts it again; server '
+          'move-control <host> --to <locator> moves its control files off '
+          'the primary\'s repository (all ask for the master password).',
       options: const [
+        OptionDefinition.option(
+          name: 'control',
+          description:
+              'With make: the control location its key file, waiting '
+              'requests and audit go to (github:<owner>/<repo>[/<path>] or '
+              'file:<folder>); default beside the primary (L0).',
+          valueName: 'locator',
+        ),
+        OptionDefinition.option(
+          name: 'to',
+          description:
+              'With move-control: the new control location '
+              '(github:<owner>/<repo>[/<path>] or file:<folder>).',
+          valueName: 'locator',
+        ),
+        OptionDefinition.option(
+          name: 'layout',
+          description:
+              'With make and move-control: per_server (L1, the default), '
+              'per_type (L2), separate_control (L3) or all_servers (L4).',
+          valueName: 'layout',
+        ),
         OptionDefinition.multi(
           name: 'vault',
           description:
@@ -849,9 +872,22 @@ final ToolDefinition tsmTool = ToolDefinition(
         ),
       ],
       examples: const [
-        'tsm server make bigbeast --vault fleet',
+        'tsm server make bigbeast --vault fleet --control '
+            'github:al-the-bear/tsm-bigbeast',
         'tsm server switch',
+        'tsm server move-control bigbeast --to '
+            'github:al-the-bear/tsm-bigbeast --layout per_server',
       ],
+    ),
+    _command(
+      'doctor',
+      'Check this machine\'s setup and say what to fix: on a desktop, the '
+          'servers it approves for (a server whose control files are still '
+          'beside the primary vault, a control location shared with a '
+          'server that may write there); on a server, the warnings of its '
+          'own status. Exit 0 when nothing is found, 1 otherwise.',
+      options: const [_json],
+      examples: const ['tsm doctor', 'tsm doctor --json'],
     ),
     _command(
       'resolve',
@@ -931,6 +967,7 @@ const Map<String, _Command> _commands = {
   'settings': tsmSettings,
   'remote': tsmRemote,
   'server': tsmServer,
+  'doctor': tsmDoctor,
   'resolve': tsmResolve,
   'compact': tsmCompact,
   'login': tsmLogin,

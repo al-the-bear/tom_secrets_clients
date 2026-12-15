@@ -93,6 +93,10 @@
         },
         "token": {
           "$ref": "common.json#/$defs/tokenReach"
+        },
+        "movedFrom": {
+          "description": "A move not finished: the old key file, deleted once the server reported the new place.",
+          "type": "string"
         }
       }
     },

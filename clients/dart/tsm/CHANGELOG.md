@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.60
+
+- `tsm server make … --control <locator> --layout <layout>` puts a new
+  server's control files in a control location of their own (protocol.md
+  6.14); `tsm server move-control <host> --to <locator> [--layout]` moves
+  a server's control files off the primary's repository
+  (`host.control.move`).
+- `tsm doctor` says what to fix: a server on L0, a control location shared
+  with a writable server, and a server's own status warnings; exit 1 with
+  findings, `--json`.
+
 ## 0.2.59
 
 - `tsm --version` on Windows prints the binary's path with its

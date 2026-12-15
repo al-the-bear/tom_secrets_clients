@@ -1101,6 +1101,7 @@ TomSecretsIntegrations({
 | `sshBlock({hosts})` | `List<String>` | The ssh block for the host patterns (`Host *` by default) |
 | `awsBlock(profiles)` | `List<String>` | **[C]** The AWS block: per profile its section (`[default]` for the default one) and `credential_process = <tsm> aws-credentials <ref>`, each word quoted as botocore splits it (shlex; the Windows rules on Windows) |
 | `helperLinkOf(name)` | `String?` | **[C]** The helper `name` (`git-credential-tsm`, `docker-credential-tsm`) beside `tsm` |
+| `packagedHelperOf(name)` | `String?` | The helper `name` a package put on `PATH` (the Debian package's `/usr/bin`) leading to this `tsm`, taken as it is instead of linked beside it; null on Windows and when there is none |
 | `status(integration)` | `Future<TomSecretsIntegrationState>` | The state of an integration |
 | `install(integration, {hosts, awsProfiles, dockerRegistries, dockerEveryRegistry})` | `Future<TomSecretsIntegrationState>` | Writes its block (and for git and Docker the helper link): **[C]** the AWS profiles added to those the block has, the Docker registries to `credHelpers` and with `dockerEveryRegistry` `credsStore`; `StateError` when the endpoint or `tsm` is not known, when AWS has no profile or one is defined outside the block, when Docker has nothing to name or its file is no JSON object |
 | `uninstall(integration, {awsProfile, dockerRegistry})` | `Future<TomSecretsIntegrationState>` | Removes its block (and for git and Docker the helper link); **[C]** with `awsProfile` or `dockerRegistry` only that one (the link stays while something is left) |
@@ -1301,6 +1302,15 @@ The alerts of this approver's hosts through the admin endpoint.
 
 ---
 
+### Control-location findings
+
+`lib/src/admin/control_doctor.dart`: what `tsm doctor` flags about the servers' control locations (protocol.md 6.14).
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `tomSecretsControlFindings({devices, status})` | `List<TomSecretsControlFinding>` | From an approver's device records (`pair.list`): a server on L0, a control location shared by several servers while one may write there; from a server's own `status`: its `control.warnings`. |
+| `TomSecretsControlFinding` | final class | `kind` (`control_beside_primary`, `control_shared_with_writable`, `token_reaches_primary`, `token_writes`), `host` (null: this machine), `hosts` (the servers sharing a location), `message`, `fix`, `toJson()`. |
+
 ## Enums
 
 ### TomSecretsGrantKind
@@ -1419,6 +1429,7 @@ Why an endpoint is not trusted (`details.reason` of `service_untrusted`).
 
 | Function | Signature | Description |
 | --- | --- | --- |
+| `tomSecretsOsKeychainService` | `String tomSecretsOsKeychainService({required String dataDirectory, Map<String, String>? environment, String? operatingSystem})` | The service name the OS keychain keeps the items of `dataDirectory` under: `tom-secrets-manager` for the user's own data directory, else `tom-secrets-manager.<16 hex>` from the directory's real path, so a test's or a smoke run's installation never touches the user's items |
 | `tomSecretsChromiumExtensionIdsFor({required bool development})` | `List<String>` | The Chromium ids admitted: the store ids, and the development id only with [development] |
 | `tomSecretsChromiumExtensionOriginsFor({required bool development})` | `List<String>` | Their origins (`allowed_origins`) |
 | `tomSecretsSettingKey(String key)` | `TomSecretsSettingKey?` | The setting of the dotted key, or null |

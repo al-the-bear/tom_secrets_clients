@@ -203,6 +203,17 @@
               }
             }
           },
+          "control": {
+            "description": "[C] A server: its control location (section 6.14); absent beside the primary.",
+            "type": "string"
+          },
+          "layout": {
+            "$ref": "common.json#/$defs/layout"
+          },
+          "controlMovedFrom": {
+            "description": "[C] A server whose control files moved: the old key file, until the server reported the new place.",
+            "type": "string"
+          },
           "profile": {
             "description": "[C] Its security profile as verified (section 6.12): production when unsigned or unknown.",
             "enum": [

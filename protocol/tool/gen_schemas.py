@@ -477,6 +477,7 @@ HOST_STATE = {'type': 'object', 'required': ['host', 'received', 'connected', 's
                                            'open now (else the state is as of received).',
                                            **BOOL},
                              'hostKeys': HOST_KEYS_STATE,
+                             'control': ref('controlState'),
                              'stores': {'type': 'array', 'items': STORE_STATUS}}}
 EXPIRING_KEY = {'type': 'object', 'required': ['kind', 'key', 'expiresAt', 'daysLeft'],
                 'properties': {'kind': {'enum': ['github_token', 'vault_keys',
@@ -836,7 +837,12 @@ message('pair.record', 'admin', 'a2s', 'A',
                                'keyIds': {'type': 'array', 'items': STR},
                                'serviceKey': ref('base64'),
                                'slotKey': dict(ref('base64'), description='[C] The new '
-                                               'device\'s slot public key (section 6.6).')}},
+                                               'device\'s slot public key (section 6.6).'),
+                               'serverMode': {'description': '[C] It pairs as a server in '
+                                              'server mode (section 9.8).', **BOOL},
+                               'control': {'description': '[C] A server: its control '
+                                           'location (section 6.14).', **STR},
+                               'layout': ref('layout')}},
         link={'description': '[C] The relay link both sides of the pairing agreed on '
               '(section 9.8): kept with the host and the approver, a channel per direction.',
               'type': 'object', 'required': ['relay', 'linkId'], 'additionalProperties': False,
@@ -946,7 +952,10 @@ message('hostKeys', 'admin', 's2a', 'C', 'The answer to host.keys.get.',
                 'type': 'object', 'required': ['control', 'layout', 'readOnly', 'relays'],
                 'properties': {'control': STR, 'layout': ref('layout'), 'readOnly': BOOL,
                                'relays': {'type': 'array', 'items': STR},
-                               'token': ref('tokenReach')}},
+                               'token': ref('tokenReach'),
+                               'movedFrom': {'description': 'A move not finished: the old '
+                                             'key file, deleted once the server reported '
+                                             'the new place.', **STR}}},
         available={'description': 'The vaults the primary lists that it could serve.',
                    'type': 'array', 'items': NAMED_VAULT})
 message('host.keys.set', 'admin', 'a2s', 'C',
@@ -964,7 +973,8 @@ message('host.control.move', 'admin', 'a2s', 'C',
         'Move a server\'s control files to a control location of its own (section 6.14).',
         ['id', 'host', 'control', 'layout'], id=ref('id'), host=STR,
         control={'description': 'A github: or file: folder, never the primary\'s.', **STR},
-        layout=ref('layout'))
+        layout=ref('layout'),
+        password={'description': 'The master password (tsm).', **SEALED})
 message('host.token.set', 'admin', 'a2s', 'C',
         'Check a server\'s own GitHub token and write it into its key file (section 6.14).',
         ['id', 'host', 'token'], id=ref('id'), host=STR,
@@ -1042,6 +1052,12 @@ message('pairedDevices', 'admin', 's2a', 'A', 'The answer to pair.list.',
                                             'file gives it (section 6.6).',
                                             'type': 'array', 'items': STR},
                            'securityProfile': SIGNED_PROFILE,
+                           'control': {'description': '[C] A server: its control location '
+                                       '(section 6.14); absent beside the primary.', **STR},
+                           'layout': ref('layout'),
+                           'controlMovedFrom': {'description': '[C] A server whose control '
+                                                'files moved: the old key file, until the '
+                                                'server reported the new place.', **STR},
                            'profile': dict(SECURITY_PROFILE, description='[C] Its security '
                                            'profile as verified (section 6.12): '
                                            'production when unsigned or unknown.')}}})
@@ -1192,7 +1208,9 @@ message('history.resolve', 'admin', 'a2s', 'A',
 message('token.set', 'admin', 'a2s', 'A',
         'Renew the GitHub token of a vault repository (the manager app only).',
         ['id', 'repository', 'token'], id=ref('id'),
-        repository={'type': 'string', 'pattern': '^[^/\\s]+/[^/\\s]+$'}, token=STR)
+        repository={'type': 'string', 'pattern': '^[^/\\s]+/[^/\\s]+$'}, token=STR,
+        control={'description': '[C] A control repository that holds no vault (section '
+                 '6.14): the token is kept in the primary for every approver.', **BOOL})
 message('derive.test', 'admin', 'a2s', 'B',
         'Test a derivation source: make a credential now, answer its kind and expiry (the '
         'manager app only).',
@@ -1448,6 +1466,9 @@ message('hostState', 'link', 'h2a', 'C',
         'reports them (sections 6.3, 6.11): when an approver connects and whenever they '
         'change.',
         ['host', 'stores'], host=STR, hostKeys=HOST_KEYS_STATE,
+        control=dict(ref('controlState'), description='Server mode: where it reads its '
+                     'control files (section 6.14); an approver deletes a move\'s old files '
+                     'once it names the new place.'),
         stores={'type': 'array', 'items': STORE_STATUS})
 message('auditHave', 'link', 'a2h', 'C',
         'The last audit entry of the host the approver holds (section 7.7): an '

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.58
+
+- `tomSecretsControlFindings` / `TomSecretsControlFinding`: what `tsm
+  doctor` and the manager app flag about the servers' control locations
+  (protocol.md 6.14): a server on L0, a control location shared with a
+  writable server, and a server's own `status.control` warnings.
+
 ## 0.2.57
 
 - Every device setting (`tomSecretsSettingKeys`) has a `label` for a

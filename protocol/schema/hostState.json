@@ -41,6 +41,10 @@
         }
       }
     },
+    "control": {
+      "$ref": "common.json#/$defs/controlState",
+      "description": "Server mode: where it reads its control files (section 6.14); an approver deletes a move's old files once it names the new place."
+    },
     "stores": {
       "type": "array",
       "items": {
