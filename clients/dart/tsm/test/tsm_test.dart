@@ -336,6 +336,23 @@ void main() {
     ], keychain: keychain);
     expect(r.code, 6, reason: 'no instance token kept for it: $r');
 
+    // Its own token (protocol.md 6.14): the guide, then the token from a
+    // variable (an empty one refused before anything is sent).
+    r = await demo.tsm(['server', 'token', 'srv'], keychain: keychain);
+    expect(r.code, 0, reason: '$r');
+    expect(r.text, contains('srv needs a fine-grained GitHub token'));
+    expect(r.text, contains('Token name: tsm-srv'));
+    expect(r.text, contains('settings/personal-access-tokens/new'));
+    expect(r.text, contains('Contents: Read-only'));
+    r = await demo.tsm([
+      'server',
+      'token',
+      'srv',
+      '--token-env',
+      'TSM_DEMO_NO_SUCH_VARIABLE',
+    ], keychain: keychain);
+    expect(r.code, 2, reason: '$r');
+
     // This machine is no server: the switch is refused, nothing changed.
     r = await demo.tsm(['server', 'switch'], keychain: keychain);
     expect(r.code, 5, reason: '$r');

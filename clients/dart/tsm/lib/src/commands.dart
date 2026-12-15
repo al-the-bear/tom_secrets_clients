@@ -1424,6 +1424,26 @@ Future<int> tsmStatus(TsmContext c, TsmArgs a) async {
     if (report['hostKeys'] case final Map keys) {
       c.io.outln(tsmHostKeysLine(keys));
     }
+    // Where its control files are, its routes and its own token's reach,
+    // never the token (protocol.md 6.14).
+    if (report['control'] case final Map control) {
+      c.io.outln(
+        'control  ${control['location']}'
+        '${control['layout'] == null ? '' : ' (${control['layout']})'}'
+        '${control['readOnly'] == true ? ', read-only' : ''}'
+        ', routes ${(control['routes'] as List? ?? const []).join(', ')}',
+      );
+      if (control['token'] case final Map token) {
+        c.io.outln(
+          'token    ${(token['repositories'] as List? ?? const []).join(', ')}'
+          '${token['readOnly'] == true ? ', read-only' : ', can write'}'
+          '${token['expires'] == null ? '' : ', until ${'${token['expires']}'.substring(0, 10)}'}',
+        );
+      }
+      for (final w in (control['warnings'] as List? ?? const [])) {
+        c.io.outln('warning  $w (tsm doctor says what to do)');
+      }
+    }
     // The security profile (protocol.md 6.12), and the local settings it
     // ignores because they would loosen it.
     if (report['securityProfile'] case final Map p) {
@@ -2375,11 +2395,111 @@ Future<int> tsmServer(TsmContext c, TsmArgs a) async {
         c.io.outln('$host takes it at its next fetch.');
         return TsmExit.ok;
       });
+    case 'token':
+      return _serverToken(
+        c,
+        a,
+        a.positionalAt(1, 'the server (its device name)'),
+      );
     default:
       throw TsmFailure.usage(
-        'server takes make, switch, move-control or read-only, not "$action"',
+        'server takes make, switch, move-control, read-only or token, not '
+        '"$action"',
       );
   }
+}
+
+/// `tsm server token <host> [--token-env VAR] [--allow-write]` (protocol.md
+/// 6.14): without `--token-env`, what the server machine's own token must
+/// be and GitHub's page that creates it; with it, the token read from that
+/// variable (never an argument), checked by the service (`host.token.set`)
+/// and written into the server's key file. Renewing is the same.
+Future<int> _serverToken(TsmContext c, TsmArgs a, String host) async {
+  final tokenEnv = a.option('token-env')?.trim();
+  return _withAdmin(c, (admin) async {
+    final report = await admin.request('host.keys.get', {'host': host});
+    final server = (report['server'] as Map?) ?? const {};
+    final repositories = <String>{
+      for (final v in (report['vaults'] as List? ?? const []).cast<Map>())
+        if (RegExp(r'^github:([^/@]+/[^/@]+)').firstMatch('${v['locator']}')
+            case final m?)
+          m[1]!,
+      if (RegExp(r'^github:([^/@]+/[^/@]+)').firstMatch('${server['control']}')
+          case final m?)
+        m[1]!,
+    }.toList()..sort();
+    final guide = TomSecretsServerTokenGuide(
+      host: host,
+      repositories: repositories,
+      readOnly: server['readOnly'] != false,
+    );
+    if (tokenEnv == null) {
+      c.io.outln('$host needs a fine-grained GitHub token of its own:');
+      for (final (i, step) in guide.steps.indexed) {
+        c.io.outln('  ${i + 1}. $step');
+      }
+      c.io.outln(
+        'Then: tsm server token $host --token-env <VAR>, the token in that '
+        'environment variable.',
+      );
+      return TsmExit.ok;
+    }
+    final token = c.io.environment[tokenEnv]?.trim();
+    if (token == null || token.isEmpty) {
+      throw TsmFailure.usage(
+        'the environment variable $tokenEnv holds no token',
+      );
+    }
+    final fields = {
+      'host': host,
+      if (a.flag('allow-write')) 'allowWrite': true,
+    };
+    try {
+      final answer = await admin.requestSealed(
+        'host.token.set',
+        fields: fields,
+        sealed: {
+          'token': utf8.encode(token),
+          if (!admin.claimed) 'password': utf8.encode(await c.password()),
+        },
+      );
+      final reached = (answer['repositories'] as List? ?? const []).join(', ');
+      c.io.outln(
+        '${guide.name} is $host\'s token now (key file version '
+        '${answer['version']}): it reaches $reached, '
+        '${answer['readOnly'] == true ? 'read-only' : 'and can write'}'
+        '${answer['expires'] == null ? '' : ', until ${'${answer['expires']}'.substring(0, 10)}'}.',
+      );
+      if (answer['beyond'] case final List beyond when beyond.isNotEmpty) {
+        c.io.outln(
+          'Warning: GitHub lists it for more repositories than it needs: '
+          '${beyond.join(', ')}. Narrow it to those above.',
+        );
+      }
+      return TsmExit.ok;
+    } on TomSecretsAdminException catch (e) {
+      if (e.kind != 'malformed' || e.details['reason'] != 'token') rethrow;
+      final named = (e.details['repositories'] as List? ?? const []).join(', ');
+      c.io.err.writeln(switch (e.details['problem']) {
+        'token_missing_repository' =>
+          'tsm: the token does not reach $named: grant it these repositories '
+              '(token_missing_repository)',
+        'token_reaches_primary' =>
+          'tsm: the token reaches the primary vault\'s repository $named: a '
+              'server\'s token never may; choose "Only select repositories" '
+              'without it (token_reaches_primary)',
+        'token_writes' =>
+          'tsm: this token can write, and $host is read-only: give it '
+              'Contents: Read-only, or take it anyway with --allow-write '
+              '(token_writes)',
+        'token_cannot_write' =>
+          'tsm: $host writes its control files, and the token cannot '
+              'write: give it Contents: Read and write (token_cannot_write)',
+        _ => 'tsm: ${e.message}',
+      });
+      return TsmExit.of('malformed');
+    }
+  });
 }
 
 /// The layout `--layout` names (protocol.md 6.14), else [fallback].

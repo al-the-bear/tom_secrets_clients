@@ -2041,6 +2041,7 @@ tsm server make <host> --vault <name> [--vault <name> ...] [--control <locator> 
 tsm server switch [--service <path>]
 tsm server move-control <host> --to <locator> [--layout <layout>]
 tsm server read-only <host> on|off [--relay tsm:<url> ...]
+tsm server token <host> [--token-env VAR] [--allow-write]
 ```
 
 | Option | Meaning |
@@ -2048,6 +2049,8 @@ tsm server read-only <host> on|off [--relay tsm:<url> ...]
 | `--vault` | With `make`: a vault of the primary's list the server serves; once a vault. |
 | `--control` | With `make`: the control location, `github:<owner>/<repo>[/<folder>]` or `file:<folder>`; without it the key file goes beside the primary (L0), which `tsm doctor` flags. |
 | `--to` | With `move-control`: the new control location. |
+| `--token-env` | With `token`: the environment variable holding the server's new token (never an argument); without it, the guide to creating it. |
+| `--allow-write` | With `token`: take a token that can write for a read-only server (a warning in its `tsm status` and `tsm doctor`). |
 | `--relay` | With `read-only`: a relay server (`tsm:<url>`) the server puts its waiting requests and audit into; repeatable; this device must keep its instance token (the app's Sharing › Relays); none given: the relays stay as they are. |
 | `--layout` | With `make` and `move-control`: `per_server` (L1, the default), `per_type` (L2), `separate_control` (L3) or `all_servers` (L4); the server guide says which to choose. |
 | `--service` | With `switch`: the service executable started again (default: as [`tsm start`](#tsm-start) finds it). |
@@ -2133,6 +2136,39 @@ Master password:
 bigbeast is read-only (key file version 14): it writes to no repository; its waiting requests and audit go over the approval link or the relays
 bigbeast takes it at its next fetch.
 ```
+
+`token` gives a server machine its own fine-grained GitHub token, on a
+desktop that approves for it (the app's Pairing › the server › "Renew its
+token…"). Without `--token-env` it prints what to create: the token's name
+`tsm-<host>`, the repositories it must reach (its vaults' and its control
+location's, never the primary vault's: "Only select repositories"), the
+permissions (Contents: Read-only for a read-only server, Read and write for
+a writable one; Metadata: Read-only) and GitHub's page prefilled with them.
+With `--token-env` the service checks the token and keeps it in the
+server's key file, which the server takes at its next fetch; renewing is
+the same command with the new token. It asks for the master password.
+
+```text
+$ tsm server token bigbeast
+bigbeast needs a fine-grained GitHub token of its own:
+  1. Open https://github.com/settings/personal-access-tokens/new?name=tsm-bigbeast&...
+  2. Token name: tsm-bigbeast; expiration: 366 days.
+  3. Resource owner: example-org.
+  4. Repository access: "Only select repositories", exactly: example-org/tsm-bigbeast. Never the primary vault's repository.
+  5. Repository permissions: Contents: Read-only; Metadata: Read-only (GitHub adds it). Nothing else.
+  6. Generate the token and copy it; it is checked before it is kept.
+$ TSM_SERVER_TOKEN=... tsm server token bigbeast --token-env TSM_SERVER_TOKEN
+Master password:
+tsm-bigbeast is bigbeast's token now (key file version 15): it reaches example-org/tsm-bigbeast, read-only, until 2027-12-16.
+```
+
+A token is refused (exit 8) when it misses a repository
+(`token_missing_repository`, naming them), reaches the primary's
+(`token_reaches_primary`), can write for a read-only server
+(`token_writes`: give it Contents: Read-only, or `--allow-write`) or cannot
+write for a writable one (`token_cannot_write`); a server whose control
+files are still beside the primary gets none (move them first). GitHub
+listing it for more repositories than needed is a warning.
 
 ### `tsm doctor`
 

@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.61';
+const String tsmVersion = '0.2.62';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -834,8 +834,9 @@ final ToolDefinition tsmTool = ToolDefinition(
           'move-control <host> --to <locator> moves its control files off '
           'the primary\'s repository; server read-only <host> on|off '
           '[--relay tsm:<url> ...] makes it write to no repository and send '
-          'its waiting requests and audit through the relays named (all ask '
-          'for the master password).',
+          'its waiting requests and audit through the relays named; server '
+          'token <host> [--token-env VAR] guides to and checks its own '
+          'GitHub token (all ask for the master password).',
       options: const [
         OptionDefinition.option(
           name: 'control',
@@ -844,6 +845,20 @@ final ToolDefinition tsmTool = ToolDefinition(
               'requests and audit go to (github:<owner>/<repo>[/<path>] or '
               'file:<folder>); default beside the primary (L0).',
           valueName: 'locator',
+        ),
+        OptionDefinition.option(
+          name: 'token-env',
+          description:
+              'With token: the environment variable that holds the '
+              'server\'s new token (never an argument); without it, the '
+              'guide to creating it.',
+          valueName: 'VAR',
+        ),
+        OptionDefinition.flag(
+          name: 'allow-write',
+          description:
+              'With token: take a token that can write for a read-only '
+              'server (a warning in its status and tsm doctor).',
         ),
         OptionDefinition.multi(
           name: 'relay',
@@ -891,6 +906,8 @@ final ToolDefinition tsmTool = ToolDefinition(
             'github:al-the-bear/tsm-bigbeast --layout per_server',
         'tsm server read-only bigbeast on --relay '
             'tsm:https://tsmrelay.tomspecs.dev',
+        'tsm server token bigbeast',
+        'tsm server token bigbeast --token-env TSM_SERVER_TOKEN',
       ],
     ),
     _command(

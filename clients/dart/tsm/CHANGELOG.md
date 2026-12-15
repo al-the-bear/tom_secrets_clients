@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.62
+
+- `tsm server token <host>` (protocol.md 6.14): what the server machine's
+  own fine-grained token must be (`tsm-<host>`, exactly its layout's
+  repositories, Contents read-only for a read-only server) and GitHub's
+  page prefilled; with `--token-env VAR` the token is checked by the
+  service and kept in the server's key file (`--allow-write` takes one
+  that writes for a read-only server), its problems worded
+  (`token_missing_repository`, `token_reaches_primary`, `token_writes`,
+  `token_cannot_write`).
+- `tsm status` on a server shows its control location, routes, its own
+  token's reach (never the token) and the warnings.
+
 ## 0.2.61
 
 - `tsm server read-only <host> on|off [--relay tsm:<url> ...]` (protocol.md
