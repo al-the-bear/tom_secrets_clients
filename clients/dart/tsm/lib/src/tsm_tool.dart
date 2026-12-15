@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.60';
+const String tsmVersion = '0.2.61';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -832,7 +832,10 @@ final ToolDefinition tsmTool = ToolDefinition(
           'its key file; server switch on the server puts it into server '
           'mode, forgets the primary\'s keys and starts it again; server '
           'move-control <host> --to <locator> moves its control files off '
-          'the primary\'s repository (all ask for the master password).',
+          'the primary\'s repository; server read-only <host> on|off '
+          '[--relay tsm:<url> ...] makes it write to no repository and send '
+          'its waiting requests and audit through the relays named (all ask '
+          'for the master password).',
       options: const [
         OptionDefinition.option(
           name: 'control',
@@ -841,6 +844,15 @@ final ToolDefinition tsmTool = ToolDefinition(
               'requests and audit go to (github:<owner>/<repo>[/<path>] or '
               'file:<folder>); default beside the primary (L0).',
           valueName: 'locator',
+        ),
+        OptionDefinition.multi(
+          name: 'relay',
+          description:
+              'With read-only: a relay server (tsm:<url>) the server puts its '
+              'waiting requests and audit into, for its approvers (repeatable; '
+              'this device must keep its instance token; none given: the '
+              'relays stay as they are).',
+          valueName: 'relay',
         ),
         OptionDefinition.option(
           name: 'to',
@@ -877,6 +889,8 @@ final ToolDefinition tsmTool = ToolDefinition(
         'tsm server switch',
         'tsm server move-control bigbeast --to '
             'github:al-the-bear/tsm-bigbeast --layout per_server',
+        'tsm server read-only bigbeast on --relay '
+            'tsm:https://tsmrelay.tomspecs.dev',
       ],
     ),
     _command(

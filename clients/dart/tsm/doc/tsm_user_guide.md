@@ -2040,6 +2040,7 @@ audit) off the primary's repository to a control location of its own.
 tsm server make <host> --vault <name> [--vault <name> ...] [--control <locator> --layout <layout>]
 tsm server switch [--service <path>]
 tsm server move-control <host> --to <locator> [--layout <layout>]
+tsm server read-only <host> on|off [--relay tsm:<url> ...]
 ```
 
 | Option | Meaning |
@@ -2047,6 +2048,7 @@ tsm server move-control <host> --to <locator> [--layout <layout>]
 | `--vault` | With `make`: a vault of the primary's list the server serves; once a vault. |
 | `--control` | With `make`: the control location, `github:<owner>/<repo>[/<folder>]` or `file:<folder>`; without it the key file goes beside the primary (L0), which `tsm doctor` flags. |
 | `--to` | With `move-control`: the new control location. |
+| `--relay` | With `read-only`: a relay server (`tsm:<url>`) the server puts its waiting requests and audit into; repeatable; this device must keep its instance token (the app's Sharing › Relays); none given: the relays stay as they are. |
 | `--layout` | With `make` and `move-control`: `per_server` (L1, the default), `per_type` (L2), `separate_control` (L3) or `all_servers` (L4); the server guide says which to choose. |
 | `--service` | With `switch`: the service executable started again (default: as [`tsm start`](#tsm-start) finds it). |
 
@@ -2101,7 +2103,8 @@ bigbeast follows at its next fetch; the old files are deleted once it reported t
 Compact the primary's repository afterwards to drop them from its history: tsm compact <owner/name>.
 ```
 
-Errors: `not_found` (exit 6, reason `device` or `vault`) for no such
+Errors: `not_found` (exit 6, reason `device`, `vault` or `relay_token`:
+a relay this device keeps no instance token for) for no such
 paired device or a vault the primary does not list, reason `not_server`
 or `host_keys` for `move-control` of a device that is no server or has no
 key file; `conflict` (exit 11) for a server in server mode already;
@@ -2114,6 +2117,22 @@ does not open (`host_keys`) or the identity key is a plain file
 (`identity_store`); `unavailable` (exit 11) with reason `no_slot_key` for a
 device without its device key, reason `control` when a control location
 cannot be read.
+
+`read-only` runs on a desktop that approves for the server (the app's
+Pairing › the server › "Read-only…"). A read-only server writes to no
+repository: a save on it is refused (`denied`, reason `read_only`), and it
+sends its waiting requests and audit over the approval link, else into its
+approvers' mailboxes on the relays named, else nowhere (route `no_route`:
+the request waits with its approval code). A server paired or made from
+now on is read-only already; `off` makes it write into its control
+location again. The server takes the change at its next fetch.
+
+```text
+$ tsm server read-only bigbeast on --relay tsm:https://tsmrelay.tomspecs.dev
+Master password:
+bigbeast is read-only (key file version 14): it writes to no repository; its waiting requests and audit go over the approval link or the relays
+bigbeast takes it at its next fetch.
+```
 
 ### `tsm doctor`
 

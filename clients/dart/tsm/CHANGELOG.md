@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.61
+
+- `tsm server read-only <host> on|off [--relay tsm:<url> ...]` (protocol.md
+  6.14): a server writes to no repository and sends its waiting requests
+  and audit over the approval link or its approvers' relay mailboxes
+  (`host.keys.set {readOnly, relays}` with the master password).
+
 ## 0.2.60
 
 - `tsm server make … --control <locator> --layout <layout>` puts a new

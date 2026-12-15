@@ -1079,7 +1079,7 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | `approval.redeem {id, token}` | `ok` | `tsm approve <token>`: redeem a one-time approval token (7.5) |
 | `approval.issue {id, host, code, decision, secret, pin?}` | `approvalToken {id, token, written?}` | have this device make the token for a code shown on `host` (7.5, 9.6); for a decision other than `once` its app also writes the signed grant; for a server in server mode the service writes it into the server's key file (6.10), `written` saying whether it found the request published with that code |
 | `host.keys.get {id, host}` | `hostKeys {id, host, exists, version?, writer?, written?, vaults?[{name, locator}], approvers?[], grants?, server?{control, layout, readOnly, relays[], token?{repositories[], readOnly, expires?}}, available[{name, locator}]}`, or `error` `not_found` (reason `not_server`), `denied` (reason `host_keys`) | a server's key file as this approver reads it (6.10), without a secret; `server` its control location, layout, read-only flag, relays and its token's reach (6.14); `available` the vaults of the primary's list it may be given |
-| `host.keys.set {id, host, vaults[], readOnly?, relays?[]}` | `ok {id, version}`, or `error` `not_found` (reason `not_server`, `vault`), `denied` (reason `not_approver`, `host_keys`, `wrong_executable`), `unavailable` (reason `no_slot_key`, `control`: its control location cannot be written with this device's token) | the manager app only: the server serves exactly `vaults` of the primary's list from now on, written into its key file with their keys and the shared configuration (6.10); `readOnly` and `relays` (the relay servers it may put into, their instance tokens taken from this device's keychain) change its key file's `server` section (6.14) |
+| `host.keys.set {id, host, vaults?[], readOnly?, relays?[], password?}` | `ok {id, version}`, or `error` `not_found` (reason `not_server`, `vault`, `relay_token`: this device keeps no instance token for a relay named), `malformed` (reason `host`; `relay`: not a `tsm:` relay server), `denied` (reason `not_approver`, `host_keys`, `wrong_executable`: `vaults` from `tsm`, `password_needed`, `bad_password`), `unavailable` (reason `no_slot_key`, `control`: its control location cannot be written with this device's token) | the server serves exactly `vaults` of the primary's list from now on, written into its key file with their keys and the shared configuration (6.10), the manager app only; `readOnly` and `relays` (the relay servers it may put into, their instance tokens taken from this device's keychain) change its key file's `server` section (6.14), from the app or from `tsm server read-only` with the master password (`password`, sealed). At least one of the three. A key file written for the first time is read-only unless `readOnly: false` |
 | `host.control.move {id, host, control, layout}` | `ok {id, version}`, or `error` `not_found` (reason `not_server`), `denied` (reason `not_approver`, `host_keys`, `wrong_executable`), `malformed` (reason `control`: no `github:` or `file:` folder, or the primary's own folder; reason `layout`), `unavailable` (reason `control`: the new place cannot be written with this device's token) | the manager app, or `tsm server move-control`: write the server's key file at `control` (layout `layout`), its record's `control` and `layout` with it, then the old key file once more with only `moved` (6.14); the old files are deleted once the server reports the new place |
 | `host.token.set {id, host, token, allowWrite?}` | `ok {id, version, repositories[], readOnly, expires?}`, or `error` `not_found` (reason `not_server`), `denied` (reason `not_approver`, `host_keys`, `wrong_executable`, `token_refused`), `malformed` (reason `token` with `details.problem` `token_reaches_primary`, `token_writes`, `token_missing_repository` and `details.repositories`) | the manager app, or `tsm server token`: check a server's own GitHub token (6.14: it reaches the server's vault repositories and control location, not the primary's; for a read-only server it cannot write unless `allowWrite`) and write it sealed into its key file's `server.token`; `token` sealed under the bundle key (6.4) |
 | `host.serverMode {id, host, vaults[], control?, layout?, readOnly?, password?}` | `ok {id, hostKeys, version}`, or `error` `not_found` (reason `device`, `vault`), `conflict` (reason `server_mode`), `denied` (reason `not_approver`, `password_needed`, `bad_password`, `host_keys`), `unavailable` (reason `no_slot_key`) | a paired device that holds the primary becomes a server in server mode (6.11): its record says so and that it held the primary (`heldPrimary`), its grants, revocations and approval records move from `tsm.grants/<host>` into its key file, written with `vaults`; `hostKeys` the key file's locator; `control` and `layout` its control location (6.14; without them L0, beside the primary), `readOnly` (default true) its key file's flag. The manager app, or `tsm` with `password` sealed under the bundle key (6.4) |
@@ -2064,12 +2064,11 @@ vault's repository. Its files go to a **control location** of its own, laid
 out as its owner chooses, and it may run with a token that only reads.
 
 The service implements the control location, the layouts, the move off
-L0, `status.control` and `unavailable` reason `control`. Read-only servers,
-the routes `relay` and `no_route`, the server's own token (`server.token`,
-`host.token.set`) and `server.auditAcks` are specified ahead of it: until
-it implements them a server writes its waiting requests and audit into its
-control location, takes the tokens its pairing gave, and its `status`
-names the routes `link` and `control` only.
+L0, `status.control`, `unavailable` reason `control`, read-only servers
+with the routes `link`, `relay`, `control` and `no_route`, and
+`server.auditAcks`. The server's own token (`server.token`,
+`host.token.set`) is specified ahead of it: until it implements it a
+server takes the tokens its pairing gave.
 
 **The control location** is a folder, `github:<owner>/<repository>[/<path>]`
 or `file:<folder>`, that holds a server's control files:
@@ -2142,7 +2141,12 @@ A file without `server` is read as a writable server on L0 with the vaults'
 own tokens, as before.
 
 **Read-only servers.** A server whose key file says `readOnly` writes
-nothing to any repository:
+nothing to any repository. A key file written for the first time (a
+server paired or made from now on) says so unless its approver writes
+`readOnly: false` (`host.serverMode`, `host.keys.set`); a file written
+before the section is read as writable. An approver changes it with
+`host.keys.set {readOnly, relays}` (the app's Pairing screen, `tsm server
+read-only <host> on|off`). A read-only server:
 
 - a `save` (and every edit that writes a served vault) is refused:
   `denied`, reason `read_only`; the refresh only reads;
@@ -2175,8 +2179,9 @@ audit (7.7) go by the first route that works, in this order:
    - `audit`: `entries` and `heads`, the batch of 7.7.
 
    An item is named `<date>-<random>.age` and kept 30 days; a waiting
-   package at most one per request, an audit batch at most one per five
-   minutes. The approver reads its mailboxes at each sync, while the
+   package at most one per request (the whole list, signed, when a new one
+   waits), an audit batch at most one per five minutes (the entries after
+   the last one acknowledged or sent, at most 1,000). The approver reads its mailboxes at each sync, while the
    approval watch is on and while it knows a waiting request, takes what it
    holds (a waiting list into `approvals.watch`, an audit batch into its
    audit intake) and deletes the item.
@@ -2189,9 +2194,11 @@ audit (7.7) go by the first route that works, in this order:
    it over the link or the mailbox.
 
 An approver acknowledges the audit over the link (`auditHave`, 7.7), by
-deleting a mailbox item or a batch file, and for a read-only server in the
-key file (`server.auditAcks`), which the server reads and counts as
-acknowledged.
+deleting a batch file, and for a read-only server in the key file
+(`server.auditAcks`: once it took a batch from its mailbox it writes how
+far it holds the chain), which the server reads and counts as
+acknowledged. A request with no route is written into the server's audit
+(`outcome` `no_route`, the approval id as its reference).
 
 **Tokens.**
 

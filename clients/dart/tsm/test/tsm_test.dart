@@ -297,6 +297,45 @@ void main() {
     expect(r.code, 0, reason: '$r');
     expect(r.text, contains('"findings": []'));
 
+    // Read-only (protocol.md 6.14): its key file says so, without a relay.
+    r = await demo.tsm([
+      'server',
+      'read-only',
+      'srv',
+      'maybe',
+    ], keychain: keychain);
+    expect(r.code, 2, reason: 'on or off');
+    r = await demo.tsm([
+      'server',
+      'read-only',
+      'srv',
+      'off',
+    ], keychain: keychain);
+    expect(r.code, 0, reason: '$r');
+    expect(r.text, contains('writes its waiting requests and audit'));
+    r = await demo.tsm([
+      'server',
+      'read-only',
+      'srv',
+      'on',
+    ], keychain: keychain);
+    expect(r.code, 0, reason: '$r');
+    expect(r.text, contains('srv is read-only'));
+    expect(r.text, contains('No relay named'));
+    expect(
+      (await service.hostKeysReport('srv'))['server'],
+      containsPair('readOnly', true),
+    );
+    r = await demo.tsm([
+      'server',
+      'read-only',
+      'srv',
+      'on',
+      '--relay',
+      'tsm:https://relay.example',
+    ], keychain: keychain);
+    expect(r.code, 6, reason: 'no instance token kept for it: $r');
+
     // This machine is no server: the switch is refused, nothing changed.
     r = await demo.tsm(['server', 'switch'], keychain: keychain);
     expect(r.code, 5, reason: '$r');

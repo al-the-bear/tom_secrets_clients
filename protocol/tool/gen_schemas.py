@@ -960,10 +960,12 @@ message('hostKeys', 'admin', 's2a', 'C', 'The answer to host.keys.get.',
                    'type': 'array', 'items': NAMED_VAULT})
 message('host.keys.set', 'admin', 'a2s', 'C',
         'Write the vaults a server-mode host serves into its key file (section 6.11; the '
-        'manager app only).',
-        ['id', 'host', 'vaults'], id=ref('id'), host=STR,
-        vaults={'description': 'Vault names the primary lists.', 'type': 'array',
-                'items': ref('storeName')},
+        'manager app only), or its read-only flag and relays (section 6.14; tsm too, with '
+        'the master password).',
+        ['id', 'host'], id=ref('id'), host=STR,
+        vaults={'description': 'Vault names the primary lists; absent: kept (the manager '
+                'app only).', 'type': 'array', 'items': ref('storeName')},
+        password={'description': 'The master password (tsm).', **SEALED},
         readOnly={'description': 'The server writes nothing to any repository (section '
                   '6.14).', **BOOL},
         relays={'description': 'The relay servers (tsm:) it may put into; their instance '

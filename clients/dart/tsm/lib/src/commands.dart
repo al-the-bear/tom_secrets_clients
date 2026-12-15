@@ -2334,9 +2334,50 @@ Future<int> tsmServer(TsmContext c, TsmArgs a) async {
         );
         return TsmExit.ok;
       });
+    case 'read-only':
+      final host = a.positionalAt(1, 'the server (its device name)');
+      final on = switch (a.positionalAt(2, 'on or off')) {
+        'on' => true,
+        'off' => false,
+        final other => throw TsmFailure.usage(
+          'server read-only takes on or off, not "$other"',
+        ),
+      };
+      final relays = a.all('relay');
+      return _withAdmin(c, (admin) async {
+        final fields = {
+          'host': host,
+          'readOnly': on,
+          if (relays.isNotEmpty) 'relays': relays,
+        };
+        final answer = admin.claimed
+            ? await admin.request('host.keys.set', fields)
+            : await admin.requestSealed(
+                'host.keys.set',
+                fields: fields,
+                sealed: {'password': utf8.encode(await c.password())},
+              );
+        c.io.outln(
+          on
+              ? '$host is read-only (key file version ${answer['version']}): '
+                    'it writes to no repository; its waiting requests and '
+                    'audit go over the approval link or the relays'
+              : '$host writes its waiting requests and audit into its '
+                    'control location again (key file version '
+                    '${answer['version']})',
+        );
+        if (on && relays.isEmpty) {
+          c.io.outln(
+            'No relay named: without an approval link its requests wait '
+            'with their approval codes (tsm approve-code).',
+          );
+        }
+        c.io.outln('$host takes it at its next fetch.');
+        return TsmExit.ok;
+      });
     default:
       throw TsmFailure.usage(
-        'server takes make, switch or move-control, not "$action"',
+        'server takes make, switch, move-control or read-only, not "$action"',
       );
   }
 }
