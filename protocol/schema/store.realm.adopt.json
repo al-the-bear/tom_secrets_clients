@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/store.realm.adopt.json",
+  "title": "store.realm.adopt",
+  "description": "Register a direct-access realm's repository as a github realm (inside store.signed, section 6.20). Endpoint: store; direction: d2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "client",
+    "realm",
+    "repository",
+    "token",
+    "devices"
+  ],
+  "properties": {
+    "op": {
+      "const": "store.realm.adopt"
+    },
+    "client": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "realm": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "repository": {
+      "description": "owner/name on GitHub.",
+      "type": "string"
+    },
+    "token": {
+      "description": "A fine-grained token for it.",
+      "type": "string"
+    },
+    "devices": {
+      "$ref": "common.json#/$defs/deviceList"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "d2s",
+    "phase": "D"
+  }
+}

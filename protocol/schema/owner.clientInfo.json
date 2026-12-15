@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/owner.clientInfo.json",
+  "title": "owner.clientInfo",
+  "description": "A client, as the owner sees it. Endpoint: owner; direction: s2o; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "client",
+    "name",
+    "policy",
+    "state"
+  ],
+  "properties": {
+    "op": {
+      "const": "owner.clientInfo"
+    },
+    "client": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "name": {
+      "type": "string"
+    },
+    "policy": {
+      "$ref": "common.json#/$defs/policy"
+    },
+    "state": {
+      "enum": [
+        "active",
+        "suspended"
+      ]
+    },
+    "realms": {
+      "type": "array",
+      "items": {
+        "$ref": "common.json#/$defs/storeId"
+      }
+    },
+    "usage": {
+      "type": "object",
+      "properties": {
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "realms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "vaults": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "owner",
+    "direction": "s2o",
+    "phase": "D"
+  }
+}

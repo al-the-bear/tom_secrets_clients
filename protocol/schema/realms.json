@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/realms.json",
+  "title": "realms",
+  "description": "The answer to realm.list. Endpoint: admin; direction: s2a; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "realms"
+  ],
+  "properties": {
+    "op": {
+      "const": "realms"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "realms": {
+      "type": "array",
+      "items": {
+        "$ref": "common.json#/$defs/realmInfo"
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "D"
+  }
+}

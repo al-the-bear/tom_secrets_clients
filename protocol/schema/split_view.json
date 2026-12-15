@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/split_view.json",
+  "title": "split_view",
+  "description": "Event: two signed heads of a vault conflict (section 6.21). Endpoint: admin; direction: s2a; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "realm",
+    "vault",
+    "heads"
+  ],
+  "properties": {
+    "op": {
+      "const": "split_view"
+    },
+    "realm": {
+      "$ref": "common.json#/$defs/realmName"
+    },
+    "vault": {
+      "$ref": "common.json#/$defs/vaultPath"
+    },
+    "heads": {
+      "type": "array",
+      "items": {
+        "$ref": "common.json#/$defs/signedHead"
+      }
+    },
+    "resolved": {
+      "type": "boolean"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "D"
+  }
+}

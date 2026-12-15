@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/store.realm.serverOnly.json",
+  "title": "store.realm.serverOnly",
+  "description": "End or allow parallel access (inside store.signed, section 6.20). Endpoint: store; direction: d2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "client",
+    "realm",
+    "on"
+  ],
+  "properties": {
+    "op": {
+      "const": "store.realm.serverOnly"
+    },
+    "client": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "realm": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "on": {
+      "type": "boolean"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "d2s",
+    "phase": "D"
+  }
+}

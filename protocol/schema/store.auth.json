@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/store.auth.json",
+  "title": "store.auth",
+  "description": "Open a session: tsm-store-auth-v1 signed by the device's approver key in the realm, or a slot key's id. Endpoint: store; direction: d2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "client",
+    "realm",
+    "device",
+    "nonce",
+    "clientNonce",
+    "time"
+  ],
+  "properties": {
+    "op": {
+      "const": "store.auth"
+    },
+    "client": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "realm": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "device": {
+      "type": "string"
+    },
+    "keyId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "slotKeyId": {
+      "type": "string"
+    },
+    "nonce": {
+      "$ref": "common.json#/$defs/base64_32"
+    },
+    "clientNonce": {
+      "$ref": "common.json#/$defs/base64_32"
+    },
+    "time": {
+      "$ref": "common.json#/$defs/timestamp"
+    },
+    "signatures": {
+      "$ref": "common.json#/$defs/signatures"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "d2s",
+    "phase": "D"
+  }
+}

@@ -24,6 +24,10 @@
       "description": "Replaces the repository's retention: 0 after a key change (section 6.4).",
       "type": "integer",
       "minimum": 0
+    },
+    "realm": {
+      "description": "[D] The realm (its local name); default the device's default realm (section 6.15).",
+      "$ref": "common.json#/$defs/realmName"
     }
   },
   "x-tsm": {

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/storeHeads.json",
+  "title": "storeHeads",
+  "description": "The heads gossip of a realm over the approval link (section 6.21). Endpoint: link; direction: both; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "realm",
+    "sth",
+    "heads"
+  ],
+  "properties": {
+    "op": {
+      "const": "storeHeads"
+    },
+    "realm": {
+      "$ref": "common.json#/$defs/realmName"
+    },
+    "sth": {
+      "$ref": "common.json#/$defs/treeHead"
+    },
+    "heads": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "$ref": "common.json#/$defs/signedHead"
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "link",
+    "direction": "both",
+    "phase": "D"
+  }
+}

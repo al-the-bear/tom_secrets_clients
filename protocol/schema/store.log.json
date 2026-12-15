@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/store.log.json",
+  "title": "store.log",
+  "description": "The answer to store.log.proof and store.heads.put. Endpoint: store; direction: s2d; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "sth",
+    "consistency",
+    "inclusion"
+  ],
+  "properties": {
+    "op": {
+      "const": "store.log"
+    },
+    "sth": {
+      "$ref": "common.json#/$defs/treeHead"
+    },
+    "consistency": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      }
+    },
+    "inclusion": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "leaf",
+          "index",
+          "path"
+        ],
+        "properties": {
+          "leaf": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "path": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "s2d",
+    "phase": "D"
+  }
+}

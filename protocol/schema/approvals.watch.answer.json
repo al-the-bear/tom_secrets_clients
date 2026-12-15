@@ -49,6 +49,10 @@
     "unit": {
       "description": "A lasting grant holds only in the systemd unit the program runs in (section 7.3).",
       "type": "boolean"
+    },
+    "realm": {
+      "description": "[D] The realm (its local name); default the device's default realm (section 6.15).",
+      "$ref": "common.json#/$defs/realmName"
     }
   },
   "x-tsm": {

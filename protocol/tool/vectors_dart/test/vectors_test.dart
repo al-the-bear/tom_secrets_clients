@@ -7,7 +7,9 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:tsm_protocol_vectors/approval_link.dart';
+import 'package:tom_pqc/tom_pqc.dart';
 import 'package:tsm_protocol_vectors/generate.dart';
+import 'package:tsm_protocol_vectors/invitation_kem.dart';
 import 'package:tsm_protocol_vectors/signed_objects.dart';
 
 Map<String, Object?> _load(String name) =>
@@ -290,6 +292,31 @@ void main() {
         (f) => f['name'],
       );
       expect(names, hasLength(5));
+    });
+  });
+
+  group('invitation_kem.json and invitations.json (6.19)', () {
+    test('invitation_kem.json is what the generator writes', () {
+      expect(
+        _load('invitation_kem.json'),
+        jsonDecode(jsonEncode(invitationKemVectors())),
+      );
+    });
+
+    test('the redemption\'s ciphertext decapsulates to its shared secret', () {
+      final kem =
+          (_load('invitations.json')['redemption']! as Map)['mlKem']! as Map;
+      final pair = MlKem768.keyPairFromSeed(
+        SecretBytes.fromBytes(base64.decode(kem['mlKemSeed'] as String)),
+      );
+      expect(base64.encode(pair.publicKey), kem['encapsulationKey']);
+      final secret = MlKem768.decapsulate(
+        base64.decode(kem['ciphertext'] as String),
+        pair.secretKey,
+      );
+      expect(base64.encode(secret.extractBytes()), kem['sharedSecret']);
+      secret.dispose();
+      pair.dispose();
     });
   });
 }

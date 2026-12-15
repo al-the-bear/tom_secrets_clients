@@ -23,6 +23,12 @@
   what the reference implementation computes, every plaintext is a bundle
   of version 1 (the AES-256-GCM sealing is checked by tool/vectors_dart and
   by the Dart client's tests);
+- [D] references_realms.json: the realm grammar (4.8) as the reference
+  implementation computes it with the feature on and off; invitations.json:
+  the links, codes and the redemption's SPAKE2 and key schedule (6.19) as it
+  computes them (the ML-KEM-768 part from invitation_kem.json, checked by
+  tool/vectors_dart); store.json: every store and owner message (6.17, 6.18)
+  valid against its schema, one of each;
 - link_handshake.json: every transport frame's plaintext is its JSON, valid
   against its schema, a message allowed on the approval link from its side,
   within the link's frame limit; every link message has a frame.
@@ -52,6 +58,9 @@ MALFORMED_REASONS = [
     'bad_dimension', 'duplicate_dimension', 'bad_key', 'bad_store', 'bad_uuid',
     'reserved_prefix', 'reserved_character', 'bad_escape', 'bad_utf8', 'control_character',
 ]
+
+# [D] The realm grammar's reasons (section 4.8), in references_realms.json.
+REALM_REASONS = ['bad_realm', 'duplicate_realm']
 
 LINK_FRAME_LIMIT = 1024 * 1024
 
@@ -101,14 +110,14 @@ def table_messages(doc: str) -> dict[str, tuple[int, set[str]]]:
         cells = [c.strip() for c in line.strip().strip('|').split(' | ')]
         named: list[tuple[str, set[str]]] = []
         if columns[1] is None:
-            spans = MESSAGE_SPAN.findall(cells[0])
+            spans = MESSAGE_SPAN.findall(re.sub(r'\*\*\[[ABCD]\]\*\* ?', '', cells[0]))
             if len(spans) == 1:
                 members = set() if cells[1] == '—' else _top_members(
                     '{' + re.sub(r' \([^)]*\)', '', cells[1].replace('`', '')) + '}')
                 named.append((spans[0][0], members))
         else:
             for k, column in enumerate(columns):
-                cell = re.sub(r'\*\*\[[ABC]\]\*\* ?', '', cells[column])
+                cell = re.sub(r'\*\*\[[ABCD]\]\*\* ?', '', cells[column])
                 for m in MESSAGE_SPAN.finditer(cell):
                     # A request is any message the cell names; an answer only the
                     # first one, or one written with its members.
@@ -174,12 +183,34 @@ def main() -> int:
         else:
             check(payload[:8] == case['requestId'].to_bytes(8, 'big'), f"{case['name']}: id")
             check(payload[8:].hex() == case['chunkHex'], f"{case['name']}: chunk")
-    service_ops = [op for op in ops if schemas[op]['x-tsm']['endpoint'] != 'link']
+    # [D] The store's and the owner's messages travel as HTTPS bodies, not
+    # frames: store.json carries one of each instead (6.17, 6.18).
+    http_endpoints = ('store', 'owner')
+    service_ops = [op for op in ops
+                   if schemas[op]['x-tsm']['endpoint'] not in ('link', *http_endpoints)]
     for op in service_ops:
         check(op in covered, f'frames.json has no frame for `{op}`')
     for op in covered:
-        check(op in schemas and schemas[op]['x-tsm']['endpoint'] != 'link',
-              f'frames.json carries the link message `{op}`')
+        check(op in schemas and schemas[op]['x-tsm']['endpoint'] not in ('link', *http_endpoints),
+              f'frames.json carries the link or HTTPS message `{op}`')
+
+    store = load('store.json')
+    store_ops = set()
+    for message in store['messages']:
+        op = message['op']
+        store_ops.add(op)
+        if op not in schemas:
+            failures.append(f'store.json: no schema for op {op}')
+            continue
+        check(schemas[op]['x-tsm']['endpoint'] in (*http_endpoints, 'any'),
+              f'store.json carries `{op}`, which is no store or owner message')
+        validator = Draft202012Validator(schemas[op], registry=registry)
+        for error in validator.iter_errors(message):
+            failures.append(f'store.json {op}: {error.json_path}: {error.message}')
+        check(len(tp.json_payload(message)) <= 1024 * 1024, f'store.json {op}: over 1 MiB')
+    for op in ops:
+        if schemas[op]['x-tsm']['endpoint'] in http_endpoints:
+            check(op in store_ops, f'store.json has no message `{op}`')
 
     for case in frames['invalid']:
         data = bytes.fromhex(case['hex'])
@@ -206,6 +237,52 @@ def main() -> int:
     seen = {c['reason'] for c in refs['invalid']}
     for reason in MALFORMED_REASONS:
         check(reason in seen, f'references.json has no case for `{reason}`')
+
+    realm_refs = load('references_realms.json')
+    for case in realm_refs['valid']:
+        result = tp.parse(case['input'], True)
+        canonical = result.pop('canonical')
+        check(result == case['parsed'], f"realm reference {case['input']!r}: parse result")
+        check(canonical == case['canonical'], f"realm reference {case['input']!r}: canonical")
+        check(tp.parse(canonical, True)['canonical'] == canonical,
+              f'{canonical!r} is not a fixpoint with realms')
+    for case in realm_refs['invalid']:
+        try:
+            tp.parse(case['input'], True)
+            failures.append(f"realm reference {case['input']!r} parses")
+        except tp.Malformed as e:
+            check(e.reason == case['reason'], f"realm reference {case['input']!r}: {e.reason}")
+    for case in realm_refs['changed']:
+        for realms, key in ((False, 'withoutRealms'), (True, 'withRealms')):
+            try:
+                outcome = {'canonical': tp.parse(case['input'], realms)['canonical']}
+            except tp.Malformed as e:
+                outcome = {'reason': e.reason}
+            check(outcome == case[key], f"realm reference {case['input']!r}: {key}")
+    for case in realm_refs['format']:
+        check(tp.format_reference(case['parsed']) == case['formatted'], 'realm format case')
+    seen_realm = {c['reason'] for c in realm_refs['invalid']}
+    for reason in MALFORMED_REASONS + REALM_REASONS:
+        check(reason in seen_realm, f'references_realms.json has no case for `{reason}`')
+    for reason in REALM_REASONS:
+        check(f'`{reason}`' in doc, f'protocol.md does not name the realm reason `{reason}`')
+
+    invites = load('invitations.json')
+    for case in invites['links']:
+        check(tp.parse_invitation(case['link']) == case['parsed'],
+              f"invitation link {case['link']!r}")
+    for case in invites['invalidLinks']:
+        try:
+            tp.parse_invitation(case['link'])
+            failures.append(f"invitation link ({case['why']}) parses")
+        except tp.BadInvitation:
+            pass
+    red = invites['redemption']
+    for label in ('tsm-invite-v1', 'tsm-invite-code-v1', 'tsm-invite-channel-v1',
+                  'tsm-invite-session-v1', 'tsm-invite-confirm-A', 'tsm-invite-server-v1',
+                  'tsm-store-challenge-v1', 'tsm-owner-request-v1', 'tsm-store-sth-v1'):
+        check(f'`{label}`' in doc, f'protocol.md does not name the label `{label}`')
+    check(red['frames'][0] == {'op': 'hello', 'version': 1}, 'invitations.json: first frame')
 
     for case in load('hmac.json')['cases']:
         key, sn, an = (base64.b64decode(case[k]) for k in ('adminKey', 'serviceNonce', 'adminNonce'))
@@ -329,6 +406,9 @@ def main() -> int:
         'frames.json': gen_vectors.frames(), 'references.json': gen_vectors.references(),
         'hmac.json': gen_vectors.hmac_vectors(), 'discovery.json': gen_vectors.discovery(),
         'approval_codes.json': gen_vectors.approval_codes(),
+        'references_realms.json': gen_vectors.references_realms(),
+        'invitations.json': gen_vectors.invitations(),
+        'store.json': gen_vectors.store_vectors(),
     }
     for name, data in regenerated.items():
         check(load(name) == json.loads(json.dumps(data)),

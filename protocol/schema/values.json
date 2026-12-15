@@ -63,6 +63,10 @@
                   },
                   "fetchedAt": {
                     "$ref": "common.json#/$defs/timestamp"
+                  },
+                  "realm": {
+                    "description": "[D] The realm it was read in (section 4.8), when the client takes realms.",
+                    "$ref": "common.json#/$defs/realmName"
                   }
                 }
               },

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/store.devices.set.json",
+  "title": "store.devices.set",
+  "description": "Set a vault's device list. Endpoint: store; direction: d2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "client",
+    "realm",
+    "list"
+  ],
+  "properties": {
+    "op": {
+      "const": "store.devices.set"
+    },
+    "client": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "realm": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "list": {
+      "$ref": "common.json#/$defs/deviceList"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "d2s",
+    "phase": "D"
+  }
+}

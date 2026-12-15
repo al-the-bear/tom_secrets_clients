@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/store.heads.json",
+  "title": "store.heads",
+  "description": "The answer to store.head. Endpoint: store; direction: s2d; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "heads",
+    "sth"
+  ],
+  "properties": {
+    "op": {
+      "const": "store.heads"
+    },
+    "heads": {
+      "type": "array",
+      "items": {
+        "$ref": "common.json#/$defs/storeHead"
+      }
+    },
+    "sth": {
+      "$ref": "common.json#/$defs/treeHead"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "s2d",
+    "phase": "D"
+  }
+}

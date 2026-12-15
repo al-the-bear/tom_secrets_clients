@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/store.realm.create.json",
+  "title": "store.realm.create",
+  "description": "Create a realm within the policy (inside store.signed). Endpoint: store; direction: d2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "client",
+    "realm",
+    "storage",
+    "devices"
+  ],
+  "properties": {
+    "op": {
+      "const": "store.realm.create"
+    },
+    "client": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "realm": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "storage": {
+      "enum": [
+        "local",
+        "github"
+      ]
+    },
+    "repository": {
+      "description": "owner/name on GitHub.",
+      "type": "string"
+    },
+    "token": {
+      "description": "A fine-grained token for it.",
+      "type": "string"
+    },
+    "devices": {
+      "$ref": "common.json#/$defs/deviceList"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "d2s",
+    "phase": "D"
+  }
+}

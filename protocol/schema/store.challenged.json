@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/store.challenged.json",
+  "title": "store.challenged",
+  "description": "The answer to GET /v1/challenge: the server proves its identity key. Endpoint: store; direction: s2d; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "nonce",
+    "clientNonce",
+    "time",
+    "identity",
+    "signature"
+  ],
+  "properties": {
+    "op": {
+      "const": "store.challenged"
+    },
+    "nonce": {
+      "$ref": "common.json#/$defs/base64_32"
+    },
+    "clientNonce": {
+      "$ref": "common.json#/$defs/base64_32"
+    },
+    "time": {
+      "$ref": "common.json#/$defs/timestamp"
+    },
+    "identity": {
+      "description": "The server's public identity key.",
+      "$ref": "common.json#/$defs/base64"
+    },
+    "signature": {
+      "$ref": "common.json#/$defs/compositeSignature"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "s2d",
+    "phase": "D"
+  }
+}

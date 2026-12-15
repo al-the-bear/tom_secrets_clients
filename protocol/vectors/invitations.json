@@ -1,0 +1,198 @@
+{
+ "note": "Invitations of section 6.19: links with their parts and links that are malformed (reason invitation); codes with their normal form and codes that are not one; and a redemption from fixed inputs: SPAKE2 (P-256, RFC 9382) with its messages, transcript, Ke and confirmations, the ML-KEM-768 exchange (from invitation_kem.json), the channel and session keys with the session confirmations, the plain and the sealed messages in order (the sealed ones as their plaintext; frames 6 to 9 are XChaCha20-Poly1305 boxes under the channel key, then the session key), and a wrong code.",
+ "links": [
+  {
+   "link": "tsm-invite:https://tsm.example.org/dwmqhhq3itna7ck4?k=620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c#lTtj7kzkiAT6HYA4pY-_fg",
+   "parsed": {
+    "address": "https://tsm.example.org",
+    "invitation": "dwmqhhq3itna7ck4",
+    "fingerprint": "620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c",
+    "secret": "lTtj7kzkiAT6HYA4pY-_fg"
+   },
+   "secretHex": "953b63ee4ce48804fa1d8038a58fbf7e"
+  },
+  {
+   "link": "tsm-invite:https://tsm.example.org:8443/dwmqhhq3itna7ck4?k=620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c#lTtj7kzkiAT6HYA4pY-_fg",
+   "parsed": {
+    "address": "https://tsm.example.org:8443",
+    "invitation": "dwmqhhq3itna7ck4",
+    "fingerprint": "620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c",
+    "secret": "lTtj7kzkiAT6HYA4pY-_fg"
+   },
+   "secretHex": "953b63ee4ce48804fa1d8038a58fbf7e"
+  },
+  {
+   "link": "tsm-invite:https://localhost:9443/dwmqhhq3itna7ck4?k=620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c#lTtj7kzkiAT6HYA4pY-_fg",
+   "parsed": {
+    "address": "https://localhost:9443",
+    "invitation": "dwmqhhq3itna7ck4",
+    "fingerprint": "620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c",
+    "secret": "lTtj7kzkiAT6HYA4pY-_fg"
+   },
+   "secretHex": "953b63ee4ce48804fa1d8038a58fbf7e"
+  }
+ ],
+ "invalidLinks": [
+  {
+   "why": "http, not https",
+   "link": "tsm-invite:http://tsm.example.org/dwmqhhq3itna7ck4?k=620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c#lTtj7kzkiAT6HYA4pY-_fg"
+  },
+  {
+   "why": "another scheme",
+   "link": "tsm:https://tsm.example.org/dwmqhhq3itna7ck4?k=620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c#lTtj7kzkiAT6HYA4pY-_fg"
+  },
+  {
+   "why": "no fragment",
+   "link": "tsm-invite:https://tsm.example.org/dwmqhhq3itna7ck4?k=620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c"
+  },
+  {
+   "why": "no fingerprint",
+   "link": "tsm-invite:https://tsm.example.org/dwmqhhq3itna7ck4#lTtj7kzkiAT6HYA4pY-_fg"
+  },
+  {
+   "why": "a fingerprint in upper case",
+   "link": "tsm-invite:https://tsm.example.org/dwmqhhq3itna7ck4?k=620E19D76C9463FA3D369D6574F6FF483FD202EB6EE5F73FE5796C1CFEDF038C#lTtj7kzkiAT6HYA4pY-_fg"
+  },
+  {
+   "why": "a short fingerprint",
+   "link": "tsm-invite:https://tsm.example.org/dwmqhhq3itna7ck4?k=620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf03#lTtj7kzkiAT6HYA4pY-_fg"
+  },
+  {
+   "why": "an invitation id of 15 characters",
+   "link": "tsm-invite:https://tsm.example.org/dwmqhhq3itna7ck?k=620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c#lTtj7kzkiAT6HYA4pY-_fg"
+  },
+  {
+   "why": "an invitation id with 1 and 0",
+   "link": "tsm-invite:https://tsm.example.org/0123456789abcdef?k=620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c#lTtj7kzkiAT6HYA4pY-_fg"
+  },
+  {
+   "why": "a secret of 15 bytes",
+   "link": "tsm-invite:https://tsm.example.org/dwmqhhq3itna7ck4?k=620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c#lTtj7kzkiAT6HYA4pY-_"
+  },
+  {
+   "why": "a secret in standard base64",
+   "link": "tsm-invite:https://tsm.example.org/dwmqhhq3itna7ck4?k=620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c#+/v7+/v7+/v7+/v7+/v7+w"
+  },
+  {
+   "why": "a secret not in its canonical form",
+   "link": "tsm-invite:https://tsm.example.org/dwmqhhq3itna7ck4?k=620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c#lTtj7kzkiAT6HYA4pY-_fR"
+  },
+  {
+   "why": "an upper-case host",
+   "link": "tsm-invite:https://TSM.example.org/dwmqhhq3itna7ck4?k=620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c#lTtj7kzkiAT6HYA4pY-_fg"
+  },
+  {
+   "why": "the default port written",
+   "link": "tsm-invite:https://tsm.example.org:443/dwmqhhq3itna7ck4?k=620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c#lTtj7kzkiAT6HYA4pY-_fg"
+  },
+  {
+   "why": "a path of two segments",
+   "link": "tsm-invite:https://tsm.example.org/dwmqhhq3itna7ck4/x?k=620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c#lTtj7kzkiAT6HYA4pY-_fg"
+  }
+ ],
+ "codes": [
+  {
+   "input": "4711-0815",
+   "normal": "47110815"
+  },
+  {
+   "input": "47110815",
+   "normal": "47110815"
+  },
+  {
+   "input": " 4711 0815 ",
+   "normal": "47110815"
+  },
+  {
+   "input": "apple-birch-tomato-path",
+   "normal": "apple-birch-tomato-path"
+  },
+  {
+   "input": "APPLE birch  tomato-path",
+   "normal": "apple-birch-tomato-path"
+  }
+ ],
+ "invalidCodes": [
+  "4711-081",
+  "4711-08155",
+  "abcd-efgh",
+  "apple-birch-tomato",
+  "apple-birch-tomato-notaword",
+  ""
+ ],
+ "redemption": {
+  "invitation": "dwmqhhq3itna7ck4",
+  "linkSecret": "lTtj7kzkiAT6HYA4pY+/fg==",
+  "code": "4711-0815",
+  "identityA": "tsm-invite-device",
+  "identityB": "tsm-invite-server\ndwmqhhq3itna7ck4",
+  "aad": "tsm-invite-v1",
+  "w": "fe1afbfaefddd7ce8f3b989c182cad0885c7fbfa927e956a2f56e07ad1b1eb6a",
+  "x": "f68ab2fa00bfdb74e28692015a3aff55936f9bf277a09f7a51d0110af170b26a",
+  "y": "7fa645aaccf322f87e9c7fbbf0a531496b45427f5c358489eb33bb115549f191",
+  "pA": "04deaabaeabc328c2ddfc5d32d29453cd4fae14bbd23c68d3f0ae9c6a25a3262cdce227de229cdba3ed2cf4af5921d886367841f557d0b79aa8579aeb8946d32de",
+  "pB": "0456608e7a7d0c6ab03c79b3f7d2edd55cb6ae224365e243957c026d461048ae38c4990a990e843b6430b4f406f11bf9f2439dcd24fc1210d324c50cb4f011c8b3",
+  "transcriptHex": "110000000000000074736d2d696e766974652d646576696365220000000000000074736d2d696e766974652d7365727665720a64776d716868713369746e6137636b34410000000000000004deaabaeabc328c2ddfc5d32d29453cd4fae14bbd23c68d3f0ae9c6a25a3262cdce227de229cdba3ed2cf4af5921d886367841f557d0b79aa8579aeb8946d32de41000000000000000456608e7a7d0c6ab03c79b3f7d2edd55cb6ae224365e243957c026d461048ae38c4990a990e843b6430b4f406f11bf9f2439dcd24fc1210d324c50cb4f011c8b3410000000000000004d2a8f90ff4db3a65e08f2e418267dd00808fe388b14052b2d763ded524d2aea56bed27df83635236744629367d9ce59cd81df143f97eae9595d2936ff2b726b62000000000000000fe1afbfaefddd7ce8f3b989c182cad0885c7fbfa927e956a2f56e07ad1b1eb6a",
+  "ke": "6a81ffd4359a5e541a9e1a405959921c",
+  "confirmA": "0ea77166586970348843fe34a29ad913ef9575c5e2676f8171ecdbc0a9b7abdc",
+  "confirmB": "952998a21cd800a68ad595a69eb93fa7727560cffad2ebe8b7d3a9b4e32502b3",
+  "mlKem": {
+   "mlKemSeed": "S2zu+r2oWzj76itxtt7uiNaio6adiwb9sfSrEzv4ThgZso94+PT3RU5bRaW8KSbQoq3vGMCc4sVgLgop7aUe6w==",
+   "encapsulationCoins": "Iw/uLmcmtsgcfCvu8CLLVheBnv0Ia4MJId/VjuxPXNE=",
+   "encapsulationKey": "2/XNSbSqvMcEobxgTwWWe/Y0F5x5gjg5D6d86mCi1EGC1Vx3+CRh0OBD4jw0IbSK5nxU+yAUThuReeJXXNBdt+Yb68dzzoFfX3GiP+ybWighK5GiZVG4/qiHSmlBHwCviZpcPrYDd7c3XHRVOZqOuFFJDKIAqGwMWzxzybsE6LJ2zWSgnZVlE6msasoOJ1zNU5Z7s7w/9UebR9GYYCp4y7OTH2KG7Kp0/PeL9sOCV0QE+SFLDuI+tImb41ZOApJF3BQMkSxTe3cR7RR2x8irmLRGQAZBjPV8gRqvgFxSC2FOeRm4uedPnOMb9oRK7qDBvKHCrII+s8QCVXAdS3GL2UgYr+dZ+QifXAvPjJtyFudsfmp6DpNNO4aJRmEtbJB+9CvHdjZeIHQ7RyaNz5qZDpcxJIuMSMSdvhsBUMRGIuGNKeyjlBOhq5pfkKPPUPjPtrtQfxhpDBDNMQZH2mt+3LWcAmZGdIylRLk9WBhjkkuuSavKqAdSn4IGB7yenKfL20lms6WMi0yyz9vEvDRfb3WHuFuh7/qtRnUS8xGDXttgdhdpahgIDeI1iEYspIs9bYKN+iR/JwbM89Of2rUxElgb1gUBYGchcWNCZrN84uOinulf6hAvuca296atifZXB/UVfsl5Wuc2BQw/m5Rd01Ixe9JPJEqz5wiutyx6LWlPTyBAmHifK+iTakxVSWEpynauDVdARBs0scjHLrCrbrJzPxpF6dV4p2UazNuT5hwFc3UyVCZvtJaC8ASoxGwIokaK9sjAYogFrlEJy4akBPZZLOF/rRqwPvgdq/tkP3acOWkwWdIdhIKWvDURengsyiyAJXA4xuGMIqtCKqWVLGaGJIJXKdopkulKgjwZkwWK3cx9gqQM68RmT7EffjbJN9MXF5PNp2p6G0w7lbGKL4CjiiE6jeJAwpYv+lImHksaNYqD8HkmBad6eMIZ1WNTcOJO66JU7xVeD7JTDeoH3xpF+ZYOwvFjy8JnS3BBYXu+/xcpQZR9Lkxel4gW+0lCyvR+J5OYnPiXdKuhudWSOeIBO5e/TUhCfmKiHcutOIqolASQnOWRyoMFlQiVCPsq4gQQLHhrbvOwGuepwFMss0zMCHEGBFgCvGkQSogjDSMe//p10Fc5kGpmG+bDZdTPlMvBtjxG3St0zLekoMxMA7d/aGBa09tjSgJ6huKTCbtFQOiHLmmM5ZdqXLG9kcIBvCqY8te+piowlWAIVai9gsp28AMrkthMQ2wlAJoJprWmSwZw2+oX9+mrs6dB3dyKnnylW1CiLsRliwh2fyxJSNLA7dFFpMWghYAnjZcbcueAiKYhwOCJhdtJjKlvPqXB5fV1T2mjzZnJuxR20nicGhV9X6G1OZgAMiAytOZlSVwOU3E3bVOCwGNDAVhfv5AxO5wXDOBwxbW64EEPGkVbIYeFChAbU0gbypk0QGG9pLh5GXLJ1lKZO+RDq1J72xXI2IKnO5DGKHVjvwgag9BiR8K1/FqH2BZ2Kqkyw4V9LKqS1diq+CqGptTKFrA1d0xJ5pWu/wEYGOjKatgE7bw0fYRhEuxcTitm8Z3rsqaVBeM=",
+   "ciphertext": "w1XmBIo7eHBAVIZktrXYYQydQHhR9HVBImj89cWyeBK4mM1VG5WKDmgSVlw5BcGJs3j/r6fMuZzyvhc7VEDrKEOIV7a3TaH1B4AIPiZHlfGzhDizPsC+vIIqQXW501haipjjKZITp+HS96EJYVpHWqvHtg8neuuXrtR9VOhDrBtbggn8OMXUA87InKh+wMoPDZQPT51FNEUsIJT0XaPFqoee2q7JrY9e3U/A1WLjlwAEmsjUcwkZxpQU0FvCND7U1alInqzxLMFKeMsej79WWFr8KSEl3MVXXWjiwMoiWX2hereSI38vXQ30nybUYrupsjWXDPrXA21/tGGkhBacCOWZycL7nOY9TCsdy73PrlAIIeO/6wVyMEIpP7rTbBZqkSeswiZCHeGjpsFXzy/iZbt/a9jStRwDBiIgoZnSxQ9KMaGEpEihb0K044U0Bq+ycLS8WzT7xJarUer/f9JinVy1dn9Bi+7J4SolOwfzzc7QhYoVWW13hdiLvfexV8JcWMOTbo+fmHsWP4o7dS92oHVznAQmCwpJBegfJOOaph/P01aK93KCnO6CAY35ascY3ACfFbDQyg/aOwWVPlawfaBrBPzgUQVvbhfnoIAKiP+gVja864W1rXkVFB50QEZECn9/VBFNtKXv8UbqbHHeFPOluZR8Q5uj9p1G2RAWeGLmthq2usHh2q2skO3tIhAmmo0qB0VWr3iLWHhOVhnuDoFH2ECgimktgoJya9Mf1FwDPZxKvo1bAvLLbv8SdM8KzIOj1tpuysHR8/cCYaxYCb1QOR40PcUAtlUvnY48D37V+zJ9uaqeQ8l++lnjg0ciEsVoGfE2F+rc1rz1PcmbbK33SCZEmwpv7NME+Dvi8P11tf+/o6J1gQSqh9SByUxOCrePJsjVU/txVF55imRdO+w8zwWsoGCsJ1YUSenxCeebSB89CnvAcE8hgOGeSyoA22cmXFz9Sw/xr2V++O+/CqN83bWulwu1Z/04Wb0jI6dJS173hh2O3UeqoFaeEcGNC7JE0zZptFBVsar2LAsD4v1aaJvdlwOYzmvuvF0pCeuMcr2BgaozUHfEfCW6L/1QWM8Rvdf8pTwJ28IrHTO3Kw1JtJyUC3H2HaWcXscc3ZETcTpgBZoMAKz7yyzMc0Y1vWhAWRojH5Z1EiFWP0zaccwTHdWhg4eV7CFwjZ4jEoqsr8WrYFX4AfxLEoEScJCyORna5xYBzc3LRwW9gfsTRVDpdkO8LC1XcQee42+IdO2nLwzPKTHT2mvN/bB4zT8rSCwH0iynYh4cSmCZRMp781E04xUdXxZXCJD3BssE6qJUBIa7F2+BU0Kinb62d4rVgVlZ0YMPqzxWSZGJW8KvXlXt8Z8IBFFXbwAdKdxEhF7VoWVtsxg2Hrhub5GhcvQhfk0WuweWEHXrj6aTLplj2DwO3X3yojtWeixqoqIOYHU=",
+   "sharedSecret": "71QXHNrg6BdUnUkW2uKN7mRjHr2U8p8ojZLksCLaa0M="
+  },
+  "channelKey": "e7a41f69dd489eecc3daa3a8fd0de548f227139982cabd1f8aa0ee6e91dd4d65",
+  "transcriptHash": "46c12d2dbd598616bc72506fd839fb681439ca7bc7502894bd926ceb52fc0cb0",
+  "sessionKey": "a1d99bfc5cf97fc26114606045411a895454d159e4d061220d9532aea88b13c9",
+  "sessionConfirmA": "b32e9f0d126fc399b0567dd8f6555d2515f9788081a9e90bb3ce5634d7db9756",
+  "sessionConfirmB": "40f4205f67aa92fca2816ae625b64cb4ad423d5bc2dd182bae4aebcd9a44e322",
+  "wrongCode": {
+   "code": "4711-0816",
+   "w": "77fb276c3e52478762e84a8149c516e280764ac67064ba191eeb895048983214",
+   "pA": "04b6daa44e5d85f28b360055336c030f67596dc0c490aa86940ef0b61129f10274aab6b39a424759b1f1b0e699abc2d058b6d4cf4c0098ac59dfdbb1941e275c04",
+   "confirmA": "119a8cd5a339e8d2035524f0fe808403da2f199351f5c4a1e2c4692b6095ed9b",
+   "note": "the device typed a wrong code: its confirmation does not match the server's, which answers wrong_code"
+  },
+  "frames": [
+   {
+    "op": "hello",
+    "version": 1
+   },
+   {
+    "op": "hello",
+    "version": 1,
+    "message": "BFZgjnp9DGqwPHmz99Lt1Vy2riJDZeJDlXwCbUYQSK44xJkKmQ6EO2QwtPQG8Rv58kOdzST8EhDTJMUMtPARyLM="
+   },
+   {
+    "op": "message",
+    "message": "BN6quuq8Mowt38XTLSlFPNT64Uu9I8aNPwrpxqJaMmLNziJ94inNuj7Sz0r1kh2IY2eEH1V9C3mqhXmuuJRtMt4="
+   },
+   {
+    "op": "confirm",
+    "mac": "DqdxZlhpcDSIQ/40oprZE++VdcXiZ2+BcezbwKm3q9w="
+   },
+   {
+    "op": "confirm",
+    "mac": "lSmYohzYAKaK1ZWmnrk/p3J1YM/60uvot9OptOMlArM="
+   },
+   {
+    "op": "kem",
+    "encapsulationKey": "2/XNSbSqvMcEobxgTwWWe/Y0F5x5gjg5D6d86mCi1EGC1Vx3+CRh0OBD4jw0IbSK5nxU+yAUThuReeJXXNBdt+Yb68dzzoFfX3GiP+ybWighK5GiZVG4/qiHSmlBHwCviZpcPrYDd7c3XHRVOZqOuFFJDKIAqGwMWzxzybsE6LJ2zWSgnZVlE6msasoOJ1zNU5Z7s7w/9UebR9GYYCp4y7OTH2KG7Kp0/PeL9sOCV0QE+SFLDuI+tImb41ZOApJF3BQMkSxTe3cR7RR2x8irmLRGQAZBjPV8gRqvgFxSC2FOeRm4uedPnOMb9oRK7qDBvKHCrII+s8QCVXAdS3GL2UgYr+dZ+QifXAvPjJtyFudsfmp6DpNNO4aJRmEtbJB+9CvHdjZeIHQ7RyaNz5qZDpcxJIuMSMSdvhsBUMRGIuGNKeyjlBOhq5pfkKPPUPjPtrtQfxhpDBDNMQZH2mt+3LWcAmZGdIylRLk9WBhjkkuuSavKqAdSn4IGB7yenKfL20lms6WMi0yyz9vEvDRfb3WHuFuh7/qtRnUS8xGDXttgdhdpahgIDeI1iEYspIs9bYKN+iR/JwbM89Of2rUxElgb1gUBYGchcWNCZrN84uOinulf6hAvuca296atifZXB/UVfsl5Wuc2BQw/m5Rd01Ixe9JPJEqz5wiutyx6LWlPTyBAmHifK+iTakxVSWEpynauDVdARBs0scjHLrCrbrJzPxpF6dV4p2UazNuT5hwFc3UyVCZvtJaC8ASoxGwIokaK9sjAYogFrlEJy4akBPZZLOF/rRqwPvgdq/tkP3acOWkwWdIdhIKWvDURengsyiyAJXA4xuGMIqtCKqWVLGaGJIJXKdopkulKgjwZkwWK3cx9gqQM68RmT7EffjbJN9MXF5PNp2p6G0w7lbGKL4CjiiE6jeJAwpYv+lImHksaNYqD8HkmBad6eMIZ1WNTcOJO66JU7xVeD7JTDeoH3xpF+ZYOwvFjy8JnS3BBYXu+/xcpQZR9Lkxel4gW+0lCyvR+J5OYnPiXdKuhudWSOeIBO5e/TUhCfmKiHcutOIqolASQnOWRyoMFlQiVCPsq4gQQLHhrbvOwGuepwFMss0zMCHEGBFgCvGkQSogjDSMe//p10Fc5kGpmG+bDZdTPlMvBtjxG3St0zLekoMxMA7d/aGBa09tjSgJ6huKTCbtFQOiHLmmM5ZdqXLG9kcIBvCqY8te+piowlWAIVai9gsp28AMrkthMQ2wlAJoJprWmSwZw2+oX9+mrs6dB3dyKnnylW1CiLsRliwh2fyxJSNLA7dFFpMWghYAnjZcbcueAiKYhwOCJhdtJjKlvPqXB5fV1T2mjzZnJuxR20nicGhV9X6G1OZgAMiAytOZlSVwOU3E3bVOCwGNDAVhfv5AxO5wXDOBwxbW64EEPGkVbIYeFChAbU0gbypk0QGG9pLh5GXLJ1lKZO+RDq1J72xXI2IKnO5DGKHVjvwgag9BiR8K1/FqH2BZ2Kqkyw4V9LKqS1diq+CqGptTKFrA1d0xJ5pWu/wEYGOjKatgE7bw0fYRhEuxcTitm8Z3rsqaVBeM="
+   },
+   {
+    "op": "kem",
+    "ciphertext": "w1XmBIo7eHBAVIZktrXYYQydQHhR9HVBImj89cWyeBK4mM1VG5WKDmgSVlw5BcGJs3j/r6fMuZzyvhc7VEDrKEOIV7a3TaH1B4AIPiZHlfGzhDizPsC+vIIqQXW501haipjjKZITp+HS96EJYVpHWqvHtg8neuuXrtR9VOhDrBtbggn8OMXUA87InKh+wMoPDZQPT51FNEUsIJT0XaPFqoee2q7JrY9e3U/A1WLjlwAEmsjUcwkZxpQU0FvCND7U1alInqzxLMFKeMsej79WWFr8KSEl3MVXXWjiwMoiWX2hereSI38vXQ30nybUYrupsjWXDPrXA21/tGGkhBacCOWZycL7nOY9TCsdy73PrlAIIeO/6wVyMEIpP7rTbBZqkSeswiZCHeGjpsFXzy/iZbt/a9jStRwDBiIgoZnSxQ9KMaGEpEihb0K044U0Bq+ycLS8WzT7xJarUer/f9JinVy1dn9Bi+7J4SolOwfzzc7QhYoVWW13hdiLvfexV8JcWMOTbo+fmHsWP4o7dS92oHVznAQmCwpJBegfJOOaph/P01aK93KCnO6CAY35ascY3ACfFbDQyg/aOwWVPlawfaBrBPzgUQVvbhfnoIAKiP+gVja864W1rXkVFB50QEZECn9/VBFNtKXv8UbqbHHeFPOluZR8Q5uj9p1G2RAWeGLmthq2usHh2q2skO3tIhAmmo0qB0VWr3iLWHhOVhnuDoFH2ECgimktgoJya9Mf1FwDPZxKvo1bAvLLbv8SdM8KzIOj1tpuysHR8/cCYaxYCb1QOR40PcUAtlUvnY48D37V+zJ9uaqeQ8l++lnjg0ciEsVoGfE2F+rc1rz1PcmbbK33SCZEmwpv7NME+Dvi8P11tf+/o6J1gQSqh9SByUxOCrePJsjVU/txVF55imRdO+w8zwWsoGCsJ1YUSenxCeebSB89CnvAcE8hgOGeSyoA22cmXFz9Sw/xr2V++O+/CqN83bWulwu1Z/04Wb0jI6dJS173hh2O3UeqoFaeEcGNC7JE0zZptFBVsar2LAsD4v1aaJvdlwOYzmvuvF0pCeuMcr2BgaozUHfEfCW6L/1QWM8Rvdf8pTwJ28IrHTO3Kw1JtJyUC3H2HaWcXscc3ZETcTpgBZoMAKz7yyzMc0Y1vWhAWRojH5Z1EiFWP0zaccwTHdWhg4eV7CFwjZ4jEoqsr8WrYFX4AfxLEoEScJCyORna5xYBzc3LRwW9gfsTRVDpdkO8LC1XcQee42+IdO2nLwzPKTHT2mvN/bB4zT8rSCwH0iynYh4cSmCZRMp781E04xUdXxZXCJD3BssE6qJUBIa7F2+BU0Kinb62d4rVgVlZ0YMPqzxWSZGJW8KvXlXt8Z8IBFFXbwAdKdxEhF7VoWVtsxg2Hrhub5GhcvQhfk0WuweWEHXrj6aTLplj2DwO3X3yojtWeixqoqIOYHU="
+   },
+   {
+    "op": "confirm",
+    "mac": "sy6fDRJvw5mwVn3Y9lVdJRX5eICBqekLs85WNNfbl1Y="
+   },
+   {
+    "op": "confirm",
+    "mac": "QPQgX2eqkvyigWrmJbZMtK1CPVvC3RgrrkrrzZpE4yI="
+   }
+  ]
+ }
+}

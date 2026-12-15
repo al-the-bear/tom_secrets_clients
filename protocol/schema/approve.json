@@ -55,6 +55,10 @@
     "store": {
       "description": "[C] The vault a new passkey is kept in, picked at a passkeyCreate prompt that names no home (section 5.8).",
       "type": "string"
+    },
+    "realm": {
+      "description": "[D] The realm (its local name); default the device's default realm (section 6.15).",
+      "$ref": "common.json#/$defs/realmName"
     }
   },
   "x-tsm": {

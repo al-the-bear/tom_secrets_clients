@@ -573,6 +573,44 @@ Future<Map<String, Object?>> linkVectors(
     ],
   });
   await send('approver', {'op': 'auditHave', 'seq': 2});
+  // Phase D (6.21): the heads gossip of a realm.
+  await send('host', {
+    'op': 'storeHeads',
+    'realm': 'acme',
+    'sth': {
+      'server': hex(derive('store server fingerprint')),
+      'client': 'acme',
+      'realm': 'main',
+      'size': 3,
+      'root': hex(derive('store log root')),
+      'time': '2026-12-16T09:00:00Z',
+      'signature': base64.encode(derive('store sth signature', 64)),
+    },
+    'heads': [
+      {
+        'server': hex(derive('store server fingerprint')),
+        'client': 'acme',
+        'realm': 'main',
+        'vault': 'primary.kdbx',
+        'version': '12',
+        'blob': hex(derive('store blob 12')),
+        'device': 'mbp',
+        'time': '2026-12-16T09:00:00Z',
+        'signatures': [
+          {
+            'alg': 'ed25519',
+            'keyId': hex(derive('store head key')).substring(0, 32),
+            'sig': base64.encode(derive('store head ed25519', 64)),
+          },
+          {
+            'alg': 'ml-dsa-65',
+            'keyId': hex(derive('store head key')).substring(0, 32),
+            'sig': base64.encode(derive('store head ml-dsa-65', 3309)),
+          },
+        ],
+      },
+    ],
+  });
 
   // Failures the responder must detect.
   final failures = <Map<String, Object?>>[];

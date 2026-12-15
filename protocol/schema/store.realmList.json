@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/store.realmList.json",
+  "title": "store.realmList",
+  "description": "The client's realms. Endpoint: store; direction: s2d; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "realms"
+  ],
+  "properties": {
+    "op": {
+      "const": "store.realmList"
+    },
+    "realms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "realm",
+          "storage",
+          "mode",
+          "vaults",
+          "bytes"
+        ],
+        "properties": {
+          "realm": {
+            "$ref": "common.json#/$defs/storeId"
+          },
+          "storage": {
+            "$ref": "common.json#/$defs/storageKind"
+          },
+          "mode": {
+            "enum": [
+              "direct",
+              "serverOnly",
+              "migrating"
+            ]
+          },
+          "vaults": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "repository": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "s2d",
+    "phase": "D"
+  }
+}

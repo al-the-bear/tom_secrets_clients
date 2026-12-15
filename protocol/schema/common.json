@@ -629,6 +629,417 @@
           }
         }
       }
+    },
+    "realmName": {
+      "description": "A realm's local name on the device (section 4.8).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "maxLength": 64
+    },
+    "realmInfo": {
+      "type": "object",
+      "required": [
+        "name",
+        "kind",
+        "locator",
+        "default",
+        "locked"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/realmName"
+        },
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-z2-7]{26}$"
+        },
+        "kind": {
+          "enum": [
+            "github",
+            "file",
+            "tsm"
+          ]
+        },
+        "locator": {
+          "type": "string"
+        },
+        "server": {
+          "type": "string"
+        },
+        "client": {
+          "type": "string"
+        },
+        "realmId": {
+          "type": "string"
+        },
+        "default": {
+          "type": "boolean"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "primary": {
+          "type": "string"
+        }
+      }
+    },
+    "fingerprint": {
+      "description": "A server identity key's fingerprint (section 6.1).",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "blob": {
+      "description": "A blob's SHA-256, lower-case hex (section 6.17).",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "storeId": {
+      "description": "A client or realm id on a tsm server (section 6.16).",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{2,31}$"
+    },
+    "vaultPath": {
+      "description": "A vault's path in a server realm (section 6.16).",
+      "type": "string",
+      "maxLength": 255,
+      "pattern": "^(?!.*(?:^|/)\\.\\.?(?:/|$))[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$"
+    },
+    "decimal": {
+      "description": "A non-negative integer as decimal text.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$"
+    },
+    "compositeSignature": {
+      "description": "A composite ML-DSA-65 with Ed25519 signature (RFC 10073), base64.",
+      "$ref": "#/$defs/base64"
+    },
+    "signedHead": {
+      "description": "tsm-store-head-v1 (sections 6.21, 9.4), signed by a device's approver key.",
+      "type": "object",
+      "required": [
+        "server",
+        "client",
+        "realm",
+        "vault",
+        "version",
+        "blob",
+        "device",
+        "time",
+        "signatures"
+      ],
+      "properties": {
+        "server": {
+          "$ref": "#/$defs/fingerprint"
+        },
+        "client": {
+          "$ref": "#/$defs/storeId"
+        },
+        "realm": {
+          "$ref": "#/$defs/storeId"
+        },
+        "vault": {
+          "$ref": "#/$defs/vaultPath"
+        },
+        "version": {
+          "$ref": "#/$defs/decimal"
+        },
+        "blob": {
+          "$ref": "#/$defs/blob"
+        },
+        "device": {
+          "type": "string"
+        },
+        "time": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "signatures": {
+          "$ref": "#/$defs/signatures"
+        }
+      }
+    },
+    "treeHead": {
+      "description": "tsm-store-sth-v1: the head log's signed tree head (section 6.21).",
+      "type": "object",
+      "required": [
+        "server",
+        "client",
+        "realm",
+        "size",
+        "root",
+        "time",
+        "signature"
+      ],
+      "properties": {
+        "server": {
+          "$ref": "#/$defs/fingerprint"
+        },
+        "client": {
+          "$ref": "#/$defs/storeId"
+        },
+        "realm": {
+          "$ref": "#/$defs/storeId"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "root": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "time": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "signature": {
+          "$ref": "#/$defs/compositeSignature"
+        }
+      }
+    },
+    "storeHead": {
+      "description": "A vault's head with its write record (section 6.17).",
+      "type": "object",
+      "required": [
+        "vault",
+        "version",
+        "blob",
+        "size",
+        "written"
+      ],
+      "properties": {
+        "vault": {
+          "$ref": "#/$defs/vaultPath"
+        },
+        "version": {
+          "$ref": "#/$defs/decimal"
+        },
+        "blob": {
+          "$ref": "#/$defs/blob"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "written": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "writer": {
+          "type": "string"
+        },
+        "previousBlob": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{64})?$"
+        },
+        "outside": {
+          "type": "boolean"
+        },
+        "signatures": {
+          "$ref": "#/$defs/signatures"
+        }
+      }
+    },
+    "deviceList": {
+      "description": "tsm-store-devices-v1: a vault's device list (sections 6.17, 9.4).",
+      "type": "object",
+      "required": [
+        "server",
+        "client",
+        "realm",
+        "vault",
+        "version",
+        "devices",
+        "admin",
+        "issued",
+        "signatures"
+      ],
+      "properties": {
+        "server": {
+          "$ref": "#/$defs/fingerprint"
+        },
+        "client": {
+          "$ref": "#/$defs/storeId"
+        },
+        "realm": {
+          "$ref": "#/$defs/storeId"
+        },
+        "vault": {
+          "$ref": "#/$defs/vaultPath"
+        },
+        "version": {
+          "$ref": "#/$defs/decimal"
+        },
+        "devices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "device",
+              "role",
+              "access"
+            ],
+            "properties": {
+              "device": {
+                "type": "string"
+              },
+              "role": {
+                "enum": [
+                  "approver",
+                  "device",
+                  "server"
+                ]
+              },
+              "access": {
+                "enum": [
+                  "read",
+                  "write"
+                ]
+              },
+              "approverKey": {
+                "type": "object",
+                "properties": {
+                  "ed25519": {
+                    "$ref": "#/$defs/base64"
+                  },
+                  "mlDsa65": {
+                    "$ref": "#/$defs/base64"
+                  }
+                }
+              },
+              "approverKeyId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{32}$"
+              },
+              "slotKey": {
+                "$ref": "#/$defs/base64"
+              },
+              "slotKeyId": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "admin": {
+          "type": "string"
+        },
+        "issued": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "signatures": {
+          "$ref": "#/$defs/signatures"
+        }
+      }
+    },
+    "adminList": {
+      "description": "tsm-store-admins-v1: a client's admin list (sections 6.17, 9.4).",
+      "type": "object",
+      "required": [
+        "server",
+        "client",
+        "version",
+        "admins",
+        "writer",
+        "issued",
+        "signatures"
+      ],
+      "properties": {
+        "server": {
+          "$ref": "#/$defs/fingerprint"
+        },
+        "client": {
+          "$ref": "#/$defs/storeId"
+        },
+        "version": {
+          "$ref": "#/$defs/decimal"
+        },
+        "admins": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "device",
+              "approverKey",
+              "approverKeyId"
+            ],
+            "properties": {
+              "device": {
+                "type": "string"
+              },
+              "approverKey": {
+                "type": "object",
+                "properties": {
+                  "ed25519": {
+                    "$ref": "#/$defs/base64"
+                  },
+                  "mlDsa65": {
+                    "$ref": "#/$defs/base64"
+                  }
+                }
+              },
+              "approverKeyId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{32}$"
+              }
+            }
+          }
+        },
+        "writer": {
+          "type": "string"
+        },
+        "issued": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "signatures": {
+          "$ref": "#/$defs/signatures"
+        }
+      }
+    },
+    "policy": {
+      "description": "A client's policy on a tsm server (section 6.16).",
+      "type": "object",
+      "required": [
+        "realms",
+        "storage"
+      ],
+      "properties": {
+        "realms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "storage": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "local",
+              "github"
+            ]
+          }
+        },
+        "quotaBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxVaults": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxBlobBytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "keepVersions": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "storageKind": {
+      "enum": [
+        "local",
+        "github",
+        "path"
+      ]
     }
   }
 }

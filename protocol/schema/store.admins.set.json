@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/store.admins.set.json",
+  "title": "store.admins.set",
+  "description": "Set the client's admin list. Endpoint: store; direction: d2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "client",
+    "admins"
+  ],
+  "properties": {
+    "op": {
+      "const": "store.admins.set"
+    },
+    "client": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "admins": {
+      "$ref": "common.json#/$defs/adminList"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "d2s",
+    "phase": "D"
+  }
+}

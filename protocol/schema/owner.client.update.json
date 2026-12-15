@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/owner.client.update.json",
+  "title": "owner.client.update",
+  "description": "Change a client's name or policy. Endpoint: owner; direction: o2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "client"
+  ],
+  "properties": {
+    "op": {
+      "const": "owner.client.update"
+    },
+    "client": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "name": {
+      "type": "string"
+    },
+    "policy": {
+      "$ref": "common.json#/$defs/policy"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "owner",
+    "direction": "o2s",
+    "phase": "D"
+  }
+}

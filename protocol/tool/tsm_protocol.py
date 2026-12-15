@@ -18,6 +18,7 @@ import base64
 import hashlib
 import hmac
 import json
+import pathlib
 import re
 
 # --------------------------------------------------------------------------
@@ -87,13 +88,17 @@ def encode_segment(text: str, *, path_segment: bool = False) -> str:
     return ''.join(out)
 
 
-def parse(reference: str) -> dict:
+def parse(reference: str, realms: bool = False) -> dict:
     """The parse result of `reference`, or Malformed.
 
     {qualifiers: [{dimension, value}] (in the order written),
      target: {kind: key, key} | {kind: path, store, segments}
              | {kind: uuid, store, uuid},
      field (the effective field), fieldGiven, canonical}
+
+    With `realms` (the feature of 4.8) the result also has `realm` (the local
+    name, or None) and `realmGiven`, and the realm prefix and the `realm:`
+    binding are read.
     """
     if len(reference.encode('utf-8')) > MAX_REFERENCE_BYTES:
         raise Malformed('too_long')
@@ -101,6 +106,13 @@ def parse(reference: str) -> dict:
         raise Malformed('empty')
     rest = reference
     qualifiers = []
+    realm = None
+    if realms:
+        colon = rest.find(':')
+        if colon >= 0 and not any(c in rest[:colon] for c in '[/#'):
+            realm = _realm_name(rest[:colon])
+            rest = rest[colon + 1:]
+    realm_given = realm is not None
     if rest.startswith('['):
         end = rest.find(']')
         if end < 0:
@@ -114,6 +126,12 @@ def parse(reference: str) -> dict:
             if len(parts) != 2:
                 raise Malformed('bad_binding', binding)
             name, value = parts
+            if realms and name == 'realm':
+                if realm_given:
+                    raise Malformed('duplicate_realm', value)
+                realm = _realm_name(decode_segment(value))
+                realm_given = True
+                continue
             if not NAME.match(name):
                 raise Malformed('bad_dimension', name)
             if name in seen:
@@ -161,8 +179,21 @@ def parse(reference: str) -> dict:
         'field': field,
         'fieldGiven': field_given,
     }
+    if realms:
+        result['realm'] = realm
+        result['realmGiven'] = realm_given
     result['canonical'] = format_reference(result)
     return result
+
+
+REALM_MAX_BYTES = 64
+
+
+def _realm_name(text: str) -> str:
+    """A realm's local name (4.8), or Malformed `bad_realm`."""
+    if not NAME.match(text) or len(text.encode('utf-8')) > REALM_MAX_BYTES:
+        raise Malformed('bad_realm', text)
+    return text
 
 
 def format_reference(parsed: dict) -> str:
@@ -170,6 +201,8 @@ def format_reference(parsed: dict) -> str:
     name, every segment in its canonical escaping, the uuid in lower case, and
     the field omitted when it is `Password`."""
     out = []
+    if parsed.get('realm') is not None:
+        out.append(_realm_name(parsed['realm']) + ':')
     qualifiers = sorted(parsed['qualifiers'], key=lambda q: q['dimension'])
     if qualifiers:
         names = [q['dimension'] for q in qualifiers]
@@ -411,3 +444,192 @@ def read_port_file(text: str) -> int:
     if not re.fullmatch(r'[1-9][0-9]{0,4}', body) or int(body) > 65535:
         raise ValueError(f'not a port file: {text!r}')
     return int(body)
+
+
+# --------------------------------------------------------------------------
+# Invitations (protocol.md section 6.19): the link, the code, and the
+# redemption's SPAKE2 (RFC 9382, P256-SHA256-HKDF-HMAC) and key schedule.
+# The ML-KEM-768 exchange is tool/vectors_dart's (invitation_kem.json).
+# --------------------------------------------------------------------------
+
+_P = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff
+_B = 0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b
+_N_ORDER = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551
+_G = (0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296,
+      0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5)
+
+
+def _decompress(data: bytes):
+    x = int.from_bytes(data[1:], 'big')
+    y = pow((x ** 3 - 3 * x + _B) % _P, (_P + 1) // 4, _P)
+    if y % 2 != data[0] % 2:
+        y = _P - y
+    return x, y
+
+
+_M = _decompress(bytes.fromhex(
+    '02886e2f97ace46e55ba9dd7242579f2993b64e16ef3dcab95afd497333d8fa12f'))
+_NP = _decompress(bytes.fromhex(
+    '03d8bbd6c639c62937b04d997f38c3770719c629d7014d49a24b4f98baa1292b49'))
+
+
+def _add(a, b):
+    if a is None:
+        return b
+    if b is None:
+        return a
+    if a[0] == b[0]:
+        if (a[1] + b[1]) % _P == 0:
+            return None
+        lam = (3 * a[0] * a[0] - 3) * pow(2 * a[1], -1, _P) % _P
+    else:
+        lam = (b[1] - a[1]) * pow(b[0] - a[0], -1, _P) % _P
+    x = (lam * lam - a[0] - b[0]) % _P
+    return x, (lam * (a[0] - x) - a[1]) % _P
+
+
+def _mul(k: int, point):
+    out = None
+    for bit in bin(k)[2:]:
+        out = _add(out, out)
+        if bit == '1':
+            out = _add(out, point)
+    return out
+
+
+def _neg(point):
+    return point[0], (-point[1]) % _P
+
+
+def _encode(point) -> bytes:
+    return b'\x04' + point[0].to_bytes(32, 'big') + point[1].to_bytes(32, 'big')
+
+
+def _decode(data: bytes):
+    if len(data) != 65 or data[0] != 4:
+        raise ValueError('not an uncompressed point')
+    x, y = int.from_bytes(data[1:33], 'big'), int.from_bytes(data[33:], 'big')
+    if x >= _P or y >= _P or (y * y - (x ** 3 - 3 * x + _B)) % _P:
+        raise ValueError('not a point of P-256')
+    return x, y
+
+
+def hkdf(ikm: bytes, salt: bytes, info: bytes, length: int) -> bytes:
+    """HKDF-SHA-256 (RFC 5869); an empty salt is 32 zero bytes."""
+    prk = hmac.new(salt or bytes(32), ikm, hashlib.sha256).digest()
+    out, block = b'', b''
+    for i in range((length + 31) // 32):
+        block = hmac.new(prk, block + info + bytes([i + 1]), hashlib.sha256).digest()
+        out += block
+    return out[:length]
+
+
+def _len8(data: bytes) -> bytes:
+    return len(data).to_bytes(8, 'little') + data
+
+
+def spake2(w: int, scalar: int, side: str, a: bytes, b: bytes, aad: bytes,
+           peer: bytes | None = None) -> dict:
+    """One side of SPAKE2 (`side` 'A' uses M, 'B' uses N): its message and,
+    with the peer's message, Ke, TT and both confirmation MACs."""
+    own = _add(_mul(w, _M if side == 'A' else _NP), _mul(scalar, _G))
+    out = {'message': _encode(own)}
+    if peer is None:
+        return out
+    point = _decode(peer)
+    k = _mul(scalar, _add(point, _neg(_mul(w, _NP if side == 'A' else _M))))
+    if k is None:
+        raise ValueError('SPAKE2 gave the identity')
+    pa, pb = (out['message'], peer) if side == 'A' else (peer, out['message'])
+    tt = (_len8(a) + _len8(b) + _len8(pa) + _len8(pb) + _len8(_encode(k)) +
+          _len8(w.to_bytes(32, 'big')))
+    digest = hashlib.sha256(tt).digest()
+    kc = hkdf(digest[16:], b'', b'ConfirmationKeys' + aad, 32)
+    out.update(tt=tt, ke=digest[:16],
+               confirmA=hmac.new(kc[:16], tt, hashlib.sha256).digest(),
+               confirmB=hmac.new(kc[16:], tt, hashlib.sha256).digest())
+    return out
+
+
+INVITE_AAD = b'tsm-invite-v1'
+INVITE_DEVICE = b'tsm-invite-device'
+
+
+def invite_server_identity(invitation: str) -> bytes:
+    return b'tsm-invite-server\n' + invitation.encode('ascii')
+
+
+def invite_w(link_secret: bytes, code: str) -> int:
+    """SPAKE2's password scalar of a redemption (6.19 step 2)."""
+    return int.from_bytes(hkdf(link_secret + normal_code(code).encode('utf-8'),
+                               b'tsm-invite-code-v1', b'', 40), 'big') % _N_ORDER
+
+
+def invite_keys(ke: bytes, tt: bytes, encapsulation_key: bytes, ciphertext: bytes,
+                shared_secret: bytes) -> dict:
+    """The channel key, the session key and the session confirmations
+    (6.19 step 4)."""
+    th = hashlib.sha256(tt + encapsulation_key + ciphertext).digest()
+    session = hkdf(ke + shared_secret, th, b'tsm-invite-session-v1', 32)
+    return {'channelKey': hkdf(ke, b'', b'tsm-invite-channel-v1', 32),
+            'transcriptHash': th, 'sessionKey': session,
+            'sessionConfirmA': hmac.new(session, b'tsm-invite-confirm-A' + th,
+                                        hashlib.sha256).digest(),
+            'sessionConfirmB': hmac.new(session, b'tsm-invite-confirm-B' + th,
+                                        hashlib.sha256).digest()}
+
+
+_WORDS_FILE = pathlib.Path(__file__).resolve().parent.parent / 'vectors' / 'identity_words.json'
+_INVITE_ID = re.compile(r'[a-z2-7]{16}\Z')
+_FINGERPRINT = re.compile(r'[0-9a-f]{64}\Z')
+_SECRET = re.compile(r'[A-Za-z0-9_-]{22}\Z')
+_HOST = re.compile(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*'
+                   r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z')
+
+
+class BadInvitation(ValueError):
+    """A link or code that is no invitation's (`malformed`, `invitation`)."""
+
+
+def identity_words() -> list:
+    return json.loads(_WORDS_FILE.read_text())['words']
+
+
+def normal_code(code: str) -> str:
+    """The code in its normal form: 8 digits, or 4 words joined by `-`."""
+    parts = [p for p in re.split(r'[\s-]+', code.strip().lower()) if p]
+    joined = ''.join(parts)
+    if re.fullmatch(r'[0-9]{8}', joined):
+        return joined
+    words = identity_words()
+    if len(parts) == 4 and all(p in words for p in parts):
+        return '-'.join(parts)
+    raise BadInvitation('code')
+
+
+def parse_invitation(link: str) -> dict:
+    """{address, invitation, fingerprint, secret} of an invitation link."""
+    prefix = 'tsm-invite:https://'
+    if not link.startswith(prefix):
+        raise BadInvitation('scheme')
+    rest = link[len(prefix):]
+    rest, hash_sign, secret = rest.partition('#')
+    rest, question, query = rest.partition('?')
+    host_port, slash, invitation = rest.partition('/')
+    if not (hash_sign and question and slash):
+        raise BadInvitation('parts')
+    host, colon, port = host_port.partition(':')
+    if not _HOST.match(host):
+        raise BadInvitation('host')
+    if colon and (not re.fullmatch(r'[1-9][0-9]{0,4}', port) or int(port) > 65535
+                  or port == '443'):
+        raise BadInvitation('port')
+    if not _INVITE_ID.match(invitation):
+        raise BadInvitation('invitation')
+    if not query.startswith('k=') or not _FINGERPRINT.match(query[2:]):
+        raise BadInvitation('fingerprint')
+    if not _SECRET.match(secret) or base64.urlsafe_b64encode(
+            base64.urlsafe_b64decode(secret + '==')).decode().rstrip('=') != secret:
+        raise BadInvitation('secret')
+    return {'address': 'https://' + host_port, 'invitation': invitation,
+            'fingerprint': query[2:], 'secret': secret}

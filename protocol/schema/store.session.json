@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/store.session.json",
+  "title": "store.session",
+  "description": "The answer to store.auth. Endpoint: store; direction: s2d; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "expires",
+    "access"
+  ],
+  "properties": {
+    "op": {
+      "const": "store.session"
+    },
+    "token": {
+      "type": "string"
+    },
+    "sealedToken": {
+      "description": "For a slot key: an age file to its recipient.",
+      "$ref": "common.json#/$defs/base64"
+    },
+    "expires": {
+      "$ref": "common.json#/$defs/timestamp"
+    },
+    "access": {
+      "type": "object",
+      "properties": {
+        "read": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/vaultPath"
+          }
+        },
+        "write": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/vaultPath"
+          }
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "s2d",
+    "phase": "D"
+  }
+}

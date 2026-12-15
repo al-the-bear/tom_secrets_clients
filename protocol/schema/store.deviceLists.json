@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/store.deviceLists.json",
+  "title": "store.deviceLists",
+  "description": "The admin list and device lists. Endpoint: store; direction: s2d; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "admins",
+    "lists"
+  ],
+  "properties": {
+    "op": {
+      "const": "store.deviceLists"
+    },
+    "admins": {
+      "$ref": "common.json#/$defs/adminList"
+    },
+    "lists": {
+      "type": "array",
+      "items": {
+        "$ref": "common.json#/$defs/deviceList"
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "s2d",
+    "phase": "D"
+  }
+}

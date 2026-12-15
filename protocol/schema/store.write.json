@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/store.write.json",
+  "title": "store.write",
+  "description": "Make an uploaded blob a vault's head: tsm-store-write-v1 signed by the writer. Endpoint: store; direction: d2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "client",
+    "realm",
+    "vault",
+    "version",
+    "previousBlob",
+    "blob",
+    "size",
+    "writer",
+    "written",
+    "signatures"
+  ],
+  "properties": {
+    "op": {
+      "const": "store.write"
+    },
+    "client": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "realm": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "vault": {
+      "$ref": "common.json#/$defs/vaultPath"
+    },
+    "version": {
+      "$ref": "common.json#/$defs/decimal"
+    },
+    "previousBlob": {
+      "type": "string",
+      "pattern": "^([0-9a-f]{64})?$"
+    },
+    "blob": {
+      "$ref": "common.json#/$defs/blob"
+    },
+    "size": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "writer": {
+      "type": "string"
+    },
+    "written": {
+      "$ref": "common.json#/$defs/timestamp"
+    },
+    "signatures": {
+      "$ref": "common.json#/$defs/signatures"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "d2s",
+    "phase": "D"
+  }
+}

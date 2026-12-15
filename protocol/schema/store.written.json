@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/store.written.json",
+  "title": "store.written",
+  "description": "The answer to store.write. Endpoint: store; direction: s2d; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "vault",
+    "version",
+    "blob",
+    "sth"
+  ],
+  "properties": {
+    "op": {
+      "const": "store.written"
+    },
+    "vault": {
+      "$ref": "common.json#/$defs/vaultPath"
+    },
+    "version": {
+      "$ref": "common.json#/$defs/decimal"
+    },
+    "blob": {
+      "$ref": "common.json#/$defs/blob"
+    },
+    "sth": {
+      "$ref": "common.json#/$defs/treeHead"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "s2d",
+    "phase": "D"
+  }
+}

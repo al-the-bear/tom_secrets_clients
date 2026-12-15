@@ -205,7 +205,8 @@ COMMON = {
 
 # (op, endpoint, direction, phase, description, required, properties)
 # direction: c2s client to service, s2c service to client, a2s admin to
-# service, s2a service to admin; on the approval link (section 9.7) a2h approver
+# service, s2a service to admin; [D] on a tsm server's store (section 6.17)
+# d2s device to server, s2d, and its owner requests (6.18) o2s, s2o; on the approval link (section 9.7) a2h approver
 # to host, h2a host to approver, both either side. `also` names further
 # endpoints a message is used on with the same members.
 MESSAGES = []
@@ -239,7 +240,10 @@ VALUE_FIELDS = dict(
     value=STR, encoding={'enum': ['utf8', 'base64']},
     entry={'type': 'object', 'required': ['store', 'uuid', 'source', 'fetchedAt'],
            'properties': {'store': ref('storeName'), 'uuid': ref('uuid'),
-                          'source': ref('source'), 'fetchedAt': ref('timestamp')}},
+                          'source': ref('source'), 'fetchedAt': ref('timestamp'),
+                          'realm': {'description': '[D] The realm it was read in '
+                                    '(section 4.8), when the client takes realms.',
+                                    **ref('realmName')}}},
     bound={'type': 'object', 'propertyNames': ref('dimensionName'),
            'additionalProperties': STR},
     version={'type': 'object', 'required': ['modified', 'revision'],
@@ -1506,8 +1510,336 @@ message('audit', 'link', 'h2a', 'C',
                            'time': ref('timestamp'), 'signatures': ref('signatures')}}})
 
 
+# ---- phase D: realms on a device (section 6.15) --------------------------
+REALM_NAME = {'description': 'A realm\'s local name on the device (section 4.8).',
+              'type': 'string', 'pattern': r'^[a-z][a-z0-9_-]*$', 'maxLength': 64}
+COMMON['realmName'] = REALM_NAME
+COMMON['realmInfo'] = {
+    'type': 'object', 'required': ['name', 'kind', 'locator', 'default', 'locked'],
+    'properties': {'name': {'$ref': '#/$defs/realmName'},
+                   'uid': {'type': 'string', 'pattern': r'^[a-z2-7]{26}$'},
+                   'kind': {'enum': ['github', 'file', 'tsm']}, 'locator': STR,
+                   'server': STR, 'client': STR, 'realmId': STR,
+                   'default': BOOL, 'locked': BOOL, 'primary': STR}}
+FINGERPRINT = {'description': 'A server identity key\'s fingerprint (section 6.1).',
+               'type': 'string', 'pattern': r'^[0-9a-f]{64}$'}
+BLOB = {'description': 'A blob\'s SHA-256, lower-case hex (section 6.17).',
+        'type': 'string', 'pattern': r'^[0-9a-f]{64}$'}
+COMMON['fingerprint'] = FINGERPRINT
+COMMON['blob'] = BLOB
+COMMON['storeId'] = {'description': 'A client or realm id on a tsm server (section 6.16).',
+                     'type': 'string', 'pattern': r'^[a-z0-9][a-z0-9-]{2,31}$'}
+COMMON['vaultPath'] = {'description': 'A vault\'s path in a server realm (section 6.16).',
+                       'type': 'string', 'maxLength': 255,
+                       'pattern': r'^(?!.*(?:^|/)\.\.?(?:/|$))[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$'}
+COMMON['decimal'] = {'description': 'A non-negative integer as decimal text.',
+                     'type': 'string', 'pattern': '^(0|[1-9][0-9]*)$'}
+COMMON['compositeSignature'] = {
+    'description': 'A composite ML-DSA-65 with Ed25519 signature (RFC 10073), base64.',
+    '$ref': '#/$defs/base64'}
+COMMON['signedHead'] = {
+    'description': 'tsm-store-head-v1 (sections 6.21, 9.4), signed by a device\'s approver key.',
+    'type': 'object',
+    'required': ['server', 'client', 'realm', 'vault', 'version', 'blob', 'device', 'time',
+                 'signatures'],
+    'properties': {'server': {'$ref': '#/$defs/fingerprint'},
+                   'client': {'$ref': '#/$defs/storeId'},
+                   'realm': {'$ref': '#/$defs/storeId'},
+                   'vault': {'$ref': '#/$defs/vaultPath'},
+                   'version': {'$ref': '#/$defs/decimal'}, 'blob': {'$ref': '#/$defs/blob'},
+                   'device': STR, 'time': {'$ref': '#/$defs/timestamp'},
+                   'signatures': {'$ref': '#/$defs/signatures'}}}
+COMMON['treeHead'] = {
+    'description': 'tsm-store-sth-v1: the head log\'s signed tree head (section 6.21).',
+    'type': 'object', 'required': ['server', 'client', 'realm', 'size', 'root', 'time',
+                                   'signature'],
+    'properties': {'server': {'$ref': '#/$defs/fingerprint'},
+                   'client': {'$ref': '#/$defs/storeId'},
+                   'realm': {'$ref': '#/$defs/storeId'},
+                   'size': {'type': 'integer', 'minimum': 0},
+                   'root': {'type': 'string', 'pattern': r'^[0-9a-f]{64}$'},
+                   'time': {'$ref': '#/$defs/timestamp'},
+                   'signature': {'$ref': '#/$defs/compositeSignature'}}}
+COMMON['storeHead'] = {
+    'description': 'A vault\'s head with its write record (section 6.17).',
+    'type': 'object', 'required': ['vault', 'version', 'blob', 'size', 'written'],
+    'properties': {'vault': {'$ref': '#/$defs/vaultPath'},
+                   'version': {'$ref': '#/$defs/decimal'}, 'blob': {'$ref': '#/$defs/blob'},
+                   'size': {'type': 'integer', 'minimum': 0},
+                   'written': {'$ref': '#/$defs/timestamp'}, 'writer': STR,
+                   'previousBlob': {'type': 'string', 'pattern': r'^([0-9a-f]{64})?$'},
+                   'outside': BOOL, 'signatures': {'$ref': '#/$defs/signatures'}}}
+DEVICE_ENTRY = {'type': 'object', 'required': ['device', 'role', 'access'],
+                'properties': {'device': STR, 'role': {'enum': ['approver', 'device', 'server']},
+                               'access': {'enum': ['read', 'write']},
+                               'approverKey': {'type': 'object',
+                                               'properties': {'ed25519': {'$ref': '#/$defs/base64'},
+                                                              'mlDsa65': {'$ref': '#/$defs/base64'}}},
+                               'approverKeyId': {'type': 'string', 'pattern': r'^[0-9a-f]{32}$'},
+                               'slotKey': {'$ref': '#/$defs/base64'}, 'slotKeyId': STR}}
+COMMON['deviceList'] = {
+    'description': 'tsm-store-devices-v1: a vault\'s device list (sections 6.17, 9.4).',
+    'type': 'object',
+    'required': ['server', 'client', 'realm', 'vault', 'version', 'devices', 'admin', 'issued',
+                 'signatures'],
+    'properties': {'server': {'$ref': '#/$defs/fingerprint'},
+                   'client': {'$ref': '#/$defs/storeId'},
+                   'realm': {'$ref': '#/$defs/storeId'},
+                   'vault': {'$ref': '#/$defs/vaultPath'},
+                   'version': {'$ref': '#/$defs/decimal'},
+                   'devices': {'type': 'array', 'items': DEVICE_ENTRY},
+                   'admin': STR, 'issued': {'$ref': '#/$defs/timestamp'},
+                   'signatures': {'$ref': '#/$defs/signatures'}}}
+COMMON['adminList'] = {
+    'description': 'tsm-store-admins-v1: a client\'s admin list (sections 6.17, 9.4).',
+    'type': 'object',
+    'required': ['server', 'client', 'version', 'admins', 'writer', 'issued', 'signatures'],
+    'properties': {'server': {'$ref': '#/$defs/fingerprint'},
+                   'client': {'$ref': '#/$defs/storeId'},
+                   'version': {'$ref': '#/$defs/decimal'},
+                   'admins': {'type': 'array', 'minItems': 1, 'items': {
+                       'type': 'object', 'required': ['device', 'approverKey', 'approverKeyId'],
+                       'properties': {'device': STR,
+                                      'approverKey': DEVICE_ENTRY['properties']['approverKey'],
+                                      'approverKeyId': DEVICE_ENTRY['properties']['approverKeyId']}}},
+                   'writer': STR, 'issued': {'$ref': '#/$defs/timestamp'},
+                   'signatures': {'$ref': '#/$defs/signatures'}}}
+COMMON['policy'] = {
+    'description': 'A client\'s policy on a tsm server (section 6.16).', 'type': 'object',
+    'required': ['realms', 'storage'],
+    'properties': {'realms': {'type': 'integer', 'minimum': 1},
+                   'storage': {'type': 'array', 'minItems': 1, 'uniqueItems': True,
+                               'items': {'enum': ['local', 'github']}},
+                   'quotaBytes': {'type': 'integer', 'minimum': 0},
+                   'maxVaults': {'type': 'integer', 'minimum': 1},
+                   'maxBlobBytes': {'type': 'integer', 'minimum': 1},
+                   'keepVersions': {'type': 'integer', 'minimum': 1}}}
+COMMON['storageKind'] = {'enum': ['local', 'github', 'path']}
+
+message('realm.list', 'admin', 'a2s', 'D', 'The device\'s realms (section 6.15).',
+        ['id'], id=ref('id'))
+message('realms', 'admin', 's2a', 'D', 'The answer to realm.list.', ['id', 'realms'],
+        id=ref('id'), realms={'type': 'array', 'items': ref('realmInfo')})
+message('realm.add', 'admin', 'a2s', 'D',
+        'Add an existing direct-access primary as a realm (section 6.15).',
+        ['id', 'name', 'primary', 'password'], id=ref('id'), name=ref('realmName'),
+        primary={'description': 'A github: or file: locator.', **STR},
+        password={'description': 'The realm\'s master password.', **SEALED},
+        keyFile={'description': 'Its key file, base64, sealed.', **SEALED},
+        repositoryKey={'description': 'Its repository key, sealed.', **SEALED},
+        token={'description': 'A GitHub token for its repository, sealed.', **SEALED})
+message('realm.create', 'admin', 'a2s', 'D',
+        'Create a new empty primary with a new realm uid and make it a realm (section 6.15).',
+        ['id', 'name', 'primary', 'password'], id=ref('id'), name=ref('realmName'),
+        primary={'description': 'A github: or file: locator where it is written.', **STR},
+        password={'description': 'The new master password.', **SEALED},
+        kind={'description': 'The primary\'s file kind; default kdbx.',
+              'enum': ['kdbx', 'tsmx']})
+message('realm.remove', 'admin', 'a2s', 'D',
+        'Forget a realm on this device; its primary stays where it is (section 6.15).',
+        ['id', 'realm', 'password'], id=ref('id'), password={**SEALED})
+message('realm.rename', 'admin', 'a2s', 'D', 'Change a realm\'s local name (section 6.15).',
+        ['id', 'realm', 'to'], id=ref('id'), to=ref('realmName'))
+message('realm.default', 'admin', 'a2s', 'D', 'Make a realm the device\'s default (section 6.15).',
+        ['id', 'realm'], id=ref('id'))
+message('invite.redeem', 'admin', 'a2s', 'D',
+        'Redeem a tsm server\'s invitation (section 6.19).',
+        ['id', 'link', 'code', 'name', 'password'], id=ref('id'),
+        link={'description': 'The invitation link, sealed.', **SEALED},
+        code={'description': 'The verification code, sealed.', **SEALED},
+        name=ref('realmName'),
+        password={'description': 'The master password of the realm joined or created.',
+                  **SEALED},
+        create={'type': 'object', 'required': ['storage'],
+                'properties': {'realm': ref('storeId'),
+                               'storage': {'enum': ['local', 'github']},
+                               'repository': STR,
+                               'token': {'description': 'Sealed.', **SEALED}}})
+message('splitView.resolve', 'admin', 'a2s', 'D',
+        'End a split view by keeping one head (section 6.21).',
+        ['id', 'realm', 'vault', 'keep'], id=ref('id'), vault=ref('vaultPath'), keep=ref('blob'))
+message('split_view', 'admin', 's2a', 'D', 'Event: two signed heads of a vault conflict '
+        '(section 6.21).', ['realm', 'vault', 'heads'], realm=ref('realmName'),
+        vault=ref('vaultPath'), heads={'type': 'array', 'items': ref('signedHead')},
+        resolved=BOOL)
+message('store_alert', 'admin', 's2a', 'D', 'Event: a server realm reports something '
+        '(sections 6.18, 6.20).', ['realm', 'kind'], realm=ref('realmName'),
+        kind={'enum': ['outside_write', 'suspended', 'migrating']}, vault=ref('vaultPath'),
+        message=STR)
+message('storeHeads', 'link', 'both', 'D',
+        'The heads gossip of a realm over the approval link (section 6.21).',
+        ['realm', 'sth', 'heads'], realm=ref('realmName'), sth=ref('treeHead'),
+        heads={'type': 'array', 'maxItems': 256, 'items': ref('signedHead')})
+
+# ---- phase D: the store API of a tsm server (section 6.17) ----------------
+SCOPE = dict(client=ref('storeId'), realm=ref('storeId'))
+SIGS = ref('signatures')
+message('store.challenged', 'store', 's2d', 'D',
+        'The answer to GET /v1/challenge: the server proves its identity key.',
+        ['nonce', 'clientNonce', 'time', 'identity', 'signature'],
+        nonce=ref('base64_32'), clientNonce=ref('base64_32'), time=ref('timestamp'),
+        identity={'description': 'The server\'s public identity key.', **ref('base64')},
+        signature=ref('compositeSignature'))
+message('store.auth', 'store', 'd2s', 'D', 'Open a session: tsm-store-auth-v1 signed by the '
+        'device\'s approver key in the realm, or a slot key\'s id.',
+        ['client', 'realm', 'device', 'nonce', 'clientNonce', 'time'], **SCOPE, device=STR,
+        keyId={'type': 'string', 'pattern': r'^[0-9a-f]{32}$'}, slotKeyId=STR,
+        nonce=ref('base64_32'), clientNonce=ref('base64_32'), time=ref('timestamp'),
+        signatures=SIGS)
+message('store.session', 'store', 's2d', 'D', 'The answer to store.auth.',
+        ['expires', 'access'], token=STR,
+        sealedToken={'description': 'For a slot key: an age file to its recipient.',
+                     **ref('base64')},
+        expires=ref('timestamp'),
+        access={'type': 'object', 'properties': {
+            'read': {'type': 'array', 'items': ref('vaultPath')},
+            'write': {'type': 'array', 'items': ref('vaultPath')}}})
+message('store.head', 'store', 'd2s', 'D', 'The current heads of a realm\'s vaults.',
+        ['client', 'realm'], **SCOPE, vaults={'type': 'array', 'items': ref('vaultPath')})
+message('store.heads', 'store', 's2d', 'D', 'The answer to store.head.', ['heads', 'sth'],
+        heads={'type': 'array', 'items': ref('storeHead')}, sth=ref('treeHead'))
+WRITE_FIELDS = dict(**SCOPE, vault=ref('vaultPath'), version=ref('decimal'),
+                    previousBlob={'type': 'string', 'pattern': r'^([0-9a-f]{64})?$'})
+message('store.write', 'store', 'd2s', 'D', 'Make an uploaded blob a vault\'s head: '
+        'tsm-store-write-v1 signed by the writer.',
+        ['client', 'realm', 'vault', 'version', 'previousBlob', 'blob', 'size', 'writer',
+         'written', 'signatures'], **WRITE_FIELDS, blob=ref('blob'),
+        size={'type': 'integer', 'minimum': 0}, writer=STR, written=ref('timestamp'),
+        signatures=SIGS)
+message('store.written', 'store', 's2d', 'D', 'The answer to store.write.',
+        ['vault', 'version', 'blob', 'sth'], vault=ref('vaultPath'), version=ref('decimal'),
+        blob=ref('blob'), sth=ref('treeHead'))
+message('store.delete', 'store', 'd2s', 'D', 'Remove a vault: tsm-store-delete-v1 signed by '
+        'an approver of it.',
+        ['client', 'realm', 'vault', 'version', 'previousBlob', 'deleter', 'deleted',
+         'signatures'], **WRITE_FIELDS, deleter=STR, deleted=ref('timestamp'), signatures=SIGS)
+message('store.deleted', 'store', 's2d', 'D', 'The answer to store.delete.', ['vault', 'sth'],
+        vault=ref('vaultPath'), sth=ref('treeHead'))
+message('store.history', 'store', 'd2s', 'D', 'The kept versions of a vault.',
+        ['client', 'realm', 'vault'], **SCOPE, vault=ref('vaultPath'))
+message('store.versions', 'store', 's2d', 'D', 'The answer to store.history, newest first.',
+        ['vault', 'versions'], vault=ref('vaultPath'),
+        versions={'type': 'array', 'items': ref('storeHead')})
+message('store.devices', 'store', 'd2s', 'D', 'The client\'s admin list and the realm\'s '
+        'device lists.', ['client', 'realm'], **SCOPE, vault=ref('vaultPath'))
+message('store.deviceLists', 'store', 's2d', 'D', 'The admin list and device lists.',
+        ['admins', 'lists'], admins=ref('adminList'),
+        lists={'type': 'array', 'items': ref('deviceList')})
+message('store.devices.set', 'store', 'd2s', 'D', 'Set a vault\'s device list.',
+        ['client', 'realm', 'list'], **SCOPE, list=ref('deviceList'))
+message('store.admins.set', 'store', 'd2s', 'D', 'Set the client\'s admin list.',
+        ['client', 'admins'], client=ref('storeId'), admins=ref('adminList'))
+message('store.log.proof', 'store', 'd2s', 'D', 'The head log\'s consistency and inclusion '
+        'proofs (section 6.21).', ['client', 'realm'], **SCOPE,
+        **{'from': {'type': 'integer', 'minimum': 0}},
+        to={'type': 'integer', 'minimum': 0},
+        leaves={'type': 'array', 'maxItems': 256,
+                'items': {'type': 'string', 'pattern': r'^[0-9a-f]{64}$'}})
+message('store.log', 'store', 's2d', 'D', 'The answer to store.log.proof and '
+        'store.heads.put.', ['sth', 'consistency', 'inclusion'], sth=ref('treeHead'),
+        consistency={'type': 'array', 'items': {'type': 'string', 'pattern': r'^[0-9a-f]{64}$'}},
+        inclusion={'type': 'array', 'items': {
+            'type': 'object', 'required': ['leaf', 'index', 'path'],
+            'properties': {'leaf': {'type': 'string', 'pattern': r'^[0-9a-f]{64}$'},
+                           'index': {'type': 'integer', 'minimum': 0},
+                           'path': {'type': 'array', 'items': {
+                               'type': 'string', 'pattern': r'^[0-9a-f]{64}$'}}}}})
+message('store.heads.put', 'store', 'd2s', 'D', 'Hand the server signed heads seen '
+        'elsewhere (section 6.21).', ['client', 'realm', 'heads'], **SCOPE,
+        heads={'type': 'array', 'maxItems': 256, 'items': ref('signedHead')})
+message('store.changed', 'store', 's2d', 'D', 'On /v1/subscribe: a head the session may read '
+        'changed.', ['client', 'realm', 'vault', 'head'], **SCOPE, vault=ref('vaultPath'),
+        head=ref('storeHead'))
+message('store.signed', 'store', 'd2s', 'D', 'A client-admin request: tsm-store-request-v1 '
+        'signed by a client admin (section 6.18).',
+        ['client', 'device', 'keyId', 'body', 'nonce', 'time', 'signatures'],
+        client=ref('storeId'), device=STR,
+        keyId={'type': 'string', 'pattern': r'^[0-9a-f]{32}$'},
+        body={'description': 'The JSON text of one client-admin request.', **STR},
+        nonce=ref('base64'), time=ref('timestamp'), signatures=SIGS)
+message('store.realms', 'store', 'd2s', 'D', 'The client\'s realms (inside store.signed).',
+        ['client'], client=ref('storeId'))
+REALM_ROW = {'type': 'object', 'required': ['realm', 'storage', 'mode', 'vaults', 'bytes'],
+             'properties': {'realm': ref('storeId'), 'storage': ref('storageKind'),
+                            'mode': {'enum': ['direct', 'serverOnly', 'migrating']},
+                            'vaults': INT0, 'bytes': INT0, 'repository': STR}}
+message('store.realmList', 'store', 's2d', 'D', 'The client\'s realms.', ['realms'],
+        realms={'type': 'array', 'items': REALM_ROW})
+REPO_TOKEN = dict(repository={'description': 'owner/name on GitHub.', **STR},
+                  token={'description': 'A fine-grained token for it.', **STR})
+message('store.realm.create', 'store', 'd2s', 'D', 'Create a realm within the policy '
+        '(inside store.signed).', ['client', 'realm', 'storage', 'devices'], **SCOPE,
+        storage={'enum': ['local', 'github']}, **REPO_TOKEN, devices=ref('deviceList'))
+message('store.realm.remove', 'store', 'd2s', 'D', 'Remove a realm (inside store.signed).',
+        ['client', 'realm'], **SCOPE, purge=BOOL)
+message('store.realm.adopt', 'store', 'd2s', 'D', 'Register a direct-access realm\'s '
+        'repository as a github realm (inside store.signed, section 6.20).',
+        ['client', 'realm', 'repository', 'token', 'devices'], **SCOPE, **REPO_TOKEN,
+        devices=ref('deviceList'))
+message('store.realm.serverOnly', 'store', 'd2s', 'D', 'End or allow parallel access '
+        '(inside store.signed, section 6.20).', ['client', 'realm', 'on'], **SCOPE, on=BOOL)
+message('store.realm.migrate', 'store', 'd2s', 'D', 'Move a realm to another storage kind '
+        '(inside store.signed, section 6.20).', ['client', 'realm', 'storage'], **SCOPE,
+        storage={'enum': ['local', 'github']}, **REPO_TOKEN)
+
+# ---- phase D: owner requests (section 6.18) -------------------------------
+message('owner.request', 'owner', 'o2s', 'D', 'An owner request: the body signed with the '
+        'owner key (context tsm-owner-request-v1).', ['body', 'nonce', 'time', 'signature'],
+        body={'description': 'The JSON text of one owner request.', **STR},
+        nonce=ref('base64'), time=ref('timestamp'), signature=ref('compositeSignature'))
+CLIENT_ID = dict(client=ref('storeId'))
+message('owner.client.create', 'owner', 'o2s', 'D', 'Add a client.',
+        ['client', 'name', 'policy'], **CLIENT_ID, name=STR, policy=ref('policy'))
+message('owner.client.update', 'owner', 'o2s', 'D', 'Change a client\'s name or policy.',
+        ['client'], **CLIENT_ID, name=STR, policy=ref('policy'))
+message('owner.client.suspend', 'owner', 'o2s', 'D', 'Suspend a client or end it.',
+        ['client', 'suspended'], **CLIENT_ID, suspended=BOOL)
+message('owner.client.remove', 'owner', 'o2s', 'D', 'Remove a client.', ['client'],
+        **CLIENT_ID, purge=BOOL)
+USAGE = {'type': 'object', 'properties': {'bytes': INT0, 'realms': INT0, 'vaults': INT0}}
+CLIENT_INFO = dict(**CLIENT_ID, name=STR, policy=ref('policy'),
+                   state={'enum': ['active', 'suspended']},
+                   realms={'type': 'array', 'items': ref('storeId')}, usage=USAGE)
+message('owner.clientInfo', 'owner', 's2o', 'D', 'A client, as the owner sees it.',
+        ['client', 'name', 'policy', 'state'], **CLIENT_INFO)
+message('owner.clients', 'owner', 'o2s', 'D', 'Every client.')
+message('owner.clientList', 'owner', 's2o', 'D', 'The answer to owner.clients.', ['clients'],
+        clients={'type': 'array', 'items': {'type': 'object', 'properties': CLIENT_INFO}})
+message('owner.realms', 'owner', 'o2s', 'D', 'The realms and their usage.', [], **CLIENT_ID)
+message('owner.realmList', 'owner', 's2o', 'D', 'The answer to owner.realms.', ['realms'],
+        realms={'type': 'array', 'items': {
+            'type': 'object', 'required': ['client', 'realm', 'storage', 'vaults', 'bytes'],
+            'properties': {**CLIENT_ID, 'realm': ref('storeId'), 'storage': ref('storageKind'),
+                           'vaults': INT0, 'bytes': INT0, 'lastWrite': ref('timestamp'),
+                           'mode': {'enum': ['direct', 'serverOnly', 'migrating']}}}})
+message('owner.realm.map', 'owner', 'o2s', 'D', 'Map a prepared directory as a path realm.',
+        ['client', 'realm', 'path'], **CLIENT_ID, realm=ref('storeId'), path=STR)
+message('owner.invite.create', 'owner', 'o2s', 'D', 'An invitation for a client '
+        '(section 6.19).', ['client'], **CLIENT_ID,
+        expiresDays={'type': 'integer', 'minimum': 1, 'maximum': 30},
+        code={'enum': ['digits', 'words']})
+message('owner.invitation', 'owner', 's2o', 'D', 'The answer to owner.invite.create; the '
+        'only place the code is shown.',
+        ['invitation', 'link', 'code', 'expires', 'fingerprint', 'words'],
+        invitation={'type': 'string', 'pattern': r'^[a-z2-7]{16}$'}, link=STR, code=STR,
+        expires=ref('timestamp'), fingerprint=ref('fingerprint'), words=STR)
+message('owner.invites', 'owner', 'o2s', 'D', 'The invitations.', [], **CLIENT_ID)
+message('owner.invitationList', 'owner', 's2o', 'D', 'The answer to owner.invites.',
+        ['invitations'], invitations={'type': 'array', 'items': {
+            'type': 'object', 'required': ['invitation', 'client', 'created', 'expires', 'state'],
+            'properties': {'invitation': STR, **CLIENT_ID, 'created': ref('timestamp'),
+                           'expires': ref('timestamp'), 'failures': INT0,
+                           'state': {'enum': ['open', 'used', 'burnt', 'expired', 'revoked']}}}})
+message('owner.invite.revoke', 'owner', 'o2s', 'D', 'Revoke an open invitation.',
+        ['invitation'], invitation=STR)
+
+
 def schema_for(op, endpoint, direction, phase, description, required, also, properties):
     props = {'op': {'const': op}, **properties}
+    if endpoint == 'admin' and direction == 'a2s' and 'id' in props and 'realm' not in props:
+        # [D] Every admin request may name the realm it concerns (section 6.15).
+        props['realm'] = {'description': '[D] The realm (its local name); default the '
+                          'device\'s default realm (section 6.15).', **ref('realmName')}
     return {
         '$schema': DRAFT,
         '$id': BASE + f'{op}.json',

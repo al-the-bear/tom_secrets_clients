@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/owner.invite.revoke.json",
+  "title": "owner.invite.revoke",
+  "description": "Revoke an open invitation. Endpoint: owner; direction: o2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "invitation"
+  ],
+  "properties": {
+    "op": {
+      "const": "owner.invite.revoke"
+    },
+    "invitation": {
+      "type": "string"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "owner",
+    "direction": "o2s",
+    "phase": "D"
+  }
+}

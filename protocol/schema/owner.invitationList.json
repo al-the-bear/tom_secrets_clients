@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/owner.invitationList.json",
+  "title": "owner.invitationList",
+  "description": "The answer to owner.invites. Endpoint: owner; direction: s2o; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "invitations"
+  ],
+  "properties": {
+    "op": {
+      "const": "owner.invitationList"
+    },
+    "invitations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "invitation",
+          "client",
+          "created",
+          "expires",
+          "state"
+        ],
+        "properties": {
+          "invitation": {
+            "type": "string"
+          },
+          "client": {
+            "$ref": "common.json#/$defs/storeId"
+          },
+          "created": {
+            "$ref": "common.json#/$defs/timestamp"
+          },
+          "expires": {
+            "$ref": "common.json#/$defs/timestamp"
+          },
+          "failures": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "state": {
+            "enum": [
+              "open",
+              "used",
+              "burnt",
+              "expired",
+              "revoked"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "owner",
+    "direction": "s2o",
+    "phase": "D"
+  }
+}

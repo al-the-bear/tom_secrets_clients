@@ -417,6 +417,67 @@ configuration, so a library cannot check them):
 How the service then finds and ranks candidates is the resolution of the
 idea document's part-structure (overlays, ranking, `fallback_to_default`).
 
+### 4.8 Realms **[D]**
+
+A device may hold several primaries (6.15). Each primary with the vaults it
+lists is a **realm**, and a reference may name the realm it is read in.
+This is the client feature `realms` (section 8): a service that offers it
+parses the grammar below, a library that takes it parses it locally, and a
+library or service without it reads a realm prefix as 4.1 does and
+refuses it as `malformed` (`bad_key`, `bad_store` or `reserved_character`,
+the first rule the `:` breaks), as before.
+
+```ebnf
+reference   = [ realm , ":" ] , [ qualifiers ] , target , [ "#" , field ] ;
+realm       = name ;                               (* at most 64 bytes *)
+binding     = name , ":" , value ;                 (* "realm" is reserved *)
+```
+
+- **The prefix** `acme:` names the realm whose local name is `acme`:
+  `acme:db.main`, `acme:[env:prod]fleet/Cloud/AWS/root#UserName`. It
+  stands first, before the brackets. A reference begins with a realm prefix
+  when its text up to the first unescaped `:` holds no `[`, `/` or `#`;
+  every other reference reads as in 4.1.
+- **The binding** `[realm:acme]` says the same inside the brackets, for a
+  tool that only adds bindings (`tom_core_server`'s secret references, a
+  configuration with one bracket). `realm` is therefore no dimension name:
+  the shared configuration refuses a dimension of that name, and a binding
+  `realm:<value>` is read as the realm, never as a dimension.
+- **No realm** means the device's **default realm** (6.15). A device with
+  one primary has the realm `default`, so every reference written before
+  realms reads as before.
+- The realm is the device's **local name** of the realm (6.15), never a
+  server's realm id: two clients' realms both called `main` on one device
+  have the local names the user gave them, e.g. `acme` and `family`.
+- **The canonical form** (4.5) writes the realm as a prefix, never as a
+  binding, and only when the reference named one: `[realm:acme,env:prod]x`
+  and `acme:[env:prod]x` are the same reference, canonically
+  `acme:[env:prod]x`; `default:x` stays `default:x` (it names the realm
+  called `default`, while `x` names the device's default realm, which may
+  be another).
+- **The 1,024-byte limit** counts the whole text, the prefix included.
+- In `tom_core_server`'s secret references the realm stands after the
+  provider: `secret:local:acme:db.main#UserName`; the provider takes
+  everything after `secret:local:` as the tsm reference.
+
+The parse result gains `realm` (the local name, or `null`) and
+`realmGiven` (whether a prefix or a binding named it). Malformed realm
+references add these reasons (4.6):
+
+| Reason | The reference |
+| --- | --- |
+| `bad_realm` | has a realm prefix or a `realm:` binding whose value is not a name of at most 64 bytes (`Acme:x`, `[realm:a%2Fb]x`) |
+| `duplicate_realm` | names the realm twice: a prefix and a `realm:` binding, or two `realm:` bindings |
+
+A request whose realm the service does not hold is answered `not_found`,
+`details.reason` `realm` (the realm's name echoed, nothing else).
+`vectors/references_realms.json` pins the realm grammar: every case of
+`references.json` that keeps its meaning, the cases whose meaning the
+feature changes (a prefix that was malformed before), realm prefixes
+and bindings with their parse results and canonical forms, and the two
+reasons. A library taking `realms` must pass both files: `references.json`
+with the feature off, `references_realms.json` with it on.
+
 ## 5. The client endpoint
 
 ### 5.1 `hello` and `welcome`
@@ -2066,9 +2127,8 @@ out as its owner chooses, and it may run with a token that only reads.
 The service implements the control location, the layouts, the move off
 L0, `status.control`, `unavailable` reason `control`, read-only servers
 with the routes `link`, `relay`, `control` and `no_route`, and
-`server.auditAcks`. The server's own token (`server.token`,
-`host.token.set`) is specified ahead of it: until it implements it a
-server takes the tokens its pairing gave.
+`server.auditAcks`, and the server's own token (`server.token`,
+`host.token.set`).
 
 **The control location** is a folder, `github:<owner>/<repository>[/<path>]`
 or `file:<folder>`, that holds a server's control files:
@@ -2257,6 +2317,573 @@ repository (`token_reaches_primary`), a read-only server whose token writes
 (`token_writes`), and a control location shared with a writable server
 (`control_shared_with_writable`, whose token can then delete the other
 servers' files). It exits 1 with findings, 0 without; `--json` lists them.
+
+### 6.15 Realms on a device **[D]**
+
+Sections 6.15 to 6.21 are phase D: specified here first, built by the
+todos that follow (the design note
+`design_store_and_realms.tom_secrets_manager.md` of the quest names them).
+No service, library or app implements them yet; the vectors and schemas of
+section 12 already carry them.
+
+**A realm** is one primary vault with the vaults it lists, the master
+password that opens it and everything kept per primary. A device holds one
+or more realms, each from anywhere: a `github:` or `file:` primary as
+today (a **direct-access realm**), or a realm of a client on a tsm server
+(6.16, `tsm:` locators). A device may be in several realms of several
+clients on several servers and in direct-access realms at the same time.
+
+- **Local names.** Every realm on a device has a **local name**, a `name`
+  of 4.1 of at most 64 bytes, unique on the device and chosen by its user
+  (the app proposes the realm's own name and asks again where it is taken).
+  References (4.8), `tsm`'s `--realm`, the app and every admin request name
+  realms by their local name; a server's realm id is never shown in a
+  reference.
+- **The default realm.** One realm is the device's default, the one an
+  unqualified reference and an admin request without `realm` mean. A
+  device with one primary has the realm `default`, its default, with no
+  realm uid (below): every file, grant and signature written before realms
+  is this realm's, unchanged.
+- **The realm uid.** Every realm made from now on has a uid: 16 random
+  bytes, base32 without padding in lower case (26 characters), written when
+  its primary is created into the primary's metadata (`tsm.realm`, a custom
+  data item of the KDBX meta). A primary without `tsm.realm` is a **legacy
+  realm**; it keeps no uid (a uid is never added later, as it would change
+  the signed bytes of everything signed before).
+- **Keys per realm.** In every realm the device has its own approver key
+  (9.2), slot key (6.6) and approval-link key pair (9.7), made when it
+  joins the realm and kept in its keychain under the realm (`tsm.slot-key.
+  <device>` becomes `tsm.slot-key.<realm uid>.<device>`; a legacy realm
+  keeps today's names). In a server realm (6.16) every device has an
+  approver key, a phone too: the device list says what it may do. The
+  service identity key (6.1) stays one per device.
+- **Unlocking.** Each realm has its own master password and is unlocked on
+  its own: `unlock {realm, password, ...}` (6.3). The lock modes, the idle
+  timer and the quick unlock (6.4) hold for the device: a lock locks every
+  realm, and the quick unlock opens the realms whose keys it sealed. A
+  request for a value of a locked realm waits for that realm's unlock
+  (`unlock_needed` names it), the others are served meanwhile.
+
+**Everything per primary is per realm.** A realm's own:
+
+- device records, grants, revocations and approval records (`tsm.grants/
+  <host>`), held in its primary; a request is decided only by the grants of
+  the realm its reference names, and a key reference (`tsm.key`) is looked
+  up only in that realm's stores;
+- approvals and approval codes: a prompt names the realm; an approval code
+  (9.5) covers the request digest, which covers the canonical references,
+  realm prefix included;
+- approval links: one link per realm and pair of devices, under that
+  realm's link keys; the handshake's prologue (9.7) is followed by
+  `lps("tsm-realm:" + uid)` (nothing for a legacy realm);
+- the shared configuration `tsm.config` (dimensions, defaults) of its
+  primary;
+- server key files (6.10, 6.14), waiting requests and their control
+  locations, written by the approvers of the realm the server serves;
+- audit shipping (7.7): an entry carries the realm of the request; each
+  realm's entries form their own chain, shipped to that realm's approvers;
+- security profiles (6.12): a device has one profile per realm, set by
+  that realm's approvers;
+- the device settings that name stores (`servedStores`, `servePrimary`)
+  name them per realm: `{<realm>: [...]}`; a settings value that is no map
+  is the default realm's;
+- the offline cache, the vault versions seen (6.8) and the key reminders.
+
+**Signed objects carry the realm.** In a realm with a uid every object of
+9.4 is signed over `lps(L) || lps("tsm-realm:" + uid) || members`, and the
+ML-DSA-65 context is `L` as before; a receiver computes the bytes with the
+uid of the realm it reads the object in. An object of one realm therefore
+never verifies in another, even where one device signed both. In a legacy
+realm the bytes are those of 9.4 unchanged. The store's objects
+(`tsm-store-*`, 6.17) are the exception: a tsm server verifies them and
+never learns a realm's uid, so they name their server, client and realm as
+members instead and are signed without the prefix.
+
+**Admin requests.** Every admin request that reads or writes a per-realm
+object takes an optional `realm` (the local name; default the default
+realm); the schemas carry it on every admin request. The realm requests:
+
+| Request | Answer | What |
+| --- | --- | --- |
+| `realm.list {id}` | `realms {id, realms[{name, uid?, kind, locator, server?, client?, realmId?, default, locked, primary}]}` | the device's realms (`kind` `github`, `file`, `tsm`) |
+| `realm.add {id, name, primary, password, keyFile?, repositoryKey?, token?}` | `ok {realm}` | add an existing direct-access primary as a realm: its locator, sealed password and keys (as the First run opens a primary) |
+| `realm.create {id, name, primary, password, kind?}` | `ok {realm, uid}` | create a new empty primary at a `github:` or `file:` locator (as `vault.create`, 6.4) with a new realm uid and make it a realm of this device |
+| `realm.remove {id, realm, password}` | `ok` | forget a realm on this device: its keys, cache, grants copy and links; the primary itself stays where it is |
+| `realm.rename {id, realm, to}` | `ok` | change a realm's local name; references naming the old name no longer resolve (the app says so) |
+| `realm.default {id, realm}` | `ok` | make a realm the device's default |
+| `invite.redeem {id, link, code, name, password, create?{storage, repository?, token?}}` | `ok {realm, client, server, words}` | redeem a server's invitation (6.19): the service runs the redemption, pins the server, joins the client's realm or creates its first one, under the local name `name` |
+| `splitView.resolve {id, realm, vault, keep}` | `ok` | end a split view (6.21) by keeping the head with blob `keep`, after the user chose it |
+
+`link`, `code`, `password` and `token` are sealed under the bundle key
+(6.4) like a master password. The events:
+
+| Event | Members | When |
+| --- | --- | --- |
+| **[D]** `split_view` | `realm, vault, heads[], resolved?` | two signed heads of one vault conflict (6.21); `resolved` true when it ended |
+| **[D]** `store_alert` | `realm, kind, vault?, message?` | a tsm server's realm reports an `outside_write` in server-only mode, a `suspended` client or a `migrating` realm (6.18, 6.20) |
+
+**Compatibility.** A device without realms is one legacy realm `default`.
+`bootstrap.yaml` keeps `primary:` for it and gains `realms:` (a list of
+`{name, primary, default?}`) for more; the realm of `primary:` is
+`default`. A service offers the client feature `realms` (4.8, section 8)
+once it holds the realm requests above; an older library sends no realm
+prefix and is served the default realm.
+
+### 6.16 A tsm server: owner, clients and realms **[D]**
+
+A **tsm server** keeps vaults for others: a store backend beside GitHub and
+local files. It is the relay server (`tom_secrets_relay`) grown into one
+`tom_core_server` application with the relay, the mailbox, the store and
+its administration (the design note says why). Its parties:
+
+- **The owner** runs the server. The server makes an **owner key** at its
+  first start: a composite ML-DSA-65 with Ed25519 key (RFC 10073) as the
+  service identity key is (6.1), kept in the server's storage directory
+  (`owner-key.json`, readable by the server's account only), its public
+  key's fingerprint and words printed at every start. Only requests signed
+  with the owner key (6.18) administer clients, policies and invitations.
+  The owner never holds a realm's keys or master password.
+- **The server identity key**, made beside it at the first start (same kind,
+  `server-identity.json`), is what devices pin (as a service's key, 6.1):
+  from an invitation (6.19), from a pairing that names the server, or by
+  the words. It signs challenges (6.17) and the head log's tree heads
+  (6.21). The two keys are separate so the owner key can be kept off the
+  server later without changing what devices pin.
+- **A client** is a tenant: a person, a family, a team or a company. Its id
+  `client-id` is `[a-z0-9][a-z0-9-]{2,31}`, chosen by the owner, unique on
+  the server. A client has:
+  - **client admins**: the devices admitted for it (the first by an
+    invitation, 6.19), listed with the approver key each signs with in the
+    client's **admin list** (`tsm-store-admins-v1`, 9.4), which only a
+    client admin changes;
+  - a **policy** the owner sets: `realms` (how many realms it may have,
+    at least 1), `storage` (the kinds allowed: `local`, `github`),
+    `quotaBytes` (all its realms' stored bytes, the kept versions
+    included), `maxVaults` (per realm, default 256) and `maxBlobBytes`
+    (default 128 MiB);
+  - a state, `active` or `suspended` (every request of a suspended client
+    is refused `denied`, reason `suspended`; nothing is deleted).
+- **A realm** on a server is a primary with its vaults (6.15), owned by
+  exactly one client. Its id `realm-id` has the client id's form and is
+  unique within the client. It has **its own storage**:
+  - `local`: a directory on the server,
+    `<storage>/clients/<client-id>/realms/<realm-id>/`, made by the server
+    when the realm is created and never named by or shared with a client;
+    two clients' realms never overlap;
+  - `github`: a GitHub repository the server reaches with a fine-grained
+    token kept in the server's secret store (6.20);
+  - `path`: a directory the owner maps to a realm (`owner.realm.map`), for
+    a setup the owner prepares by hand; never chosen by a client.
+
+  The server keeps its realm table and secret store under its storage
+  directory, sealed under a key derived from its identity key (HKDF-SHA-256
+  over the identity key's secret seed, info `tsm-server-store-v1`), so a
+  copy of the storage alone gives no GitHub token.
+- **Devices** of a client's realm are listed per vault (the device lists,
+  6.17); a device reaches no realm it is not listed in.
+
+**The locator** of a vault on a server is
+
+```text
+tsm:https://<host>[:<port>]/<client-id>/<realm-id>/<vault-path>
+```
+
+`<vault-path>` is the vault's file name with optional folders (`primary.kdbx`,
+`team/web.kdbx.tsmx`): segments of `[A-Za-z0-9._-]`, none `.` or `..`, at
+most 255 bytes in all. A `tsm:` id without a path names a relay server, as
+before (9.8); one with exactly the three parts above names a vault; any
+other path is `malformed`, reason `locator`. The server's origin
+(`https://<host>[:<port>]`, lower case, the default port left out) is the
+server's **address**; the identity key, not the address, is what a device
+trusts.
+
+### 6.17 The store API **[D]**
+
+The store is HTTPS on the server's address (TLS 1.3 with a certificate the
+device's TLS stack accepts; the pinned identity key is checked on top of
+it). JSON bodies are the messages below (`op` names each, as on the
+endpoints), at most 1 MiB; blobs travel as raw bytes. An answer is the
+message its row names, or `error` (section 10) with the HTTP status listed
+at the end of this section.
+
+**The challenge and the session.** A device proves the server and itself
+once per session:
+
+1. `GET /v1/challenge?clientNonce=<base64url>` answers
+   `store.challenged {nonce, clientNonce, time, identity, signature}`: 32
+   random bytes, the device's nonce echoed, the server time, the server's
+   public identity key and its composite signature with the context
+   `tsm-store-challenge-v1`
+   over `clientNonce || nonce || lps(time) || lps(address)`. The device
+   checks the signature and the key against its pin (as an admin does,
+   6.1: no pin is `service_untrusted` reason `unpinned`, another key
+   `service_key_changed`); it sends nothing else before.
+2. `POST /v1/session` with `store.auth {client, realm, device, keyId,
+   nonce, clientNonce, time, signatures}`: the device's approver key in
+   that realm signs the object `tsm-store-auth-v1` (9.4), so the server
+   checks it against the device lists of that realm. A client admin (its
+   key in the client's admin list) may open a session in a realm of its
+   client whatever the lists say: it reads every vault, and writes the
+   vaults that have no device list yet, so the device that created a realm
+   writes its primary and first lists (6.19 step 8). A device listed with
+   a slot key only (a server-mode host's reading access) sends `slotKeyId`
+   in place of `keyId` and `signatures`.
+3. The answer is `store.session {token, expires, access}`: a bearer token
+   (32 random bytes, base64url), valid 15 minutes or until the device's
+   listing changes, bound to the device, its key and the realm; `access`
+   the vaults it may read and write. For a slot key the token comes as
+   `sealedToken` instead: an `age` file (6.6) to the slot key's hybrid
+   recipient, which only that device opens.
+
+A nonce is single-use and lives 2 minutes. Requests then carry
+`Authorization: Tsm <token>`; an expired or revoked token is `denied`,
+reason `session`, and the device authenticates again.
+
+**The operations** (`POST /v1/ops`, the session's realm; `client` and
+`realm` in a body must be the session's):
+
+| Request | Answer | What |
+| --- | --- | --- |
+| `store.head {client, realm, vaults?[]}` | `store.heads {heads[{vault, version, blob, size, written, writer?, outside?, signatures?}], sth}` | the current head of each vault (all the session may read when `vaults` is absent) with its write record, and the realm's latest signed tree head (6.21) |
+| `store.write {client, realm, vault, version, previousBlob, blob, size, writer, written, signatures}` | `store.written {vault, version, blob, sth}` | make the uploaded blob `blob` the vault's head: a write record signed by the writer's approver key (`tsm-store-write-v1`, 9.4) |
+| `store.delete {client, realm, vault, version, previousBlob, deleter, deleted, signatures}` | `store.deleted {vault, sth}` | remove a vault; signed (`tsm-store-delete-v1`) by an approver of that vault (`role` `approver`, `access` `write` in its device list) |
+| `store.history {client, realm, vault}` | `store.versions {vault, versions[{version, blob, size, written, writer?, outside?}]}` | the kept versions, newest first; each blob may be fetched while it is kept |
+| `store.devices {client, realm, vault?}` | `store.deviceLists {admins, lists[]}` | the client's admin list and the realm's device lists (one vault's, or all) |
+| `store.devices.set {client, realm, list}` | `store.deviceLists {admins, lists[]}` | set a vault's device list: a `tsm-store-devices-v1` object (9.4) signed by a client admin |
+| `store.admins.set {client, admins}` | `store.deviceLists {admins, lists[]}` | set the client's admin list (`tsm-store-admins-v1`), signed by a current client admin |
+| `store.log.proof {client, realm, from?, to?, leaves?[]}` | `store.log {sth, consistency[], inclusion[{leaf, index, path[]}]}` | the head log's proofs (6.21) |
+| `store.heads.put {client, realm, heads[]}` | `store.log {sth, consistency[], inclusion[]}` | hand the server signed heads seen elsewhere (gossip, 6.21); answered with their inclusion where it logged them |
+
+**Blobs.** A blob is a vault file's bytes as the device writes them (the
+KDBX file or its outer `.tsmx` file, 6.6), named by its SHA-256 in lower-case
+hex. `PUT /v1/blobs/<client>/<realm>/<blob>` uploads one (the session's
+realm, `access` `write`; the server checks the hash and the size limits,
+and keeps an unreferenced upload one hour); `GET /v1/blobs/<client>/<realm>/
+<blob>` fetches one (`access` `read`), with `If-None-Match: "<blob>"`
+answered 304. A device never trusts a blob's name: it hashes what it
+fetched.
+
+**The write.** The device uploads the blob, then sends `store.write`. Its
+signed object `tsm-store-write-v1` covers the server's identity
+fingerprint, the client, the realm, the vault, the version, the previous
+blob (empty for a new vault), the blob, its size, the writer and the time.
+The server takes it, atomically per vault, only when
+
+- the writer is listed for the vault with `access` `write` and the
+  signatures verify under the key the list names;
+- `previousBlob` is the current head's blob (a fast-forward), else
+  `denied`, reason `stale_base` (the device fetches, merges as today, 6.4,
+  and writes again);
+- `version` is greater than the head's (or the head is an outside write,
+  6.20), else `denied`, reason `rolled_back`;
+- the blob was uploaded and fits the client's policy, else `unsupported`
+  reason `too_large` or `denied` reason `quota`.
+
+The version is the vault's `tsm.version` (6.8), which the server cannot
+read: a device that fetches a head checks that the file's `tsm.version` is
+the version its write record states, and treats a mismatch as a forged
+head (the `split_view` alert, 6.21). The server keeps the write record with
+the blob, answers it with every head, and logs the head (6.21).
+
+**History.** A `local` or `path` realm keeps the last 20 versions of each
+vault (`store.keepVersions` in the server's configuration, per client in
+its policy as `keepVersions`); older blobs are deleted with their records.
+A `github` realm keeps the repository's history, compacted as today
+(`.tsm/compaction.yaml`); `store.history` lists the commits still there.
+
+**The device lists.** Each vault of a realm has a device list, the signed
+object `tsm-store-devices-v1` (9.4): `{server, client, realm, vault,
+version, devices, admin, issued, signatures}`, `devices` the JSON array of
+`{device, role, access, approverKey?, approverKeyId?, slotKey?, slotKeyId?}`
+(`role` `approver`, `device` or `server`; `access` `read` or `write`; the
+public keys in base64, the ids of 9.2 and 6.6). It is signed by a client
+admin, raised by one per change and taken only above the version the
+server holds. The server enforces it on every request; a device verifies
+it at every head it takes: signed by an admin of the client's admin list,
+not older than the list it saw last, naming the writer of the head it
+takes. Revoking a device is a new list without it; its sessions end at
+once. The admin list `tsm-store-admins-v1` `{server, client, version,
+admins, writer, issued, signatures}` (`admins` the JSON array of `{device,
+approverKey, approverKeyId}`) is changed the same way by a current admin;
+it never becomes empty. A device joins a server realm by the realm pairing
+(the design note's realm pairing todo): an admin writes it into the lists
+and the device authenticates with its new keys.
+
+**Refusals.** The server refuses, and logs:
+
+- a device not in the vault's list, or revoked: `denied`, reason
+  `not_listed`;
+- a write that is no fast-forward or not newer: `stale_base`,
+  `rolled_back` (above);
+- an unsigned or wrongly signed write, list or request: `denied`, reason
+  `bad_signature`;
+- a request naming another client's realm, or a realm that does not exist:
+  `not_found`, reason `realm`, the same body for both, naming nothing the
+  request did not name;
+- a request of a suspended client: `denied`, reason `suspended`;
+- over the limits: `unsupported` `too_large`, `denied` `quota`,
+  `rate_limited` (section 11).
+
+**Notifications.** `GET /v1/subscribe` opens a WebSocket (the session's
+token in the `Authorization` header) on which the server sends
+`store.changed {client, realm, vault, head}` when a head the session may
+read changes. Building it is its own todo; until then a device polls
+`store.head` at its refresh interval.
+
+**HTTP statuses.** `malformed` 400; `denied` 403, except `session` and
+`bad_signature` of the challenge 401 and `stale_base` and `rolled_back` 409;
+`not_found` 404; `unsupported` 413 for `too_large`, else 400;
+`rate_limited` 429 with `Retry-After`; `unavailable` 503; `internal` 500.
+
+### 6.18 Server administration and tenancy **[D]**
+
+**Owner requests** go to `POST /v1/owner` as the envelope
+`owner.request {body, nonce, time, signature}`: `body` the JSON text of one request below,
+signed with the owner key (the composite signature, context
+`tsm-owner-request-v1`) over `lps(fingerprint of the server identity key)
+|| lps(body) || lps(nonce) || lps(time)`. The server takes it when the
+signature verifies under its owner key, `time` is within 5 minutes of its
+clock and `nonce` (16 random bytes, base64) was not used in the last 10
+minutes. The owner's tool is the server executable's `owner` command
+(`tom_secrets_relay owner client create acme --realms 3 ...`), which reads
+the owner key and signs; the server also takes the requests on its
+loopback address only when `owner.loopbackOnly` is set (default false).
+
+| Request | Answer | What |
+| --- | --- | --- |
+| `owner.client.create {client, name, policy}` | `owner.clientInfo {client, name, policy, state, realms[], usage}` | add a client with its policy |
+| `owner.client.update {client, name?, policy?}` | `owner.clientInfo {client, name, policy, state, realms[], usage}` | change its name or policy; a lower `realms` or `quotaBytes` than it uses refuses new realms and writes, deletes nothing |
+| `owner.client.suspend {client, suspended}` | `owner.clientInfo {client, name, policy, state, realms[], usage}` | suspend a client (every request of it refused) or end the suspension |
+| `owner.client.remove {client, purge?}` | `ok` | remove a client: its sessions end, its invitations burn; with `purge` its `local` realms' directories are deleted, else kept under `<storage>/removed/` for 30 days |
+| `owner.clients {}` | `owner.clientList {clients[]}` | every client with its policy, state and usage |
+| `owner.realms {client?}` | `owner.realmList {realms[{client, realm, storage, vaults, bytes, lastWrite, mode}]}` | the realms and their usage, per client, without content: vault count, bytes, last write, `mode` (`direct`, `serverOnly`, `migrating`) |
+| `owner.realm.map {client, realm, path}` | `ok` | make a directory the owner prepared the storage of a new `path` realm |
+| `owner.invite.create {client, expiresDays?, code?}` | `owner.invitation {invitation, link, code, expires, fingerprint, words}` | an invitation for the client (6.19); `code` `digits` (default) or `words`; the code is answered only here |
+| `owner.invites {client?}` | `owner.invitationList {invitations[{invitation, client, created, expires, state, failures}]}` | the invitations, `state` `open`, `used`, `burnt`, `expired` or `revoked` |
+| `owner.invite.revoke {invitation}` | `ok` | revoke an open invitation |
+
+The owner sees ids, names, policies, sizes and times; never a vault's
+content, a device list's keys beyond their ids, or a realm's keys.
+
+**Client-admin requests** go to `POST /v1/ops` inside the envelope
+`store.signed {client, device, keyId, body, nonce, time, signatures}`:
+`body` the JSON text of one request below, the object `tsm-store-request-v1`
+(9.4) signed by the approver key the client's admin list names for
+`device`. A session is not enough: each request is signed, so a stolen
+token administers nothing. `nonce` and `time` as for the owner.
+
+| Request | Answer | What |
+| --- | --- | --- |
+| `store.realms {client}` | `store.realmList {realms[{realm, storage, mode, vaults, bytes, repository?}]}` | the client's realms |
+| `store.realm.create {client, realm, storage, repository?, token?, devices}` | `store.realmList {realms[]}` | create a realm within the policy: `local`, or `github` with the repository and a fine-grained token for it (6.20); `devices` the primary's first device list |
+| `store.realm.remove {client, realm, purge?}` | `store.realmList {realms[]}` | remove a realm: a `local` realm's directory deleted (`purge`) or kept 30 days; a `github` realm's repository is left as it is and its token forgotten |
+| `store.realm.adopt {client, realm, repository, token, devices}` | `store.realmList {realms[]}` | register an existing direct-access realm's repository as a `github` realm (6.20); nothing is copied |
+| `store.realm.serverOnly {client, realm, on}` | `store.realmList {realms[]}` | end (or allow again) parallel access to a `github` realm (6.20) |
+| `store.realm.migrate {client, realm, storage, repository?, token?}` | `store.realmList {realms[]}` | move a realm to another storage kind (6.20) |
+
+**Isolation.** Every request names its client, and the server checks the
+signer, the session or the invitation belongs to that client before it
+reads anything: a client admin's key is looked up in that client's admin
+list only, a session is bound to one realm, a blob path names its client
+and realm. The server touches only the storage of the realm the request
+names; no request lists, counts or names another client (an unknown and a
+foreign client or realm are the same `not_found`). Storage paths are made
+by the server from ids it checked, never from a client's text.
+
+### 6.19 Invitations **[D]**
+
+An invitation admits a client's first device (or a further admin, when
+the owner chooses) without the owner ever handling its keys.
+
+**Creating.** `owner.invite.create` makes:
+
+- the **link** `tsm-invite:https://<host>[:<port>]/<invitation>?k=
+  <fingerprint>#<secret>`: `<invitation>` 10 random bytes in lower-case
+  base32 (16 characters), `<fingerprint>` the server identity key's
+  fingerprint (6.1, 64 lower-case hex digits), `<secret>` the link secret,
+  16 random bytes in base64url without padding (22 characters);
+- the **verification code**, shown to the owner once and meant for another
+  channel (a call, a text message, in person): 8 digits `1234-5678`, or 4
+  words of the identity words' list (6.1) `word-word-word-word`;
+- validity: 7 days by default (`expiresDays`, at most 30), single use.
+
+The server keeps the invitation id, the client, the expiry, the state, the
+failures and the SPAKE2 password scalar `w` (below), in its sealed realm
+table, until the invitation ends; it keeps neither the link secret nor the
+code, which the owner's tool shows once.
+
+**The link parsed.** Scheme `tsm-invite:`, then an `https` URL whose path
+is exactly one segment (the invitation), whose query is exactly `k=` and a
+fingerprint, and whose fragment is the secret; a link that does not fit is
+`malformed`, reason `invitation`. The code is read with spaces, hyphens and
+case ignored: 8 digits, or 4 words of the list. `vectors/invitations.json`
+pins valid and invalid links and codes.
+
+**Redemption.** The device opens the WebSocket
+`wss://<host>[:<port>]/v1/invite/<invitation>`. The messages are the
+approval link's frames (9.8): JSON, the plain ones first, then sealed.
+
+1. The app shows the server's words from the link's fingerprint and asks
+   the user to compare them with the words the owner gave (or the words
+   the server printed); it takes the code typed.
+2. Plain: the device (SPAKE2's A) sends `{"op":"hello","version":1}`; the
+   server (B) answers `{"op":"hello","version":1,"message":pB}`; the device
+   sends `{"op":"message","message":pA}`. SPAKE2 is 9.8's
+   (P256-SHA256-HKDF-HMAC, RFC 9382's M and N, an uncompressed point
+   checked to be on the curve) with the identities A =
+   `tsm-invite-device` and B = `tsm-invite-server\n<invitation>`, the AAD
+   `tsm-invite-v1`, and `w` = HKDF-SHA-256(link secret || code, salt
+   `tsm-invite-code-v1`, info empty, 40 bytes) mod the group order, the
+   link secret its 16 raw bytes and the code in its normal form (the 8
+   digits without the hyphen, or the 4 words joined by `-`, in lower case).
+3. Plain: A sends `{"op":"confirm","mac":cA}`; B checks it and answers
+   `{"op":"confirm","mac":cB}`, or `{"op":"error","reason":"wrong_code",
+   "left"}` and closes. Every wrong confirmation counts one failure; the
+   fifth burns the invitation (`reason` `burnt` from then on).
+4. Under the SPAKE2 key (HKDF-SHA-256(Ke, info `tsm-invite-channel-v1`)),
+   the ML-KEM-768 exchange of 9.8 step 3: A sends `{"op":"kem",
+   "encapsulationKey"}`, B answers `{"op":"kem","ciphertext"}`; the session
+   key is HKDF-SHA-256 over Ke || the ML-KEM shared secret, salt SHA-256(TT
+   || encapsulation key || ciphertext), info `tsm-invite-session-v1`;
+   A sends `{"op":"confirm","mac"}` = HMAC(session key,
+   `tsm-invite-confirm-A` || that hash), B answers with
+   `tsm-invite-confirm-B`.
+5. Sealed: B sends `{"op":"server","identity","signature"}`: its public
+   identity key and its composite signature, context
+   `tsm-invite-server-v1`, over that hash. A checks the key's fingerprint
+   is the link's and the signature, else it closes (`service_impostor`).
+6. Sealed: A sends `{"op":"enrol","device","platform","approverKey",
+   "slotKey","linkKey"?,"create"?}`: its device name, its platform, its new
+   approver key (`{ed25519, mlDsa65}`, base64) and slot key (the X-Wing
+   public key) for the client's realm, and `create {realm?, storage,
+   repository?, token?}` when it creates the client's first realm.
+7. Sealed: B records the device as a client admin (its approver key in the
+   client's admin list, version 1, written by the server as the one
+   exception to admin-signed lists, and logged), creates the realm when
+   asked and allowed (or takes the realm the owner created), and answers
+   `{"op":"enrolled","client","clientName","realm","storage","admins"}`, or
+   `{"op":"refused","reason"}` (`policy`, `storage`, `token`, `exists`),
+   after which nothing is kept and the invitation stays open. The
+   invitation is used.
+8. The device writes the realm's empty primary (a new uid, its master
+   password typed on the device) with a signed write and the first device
+   lists, signed by its new approver key, and records the realm under the
+   local name the user chose.
+
+The frames after step 3 are XChaCha20-Poly1305 boxes as in 9.8, with the
+roles `A` and `B` and a counter per role as associated data.
+
+**What each part gives alone.** The link without the code: the SPAKE2
+confirmation fails; five guesses at a 26-bit code and the invitation is
+burnt. The code without the link: the link secret's 128 bits are missing,
+and the invitation id alone opens nothing. A server that is not the one in
+the link: it cannot sign step 5 under the fingerprint. A copied link and
+code used first by someone else: the invitation is used, the owner sees
+which device it admitted (name, platform, time, address) and revokes it.
+
+**The client's further devices** join a realm by the realm pairing with a
+device of the realm (the design note's realm pairing todo), which writes
+them into the device lists; the server links each to the client through
+the lists. A device redeems as many invitations, of as many clients and
+servers, as it is given, each a realm of its own.
+
+### 6.20 GitHub realms on a server, adoption and parallel access **[D]**
+
+**Creating.** A client admin creates a `github` realm with
+`store.realm.create {storage: "github", repository, token}`: a repository
+and a fine-grained token for it (Contents read and write, Metadata read).
+The server checks the token as `token.set` does (6.3: it sees the
+repository, and a short-lived branch is made and deleted), refuses it with
+`malformed`, reason `token` (`token_refused`, `token_no_access`,
+`token_read_only` in `details.problem`), and keeps it in its secret store.
+The server writes every vault of the realm through the contents API, one
+commit per write, as the service writes a `github:` vault (6.4); the write
+records go into `.tsm/store/<vault-path>.json` in the same commit.
+
+**Adopting a direct-access realm.** An existing `github:` realm becomes a
+server realm without copying anything:
+
+1. a client admin registers the repository (`store.realm.adopt
+   {repository, token, devices}`), with the first device lists;
+2. the devices switch their locators from `github:<owner>/<repo>/<path>` to
+   `tsm:https://<server>/<client>/<realm>/<path>` one by one (the app does
+   it with the realm pairing; the primary's list carries both until all
+   switched);
+3. nothing is copied: the repository's head is the realm's head.
+
+**Parallel access.** Until the realm is server-only, a device that still
+reads and writes the repository directly keeps working. Both paths keep the
+vault's version (6.8) and the non-fast-forward rule; a write through the
+server that finds the branch moved is `stale_base`, and the devices merge
+as today. A commit the server did not make is an **outside write**: its
+head is answered with `outside: true` and no write record, and the next
+write through the server takes it as the previous blob. The server's
+guarantees hold only on its own path: per-device access, the device lists,
+the audit of fetches, signed writes and the head log. A device writing
+directly needs a token that reaches the repository and is checked by
+nothing the server does. The app and the docs say this where parallel
+access is on.
+
+**Server only.** `store.realm.serverOnly {on: true}` ends parallel access:
+the app removes the devices' own tokens for the repository from their
+keychains and the primary (the client admin's save), tells the user to
+revoke them on GitHub (the server cannot revoke another's fine-grained
+token), and the server's token is the only one left. In server-only mode an
+outside write raises the alert `outside_write` (the event `store_alert`)
+on every client admin's device, and the server serves it marked until a
+signed write follows.
+
+**Migration between storage kinds.** `store.realm.migrate {storage, ...}`
+moves a realm between `github` and `local`: the server marks the realm
+`migrating` (writes refused `unavailable`, reason `migrating`; reads go on
+from the old storage), copies each vault's head blob with its write record
+(an outside write is copied flagged as it was), switches the realm to the
+new storage and ends the mark. History older than the head is not copied:
+a `local` realm starts its kept versions there, a `github` realm its
+commits. The app says so before it asks. The old storage is left as it is
+(a repository) or kept 30 days (a directory).
+
+### 6.21 Split-view protection **[D]**
+
+A server could show two devices different heads of one vault (a fork) to
+hide one device's writes from the other. It cannot forge or roll back a
+write (the write records are signed and versioned), but a fork is
+detected, not prevented:
+
+- **Signed heads.** Every device signs each head it takes or writes:
+  `tsm-store-head-v1` (9.4) `{server, client, realm, vault, version, blob,
+  device, time}`. A write record (`tsm-store-write-v1`) counts as its
+  writer's signed head of the version it wrote.
+- **The head log.** The server appends every head it accepts (a write
+  record, a device's signed head from `store.heads.put`) to the realm's
+  append-only **head log**, a Merkle tree as RFC 6962 builds it (leaf hash
+  SHA-256(0x00 || the object's signed bytes, 9.4), node hash
+  SHA-256(0x01 || left || right); the proofs are RFC 6962's audit and
+  consistency paths, `leaves` named by their leaf hashes). A signed head
+  already in the log is not appended again. After every
+  append it signs a **tree head** `{server, client, realm, size, root,
+  time, signature}` with its identity key: the composite signature, context
+  `tsm-store-sth-v1`, over `lps(server) || lps(client) || lps(realm) ||
+  lps(size) || lps(root) || lps(time)` (`size` in decimal, `root` in hex),
+  answered with every head (`sth`).
+- **Checking.** A device keeps the last tree head it took per realm. At
+  every `store.head` it asks `store.log.proof {from: its size, to: the new
+  size, leaves: the heads it took}` and checks the consistency proof (the
+  log only grew) and the inclusion of each head it took; a proof that fails
+  is a split view.
+- **Gossip.** Devices of a realm exchange their latest tree head and the
+  heads they took over the approval link (`storeHeads {realm, sth, heads[]}`,
+  9.7, sent at each link session's start and when a head changes) and hand
+  the server the heads they hear of (`store.heads.put`), so a fork shown to
+  two devices meets in one log or one link.
+- **A conflict** is two tree heads of one size with different roots, a
+  consistency proof that fails, two signed heads of one vault and version
+  with different blobs, or a head whose file's `tsm.version` differs from
+  its record. It raises the event `split_view` on the device and in the
+  app, and the device stops writing that vault (a `save` is refused
+  `denied`, reason `split_view`) until the user resolves it
+  (`splitView.resolve`, after comparing the heads in the app), which writes
+  the kept head as a new version over every other.
 
 ## 7. Approvals and grants
 
@@ -2771,6 +3398,7 @@ service (it holds no shipped audit of itself).
   | `match` | **[B]** `match`, `matches` |
   | `propose` | **[B]** `propose`, `accepted`, and the admin event `proposal` |
   | `passkey` | **[C]** `passkeys`, `passkeyCandidates`, `passkeyGet`, `passkeyAssertion`, `passkeyCreate`, `passkeyCreated` |
+  | `realms` | **[D]** the realm prefix and binding in references (4.8), `entry.realm` in a value; no new message |
 
   A client sends a feature's messages only when `welcome.features` names it,
   and names in `hello.features` the features it takes; the service sends
@@ -2863,6 +3491,13 @@ member below, in this order. An absent optional member is the empty string;
 | **[C]** device change | `tsm-devicechange-v1` | `id`, `action`, `device`, `outerKey`, `preparedBy`, `approver`, `by`, `created` | the revoked device's record (`revocation`); `devicechange.answer` on the link |
 | security profile | `tsm-profile-v1` | `device`, `profile`, `approver`, `set` | the device's record (`tsm.security-profile`); a server's key file (its grants list) (6.12) |
 | **[C]** share | `tsm-share-v2` | `body` (the JSON text) | the share document inside its `age` file (an inbox package, a `.tsmshare` file, the armoured text) |
+| **[D]** store session | `tsm-store-auth-v1` | `server`, `client`, `realm`, `device`, `keyId`, `nonce`, `clientNonce`, `time` | `store.auth` (6.17) |
+| **[D]** write record | `tsm-store-write-v1` | `server`, `client`, `realm`, `vault`, `version`, `previousBlob`, `blob`, `size`, `writer`, `written` | `store.write`; kept with the blob and answered with every head (6.17) |
+| **[D]** vault removal | `tsm-store-delete-v1` | `server`, `client`, `realm`, `vault`, `version`, `previousBlob`, `deleter`, `deleted` | `store.delete` (6.17) |
+| **[D]** signed head | `tsm-store-head-v1` | `server`, `client`, `realm`, `vault`, `version`, `blob`, `device`, `time` | `store.heads.put`, `storeHeads` on the link, the head log (6.21) |
+| **[D]** device list | `tsm-store-devices-v1` | `server`, `client`, `realm`, `vault`, `version`, `devices` (the JSON array), `admin`, `issued` | `store.devices.set`, `store.deviceLists` (6.17) |
+| **[D]** admin list | `tsm-store-admins-v1` | `server`, `client`, `version`, `admins` (the JSON array), `writer`, `issued` | `store.admins.set`, `store.deviceLists` (6.17) |
+| **[D]** client-admin request | `tsm-store-request-v1` | `server`, `client`, `device`, `body` (the JSON text), `nonce`, `time` | `store.signed` (6.18) |
 
 - **[C]** A **device change** `{id, action, device, outerKey?, preparedBy,
   approver, by, created, signatures}` revokes a device, sets its slot key
@@ -2891,6 +3526,15 @@ member below, in this order. An absent optional member is the empty string;
   member, and refuses a share signed by another key or whose signatures
   fail. A share without `signatures`, or version 1, is unsigned. The
   service never opens a share.
+- **[D]** The **store's objects** (`tsm-store-*`) name in `server` the
+  server identity key's fingerprint (64 hex digits), so an object signed for
+  one server is refused by another; `version`, `size` and the like are
+  decimal text. They are signed by a device's approver key in that realm
+  and accepted under the key the realm's device list (or, for the lists and
+  requests, the client's admin list) names; the realm prefix of 6.15 is not
+  written into them. The objects the server itself signs (the challenge,
+  the tree head, 6.17 and 6.21) and the owner's requests (6.18) are signed
+  with a composite key (RFC 10073) under the context their section names.
 - A **grant** is accepted as 9.3 says; `lastUsed` is not signed (the service
   updates it). A service applies only the grants of its own `host`.
 - A **revocation** `{host, grantId, revoked, approver, signatures}` removes
@@ -3061,6 +3705,7 @@ the link. The messages are the JSON messages of section 2.2, each with `op`:
 | host | `devicechange_closed {approvalId, host, outcome}` | — | **[C]** the change was approved, refused or cancelled |
 | approver | `auditHave {seq}` | — | **[C]** how far it holds the host's audit chain (7.7), at the start of a session and after every `audit` it took: an acknowledgement up to `seq`, and where the host goes on |
 | host | `audit {host, entries[], heads[]}` | — | **[C]** the entries of its audit chain after the approver's `seq` (at most 1,000) and the signed heads that cover them with the newest one (7.7) |
+| either | `storeHeads {realm, sth, heads[]}` | — | **[D]** the realm's latest signed tree head and the heads this device took (6.21), at each session's start and when a head changes; the receiver checks them against its own and hands new ones to the server (`store.heads.put`) |
 | either | `rekey` | — | after sending it the sender replaces its sending key `k` by Noise's REKEY (the first 32 bytes of ChaCha20-Poly1305(`k`, 2^64 − 1, empty ad, 32 zero bytes)); the receiver does the same to its receiving key after decrypting it. The counter goes on. Each side sends it after 2^20 frames or an hour |
 
 The answers are `ok {id}` and `error {id, kind, message, details?}` of
@@ -3258,14 +3903,14 @@ waited). None of them is a message: no one sends them.
 | Kind | Meaning | `details` |
 | --- | --- | --- |
 | `locked` | the service is locked and no unlock came in time, or `wait` was `false`; for an admin request, the service is locked | — |
-| `denied` | the client may not have this, or a connection is refused | `reason`: `never` (a never grant), `refused` (at the prompt), `no_approver`, `unidentifiable` (the identity could not be measured), `reserved_field` (a passkey field), `not_allowed_op` (`match` / `propose` from a client that is not the browser host or a helper, 5.5, or a `propose` without a grant; **[C]** a passkey request from a client that is neither the browser host nor the passkey plugin, or a `get` / `getMany` / `getFile` / `match` / `propose` from the passkey plugin, 5.8), `system_vault` (a system vault's value asked by the browser host, 5.5), `unlocked` (a `keychain.take` after the unlock, 6.3), **[B]** `extension` (a browser host serving an extension the service does not admit, 5.5), `browser_automation` (a browser host started by a browser under remote control or with a command prefix, or whose command line could not be read, 5.5), `release_build` (a `settings.set` turning on `browserDevelopmentExtension` in a release build, 5.5), `injected` (a process started with an injection variable the device does not allow, `variables` naming them, 7.1), `bad_token` (Windows `hello.token`, or an approval token that matches no waiting request, 9.6), `bad_mac`, `bad_password`, `password_needed` (a `settings.set` or `history.resolve` from an admin other than the app without the master password, 6.3), `bad_seal` (a claim that does not open, 6.2), `needs_key` (a claim checked against a primary no held key opens, 6.2, or an `unlock` of a `.tsmx` primary no key held or given opens, `key` naming the key, 6.4), `bad_bundle`, `bad_pin`, `pin_wiped`, `quick_expired`, `no_quick_unlock`, `rekeyed`, `password_first` (the quick unlock, 6.4; a token that does not open is `bad_token`), `wrong_executable` (admin), `other_user` (a peer of another OS user), `stale_base` (a write over a file that moved: a `save` of a revision the file has moved past, a re-keyed `save` whose branch moved, a `vault.move` whose old file is not the copy held, or **[C]** a `vault.recipients.set` over a recipients file that moved, an `inbox.put` over a package of that name, 6.4), `history_rewritten` (a `save` to a branch rewritten without a compaction, or a `history.resolve` of a branch rewritten again; the app decides, 6.4), `remote` (a `claim` over the remote admin link, 6.9), `rolled_back` (a `save`, or the service's own write of the primary, to a store whose file is older than the version known, or a `history.resolve` `take: merge` without a newer copy held, 6.8), `branch_moving` (a write whose branch moved during every attempt or meanwhile: `save`, `vault.move`, `history.resolve`, `compact`, **[C]** `vault.recipients.set`, `inbox.put`, `inbox.delete`; write again), `target_exists` (a `vault.move` or `vault.create` to a place a file is at already, 6.4), `token_refused`, `token_no_access`, `token_read_only` (a `token.set` whose token GitHub refuses, which does not see the repository, or which may not write there, 6.3; `token_refused` also a `host.token.set`), `read_only` (a `save` or another write of a served vault on a read-only server, 6.14); **[C]** `exists` (a `relay.create` of a file that is there, 6.4), `not_github` (a `relay.*` request for a store that is not in a GitHub repository, 6.4), `rp_id` (a relying party that is not the page's, 5.8), `not_matched` (a `passkeyGet` of no candidate), `excluded` (a `passkeyCreate` of a passkey the vaults hold), `timeout` (a `passkeyCreate` not confirmed in time) |
-| `not_found` | no candidate, or the winning entry lacks the field; for admin requests no store of that name | `dimensions` (the request's values), `entry` (`{store, path, uuid}`, when the field is missing), `field`; **[C]** `reason` `no_recipients` (a `vault.recipients` of a vault without a recipients file, 6.4), `inbox` (an `inbox.read` of a package that is gone, 6.4); `file` (a `vault.add` with no vault file there, 6.4); `store` (a `settings.set` naming a store the primary does not list, 6.3); **[B]** `no_github_app` (a `github.signIn` with no App named, 6.3) |
+| `denied` | the client may not have this, or a connection is refused | `reason`: `never` (a never grant), `refused` (at the prompt), `no_approver`, `unidentifiable` (the identity could not be measured), `reserved_field` (a passkey field), `not_allowed_op` (`match` / `propose` from a client that is not the browser host or a helper, 5.5, or a `propose` without a grant; **[C]** a passkey request from a client that is neither the browser host nor the passkey plugin, or a `get` / `getMany` / `getFile` / `match` / `propose` from the passkey plugin, 5.8), `system_vault` (a system vault's value asked by the browser host, 5.5), `unlocked` (a `keychain.take` after the unlock, 6.3), **[B]** `extension` (a browser host serving an extension the service does not admit, 5.5), `browser_automation` (a browser host started by a browser under remote control or with a command prefix, or whose command line could not be read, 5.5), `release_build` (a `settings.set` turning on `browserDevelopmentExtension` in a release build, 5.5), `injected` (a process started with an injection variable the device does not allow, `variables` naming them, 7.1), `bad_token` (Windows `hello.token`, or an approval token that matches no waiting request, 9.6), `bad_mac`, `bad_password`, `password_needed` (a `settings.set` or `history.resolve` from an admin other than the app without the master password, 6.3), `bad_seal` (a claim that does not open, 6.2), `needs_key` (a claim checked against a primary no held key opens, 6.2, or an `unlock` of a `.tsmx` primary no key held or given opens, `key` naming the key, 6.4), `bad_bundle`, `bad_pin`, `pin_wiped`, `quick_expired`, `no_quick_unlock`, `rekeyed`, `password_first` (the quick unlock, 6.4; a token that does not open is `bad_token`), `wrong_executable` (admin), `other_user` (a peer of another OS user), `stale_base` (a write over a file that moved: a `save` of a revision the file has moved past, a re-keyed `save` whose branch moved, a `vault.move` whose old file is not the copy held, or **[C]** a `vault.recipients.set` over a recipients file that moved, an `inbox.put` over a package of that name, 6.4), `history_rewritten` (a `save` to a branch rewritten without a compaction, or a `history.resolve` of a branch rewritten again; the app decides, 6.4), `remote` (a `claim` over the remote admin link, 6.9), `rolled_back` (a `save`, or the service's own write of the primary, to a store whose file is older than the version known, or a `history.resolve` `take: merge` without a newer copy held, 6.8), `branch_moving` (a write whose branch moved during every attempt or meanwhile: `save`, `vault.move`, `history.resolve`, `compact`, **[C]** `vault.recipients.set`, `inbox.put`, `inbox.delete`; write again), `target_exists` (a `vault.move` or `vault.create` to a place a file is at already, 6.4), `token_refused`, `token_no_access`, `token_read_only` (a `token.set` whose token GitHub refuses, which does not see the repository, or which may not write there, 6.3; `token_refused` also a `host.token.set`), `read_only` (a `save` or another write of a served vault on a read-only server, 6.14); **[D]** on a tsm server's store (6.17, 6.18): `session` (no session, or one expired or revoked), `not_listed` (a device not in the vault's list, or revoked), `bad_signature` (a write, list, request or session whose signatures do not verify), `suspended` (a suspended client), `quota` (over the client's quota or vault count), `policy` (a realm beyond the policy's count or storage kinds), `stale_base` and `rolled_back` (a write that is no fast-forward or not newer); and on a device `split_view` (a `save` of a vault whose heads conflict, 6.21); **[C]** `exists` (a `relay.create` of a file that is there, 6.4), `not_github` (a `relay.*` request for a store that is not in a GitHub repository, 6.4), `rp_id` (a relying party that is not the page's, 5.8), `not_matched` (a `passkeyGet` of no candidate), `excluded` (a `passkeyCreate` of a passkey the vaults hold), `timeout` (a `passkeyCreate` not confirmed in time) |
+| `not_found` | no candidate, or the winning entry lacks the field; for admin requests no store of that name | `dimensions` (the request's values), `entry` (`{store, path, uuid}`, when the field is missing), `field`; **[C]** `reason` `no_recipients` (a `vault.recipients` of a vault without a recipients file, 6.4), `inbox` (an `inbox.read` of a package that is gone, 6.4); `file` (a `vault.add` with no vault file there, 6.4); `store` (a `settings.set` naming a store the primary does not list, 6.3); **[B]** `no_github_app` (a `github.signIn` with no App named, 6.3); **[D]** `realm` (a realm the service does not hold, 4.8; on a tsm server a realm or client that does not exist or is another client's, the same answer for both, 6.17) |
 | `ambiguous` | several candidates rank equal | `candidates`: `[{store, path, uuid}]`, never values |
 | `needs_unlock` | the store holding the answer could not be reopened since its key changed; **[C]** a `save` of a store served from its copy under the old key | `store`; **[C]** `reason` `key_changed` (6.4) |
-| `unavailable` | the store holding the answer could not be fetched and has no offline copy; for `propose`, no app is attached; for an admin request, something it needs is not there (6.3) | `store`, `reason` (`no_cache`, `no_app`; **[C]** `no_vault`, `offline` (a `passkeyCreate`, 5.8), `key` (a `passkeyGet` whose key cannot sign), `link` (no session to a paired host), `no_keychain`, `keychain`, `relay` with `relay`, 6.3; `remote_admin_off`, a `remote.pair` while nothing listens, 6.9; `server_mode`, a request a service in server mode does not answer, `identity_store`, `host_keys` and `hardening`, an unlock in server mode it cannot make, 6.11; `control`, a server's control location that cannot be read, or written with an approver's token, 6.14); `derive` (a derived credential that could not be made, 5.2) |
+| `unavailable` | the store holding the answer could not be fetched and has no offline copy; for `propose`, no app is attached; for an admin request, something it needs is not there (6.3) | `store`, `reason` (`no_cache`, `no_app`; **[C]** `no_vault`, `offline` (a `passkeyCreate`, 5.8), `key` (a `passkeyGet` whose key cannot sign), `link` (no session to a paired host), `no_keychain`, `keychain`, `relay` with `relay`, 6.3; `remote_admin_off`, a `remote.pair` while nothing listens, 6.9; `server_mode`, a request a service in server mode does not answer, `identity_store`, `host_keys` and `hardening`, an unlock in server mode it cannot make, 6.11; `control`, a server's control location that cannot be read, or written with an approver's token, 6.14; **[D]** `migrating`, a write to a server realm being moved to another storage kind, 6.20); `derive` (a derived credential that could not be made, 5.2) |
 | `offline` | admin only: a `reload` whose fetch failed for a network reason, a `save` that cannot be taken while offline (6.4), or an `unlock` whose primary cannot be fetched while the device keeps no copy of it | `stores`; `reason` `no_copy` (the `unlock`), **[C]** `recipients` (as for `token_expired`) |
 | `token_expired` | admin only: as `offline`, because GitHub answered 401 or 403 or the token is past its expiry | `stores`; `reason` `no_copy` (the `unlock`, with `repository`, the primary's `owner/name`, whose token `token.set` renews while locked), **[C]** `recipients` (a `vault.create` whose recipients file was not written, the vault created) |
-| `malformed` | a frame, a reference, a binding or a request cannot be read | `reason` (section 4.6, 4.7, or `duplicate_id`, `frame`, `unsealed` (a claim in the clear, 6.2), `pin` (a quick-unlock PIN of fewer than 6 characters, or one that is not UTF-8, 6.4); **[B]** `url`, `propose` (5.5); **[C]** `client_data`, `credentials`, `passkey` (5.8); for admin requests the member that cannot be read, e.g. `password`, `stores`, `repository`, `retentionDays`, and `bytes` for a `save` whose file is no base64 or does not open with the store's keys, 6.4, or the request's own name where its members do not fit (`add`, `remove`, `bundle`, `history`, `move`, `create`, `inbox`, `pair`, `settings`, `device_change`); **[C]** `relay` for a `relay.*` request without a store or a path below `relay/`, or a file over 1 MiB; `token` for a server's token that does not fit its layout, `details.problem` `token_reaches_primary`, `token_writes`, `token_cannot_write` or `token_missing_repository` with `details.repositories`; `control` and `layout` for a control location that is no `github:` or `file:` folder, or the primary's own, and a layout not of 6.14) |
+| `malformed` | a frame, a reference, a binding or a request cannot be read | `reason` (section 4.6, 4.7, or `duplicate_id`, `frame`, `unsealed` (a claim in the clear, 6.2), `pin` (a quick-unlock PIN of fewer than 6 characters, or one that is not UTF-8, 6.4); **[B]** `url`, `propose` (5.5); **[C]** `client_data`, `credentials`, `passkey` (5.8); for admin requests the member that cannot be read, e.g. `password`, `stores`, `repository`, `retentionDays`, and `bytes` for a `save` whose file is no base64 or does not open with the store's keys, 6.4, or the request's own name where its members do not fit (`add`, `remove`, `bundle`, `history`, `move`, `create`, `inbox`, `pair`, `settings`, `device_change`); **[C]** `relay` for a `relay.*` request without a store or a path below `relay/`, or a file over 1 MiB; `token` for a server's token that does not fit its layout, `details.problem` `token_reaches_primary`, `token_writes`, `token_cannot_write` or `token_missing_repository` with `details.repositories`; `control` and `layout` for a control location that is no `github:` or `file:` folder, or the primary's own, and a layout not of 6.14; **[D]** `bad_realm` and `duplicate_realm` (4.8), `locator` (a `tsm:` locator that is neither a relay nor a vault, 6.16), `invitation` (a link or code that is no invitation's, 6.19)) |
 | `timeout` | an approval was not answered in time | — |
 | `rate_limited` | the identity is held back (section 11) | `retryAfterMs`; `reason`: `requests` (the token bucket), `connections` (a connection over the caps, answered at its `hello` and closed), `held_back` (three refusals at prompts), `too_many_prompts` |
 | `unsupported` | an unknown `op`, a protocol the service does not speak, or a feature not announced; for admin requests something this service or connection cannot do (6.3) | `op`, `protocols` or `features`; `reason` `no_keychain`, `too_large` (with `size`), `system_install`, **[C]** `algorithm` |
@@ -3285,15 +3930,32 @@ defaults):
 | failed admin authentications | the growing delay of 6.1 |
 | approval tokens | a token that fails counts as a failed authentication; three for one waiting request end it `denied` |
 
+**[D]** A tsm server (6.16) limits per device key and per address
+(`store.limits` in its configuration; these are the defaults), on top of
+the relay's per-address blocks:
+
+| What | Limit |
+| --- | --- |
+| store requests of a session (`/v1/ops`, blobs) | a token bucket of 20 per second, bursts of 50, per device key |
+| challenges and sessions | 60 a minute per address; 10 failed sessions (`bad_signature`, `not_listed`) in an hour block the address an hour, doubling up to a week |
+| blob uploads | the client's `maxBlobBytes` per blob; 1 GiB an hour per client |
+| owner requests | 60 a minute; a request with a bad signature, an old time or a used nonce counts as a failure, 10 in an hour block the address an hour |
+| invitation redemptions | 10 connections an hour per address; 5 wrong codes burn the invitation (6.19) |
+| `/v1/subscribe` | 4 open per device key, 1,000 per client |
+
+A limit is answered `rate_limited` (HTTP 429 with `Retry-After`).
+
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 182 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 237 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for
-  `error`), direction (`c2s` client to service, `s2c`, `a2s` admin to
-  service, `s2a`; on the link `a2h` approver to host, `h2a`, `both`) and
-  phase, and `alsoOn` the further endpoints a message is used on unchanged.
+  `error`; **[D]** `store` and `owner` for a tsm server's HTTPS bodies, 6.17
+  and 6.18), direction (`c2s` client to service, `s2c`, `a2s` admin to
+  service, `s2a`; on the link `a2h` approver to host, `h2a`, `both`; on a
+  server `d2s` device to server, `s2d`, `o2s` owner to server, `s2o`) and
+  phase (`A` to `D`), and `alsoOn` the further endpoints a message is used on unchanged.
   A schema's `$id` is where it is published, so a validator resolves the
   `$ref`s into `common.json` from there:
 
@@ -3308,6 +3970,17 @@ defaults):
 - [`vectors/references.json`](vectors/references.json): valid references with
   their parse results and canonical forms, invalid ones with their reason,
   and formatting cases.
+- **[D]** [`vectors/references_realms.json`](vectors/references_realms.json):
+  the realm grammar (4.8) with the feature on, the cases it changes, and
+  formatting.
+- **[D]** [`vectors/invitations.json`](vectors/invitations.json): invitation
+  links and codes, valid and not, and a redemption's transcript (6.19):
+  SPAKE2's messages, transcript, Ke and confirmations, the ML-KEM-768
+  exchange from [`vectors/invitation_kem.json`](vectors/invitation_kem.json),
+  the channel and session keys and confirmations, the messages in order,
+  and a wrong code.
+- **[D]** [`vectors/store.json`](vectors/store.json): one example of every
+  store and owner message (6.17, 6.18), valid against its schema.
 - [`vectors/hmac.json`](vectors/hmac.json): the admin challenge's inputs and
   MACs.
 - [`vectors/identity_words.json`](vectors/identity_words.json): the 256
@@ -3326,8 +3999,10 @@ defaults):
   with every member its row lists, and a frame). Of section 9,
   `tsm_protocol.py` computes the signed bytes, key ids, codes and tokens;
   the signatures and the link need ML-DSA and ML-KEM:
-  - `vectors_dart/` (Dart, on `tom_pqc`) writes `signatures.json` and
-    `link_handshake.json` and tests both roles of the link against them;
+  - `vectors_dart/` (Dart, on `tom_pqc`) writes `signatures.json`,
+    `link_handshake.json`, `bundles.json` and `invitation_kem.json` and
+    tests both roles of the link and the invitation's decapsulation against
+    them;
   - `vectors_go/` recomputes every signature, handshake message, key and
     transport frame of those two files, and the codes and tokens of
     `approval_codes.json`, with Go's standard library (Go 1.27 or later),
@@ -4011,3 +4686,48 @@ part-service) leaves these open; this document fixes them:
     only reads. A stolen server token then reads that server's sealed
     files and nothing else, and cannot delete another server's files or
     the primary's.
+85. **[D]** A device holds several primaries as realms, each with its own
+    master password, keys, grants, approvals, links and audit, so one
+    device serves a person's own vaults, a family's and an employer's
+    without one owner's approvers deciding for another's secrets. A
+    reference names its realm by the device's own local name (a prefix,
+    or a `realm:` binding for tools that only add bindings), never by a
+    server's id, so the same program runs unchanged against realms with
+    the same name on different servers; an unqualified reference is the
+    device's default realm, which keeps every reference written before.
+    Realms made from now on carry a uid in their signed bytes, so an
+    object of one realm never verifies in another; the one primary every
+    device has today stays a legacy realm whose bytes do not change.
+86. **[D]** A tsm server is the relay server grown into a store, not a
+    second server: one `tom_core_server` application, one identity, one
+    deployment, the relay's limits and blocks reused. It keeps ciphertext
+    it cannot read and decides who may fetch and write it from device
+    lists the client's own devices sign: the owner administers tenants
+    and capacity with a key of its own and never holds a realm's keys or
+    signs its lists, so a compromised owner key can deny service but
+    cannot read or redirect a vault. Each realm has its own storage made
+    by the server from ids it checked, so two clients never share a
+    directory or a repository, and a request for another client's realm is
+    the same `not_found` as for none.
+87. **[D]** A write to a server is a signed fast-forward with a version
+    above the head's, so the server can neither forge a write nor roll a
+    vault back; it can withhold or fork, which the signed heads, the
+    head log with its tree heads and the gossip between devices detect,
+    and a device then stops writing that vault until its user chose.
+    Prevention would need a consensus the product's two-device fleets
+    cannot provide; detection with a hard stop is what Certificate
+    Transparency gives its clients.
+88. **[D]** A client's first device is admitted by an invitation: a link
+    with a 128-bit secret and the server's fingerprint, and a short code
+    sent another way, joined in SPAKE2 with ML-KEM-768 as pairing joins
+    its code. Neither alone admits anything, five wrong codes burn the
+    invitation, the server proves its identity key inside the channel,
+    and the owner sees which device used it. The device makes its keys
+    itself, so the owner never sees them.
+89. **[D]** An existing GitHub realm moves to a server without copying:
+    the server adopts the repository and devices switch one by one, both
+    paths keeping the version and fast-forward rules. Parallel access is
+    allowed because a fleet cannot switch at once, and documented as
+    outside the server's guarantees; server-only mode ends it and alerts on
+    any write the server did not make. Moving between storage kinds keeps
+    each vault's head and its write record, not the older history.

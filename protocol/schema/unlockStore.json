@@ -25,6 +25,10 @@
     },
     "keyFile": {
       "$ref": "common.json#/$defs/base64"
+    },
+    "realm": {
+      "description": "[D] The realm (its local name); default the device's default realm (section 6.15).",
+      "$ref": "common.json#/$defs/realmName"
     }
   },
   "x-tsm": {

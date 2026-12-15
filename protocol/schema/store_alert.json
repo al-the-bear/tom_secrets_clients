@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/store_alert.json",
+  "title": "store_alert",
+  "description": "Event: a server realm reports something (sections 6.18, 6.20). Endpoint: admin; direction: s2a; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "realm",
+    "kind"
+  ],
+  "properties": {
+    "op": {
+      "const": "store_alert"
+    },
+    "realm": {
+      "$ref": "common.json#/$defs/realmName"
+    },
+    "kind": {
+      "enum": [
+        "outside_write",
+        "suspended",
+        "migrating"
+      ]
+    },
+    "vault": {
+      "$ref": "common.json#/$defs/vaultPath"
+    },
+    "message": {
+      "type": "string"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "D"
+  }
+}

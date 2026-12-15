@@ -769,6 +769,436 @@ FRAMES = [
 ]
 
 
+# --------------------------------------------------------------------------
+# Phase D (sections 4.8, 6.15-6.21): frames of the device's realm requests,
+# the realm references, the invitations and the store's messages.
+# --------------------------------------------------------------------------
+
+def _sealed(label: str, n: int = 31) -> dict:
+    return {'nonce': b64(derive(f'{label} nonce', 12)), 'ciphertext': b64(derive(label, n))}
+
+
+def _hex(label: str, n: int = 32) -> str:
+    return derive(label, n).hex()
+
+
+STORE_SERVER = _hex('store server fingerprint')
+
+
+def _signatures(label: str) -> list:
+    """A signature list in its shape; not a signature that verifies (the
+    store's objects are signed in section 9's way, which signatures.json
+    checks for the objects of 9.4)."""
+    key = _hex(f'{label} key', 16)
+    return [{'alg': 'ed25519', 'keyId': key, 'sig': b64(derive(f'{label} ed25519', 64))},
+            {'alg': 'ml-dsa-65', 'keyId': key, 'sig': b64(derive(f'{label} ml-dsa-65', 3309))}]
+
+
+SIGNED_HEAD = {'server': STORE_SERVER, 'client': 'acme', 'realm': 'main',
+               'vault': 'primary.kdbx', 'version': '12', 'blob': _hex('store blob 12'),
+               'device': 'mbp', 'time': '2026-12-16T09:00:00Z',
+               'signatures': _signatures('store head')}
+TREE_HEAD = {'server': STORE_SERVER, 'client': 'acme', 'realm': 'main', 'size': 3,
+             'root': _hex('store log root'), 'time': '2026-12-16T09:00:00Z',
+             'signature': b64(derive('store sth signature', 64))}
+STORE_HEAD = {'vault': 'primary.kdbx', 'version': '12', 'blob': _hex('store blob 12'),
+              'size': 48211, 'written': '2026-12-16T09:00:00Z', 'writer': 'mbp',
+              'previousBlob': _hex('store blob 11'), 'signatures': _signatures('store write')}
+APPROVER_KEY = {'ed25519': b64(derive('store mbp ed25519 public')),
+                'mlDsa65': b64(derive('store mbp ml-dsa-65 public', 1952))}
+DEVICE_LIST = {'server': STORE_SERVER, 'client': 'acme', 'realm': 'main',
+               'vault': 'primary.kdbx', 'version': '2',
+               'devices': [{'device': 'mbp', 'role': 'approver', 'access': 'write',
+                            'approverKey': APPROVER_KEY,
+                            'approverKeyId': _hex('store mbp key id', 16),
+                            'slotKey': b64(derive('store mbp slot key', 1216)),
+                            'slotKeyId': 'k' + _hex('store mbp slot id', 8)},
+                           {'device': 'phone', 'role': 'device', 'access': 'write',
+                            'approverKeyId': _hex('store phone key id', 16)}],
+               'admin': 'mbp', 'issued': '2026-12-16T09:00:00Z',
+               'signatures': _signatures('store devices')}
+ADMIN_LIST = {'server': STORE_SERVER, 'client': 'acme', 'version': '1',
+              'admins': [{'device': 'mbp', 'approverKey': APPROVER_KEY,
+                          'approverKeyId': _hex('store mbp key id', 16)}],
+              'writer': 'mbp', 'issued': '2026-12-16T08:00:00Z',
+              'signatures': _signatures('store admins')}
+POLICY = {'realms': 2, 'storage': ['local', 'github'], 'quotaBytes': 1073741824,
+          'maxVaults': 256, 'maxBlobBytes': 134217728, 'keepVersions': 20}
+
+FRAMES.extend([
+    ('realm.list (phase D)', 'admin', {'op': 'realm.list', 'id': 300}),
+    ('realms (phase D)', 'admin',
+     {'op': 'realms', 'id': 300, 'realms': [
+         {'name': 'default', 'kind': 'github', 'locator': 'github:al-the-bear/demo-vaults/primary.kdbx',
+          'default': True, 'locked': False, 'primary': 'primary'},
+         {'name': 'acme', 'uid': 'a' * 26, 'kind': 'tsm',
+          'locator': 'tsm:https://tsm.example.org/acme/main/primary.kdbx',
+          'server': 'https://tsm.example.org', 'client': 'acme', 'realmId': 'main',
+          'default': False, 'locked': True, 'primary': 'primary'}]}),
+    ('realm.add (phase D)', 'admin',
+     {'op': 'realm.add', 'id': 301, 'name': 'family',
+      'primary': 'github:demo-family/vaults/primary.kdbx',
+      'password': _sealed('sealed realm add password'),
+      'token': _sealed('sealed realm add token', 40)}),
+    ('realm.create (phase D)', 'admin',
+     {'op': 'realm.create', 'id': 302, 'name': 'lab', 'primary': 'file:/demo/lab/primary.kdbx',
+      'password': _sealed('sealed realm create password'), 'kind': 'kdbx'}),
+    ('realm.remove (phase D)', 'admin',
+     {'op': 'realm.remove', 'id': 303, 'realm': 'lab',
+      'password': _sealed('sealed realm remove password')}),
+    ('realm.rename (phase D)', 'admin',
+     {'op': 'realm.rename', 'id': 304, 'realm': 'family', 'to': 'home'}),
+    ('realm.default (phase D)', 'admin', {'op': 'realm.default', 'id': 305, 'realm': 'acme'}),
+    ('invite.redeem (phase D)', 'admin',
+     {'op': 'invite.redeem', 'id': 306, 'link': _sealed('sealed invite link', 120),
+      'code': _sealed('sealed invite code', 8), 'name': 'acme',
+      'password': _sealed('sealed invite password'),
+      'create': {'realm': 'main', 'storage': 'local'}}),
+    ('splitView.resolve (phase D)', 'admin',
+     {'op': 'splitView.resolve', 'id': 307, 'realm': 'acme', 'vault': 'primary.kdbx',
+      'keep': _hex('store blob 12')}),
+    ('reload in a realm (phase D)', 'admin',
+     {'op': 'reload', 'id': 308, 'realm': 'acme'}),
+    ('event split_view (phase D)', 'admin',
+     {'op': 'split_view', 'realm': 'acme', 'vault': 'primary.kdbx',
+      'heads': [SIGNED_HEAD, {**SIGNED_HEAD, 'blob': _hex('store blob 12 forked'),
+                              'device': 'phone'}]}),
+    ('event store_alert (phase D)', 'admin',
+     {'op': 'store_alert', 'realm': 'acme', 'kind': 'outside_write',
+      'vault': 'primary.kdbx'}),
+    ('error: a realm the service does not hold (phase D)', 'client',
+     {'op': 'error', 'id': 309, 'kind': 'not_found', 'message': 'no realm named lab',
+      'details': {'reason': 'realm'}}),
+    ('error: a save stopped by a split view (phase D)', 'admin',
+     {'op': 'error', 'id': 310, 'kind': 'denied',
+      'message': 'two heads of this vault conflict: resolve the split view first',
+      'details': {'reason': 'split_view'}}),
+])
+
+
+# The realm references (section 4.8): new cases beside references.json's.
+REALM_VALID = [
+    'acme:db.main',
+    'acme:[env:prod]fleet/Cloud/AWS/root#UserName',
+    '[realm:acme]db.main',
+    '[realm:acme,env:prod]db.main',
+    '[env:prod,realm:acme]fleet/~0123456789ABCDEF0123456789abcdef',
+    'default:db.main',
+    'my-realm_2:team/Web%3AAdmin',
+    'a' * 64 + ':db.main',
+]
+REALM_INVALID = [
+    ('Acme:db.main', 'bad_realm'),
+    ('1acme:db.main', 'bad_realm'),
+    (':db.main', 'bad_realm'),
+    ('a' * 65 + ':db.main', 'bad_realm'),
+    ('[realm:a%2Fb]db.main', 'bad_realm'),
+    ('[realm:Acme]db.main', 'bad_realm'),
+    ('acme:[realm:acme]db.main', 'duplicate_realm'),
+    ('[realm:acme,realm:lab]db.main', 'duplicate_realm'),
+    ('acme:', 'empty_target'),
+    ('acme:[env:prod]', 'empty_target'),
+    ('acme:db.main#a:b', 'reserved_character'),
+    ('acme:lab:db.main', 'bad_key'),
+]
+REALM_FORMAT = [
+    {'qualifiers': [{'dimension': 'env', 'value': 'prod'}], 'realm': 'acme',
+     'realmGiven': True, 'target': {'kind': 'key', 'key': 'db.main'}, 'field': 'Password'},
+    {'qualifiers': [], 'realm': None, 'realmGiven': False,
+     'target': {'kind': 'path', 'store': 'team', 'segments': ['Web', 'Admin']},
+     'field': 'UserName'},
+]
+
+
+def _parsed(text: str, realms: bool) -> dict:
+    result = tp.parse(text, realms)
+    return {'parsed': {k: v for k, v in result.items() if k != 'canonical'},
+            'canonical': result['canonical']}
+
+
+def references_realms() -> dict:
+    base = references()
+    keeps, changed, valid, invalid = [], [], [], []
+    for case in base['valid']:
+        now = _parsed(case['input'], True)
+        keeps.append({'input': case['input'], **now})
+    for case in base['invalid']:
+        try:
+            now = _parsed(case['input'], True)
+            changed.append({'input': case['input'], 'withoutRealms': {'reason': case['reason']},
+                            'withRealms': {'canonical': now['canonical']}})
+        except tp.Malformed as e:
+            if e.reason == case['reason']:
+                invalid.append({'input': case['input'], 'reason': e.reason})
+            else:
+                changed.append({'input': case['input'], 'withoutRealms': {'reason': case['reason']},
+                                'withRealms': {'reason': e.reason}})
+    for text in REALM_VALID:
+        result = _parsed(text, True)
+        assert tp.parse(result['canonical'], True)['canonical'] == result['canonical'], text
+        valid.append({'input': text, **result})
+        try:
+            before = {'canonical': tp.parse(text)['canonical']}
+        except tp.Malformed as e:
+            before = {'reason': e.reason}
+        changed.append({'input': text, 'withoutRealms': before,
+                        'withRealms': {'canonical': result['canonical']}})
+    for text, reason in REALM_INVALID:
+        try:
+            tp.parse(text, True)
+        except tp.Malformed as e:
+            assert e.reason == reason, (text, e.reason, reason)
+            invalid.append({'input': text, 'reason': reason})
+            continue
+        raise AssertionError(f'{text!r} parsed')
+    formats = []
+    for parsed in REALM_FORMAT:
+        text = tp.format_reference(parsed)
+        back = tp.parse(text, True)
+        formats.append({'parsed': parsed, 'formatted': text, 'reparsed': {
+            k: back[k] for k in ('qualifiers', 'realm', 'realmGiven', 'target', 'field',
+                                 'fieldGiven')}})
+    return {'note': 'The realm grammar of section 4.8, with the feature `realms` on: every '
+                    'valid case of references.json with its parse result (now with realm '
+                    'and realmGiven), the cases of references.json whose outcome the '
+                    'feature changes, with their outcome without and with the feature (changed: '
+                    'a realm prefix was malformed before, a realm: binding was a dimension), '
+                    'the realm cases, every invalid case with '
+                    'its reason, and formatting cases.',
+            'maxReferenceBytes': tp.MAX_REFERENCE_BYTES, 'maxRealmBytes': tp.REALM_MAX_BYTES,
+            'valid': keeps + valid, 'changed': changed, 'invalid': invalid,
+            'format': formats}
+
+
+# The invitations (section 6.19).
+INVITE_ID = base64.b32encode(derive('invite id', 10)).decode().lower()
+INVITE_SECRET = derive('invite link secret', 16)
+INVITE_FINGERPRINT = _hex('store server fingerprint')
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).decode().rstrip('=')
+
+
+def _link(host: str = 'tsm.example.org', invitation: str = INVITE_ID,
+          fingerprint: str = INVITE_FINGERPRINT, secret: str | None = None) -> str:
+    return (f'tsm-invite:https://{host}/{invitation}?k={fingerprint}#'
+            f'{secret if secret is not None else _b64url(INVITE_SECRET)}')
+
+
+INVALID_LINKS = [
+    ('http, not https', _link().replace('https://', 'http://')),
+    ('another scheme', _link().replace('tsm-invite:', 'tsm:')),
+    ('no fragment', _link().split('#')[0]),
+    ('no fingerprint', _link().replace('?k=' + INVITE_FINGERPRINT, '')),
+    ('a fingerprint in upper case', _link(fingerprint=INVITE_FINGERPRINT.upper())),
+    ('a short fingerprint', _link(fingerprint=INVITE_FINGERPRINT[:62])),
+    ('an invitation id of 15 characters', _link(invitation=INVITE_ID[:15])),
+    ('an invitation id with 1 and 0', _link(invitation='0123456789abcdef')),
+    ('a secret of 15 bytes', _link(secret=_b64url(INVITE_SECRET[:15]))),
+    ('a secret in standard base64', _link(secret=_b64url(bytes([251] * 16)).replace('-', '+')
+                                          .replace('_', '/'))),
+    ('a secret not in its canonical form', _link(secret=_b64url(INVITE_SECRET)[:-1] + 'R')),
+    ('an upper-case host', _link(host='TSM.example.org')),
+    ('the default port written', _link(host='tsm.example.org:443')),
+    ('a path of two segments', _link(invitation=INVITE_ID + '/x')),
+]
+
+
+def invitations() -> dict:
+    links = []
+    for host in ('tsm.example.org', 'tsm.example.org:8443', 'localhost:9443'):
+        text = _link(host=host)
+        links.append({'link': text, 'parsed': tp.parse_invitation(text),
+                      'secretHex': INVITE_SECRET.hex()})
+    bad = []
+    for why, text in INVALID_LINKS:
+        try:
+            tp.parse_invitation(text)
+        except tp.BadInvitation:
+            bad.append({'why': why, 'link': text})
+            continue
+        raise AssertionError(f'{why}: {text!r} parsed')
+    words = tp.identity_words()
+    codes = [{'input': text, 'normal': tp.normal_code(text)} for text in (
+        '4711-0815', '47110815', ' 4711 0815 ',
+        f'{words[3]}-{words[17]}-{words[200]}-{words[255]}',
+        f'{words[3].upper()} {words[17]}  {words[200]}-{words[255]}')]
+    bad_codes = []
+    for text in ('4711-081', '4711-08155', 'abcd-efgh', f'{words[3]}-{words[17]}-{words[200]}',
+                 f'{words[3]}-{words[17]}-{words[200]}-notaword', ''):
+        try:
+            tp.normal_code(text)
+        except tp.BadInvitation:
+            bad_codes.append(text)
+            continue
+        raise AssertionError(f'code {text!r} read')
+
+    kem = json.loads((VECTORS / 'invitation_kem.json').read_text())
+    code = '4711-0815'
+    w = tp.invite_w(INVITE_SECRET, code)
+    x = int.from_bytes(derive('invite device spake2 x'), 'big') % tp._N_ORDER
+    y = int.from_bytes(derive('invite server spake2 y'), 'big') % tp._N_ORDER
+    ident_b = tp.invite_server_identity(INVITE_ID)
+    device = tp.spake2(w, x, 'A', tp.INVITE_DEVICE, ident_b, tp.INVITE_AAD)
+    server = tp.spake2(w, y, 'B', tp.INVITE_DEVICE, ident_b, tp.INVITE_AAD,
+                       device['message'])
+    device = tp.spake2(w, x, 'A', tp.INVITE_DEVICE, ident_b, tp.INVITE_AAD, server['message'])
+    assert device['ke'] == server['ke'] and device['confirmA'] == server['confirmA']
+    ek, ct, ss = (base64.b64decode(kem[k]) for k in
+                  ('encapsulationKey', 'ciphertext', 'sharedSecret'))
+    keys = tp.invite_keys(device['ke'], device['tt'], ek, ct, ss)
+    wrong_w = tp.invite_w(INVITE_SECRET, '4711-0816')
+    wrong = tp.spake2(wrong_w, x, 'A', tp.INVITE_DEVICE, ident_b, tp.INVITE_AAD,
+                      server['message'])
+    assert wrong['confirmA'] != server['confirmA']
+    redemption = {
+        'invitation': INVITE_ID, 'linkSecret': b64(INVITE_SECRET), 'code': code,
+        'identityA': tp.INVITE_DEVICE.decode(), 'identityB': ident_b.decode(),
+        'aad': tp.INVITE_AAD.decode(),
+        'w': w.to_bytes(32, 'big').hex(), 'x': x.to_bytes(32, 'big').hex(),
+        'y': y.to_bytes(32, 'big').hex(),
+        'pA': device['message'].hex(), 'pB': server['message'].hex(),
+        'transcriptHex': device['tt'].hex(), 'ke': device['ke'].hex(),
+        'confirmA': device['confirmA'].hex(), 'confirmB': device['confirmB'].hex(),
+        'mlKem': {k: kem[k] for k in ('mlKemSeed', 'encapsulationCoins', 'encapsulationKey',
+                                     'ciphertext', 'sharedSecret')},
+        **{k: v.hex() for k, v in keys.items()},
+        'wrongCode': {'code': '4711-0816', 'w': wrong_w.to_bytes(32, 'big').hex(),
+                      'pA': wrong['message'].hex(), 'confirmA': wrong['confirmA'].hex(),
+                      'note': 'the device typed a wrong code: its confirmation does not '
+                              'match the server\'s, which answers wrong_code'},
+        'frames': [
+            {'op': 'hello', 'version': 1},
+            {'op': 'hello', 'version': 1, 'message': b64(server['message'])},
+            {'op': 'message', 'message': b64(device['message'])},
+            {'op': 'confirm', 'mac': b64(device['confirmA'])},
+            {'op': 'confirm', 'mac': b64(server['confirmB'])},
+            {'op': 'kem', 'encapsulationKey': kem['encapsulationKey']},
+            {'op': 'kem', 'ciphertext': kem['ciphertext']},
+            {'op': 'confirm', 'mac': b64(keys['sessionConfirmA'])},
+            {'op': 'confirm', 'mac': b64(keys['sessionConfirmB'])},
+        ],
+    }
+    return {'note': 'Invitations of section 6.19: links with their parts and links that are '
+                    'malformed (reason invitation); codes with their normal form and codes '
+                    'that are not one; and a redemption from fixed inputs: SPAKE2 (P-256, '
+                    'RFC 9382) with its messages, transcript, Ke and confirmations, the '
+                    'ML-KEM-768 exchange (from invitation_kem.json), the channel and '
+                    'session keys with the session confirmations, the plain and the sealed '
+                    'messages in order (the sealed ones as their plaintext; frames 6 to 9 '
+                    'are XChaCha20-Poly1305 boxes under the channel key, then the session '
+                    'key), and a wrong code.',
+            'links': links, 'invalidLinks': bad, 'codes': codes, 'invalidCodes': bad_codes,
+            'redemption': redemption}
+
+
+# The store's and the owner's messages (sections 6.17, 6.18).
+STORE_MESSAGES = [
+    {'op': 'store.challenged', 'nonce': b64(derive('store nonce')),
+     'clientNonce': b64(derive('store client nonce')), 'time': '2026-12-16T09:00:00Z',
+     'identity': b64(derive('store identity public', 1984)),
+     'signature': b64(derive('store challenge signature', 3373))},
+    {'op': 'store.auth', 'client': 'acme', 'realm': 'main', 'device': 'mbp',
+     'keyId': _hex('store mbp key id', 16), 'nonce': b64(derive('store nonce')),
+     'clientNonce': b64(derive('store client nonce')), 'time': '2026-12-16T09:00:01Z',
+     'signatures': _signatures('store auth')},
+    {'op': 'store.session', 'token': _b64url(derive('store session token')),
+     'expires': '2026-12-16T09:15:01Z',
+     'access': {'read': ['primary.kdbx', 'team/web.kdbx.tsmx'], 'write': ['primary.kdbx']}},
+    {'op': 'store.head', 'client': 'acme', 'realm': 'main'},
+    {'op': 'store.heads', 'heads': [STORE_HEAD,
+                                    {'vault': 'team/web.kdbx.tsmx', 'version': '3',
+                                     'blob': _hex('store blob web 3'), 'size': 9120,
+                                     'written': '2026-12-15T18:00:00Z', 'outside': True}],
+     'sth': TREE_HEAD},
+    {'op': 'store.write', 'client': 'acme', 'realm': 'main', 'vault': 'primary.kdbx',
+     'version': '13', 'previousBlob': _hex('store blob 12'), 'blob': _hex('store blob 13'),
+     'size': 48302, 'writer': 'mbp', 'written': '2026-12-16T09:05:00Z',
+     'signatures': _signatures('store write 13')},
+    {'op': 'store.written', 'vault': 'primary.kdbx', 'version': '13',
+     'blob': _hex('store blob 13'), 'sth': {**TREE_HEAD, 'size': 4}},
+    {'op': 'store.delete', 'client': 'acme', 'realm': 'main', 'vault': 'team/web.kdbx.tsmx',
+     'version': '4', 'previousBlob': _hex('store blob web 3'), 'deleter': 'mbp',
+     'deleted': '2026-12-16T09:06:00Z', 'signatures': _signatures('store delete')},
+    {'op': 'store.deleted', 'vault': 'team/web.kdbx.tsmx', 'sth': {**TREE_HEAD, 'size': 5}},
+    {'op': 'store.history', 'client': 'acme', 'realm': 'main', 'vault': 'primary.kdbx'},
+    {'op': 'store.versions', 'vault': 'primary.kdbx', 'versions': [STORE_HEAD]},
+    {'op': 'store.devices', 'client': 'acme', 'realm': 'main'},
+    {'op': 'store.deviceLists', 'admins': ADMIN_LIST, 'lists': [DEVICE_LIST]},
+    {'op': 'store.devices.set', 'client': 'acme', 'realm': 'main', 'list': DEVICE_LIST},
+    {'op': 'store.admins.set', 'client': 'acme', 'admins': ADMIN_LIST},
+    {'op': 'store.log.proof', 'client': 'acme', 'realm': 'main', 'from': 3, 'to': 5,
+     'leaves': [_hex('store leaf 13')]},
+    {'op': 'store.log', 'sth': {**TREE_HEAD, 'size': 5},
+     'consistency': [_hex('store consistency 1'), _hex('store consistency 2')],
+     'inclusion': [{'leaf': _hex('store leaf 13'), 'index': 3,
+                    'path': [_hex('store path 1'), _hex('store path 2')]}]},
+    {'op': 'store.heads.put', 'client': 'acme', 'realm': 'main', 'heads': [SIGNED_HEAD]},
+    {'op': 'store.changed', 'client': 'acme', 'realm': 'main', 'vault': 'primary.kdbx',
+     'head': STORE_HEAD},
+    {'op': 'store.signed', 'client': 'acme', 'device': 'mbp',
+     'keyId': _hex('store mbp key id', 16),
+     'body': '{"op":"store.realm.create","client":"acme","realm":"family","storage":"local"}',
+     'nonce': b64(derive('store request nonce', 16)), 'time': '2026-12-16T09:07:00Z',
+     'signatures': _signatures('store request')},
+    {'op': 'store.realms', 'client': 'acme'},
+    {'op': 'store.realmList', 'realms': [
+        {'realm': 'main', 'storage': 'local', 'mode': 'direct', 'vaults': 2, 'bytes': 57422},
+        {'realm': 'web', 'storage': 'github', 'mode': 'serverOnly', 'vaults': 1,
+         'bytes': 9120, 'repository': 'acme-demo/vaults'}]},
+    {'op': 'store.realm.create', 'client': 'acme', 'realm': 'family', 'storage': 'local',
+     'devices': DEVICE_LIST},
+    {'op': 'store.realm.remove', 'client': 'acme', 'realm': 'family', 'purge': False},
+    {'op': 'store.realm.adopt', 'client': 'acme', 'realm': 'web',
+     'repository': 'acme-demo/vaults', 'token': 'github_pat_demo0000000000000000',
+     'devices': DEVICE_LIST},
+    {'op': 'store.realm.serverOnly', 'client': 'acme', 'realm': 'web', 'on': True},
+    {'op': 'store.realm.migrate', 'client': 'acme', 'realm': 'web', 'storage': 'local'},
+    {'op': 'owner.request',
+     'body': '{"op":"owner.client.create","client":"acme","name":"Acme Demo",'
+             '"policy":{"realms":2,"storage":["local","github"]}}',
+     'nonce': b64(derive('owner nonce', 16)), 'time': '2026-12-16T08:00:00Z',
+     'signature': b64(derive('owner signature', 3373))},
+    {'op': 'owner.client.create', 'client': 'acme', 'name': 'Acme Demo', 'policy': POLICY},
+    {'op': 'owner.client.update', 'client': 'acme', 'policy': {**POLICY, 'realms': 3}},
+    {'op': 'owner.client.suspend', 'client': 'acme', 'suspended': True},
+    {'op': 'owner.client.remove', 'client': 'acme', 'purge': False},
+    {'op': 'owner.clientInfo', 'client': 'acme', 'name': 'Acme Demo', 'policy': POLICY,
+     'state': 'active', 'realms': ['main', 'web'],
+     'usage': {'bytes': 66542, 'realms': 2, 'vaults': 3}},
+    {'op': 'owner.clients'},
+    {'op': 'owner.clientList', 'clients': [{'client': 'acme', 'name': 'Acme Demo',
+                                            'policy': POLICY, 'state': 'active'}]},
+    {'op': 'owner.realms', 'client': 'acme'},
+    {'op': 'owner.realmList', 'realms': [
+        {'client': 'acme', 'realm': 'main', 'storage': 'local', 'vaults': 2, 'bytes': 57422,
+         'lastWrite': '2026-12-16T09:05:00Z', 'mode': 'direct'}]},
+    {'op': 'owner.realm.map', 'client': 'acme', 'realm': 'legacy', 'path': '/srv/tsm/legacy'},
+    {'op': 'owner.invite.create', 'client': 'acme', 'expiresDays': 7, 'code': 'digits'},
+    {'op': 'owner.invitation', 'invitation': INVITE_ID, 'link': _link(), 'code': '4711-0815',
+     'expires': '2026-12-23T08:00:00Z', 'fingerprint': INVITE_FINGERPRINT,
+     'words': '-'.join(tp.identity_words()[b] for b in bytes.fromhex(INVITE_FINGERPRINT)[:8])},
+    {'op': 'owner.invites', 'client': 'acme'},
+    {'op': 'owner.invitationList', 'invitations': [
+        {'invitation': INVITE_ID, 'client': 'acme', 'created': '2026-12-16T08:00:00Z',
+         'expires': '2026-12-23T08:00:00Z', 'state': 'open', 'failures': 1}]},
+    {'op': 'owner.invite.revoke', 'invitation': INVITE_ID},
+    {'op': 'error', 'kind': 'not_found', 'message': 'no such realm',
+     'details': {'reason': 'realm'}},
+    {'op': 'error', 'kind': 'denied', 'message': 'the vault moved on: fetch and merge',
+     'details': {'reason': 'stale_base'}},
+]
+
+
+def store_vectors() -> dict:
+    return {'note': 'One example of every message of the tsm server\'s store (6.17) and '
+                    'administration (6.18), each valid against its schema. They travel '
+                    'as HTTPS bodies, not as frames; the signatures in them have the shape '
+                    'of section 9.3 and do not verify.',
+            'messages': STORE_MESSAGES}
+
+
 def admin_example() -> dict:
     key = derive('admin key')
     service_nonce = derive('service nonce')
@@ -1068,8 +1498,11 @@ def main() -> None:
     write('hmac.json', hmac_vectors())
     write('discovery.json', discovery())
     write('approval_codes.json', approval_codes())
+    write('references_realms.json', references_realms())
+    write('invitations.json', invitations())
+    write('store.json', store_vectors())
     print(f'{VECTORS}: frames.json, references.json, hmac.json, discovery.json, '
-          'approval_codes.json')
+          'approval_codes.json, references_realms.json, invitations.json, store.json')
 
 
 if __name__ == '__main__':
