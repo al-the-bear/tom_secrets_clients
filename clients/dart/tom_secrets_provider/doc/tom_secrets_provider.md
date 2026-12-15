@@ -6,7 +6,9 @@ same machine. This page covers that side: how a reference names a secret of the
 Tom Secrets Manager, how the provider is configured and finds the service, how
 approvals, versions and rotation work, and its error keys. How references work
 in general — where they may appear, their precedence, the boot order and the
-refresh cycle — is in
+refresh cycle — is in the secrets port's guide,
+[`tom_core_secrets/doc/secrets.md`](https://github.com/al-the-bear/tom_core/blob/main/tom_core_secrets/doc/secrets.md),
+and for a server in
 [`tom_core_server/doc/configuration.md`](https://github.com/al-the-bear/tom_core/blob/main/tom_core_server/doc/configuration.md#secret-references).
 
 ## Table of Contents

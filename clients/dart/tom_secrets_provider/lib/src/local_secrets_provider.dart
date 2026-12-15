@@ -13,7 +13,7 @@
 /// process may read it.
 library;
 
-import 'package:tom_core_server/tom_core_server.dart';
+import 'package:tom_core_secrets/tom_core_secrets.dart';
 // Its own TomSecretReference (the tsm grammar) is not the configuration's.
 import 'package:tom_secrets_client/tom_secrets_client.dart'
     show
@@ -66,15 +66,16 @@ class TomLocalSecretsProvider implements TomSecretsProvider {
   ///     waitForUnlock: true          # false: answer `locked` at once
   /// ```
   ///
-  /// Every setting is optional. The runtime directory comes from
-  /// `TSM_RUNTIME_DIR` in [environment] (default the process's), else the
-  /// OS user's runtime directory.
+  /// Every setting is optional. They are read from [config], else from
+  /// `TomSecretsConfiguration.current` (in a Tom server its active
+  /// configuration). The runtime directory comes from `TSM_RUNTIME_DIR` in
+  /// [environment] (default the process's), else the OS user's runtime
+  /// directory.
   factory TomLocalSecretsProvider.fromConfiguration({
-    TomServerConfigResourceProvider? config,
+    TomSecretsConfiguration? config,
     Map<String, String>? environment,
   }) {
-    final provider =
-        config ?? TomServerConfigResourceProvider.getServerConfig();
+    final provider = config ?? TomSecretsConfiguration.current;
     final secrets = provider.exists('secrets') ? provider.get('secrets') : null;
     final raw = secrets is Map ? secrets['local'] : null;
     final settings = raw is Map ? raw : const {};

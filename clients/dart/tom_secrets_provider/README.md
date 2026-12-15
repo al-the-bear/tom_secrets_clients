@@ -2,12 +2,13 @@
 
 The Tom Secrets Manager as a secrets provider for Tom servers: a configuration
 value written as `secret:local:<reference>#<field>` is read from the secrets
-service on the same machine. `TomLocalSecretsProvider` implements
-[`tom_core_server`](https://pub.dev/packages/tom_core_server)'s
-`TomSecretsProvider`; a server that wants it adds this package and registers
-the provider. The other secret stores (AWS Secrets Manager, Azure Key Vault,
+service on the same machine. `TomLocalSecretsProvider` implements the secrets
+port [`tom_core_secrets`](https://pub.dev/packages/tom_core_secrets)'s
+`TomSecretsProvider` (which `tom_core_server` re-exports), without a server's
+dependencies; a server that wants it adds this package and registers the
+provider. The other secret stores (AWS Secrets Manager, Azure Key Vault,
 HashiCorp Vault) are in
-[`tom_core_secrets`](https://pub.dev/packages/tom_core_secrets).
+[`tom_core_secrets_providers`](https://pub.dev/packages/tom_core_secrets_providers).
 
 > **Attribution.** The Tom Secrets Manager is developed by Peter Nicolai Alexis
 > Kyaw. This package is BSD-3-Clause licensed and published on pub.dev.
@@ -16,8 +17,7 @@ HashiCorp Vault) are in
 
 ```yaml
 dependencies:
-  tom_core_server: ^1.5.1
-  tom_secrets_provider: ^0.1.0
+  tom_secrets_provider: ^0.2.0
 ```
 
 Dart SDK `^3.10.0`.
@@ -117,7 +117,9 @@ void registerSecrets() {
 ```
 
 `TomLocalSecretsProvider.fromConfiguration` reads the `secrets.local` key of
-the server's configuration; every setting is optional:
+the `TomSecretsConfiguration` it is given, else of
+`TomSecretsConfiguration.current`, which in a Tom server is the server's
+configuration (`tom_core_server` installs it); every setting is optional:
 
 ```yaml
 secrets:
@@ -170,7 +172,7 @@ are answered from the grant. A server whose boot must not wait sets
 
 ## Errors
 
-A failed fetch throws `tom_core_server`'s `TomSecretsException`. At boot
+A failed fetch throws `tom_core_secrets`' `TomSecretsException`. At boot
 `TomSecrets.load` throws it on the first reference it cannot resolve, so the
 server does not start without its secrets; `TomSecrets.refresh` keeps the
 value a reference had and reports the reference as failed.
@@ -207,12 +209,12 @@ No message or parameter carries a secret value.
 
 | Dependency | Kind | For |
 | ---------- | ---- | --- |
-| `tom_core_server` | runtime | `TomSecretsProvider`, `TomSecretPayload`, `TomSecretsException`, `TomSecretReference`, the configuration the provider is built from |
+| `tom_core_secrets` | runtime | the secrets port: `TomSecretsProvider`, `TomSecretPayload`, `TomSecretsException`, `TomSecretReference`, `TomSecretsConfiguration` (the configuration the provider is built from); it depends on `tom_core_kernel_base` alone, so the provider brings no server packages |
 | `tom_secrets_client` | runtime | the secrets service's client protocol: finding the service, `get`, the frames; BSD-3, it reaches no KDBX |
 | `test`, `lints` | dev | the suites |
 
 ## Status
 
-Version **0.1.0**. `dart test` runs the provider against an in-process
+Version **0.2.0**. `dart test` runs the provider against an in-process
 stand-in for the secrets service (a Unix socket, or on Windows a localhost
 port with the client token) and the example.

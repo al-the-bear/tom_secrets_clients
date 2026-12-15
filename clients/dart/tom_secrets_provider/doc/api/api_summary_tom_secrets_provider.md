@@ -5,9 +5,9 @@ The Tom Secrets Manager as a secrets provider for Tom servers. One library,
 
 For the reference syntax, configuration, approvals and the error keys, see
 [tom_secrets_provider.md](../tom_secrets_provider.md); for the framework side (`TomSecrets`,
-`TomSecretsProvider`, `TomSecretPayload`, `TomSecretsException`),
-`tom_core_server`'s
-[configuration API summary](https://github.com/al-the-bear/tom_core/blob/main/tom_core_server/doc/api/api_summary_configuration.md);
+`TomSecretsProvider`, `TomSecretPayload`, `TomSecretsException`,
+`TomSecretsConfiguration`), the secrets port `tom_core_secrets`
+([guide](https://github.com/al-the-bear/tom_core/blob/main/tom_core_secrets/doc/secrets.md));
 for the client it talks through, `tom_secrets_client`.
 
 ## Table of Contents
@@ -46,7 +46,7 @@ TomLocalSecretsProvider({
 })
 
 factory TomLocalSecretsProvider.fromConfiguration({
-  TomServerConfigResourceProvider? config,
+  TomSecretsConfiguration? config,
   Map<String, String>? environment,
 })
 ```
@@ -54,7 +54,8 @@ factory TomLocalSecretsProvider.fromConfiguration({
 The constructor reads through `client`, or a `TomSecretsClient` it makes named
 `clientName` (default the executable's name) that finds the service by
 `environment` (default the process's). `fromConfiguration` reads
-`secrets.local`: `clientName`, `dimensions`, `timeoutSeconds`, `waitForUnlock`,
+`secrets.local` of `config`, else of `TomSecretsConfiguration.current` (a Tom
+server's configuration): `clientName`, `dimensions`, `timeoutSeconds`, `waitForUnlock`,
 all optional; a setting of the wrong type throws
 `secrets.local.config.malformed`.
 

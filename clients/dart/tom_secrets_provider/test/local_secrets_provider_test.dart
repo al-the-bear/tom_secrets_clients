@@ -10,7 +10,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:tom_secrets_provider/tom_secrets_provider.dart';
-import 'package:tom_core_server/tom_core_server.dart';
+import 'package:tom_core_secrets/tom_core_secrets.dart';
 import 'package:tom_secrets_client/tom_secrets_client.dart'
     show
         TomSecretsFrameReader,
@@ -272,8 +272,8 @@ void main() {
   });
 
   group('fromConfiguration', () {
-    TomServerConfigResourceProvider config(Map<String, Object?> local) =>
-        TomServerConfigResourceProvider.from({
+    TomSecretsConfiguration config(Map<String, Object?> local) =>
+        TomSecretsConfiguration.from({
           'secrets': {'local': local},
         });
 
@@ -298,12 +298,30 @@ void main() {
       );
       await local.close();
       final plain = TomLocalSecretsProvider.fromConfiguration(
-        config: TomServerConfigResourceProvider.from({}),
+        config: TomSecretsConfiguration.from({}),
         environment: service.environment,
       );
       expect(plain.dimensions, isEmpty);
       expect(plain.wait, isTrue);
       expect(plain.timeout, isNull);
+    });
+
+    test('without a configuration it reads the installed one (a Tom server '
+        'installs its own as the source)', () {
+      TomSecretsConfiguration.source = () => config({
+        'clientName': 'from-the-server',
+        'dimensions': {'env': 'staging'},
+      });
+      addTearDown(() => TomSecretsConfiguration.source = null);
+      final local = TomLocalSecretsProvider.fromConfiguration(
+        environment: service.environment,
+      );
+      expect(local.dimensions, {'env': 'staging'});
+      TomSecretsConfiguration.source = null;
+      final none = TomLocalSecretsProvider.fromConfiguration(
+        environment: service.environment,
+      );
+      expect(none.dimensions, isEmpty, reason: 'no source: no settings');
     });
 
     test('a malformed setting is refused by name', () {

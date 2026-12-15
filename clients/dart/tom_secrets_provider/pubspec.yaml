@@ -4,7 +4,7 @@ description: >-
   values written as secret:local:<reference>#<field> are read from the local
   secrets service. A server that wants it adds this package and registers the
   provider. License: BSD-3-Clause.
-version: 0.1.0
+version: 0.2.0
 homepage: https://enterprise-flutter.dev
 repository: https://github.com/al-the-bear/tom_secrets_clients
 
@@ -12,10 +12,11 @@ environment:
   sdk: ^3.10.0
 
 dependencies:
-  # The provider contract (TomSecretsProvider), the configuration it is
-  # built from and the secret references it answers: the product depends on
-  # tom_core, never the reverse.
-  tom_core_server: ^1.5.1
+  # The secrets port: the provider contract (TomSecretsProvider), the
+  # configuration it is built from (TomSecretsConfiguration) and the secret
+  # references it answers, without a server's dependencies. The product
+  # depends on tom_core, never the reverse.
+  tom_core_secrets: ^1.0.0
   # The secrets service's client protocol (get, the frames, finding it).
   tom_secrets_client: ^0.2.19
 

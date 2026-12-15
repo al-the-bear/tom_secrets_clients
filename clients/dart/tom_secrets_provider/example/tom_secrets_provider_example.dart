@@ -13,7 +13,7 @@ library;
 import 'dart:io';
 
 import 'package:tom_secrets_provider/tom_secrets_provider.dart';
-import 'package:tom_core_server/tom_core_server.dart';
+import 'package:tom_core_secrets/tom_core_secrets.dart';
 import 'package:tom_secrets_client/tom_secrets_client.dart'
     show
         TomSecretsFrameReader,
@@ -56,7 +56,7 @@ Future<void> main() async {
   try {
     // 1. Register the provider; it answers every `secret:local:` reference.
     final provider = TomLocalSecretsProvider.fromConfiguration(
-      config: TomServerConfigResourceProvider.from({
+      config: TomSecretsConfiguration.from({
         'secrets': {
           'local': {'clientName': 'billing-server', 'timeoutSeconds': 30},
         },
