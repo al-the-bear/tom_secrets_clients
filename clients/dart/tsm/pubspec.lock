@@ -37,10 +37,10 @@ packages:
     dependency: transitive
     description:
       name: asn1lib
-      sha256: cfb3cf6a53158918d52dda61bc26f0cc8612a0d3b9dc29e87eaa3423902ca636
+      sha256: ee77cac69a65f809e24c902f68c0e7c733312d301b367cc698cc3aed8b6c884a
       url: "https://pub.dev"
     source: hosted
-    version: "1.6.8"
+    version: "1.6.9"
   async:
     dependency: transitive
     description:
@@ -317,10 +317,10 @@ packages:
     dependency: "direct dev"
     description:
       name: http
-      sha256: "87721a4a50b19c7f1d49001e51409bddc46303966ce89a65af4f4e6004896412"
+      sha256: "79f17b885a65319586e991fd2a5adaf1cb5d42e2a5c284ed9eb214fb7fa0346c"
       url: "https://pub.dev"
     source: hosted
-    version: "1.6.0"
+    version: "1.7.0"
   http_multi_server:
     dependency: transitive
     description:
@@ -333,10 +333,10 @@ packages:
     dependency: transitive
     description:
       name: http_parser
-      sha256: "178d74305e7866013777bab2c3d8726205dc5a4dd935297175b19a23a2e66571"
+      sha256: "4cd9cbf928bc9317e66a752acb5a2bc04b35a69d3297526d6e754eca29b672be"
       url: "https://pub.dev"
     source: hosted
-    version: "4.1.2"
+    version: "4.1.3"
   intl:
     dependency: transitive
     description:
@@ -709,18 +709,18 @@ packages:
     dependency: transitive
     description:
       name: tom_basics
-      sha256: "643aa9402345c40d4ca7beba645c733b662c37288aa5048f71b4b116b248bec7"
+      sha256: "4b88293273173c3f245f69e83ff335f1256da85248c07daa8ff1f46c526fd499"
       url: "https://pub.dev"
     source: hosted
-    version: "3.3.0"
+    version: "3.5.0"
   tom_build_base:
     dependency: "direct main"
     description:
       name: tom_build_base
-      sha256: fc5fdc7c7fcce7b3b9f690139cae3f741a6bdc6feaec529dc705b777f7e0cf05
+      sha256: "000d9be66858ec0e903595be052a80e9bf13973f90abe803912674b991c03bde"
       url: "https://pub.dev"
     source: hosted
-    version: "2.65.0"
+    version: "2.66.0"
   tom_core_storage:
     dependency: "direct main"
     description:
@@ -741,10 +741,10 @@ packages:
     dependency: transitive
     description:
       name: tom_crypto
-      sha256: "46e35500acab7a4eed7e19a9fdf31da88ba8ed544315607f0d35c796969a5d75"
+      sha256: "8a49fb0b6d3dd94c79aba043c9a186ae2bacbc9c9d4d51bcdc57fda509b40461"
       url: "https://pub.dev"
     source: hosted
-    version: "1.5.0"
+    version: "1.7.0"
   tom_dcli:
     dependency: transitive
     description:
@@ -813,26 +813,26 @@ packages:
     dependency: "direct main"
     description:
       name: tom_secrets_client
-      sha256: "388d61c0e0a8bca9f012e8249cefe46f81c0fa342dddf24cd11e4bbe6b3d87d0"
+      sha256: "859b9629c42527621f5667c61eb8d73a26e260c8eb88db4f6fcedcf70b5e115b"
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.56"
+    version: "0.2.58"
   tom_secrets_core:
     dependency: "direct dev"
     description:
       name: tom_secrets_core
-      sha256: "03ce5c41ce0f4e6e7188c7cff16592077f142bec42c535a28b127855a2ab0f86"
+      sha256: "34b0a48266ea8220d05e13c4a7c8b348a615b02b5627470fdfbdc7318797616a"
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.77"
+    version: "0.2.81"
   tom_secrets_service:
     dependency: "direct dev"
     description:
       name: tom_secrets_service
-      sha256: f38ff331599557354f7c98d94c06c90d43694558ab70bbe4f83c54bbb4fadd0c
+      sha256: "2db5fbd16097f54d9fdb518be613283476209dd7290beb77b4f74a06d9daec08"
       url: "https://pub.dev"
     source: hosted
-    version: "0.62.8"
+    version: "0.65.0"
   typed_data:
     dependency: transitive
     description:
@@ -849,6 +849,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.9"
+  unorm_dart:
+    dependency: transitive
+    description:
+      name: unorm_dart
+      sha256: aed23e9145c2998dfeafc2a0aa6d8d4a44e97427a826db80b587a2d6688f69a8
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.3.4"
   uuid:
     dependency: transitive
     description:

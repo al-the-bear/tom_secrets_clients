@@ -22,6 +22,7 @@ import 'package:tom_secrets_core/tom_secrets_core.dart'
         TomSecretsDeviceRecords,
         TomSecretsPrimaryVaults,
         TomSecretsRecordedHost,
+        TomSecretsServerLayout,
         TomSecretsTrust,
         TomSecretsServiceIdentityKey,
         TomSecretsSlotPublicKey,
@@ -261,6 +262,40 @@ void main() {
     final record = TomSecretsDeviceRecords(service.primary!).byDevice('srv')!;
     expect(record.serverMode, isTrue);
     expect(record.heldPrimary, isNotNull);
+
+    // Beside the primary (L0): tsm doctor flags it (protocol.md 6.14).
+    r = await demo.tsm(['doctor'], keychain: keychain);
+    expect(r.code, 1, reason: '$r');
+    expect(r.text, contains('control_beside_primary: srv keeps'));
+    // Moved to a control location of its own: nothing left to fix.
+    Directory('${demo.dir}/srv-control').createSync();
+    r = await demo.tsm([
+      'server',
+      'move-control',
+      'srv',
+      '--to',
+      'file:${demo.dir}/srv-control',
+      '--layout',
+      'nonsense',
+    ], keychain: keychain);
+    expect(r.code, 2, reason: 'an unknown layout');
+    r = await demo.tsm([
+      'server',
+      'move-control',
+      'srv',
+      '--to',
+      'file:${demo.dir}/srv-control',
+    ], keychain: keychain);
+    expect(r.code, 0, reason: '$r');
+    expect(r.text, contains("srv's key file is written at file:"));
+    expect(File('${demo.dir}/srv-control/hosts/srv.tsmx').existsSync(), isTrue);
+    expect(
+      TomSecretsDeviceRecords(service.primary!).byDevice('srv')!.layout,
+      TomSecretsServerLayout.perServer,
+    );
+    r = await demo.tsm(['doctor', '--json'], keychain: keychain);
+    expect(r.code, 0, reason: '$r');
+    expect(r.text, contains('"findings": []'));
 
     // This machine is no server: the switch is refused, nothing changed.
     r = await demo.tsm(['server', 'switch'], keychain: keychain);
