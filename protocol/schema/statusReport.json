@@ -392,6 +392,97 @@
         }
       }
     },
+    "splitViews": {
+      "description": "[D] While unlocked: the open split views of tsm server vaults (section 6.21), as the split_view event names them.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "realm",
+          "server",
+          "client",
+          "serverRealm",
+          "vault",
+          "reason",
+          "heads",
+          "raised"
+        ],
+        "properties": {
+          "realm": {
+            "$ref": "common.json#/$defs/realmName"
+          },
+          "server": {
+            "description": "The tsm server's identity fingerprint.",
+            "$ref": "common.json#/$defs/fingerprint"
+          },
+          "client": {
+            "$ref": "common.json#/$defs/storeId"
+          },
+          "serverRealm": {
+            "description": "The realm on the server.",
+            "$ref": "common.json#/$defs/storeId"
+          },
+          "vault": {
+            "description": "The vault's path, or * for the whole realm (its tree heads).",
+            "anyOf": [
+              {
+                "$ref": "common.json#/$defs/vaultPath"
+              },
+              {
+                "const": "*"
+              }
+            ]
+          },
+          "store": {
+            "description": "The store of this device whose vault it is.",
+            "type": "string"
+          },
+          "held": {
+            "description": "The blob of the copy of it this device verified last and serves.",
+            "$ref": "common.json#/$defs/blob"
+          },
+          "stores": {
+            "description": "For the whole realm (*): the stores of this device in it.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "description": "fork: two heads of one version with different blobs; inconsistent: tree heads of one size with different roots, or no consistency proof between them; missing: a head or the tree head not in the log, or not signed by the pinned key; rolled_back: a smaller tree than one verified.",
+            "enum": [
+              "fork",
+              "inconsistent",
+              "missing",
+              "rolled_back"
+            ]
+          },
+          "heads": {
+            "description": "The conflicting heads: device-signed heads, the server's write records, or tree heads.",
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "common.json#/$defs/signedHead"
+                },
+                {
+                  "$ref": "common.json#/$defs/storeHead"
+                },
+                {
+                  "$ref": "common.json#/$defs/treeHead"
+                }
+              ]
+            }
+          },
+          "raised": {
+            "$ref": "common.json#/$defs/timestamp"
+          },
+          "resolved": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
     "links": {
       "description": "[C] The approval links while unlocked (section 9.7): the hosts this device approves for and the approvers of this host, with their state.",
       "type": "array",

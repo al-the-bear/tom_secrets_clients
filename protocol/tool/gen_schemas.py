@@ -541,6 +541,32 @@ SSH_USE = {'description': '[B] An ssh-agent signature: the key, the destination,
                           'forwarded': BOOL,
                           'purpose': {'enum': ['userauth', 'sshsig', 'other']},
                           'namespace': STR}}
+# [D] A split view of a tsm server vault (section 6.21).
+SPLIT_VIEW = {
+    'realm': ref('realmName'),
+    'server': {'description': 'The tsm server\'s identity fingerprint.',
+               **ref('fingerprint')},
+    'client': ref('storeId'),
+    'serverRealm': {'description': 'The realm on the server.', **ref('storeId')},
+    'vault': {'description': 'The vault\'s path, or * for the whole realm (its tree heads).',
+              'anyOf': [ref('vaultPath'), {'const': '*'}]},
+    'store': {'description': 'The store of this device whose vault it is.', **STR},
+    'held': {'description': 'The blob of the copy of it this device verified last and '
+             'serves.', **ref('blob')},
+    'stores': {'description': 'For the whole realm (*): the stores of this device in it.',
+               'type': 'array', 'items': STR},
+    'reason': {'description': 'fork: two heads of one version with different blobs; '
+               'inconsistent: tree heads of one size with different roots, or no consistency '
+               'proof between them; missing: a head or the tree head not in the log, or not '
+               'signed by the pinned key; rolled_back: a smaller tree than one verified.',
+               'enum': ['fork', 'inconsistent', 'missing', 'rolled_back']},
+    'heads': {'description': 'The conflicting heads: device-signed heads, the server\'s '
+              'write records, or tree heads.',
+              'type': 'array',
+              'items': {'anyOf': [ref('signedHead'), ref('storeHead'), ref('treeHead')]}},
+    'raised': ref('timestamp'),
+    'resolved': BOOL,
+}
 message('status', 'admin', 'a2s', 'A', 'Ask for the service state.', ['id'], id=ref('id'))
 message('statusReport', 'admin', 's2a', 'A', 'The answer to status.',
         ['id', 'locked', 'lockMode', 'protocol', 'service', 'mode', 'stores', 'admins',
@@ -611,6 +637,13 @@ message('statusReport', 'admin', 's2a', 'A', 'The answer to status.',
                              'device settings stored before it and deleted their offline cache.',
                              **ref('timestamp')},
         expiring={'type': 'array', 'items': EXPIRING_KEY},
+        splitViews={'description': '[D] While unlocked: the open split views of tsm '
+                    'server vaults (section 6.21), as the split_view event names them.',
+                    'type': 'array',
+                    'items': {'type': 'object',
+                              'required': ['realm', 'server', 'client', 'serverRealm',
+                                           'vault', 'reason', 'heads', 'raised'],
+                              'properties': SPLIT_VIEW}},
         links={'description': '[C] The approval links while unlocked (section 9.7): the hosts '
                'this device approves for and the approvers of this host, with their state.',
                'type': 'array', 'items': {
@@ -1763,12 +1796,22 @@ message('invite.redeem', 'admin', 'a2s', 'D',
                                'repository': STR,
                                'token': {'description': 'Sealed.', **SEALED}}})
 message('splitView.resolve', 'admin', 'a2s', 'D',
-        'End a split view by keeping one head (section 6.21).',
-        ['id', 'realm', 'vault', 'keep'], id=ref('id'), vault=ref('vaultPath'), keep=ref('blob'))
-message('split_view', 'admin', 's2a', 'D', 'Event: two signed heads of a vault conflict '
-        '(section 6.21).', ['realm', 'vault', 'heads'], realm=ref('realmName'),
-        vault=ref('vaultPath'), heads={'type': 'array', 'items': ref('signedHead')},
-        resolved=BOOL)
+        'End the split view of a store by keeping one of its heads: the head is fetched, '
+        'written over every other as a new version, and writes go on (section 6.21). '
+        'Without the app: the master password, sealed.',
+        ['id', 'store'], id=ref('id'),
+        store={'description': 'The store whose vault is on a tsm server (for a split view '
+               'of the whole realm, any of its stores).', **STR},
+        keep={'description': 'The blob of the head kept: one of the split view\'s heads, '
+              'or absent for this device\'s copy (the last version it verified).',
+              **ref('blob')},
+        password={'description': 'Not from the app: the master password, sealed.',
+                  **SEALED})
+message('split_view', 'admin', 's2a', 'D', 'Event: the heads a tsm server showed do not '
+        'agree (section 6.21): writes to the vault (every vault of the realm for *) stop, '
+        'reads go on from the last version verified.',
+        ['realm', 'server', 'client', 'serverRealm', 'vault', 'reason', 'heads', 'raised',
+         'resolved'], **SPLIT_VIEW)
 message('store_alert', 'admin', 's2a', 'D', 'Event: a server realm reports something '
         '(sections 6.18, 6.20).', ['realm', 'kind'], realm=ref('realmName'),
         kind={'enum': ['outside_write', 'suspended', 'migrating']}, vault=ref('vaultPath'),

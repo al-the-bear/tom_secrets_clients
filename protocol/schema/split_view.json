@@ -2,13 +2,19 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/split_view.json",
   "title": "split_view",
-  "description": "Event: two signed heads of a vault conflict (section 6.21). Endpoint: admin; direction: s2a; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "description": "Event: the heads a tsm server showed do not agree (section 6.21): writes to the vault (every vault of the realm for *) stop, reads go on from the last version verified. Endpoint: admin; direction: s2a; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
   "type": "object",
   "required": [
     "op",
     "realm",
+    "server",
+    "client",
+    "serverRealm",
     "vault",
-    "heads"
+    "reason",
+    "heads",
+    "raised",
+    "resolved"
   ],
   "properties": {
     "op": {
@@ -17,14 +23,71 @@
     "realm": {
       "$ref": "common.json#/$defs/realmName"
     },
-    "vault": {
-      "$ref": "common.json#/$defs/vaultPath"
+    "server": {
+      "description": "The tsm server's identity fingerprint.",
+      "$ref": "common.json#/$defs/fingerprint"
     },
-    "heads": {
+    "client": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "serverRealm": {
+      "description": "The realm on the server.",
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "vault": {
+      "description": "The vault's path, or * for the whole realm (its tree heads).",
+      "anyOf": [
+        {
+          "$ref": "common.json#/$defs/vaultPath"
+        },
+        {
+          "const": "*"
+        }
+      ]
+    },
+    "store": {
+      "description": "The store of this device whose vault it is.",
+      "type": "string"
+    },
+    "held": {
+      "description": "The blob of the copy of it this device verified last and serves.",
+      "$ref": "common.json#/$defs/blob"
+    },
+    "stores": {
+      "description": "For the whole realm (*): the stores of this device in it.",
       "type": "array",
       "items": {
-        "$ref": "common.json#/$defs/signedHead"
+        "type": "string"
       }
+    },
+    "reason": {
+      "description": "fork: two heads of one version with different blobs; inconsistent: tree heads of one size with different roots, or no consistency proof between them; missing: a head or the tree head not in the log, or not signed by the pinned key; rolled_back: a smaller tree than one verified.",
+      "enum": [
+        "fork",
+        "inconsistent",
+        "missing",
+        "rolled_back"
+      ]
+    },
+    "heads": {
+      "description": "The conflicting heads: device-signed heads, the server's write records, or tree heads.",
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "common.json#/$defs/signedHead"
+          },
+          {
+            "$ref": "common.json#/$defs/storeHead"
+          },
+          {
+            "$ref": "common.json#/$defs/treeHead"
+          }
+        ]
+      }
+    },
+    "raised": {
+      "$ref": "common.json#/$defs/timestamp"
     },
     "resolved": {
       "type": "boolean"

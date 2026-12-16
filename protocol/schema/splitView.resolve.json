@@ -2,14 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/splitView.resolve.json",
   "title": "splitView.resolve",
-  "description": "End a split view by keeping one head (section 6.21). Endpoint: admin; direction: a2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "description": "End the split view of a store by keeping one of its heads: the head is fetched, written over every other as a new version, and writes go on (section 6.21). Without the app: the master password, sealed. Endpoint: admin; direction: a2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
   "type": "object",
   "required": [
     "op",
     "id",
-    "realm",
-    "vault",
-    "keep"
+    "store"
   ],
   "properties": {
     "op": {
@@ -18,11 +16,29 @@
     "id": {
       "$ref": "common.json#/$defs/id"
     },
-    "vault": {
-      "$ref": "common.json#/$defs/vaultPath"
+    "store": {
+      "description": "The store whose vault is on a tsm server (for a split view of the whole realm, any of its stores).",
+      "type": "string"
     },
     "keep": {
+      "description": "The blob of the head kept: one of the split view's heads, or absent for this device's copy (the last version it verified).",
       "$ref": "common.json#/$defs/blob"
+    },
+    "password": {
+      "description": "Sealed under the connection's bundle key like a bundle, the associated data naming the message and the field (section 6.4).",
+      "type": "object",
+      "required": [
+        "nonce",
+        "ciphertext"
+      ],
+      "properties": {
+        "nonce": {
+          "$ref": "common.json#/$defs/base64"
+        },
+        "ciphertext": {
+          "$ref": "common.json#/$defs/base64"
+        }
+      }
     },
     "realm": {
       "description": "[D] The realm (its local name); default the device's default realm (section 6.15).",
