@@ -31,7 +31,19 @@
       "type": "string"
     },
     "devices": {
-      "$ref": "common.json#/$defs/deviceList"
+      "description": "The device lists of its vaults, each signed by a client admin (or one list).",
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/deviceList"
+          },
+          "minItems": 1
+        },
+        {
+          "$ref": "common.json#/$defs/deviceList"
+        }
+      ]
     }
   },
   "x-tsm": {

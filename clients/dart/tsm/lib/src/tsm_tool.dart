@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.66';
+const String tsmVersion = '0.2.67';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -895,6 +895,72 @@ final ToolDefinition tsmTool = ToolDefinition(
       ],
     ),
     _command(
+      'realms',
+      'Realms on a tsm server: realms list, realms create, realms adopt '
+          '(the primary\'s repository, nothing copied), realms use-server, '
+          'realms server-only, realms migrate --to local|github (asks for '
+          'the master password).',
+      options: const [
+        _json,
+        OptionDefinition.option(
+          name: 'server',
+          description: 'The tsm server, https://<host>[:<port>].',
+        ),
+        OptionDefinition.option(name: 'client', description: 'The client.'),
+        OptionDefinition.option(name: 'realm', description: 'The realm.'),
+        OptionDefinition.option(
+          name: 'storage',
+          description: 'create: local (default) or github.',
+        ),
+        OptionDefinition.option(
+          name: 'to',
+          description: 'migrate: local or github.',
+        ),
+        OptionDefinition.option(
+          name: 'repository',
+          description:
+              'create, adopt and migrate: the GitHub repository, owner/name '
+              '(adopt: default the primary\'s); '
+              'use-server and server-only: the adopted repository '
+              '(default the primary\'s).',
+        ),
+        OptionDefinition.option(
+          name: 'token-env',
+          description:
+              'The environment variable holding a fine-grained token for '
+              'the repository (never the token on the command line).',
+        ),
+        OptionDefinition.option(
+          name: 'identity',
+          description:
+              "The server's identity key (base64); needed through a tunnel.",
+        ),
+        OptionDefinition.option(
+          name: 'words',
+          description:
+              "The server's words as its owner gave them, compared before "
+              'anything is sent.',
+        ),
+        OptionDefinition.flag(
+          name: 'off',
+          description: 'use-server, server-only: reverse it.',
+        ),
+        OptionDefinition.flag(
+          name: 'yes',
+          description: 'migrate: move without asking.',
+        ),
+      ],
+      examples: const [
+        'tsm realms list --server https://tsm.example.org --client acme',
+        'tsm realms adopt --server https://tsm.example.org --client acme '
+            '--realm home --token-env REPO_TOKEN',
+        'tsm realms use-server',
+        'tsm realms server-only',
+        'tsm realms migrate --server https://tsm.example.org --client acme '
+            '--realm home --to local',
+      ],
+    ),
+    _command(
       'vaults',
       'The vaults the service serves with their backend: vaults [list]; '
           'vaults move <store> <locator> moves a further vault to another '
@@ -1132,6 +1198,7 @@ const Map<String, _Command> _commands = {
   'audit': tsmAudit,
   'settings': tsmSettings,
   'vaults': tsmVaults,
+  'realms': tsmRealms,
   'remote': tsmRemote,
   'server': tsmServer,
   'doctor': tsmDoctor,

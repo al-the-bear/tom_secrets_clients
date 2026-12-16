@@ -38,6 +38,7 @@ import 'package:tom_secrets_tsm/tom_secrets_tsm.dart'
     show
         TsmExit,
         tsmHostKeysLine,
+        tsmMigrationLossText,
         tsmOsKeychainStore,
         tsmPairingAddress,
         tsmReadRuntimeAdminKey,
@@ -750,6 +751,57 @@ void main() {
       'git:acme/vaults/team.kdbx',
     ], keychain: keychain);
     expect(r.code, TsmExit.usage);
+  });
+
+  test('tsm realms: usage refused before anything is sent, the server\'s '
+      'words compared first, an adopted realm needed for use-server; the '
+      'loss of a migration stated', () async {
+    await running();
+    var r = await demo.tsm(['realms', 'adopt'], keychain: keychain);
+    expect(r.code, TsmExit.usage, reason: '$r');
+    expect(r.err, contains('--token-env'));
+    final key = base64.encode(List<int>.generate(64, (i) => i));
+    r = await demo.tsm([
+      'realms',
+      'list',
+      '--server',
+      'https://tsm.example.org',
+      '--client',
+      'acme',
+      '--identity',
+      key,
+      '--words',
+      'not-the-words',
+    ], keychain: keychain);
+    expect(r.code, TsmExit.usage, reason: '$r');
+    expect(demo.passwordPrompts, 0, reason: 'nothing sent');
+    r = await demo.tsm([
+      'realms',
+      'migrate',
+      '--server',
+      'https://tsm.example.org',
+      '--client',
+      'acme',
+      '--realm',
+      'home',
+      '--to',
+      'object',
+    ], keychain: keychain);
+    expect(r.code, TsmExit.usage, reason: '$r');
+    // The demo primary is a file: no repository is adopted.
+    r = await demo.tsm(['realms', 'use-server'], keychain: keychain);
+    expect(r.code, TsmExit.of('not_found'), reason: '$r');
+    expect(demo.passwordPrompts, 1, reason: 'asked as settings set asks');
+    expect(
+      tsmMigrationLossText({'vaults': 2}, {'storage': 'github', 'commits': 41}),
+      'the newest version of each of 2 vault(s) is copied; the GitHub '
+      'history of 41 commits stays in the repository but is no longer used',
+    );
+    expect(
+      tsmMigrationLossText({'vaults': 1}, {'storage': 'local', 'versions': 3}),
+      'the newest version of each of 1 vault(s) is copied; the 3 older '
+      'version(s) kept on the server are not carried',
+    );
   });
 
   group('reading', () {

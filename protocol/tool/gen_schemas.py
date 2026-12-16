@@ -388,6 +388,28 @@ message('ok', 'admin', 's2a', 'A', 'An admin request succeeded; the members its 
                   'old copy stays when kept (section 6.4).', 'type': 'string'},
         keptSource={'description': '[D] vault.relocate: whether the old copy was kept for '
                     'vault.dropCopy (section 6.4).', **BOOL},
+        realms={'description': '[D] serverRealm.list, serverRealm.create, serverRealm.adopt: the client\'s '
+                'realms on the server (section 6.20).',
+                'type': 'array', 'items': ref('realmRow')},
+        heads={'description': '[D] serverRealm.adopt: the heads the server found (section 6.20).',
+               'type': 'array', 'items': ref('storeHead')},
+        repository={'description': '[D] serverRealm.adopt, serverRealm.useServer, serverRealm.serverOnly: '
+                    'the adopted repository, owner/name (section 6.20).', **STR},
+        realm={'description': '[D] serverRealm.useServer: the realm, tsm:<server>/<client>/'
+               '<realm> (section 6.20).', **STR},
+        on={'description': '[D] serverRealm.useServer: whether this device uses the server now '
+            '(section 6.20).', **BOOL},
+        serverOnly={'description': '[D] serverRealm.serverOnly: whether the realm is server-only '
+                    'now (section 6.20).', **BOOL},
+        revoke={'description': '[D] serverRealm.serverOnly: the devices whose own GitHub access '
+                'the user revokes on GitHub (section 6.20).',
+                'type': 'array', 'items': {
+                    'type': 'object', 'required': ['device'],
+                    'properties': {'device': STR,
+                                   'githubAuth': {'enum': ['app', 'token']},
+                                   'githubTokenExpires': ref('timestamp')}}},
+        migration={'description': '[D] serverRealm.migrate: the server\'s store.migration '
+                   '(section 6.20).', **ref('migration')},
         name={'description': '[C] inbox.put: the package name, <date>-<random>.age '
               '(section 6.4).', 'type': 'string'},
         conflicts={'description': 'history.resolve: the conflict records the merge wrote '
@@ -471,6 +493,12 @@ STORE_STATUS = {'type': 'object', 'required': ['name', 'state', 'source', 'notPu
                 'properties': {'name': ref('storeName'), 'state': ref('storeState'),
                                'source': ref('source'), 'fetchedAt': ref('timestamp'),
                                'backend': ref('backend'),
+                               'via': {'description': '[D] server: a github: store this '
+                                       'device reaches through a tsm server (section 6.20).',
+                                       'const': 'server'},
+                               'parallelAccess': {'description': '[D] Its realm still lets '
+                                                  'devices write the repository directly '
+                                                  '(section 6.20).', 'const': True},
                                'notPushed': INT0, 'rewritten': REWRITTEN,
                                'keyChanged': KEY_CHANGED, 'reason': WAIT_REASON,
                                'rollback': ROLLBACK}}
@@ -755,6 +783,46 @@ message('vault.dropCopy', 'admin', 'a2s', 'D',
         ['id', 'location'], id=ref('id'), location=STR,
         password={'description': 'The master password, from an admin other than the app '
                   'that did not claim the service (section 6.3).', **SEALED})
+REALM_SERVER = dict(server={'description': 'The tsm server, https://<host>[:<port>] or '
+                     'tunnel+https://<relay>/<server>.', **STR},
+                     client=ref('storeId'),
+                     serverIdentity={'description': 'Its identity key (base64), as the '
+                                     'user compared its words.', **ref('base64')})
+REALM_REPO_TOKEN = dict(repository={'description': 'owner/name on GitHub.', **STR},
+                        token={'description': 'A fine-grained token for it.', **STR})
+REALM_PASSWORD = dict(password={'description': 'The master password, from an admin other '
+                                'than the app that did not claim the service (section '
+                                '6.3).', **SEALED})
+message('serverRealm.list', 'admin', 'a2s', 'D', 'The client\'s realms on a tsm server, as this '
+        'device, a client admin (section 6.20).', ['id', 'server', 'client', 'serverIdentity'],
+        id=ref('id'), **REALM_SERVER, **REALM_PASSWORD)
+message('serverRealm.create', 'admin', 'a2s', 'D', 'Create a realm on a tsm server: local, or '
+        'github in a repository with its fine-grained token, which the server checks '
+        '(section 6.20).', ['id', 'server', 'client', 'serverIdentity', 'realm'],
+        id=ref('id'), **REALM_SERVER, realm=ref('storeId'),
+        storage={'enum': ['local', 'github', 'object']}, **REALM_REPO_TOKEN, **REALM_PASSWORD)
+message('serverRealm.adopt', 'admin', 'a2s', 'D', 'Adopt a repository the primary knows '
+        'vaults in (default the primary\'s) as a github realm of a tsm server, nothing copied; the device lists name a '
+        'new realm key, kept in the primary (section 6.20).',
+        ['id', 'server', 'client', 'serverIdentity', 'realm', 'token'],
+        id=ref('id'), **REALM_SERVER, realm=ref('storeId'),
+        token={'description': 'A fine-grained token for the repository, kept by the server.',
+                **STR},
+        repository={'description': 'owner/name; default the primary\'s repository.', **STR},
+        **REALM_PASSWORD)
+message('serverRealm.useServer', 'admin', 'a2s', 'D', 'Reach an adopted repository through the '
+        'server on this device, or directly again (section 6.20).', ['id'], id=ref('id'),
+        repository={'description': 'owner/name; default the primary\'s.', **STR},
+        on={'description': 'Default true.', **BOOL}, **REALM_PASSWORD)
+message('serverRealm.serverOnly', 'admin', 'a2s', 'D', 'End parallel access to an adopted '
+        'repository, or allow it again (section 6.20).', ['id'], id=ref('id'),
+        repository={'description': 'owner/name; default the primary\'s.', **STR},
+        on={'description': 'Default true.', **BOOL}, **REALM_PASSWORD)
+message('serverRealm.migrate', 'admin', 'a2s', 'D', 'Move a realm between github and local '
+        'storage; dryRun answers only what is left behind (section 6.20).',
+        ['id', 'server', 'client', 'serverIdentity', 'realm', 'storage'],
+        id=ref('id'), **REALM_SERVER, realm=ref('storeId'),
+        storage={'enum': ['local', 'github']}, **REALM_REPO_TOKEN, dryRun=BOOL, **REALM_PASSWORD)
 message('vault.recipients', 'admin', 'a2s', 'C',
         'Read a shared vault\'s recipients file: of a store, or of the vault at a location '
         'not listed yet, with that repository\'s token (the manager app only).',
@@ -1593,14 +1661,21 @@ COMMON['treeHead'] = {
                    'time': {'$ref': '#/$defs/timestamp'},
                    'signature': {'$ref': '#/$defs/compositeSignature'}}}
 COMMON['storeHead'] = {
-    'description': 'A vault\'s head with its write record (section 6.17).',
-    'type': 'object', 'required': ['vault', 'version', 'blob', 'size', 'written'],
+    'description': 'A vault\'s head with its write record (section 6.17); a commit the '
+                   'server did not make (an outside write, section 6.20) has no version '
+                   'and no write record.',
+    'type': 'object', 'required': ['vault', 'blob', 'size', 'written'],
     'properties': {'vault': {'$ref': '#/$defs/vaultPath'},
                    'version': {'$ref': '#/$defs/decimal'}, 'blob': {'$ref': '#/$defs/blob'},
                    'size': {'type': 'integer', 'minimum': 0},
                    'written': {'$ref': '#/$defs/timestamp'}, 'writer': STR,
                    'previousBlob': {'type': 'string', 'pattern': r'^([0-9a-f]{64})?$'},
-                   'outside': BOOL, 'signatures': {'$ref': '#/$defs/signatures'}}}
+                   'outside': BOOL, 'signatures': {'$ref': '#/$defs/signatures'},
+                   'alert': {'description': '[D] outside_write: an outside write while the '
+                             'realm is server-only (section 6.20).',
+                             'enum': ['outside_write']},
+                   'migrated': {'description': '[D] The storage kind the head was copied '
+                                'from by a migration (section 6.20).', **STR}}}
 DEVICE_ENTRY = {'type': 'object', 'required': ['device', 'role', 'access'],
                 'properties': {'device': STR, 'role': {'enum': ['approver', 'device', 'server']},
                                'access': {'enum': ['read', 'write']},
@@ -1732,7 +1807,11 @@ message('store.session', 'store', 's2d', 'D', 'The answer to store.auth.',
 message('store.head', 'store', 'd2s', 'D', 'The current heads of a realm\'s vaults.',
         ['client', 'realm'], **SCOPE, vaults={'type': 'array', 'items': ref('vaultPath')})
 message('store.heads', 'store', 's2d', 'D', 'The answer to store.head.', ['heads'],
-        heads={'type': 'array', 'items': ref('storeHead')}, sth=ref('treeHead'))
+        heads={'type': 'array', 'items': ref('storeHead')}, sth=ref('treeHead'),
+        mode={'description': '[D] The realm\'s mode (section 6.20).',
+              'enum': ['direct', 'serverOnly', 'migrating']},
+        parallel={'description': '[D] Devices may still write the realm\'s repository '
+                  'directly (parallel access, section 6.20).', 'const': True})
 WRITE_FIELDS = dict(**SCOPE, vault=ref('vaultPath'), version=ref('decimal'),
                     previousBlob={'type': 'string', 'pattern': r'^([0-9a-f]{64})?$'})
 message('store.write', 'store', 'd2s', 'D', 'Make an uploaded blob a vault\'s head: '
@@ -1799,13 +1878,49 @@ message('store.realms', 'store', 'd2s', 'D', 'The client\'s realms (inside store
 REALM_ROW = {'type': 'object', 'required': ['realm', 'storage', 'mode', 'vaults', 'bytes'],
              'properties': {'realm': ref('storeId'), 'storage': ref('storageKind'),
                             'mode': {'enum': ['direct', 'serverOnly', 'migrating']},
-                            'vaults': INT0, 'bytes': INT0, 'repository': STR}}
+                            'vaults': INT0, 'bytes': INT0, 'repository': STR,
+                            'parallel': {'description': 'A github realm devices may still '
+                                         'write directly (section 6.20).', 'const': True},
+                            'adopted': {'description': 'When a direct-access realm was '
+                                        'adopted (section 6.20).', **ref('timestamp')},
+                            'outsideWrites': {
+                                'description': 'The outside writes seen while server-only '
+                                               '(section 6.20).',
+                                'type': 'array', 'items': {
+                                    'type': 'object', 'required': ['vault', 'blob', 'seen'],
+                                    'properties': {'vault': ref('vaultPath'),
+                                                   'blob': ref('blob'),
+                                                   'seen': ref('timestamp')}}}}}
+COMMON['realmRow'] = {'description': '[D] A realm of a client on a tsm server (section '
+                      '6.18).', **REALM_ROW}
 message('store.realmList', 'store', 's2d', 'D', 'The client\'s realms.', ['realms'],
-        realms={'type': 'array', 'items': REALM_ROW})
+        realms={'type': 'array', 'items': ref('realmRow')},
+        heads={'description': 'store.realm.adopt: the heads found (section 6.20).',
+               'type': 'array', 'items': ref('storeHead')})
+MIGRATION_LOSS = {'description': 'What a migration leaves behind (section 6.20): a github '
+                  'realm\'s commits (null: not counted), a directory\'s kept versions older '
+                  'than each head.',
+                  'type': 'object', 'required': ['storage'],
+                  'properties': {'storage': ref('storageKind'),
+                                 'commits': {'type': ['integer', 'null'], 'minimum': 0},
+                                 'versions': INT0}}
+COMMON['migration'] = {
+    'description': '[D] store.migration: a realm moved, or with dryRun what would be left '
+                   'behind (section 6.20).',
+    'type': 'object', 'required': ['realm', 'from', 'to', 'vaults', 'loss'],
+    'properties': {'op': {'const': 'store.migration'}, 'realm': ref('storeId'),
+                   'from': ref('storageKind'), 'to': ref('storageKind'), 'vaults': INT0,
+                   'loss': MIGRATION_LOSS,
+                   'realms': {'type': 'array', 'items': ref('realmRow')}}}
+message('store.migration', 'store', 's2d', 'D', 'The answer to store.realm.migrate: what is '
+        'left behind, and after a move the realms (section 6.20).',
+        ['realm', 'from', 'to', 'vaults', 'loss'], realm=ref('storeId'),
+        **{'from': ref('storageKind')}, to=ref('storageKind'), vaults=INT0,
+        loss=MIGRATION_LOSS, realms={'type': 'array', 'items': ref('realmRow')})
 REPO_TOKEN = dict(repository={'description': 'owner/name on GitHub.', **STR},
                   token={'description': 'A fine-grained token for it.', **STR})
 message('store.realm.create', 'store', 'd2s', 'D', 'Create a realm within the policy '
-        '(inside store.signed).', ['client', 'realm', 'storage', 'devices'], **SCOPE,
+        '(inside store.signed).', ['client', 'realm', 'storage'], **SCOPE,
         storage={'enum': ['local', 'object', 'github']}, **REPO_TOKEN,
         devices=ref('deviceList'))
 message('store.realm.remove', 'store', 'd2s', 'D', 'Remove a realm (inside store.signed).',
@@ -1813,12 +1928,16 @@ message('store.realm.remove', 'store', 'd2s', 'D', 'Remove a realm (inside store
 message('store.realm.adopt', 'store', 'd2s', 'D', 'Register a direct-access realm\'s '
         'repository as a github realm (inside store.signed, section 6.20).',
         ['client', 'realm', 'repository', 'token', 'devices'], **SCOPE, **REPO_TOKEN,
-        devices=ref('deviceList'))
+        devices={'description': 'The device lists of its vaults, each signed by a client '
+                 'admin (or one list).',
+                 'anyOf': [{'type': 'array', 'items': ref('deviceList'), 'minItems': 1},
+                           ref('deviceList')]})
 message('store.realm.serverOnly', 'store', 'd2s', 'D', 'End or allow parallel access '
         '(inside store.signed, section 6.20).', ['client', 'realm', 'on'], **SCOPE, on=BOOL)
-message('store.realm.migrate', 'store', 'd2s', 'D', 'Move a realm to another storage kind '
-        '(inside store.signed, section 6.20).', ['client', 'realm', 'storage'], **SCOPE,
-        storage={'enum': ['local', 'object', 'github']}, **REPO_TOKEN)
+message('store.realm.migrate', 'store', 'd2s', 'D', 'Move a realm between github and local '
+        'storage (inside store.signed, section 6.20); dryRun only answers what is left '
+        'behind.', ['client', 'realm', 'storage'], **SCOPE,
+        storage={'enum': ['local', 'github']}, **REPO_TOKEN, dryRun=BOOL)
 
 # ---- phase D: owner requests (section 6.18) -------------------------------
 message('owner.request', 'owner', 'o2s', 'D', 'An owner request: the body signed with the '

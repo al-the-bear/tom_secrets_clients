@@ -71,6 +71,14 @@
           "backend": {
             "$ref": "common.json#/$defs/backend"
           },
+          "via": {
+            "description": "[D] server: a github: store this device reaches through a tsm server (section 6.20).",
+            "const": "server"
+          },
+          "parallelAccess": {
+            "description": "[D] Its realm still lets devices write the repository directly (section 6.20).",
+            "const": true
+          },
           "notPushed": {
             "type": "integer",
             "minimum": 0

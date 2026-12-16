@@ -1509,6 +1509,10 @@ Future<int> tsmStatus(TsmContext c, TsmArgs a) async {
         if (s['rewritten'] != null) _rewrittenNote(s['name']),
         if (s['source'] == 'cache' && age != null && age > tsmStaleAfter)
           'offline copy older than ${tsmStaleAfter.inDays} days',
+        // protocol.md 6.20: an adopted repository reached through a server.
+        if (s['via'] == 'server') 'through the tsm server',
+        if (s['parallelAccess'] == true)
+          'parallel access: devices may still write the repository directly',
       ];
       c.io.outln(
         'store    ${s['name']}  ${s['state']}  ${s['source']}'
@@ -3536,19 +3540,11 @@ Future<int> tsmVaults(TsmContext c, TsmArgs a) async {
         }
       }
       return _withAdmin(c, (admin) async {
-        String? password;
+        final proven = _Proven(c, admin);
         Future<Map<String, Object?>> request(
           String op,
           Map<String, Object?> fields,
-        ) async {
-          if (admin.claimed) return admin.request(op, fields);
-          password ??= await c.password();
-          return admin.requestSealed(
-            op,
-            fields: fields,
-            sealed: {'password': utf8.encode(password!)},
-          );
-        }
+        ) => proven.request(op, fields);
 
         final answer = await request('vault.relocate', {
           'store': store,
@@ -3582,15 +3578,10 @@ Future<int> tsmVaults(TsmContext c, TsmArgs a) async {
     case 'drop-copy':
       final location = a.positionalAt(1, 'the old copy\'s locator');
       return _withAdmin(c, (admin) async {
-        if (admin.claimed) {
-          await admin.request('vault.dropCopy', {'location': location});
-        } else {
-          await admin.requestSealed(
-            'vault.dropCopy',
-            fields: {'location': location},
-            sealed: {'password': utf8.encode(await c.password())},
-          );
-        }
+        await _Proven(
+          c,
+          admin,
+        ).request('vault.dropCopy', {'location': location});
         c.io.outln('old copy removed: $location');
         return TsmExit.ok;
       });
@@ -3598,6 +3589,31 @@ Future<int> tsmVaults(TsmContext c, TsmArgs a) async {
       throw TsmFailure.usage(
         'vaults takes list, move or drop-copy, not "$action"',
       );
+  }
+}
+
+/// Admin requests behind the master password, asked once (as `tsm
+/// settings set` asks it) and sealed under the connection's bundle key,
+/// unless the connection claimed the service with it.
+final class _Proven {
+  _Proven(this.c, this.admin);
+
+  final TsmContext c;
+  final TomSecretsAdminClient admin;
+  String? _password;
+
+  /// [op] with [fields], the master password added.
+  Future<Map<String, Object?>> request(
+    String op,
+    Map<String, Object?> fields,
+  ) async {
+    if (admin.claimed) return admin.request(op, fields);
+    _password ??= await c.password();
+    return admin.requestSealed(
+      op,
+      fields: fields,
+      sealed: {'password': utf8.encode(_password!)},
+    );
   }
 }
 
@@ -3701,4 +3717,257 @@ Future<List<int>> _fetchServerIdentity(Uri url) async {
   } finally {
     client.close(force: true);
   }
+}
+
+/// **[D]** `tsm realms list|create|adopt|use-server|server-only|migrate`:
+/// realms on a tsm server, a direct-access realm's repository adopted with
+/// parallel access, switched to server-only, and moved between storage
+/// kinds (protocol.md 6.20), as this device, a client admin of the server,
+/// behind the master password.
+///
+/// `list`, `create`, `adopt` and `migrate` name the server (`--server`),
+/// the client (`--client`) and, but for `list`, the realm (`--realm`); the
+/// server's words are compared (`--words`, or at the terminal) before
+/// anything is sent, as `tsm vaults move` compares them. A token is read
+/// from the environment variable `--token-env` names, never the command
+/// line. `migrate` states what is left behind first (the dry run) and asks
+/// (or `--yes`). `use-server` and `server-only` act on the adopted
+/// repository of the primary (or `--repository`); `--off` reverses them.
+Future<int> tsmRealms(TsmContext c, TsmArgs a) async {
+  final action = a.positionalAt(
+    0,
+    'list, create, adopt, use-server, '
+    'server-only or migrate',
+  );
+  String need(String option) =>
+      a.option(option)?.trim() ??
+      (throw TsmFailure.usage('realms $action takes --$option'));
+  String? token() {
+    final env = a.option('token-env')?.trim();
+    if (env == null) return null;
+    final value = c.io.environment[env]?.trim();
+    if (value == null || value.isEmpty) {
+      throw TsmFailure.usage('the environment variable $env is empty');
+    }
+    return value;
+  }
+
+  Future<Map<String, Object?>> server({bool realm = true}) async {
+    final address = need('server');
+    final client = need('client');
+    final r = realm ? need('realm') : 'realms';
+    final identity = await _tsmServerIdentity(
+      c,
+      'tsm:$address/$client/$r/realm.kdbx',
+      a.option('identity')?.trim(),
+      a.option('words')?.trim(),
+    );
+    return {
+      'server': address,
+      'client': client,
+      if (realm) 'realm': r,
+      'serverIdentity': identity,
+    };
+  }
+
+  void realmLines(Object? realms) {
+    for (final r in (realms as List? ?? const []).cast<Map>()) {
+      final notes = [
+        if (r['parallel'] == true) 'parallel access',
+        if (r['adopted'] != null) 'adopted',
+        if ((r['outsideWrites'] as List?)?.isNotEmpty ?? false)
+          '${(r['outsideWrites']! as List).length} outside write(s)',
+      ];
+      c.io.outln(
+        '${r['realm']}  ${r['storage']}  ${r['mode']}  ${r['vaults']} '
+        'vault(s)${r['repository'] == null ? '' : '  ${r['repository']}'}'
+        '${notes.isEmpty ? '' : '  (${notes.join('; ')})'}',
+      );
+    }
+  }
+
+  switch (action) {
+    case 'list':
+      final fields = await server(realm: false);
+      return _withAdmin(c, (admin) async {
+        final answer = await _Proven(
+          c,
+          admin,
+        ).request('serverRealm.list', fields);
+        if (a.flag('json')) {
+          _json(c, answer['realms']);
+        } else {
+          realmLines(answer['realms']);
+        }
+        return TsmExit.ok;
+      });
+    case 'create':
+      final storage = a.option('storage')?.trim() ?? 'local';
+      if (storage != 'local' && storage != 'github') {
+        throw TsmFailure.usage('--storage is local or github');
+      }
+      final repository = a.option('repository')?.trim();
+      final t = token();
+      if (storage == 'github' && (repository == null || t == null)) {
+        throw TsmFailure.usage(
+          'a github realm takes --repository <owner/name> and --token-env',
+        );
+      }
+      final fields = await server();
+      return _withAdmin(c, (admin) async {
+        final answer = await _Proven(c, admin).request('serverRealm.create', {
+          ...fields,
+          'storage': storage,
+          'repository': ?repository,
+          'token': ?t,
+        });
+        c.io.outln('realm ${fields['realm']} created ($storage)');
+        realmLines(answer['realms']);
+        return TsmExit.ok;
+      });
+    case 'adopt':
+      final t =
+          token() ??
+          (throw TsmFailure.usage(
+            'realms adopt takes --token-env (a fine-grained token for the '
+            'repository, kept by the server)',
+          ));
+      final fields = await server();
+      return _withAdmin(c, (admin) async {
+        final answer = await _Proven(c, admin).request('serverRealm.adopt', {
+          ...fields,
+          'token': t,
+          'repository': ?a.option('repository')?.trim(),
+        });
+        final heads = (answer['heads'] as List? ?? const []).cast<Map>();
+        c.io.outln(
+          '${answer['repository']} adopted as realm ${fields['realm']}: '
+          '${heads.length} vault(s), nothing copied',
+        );
+        for (final h in heads) {
+          c.io.outln('  ${h['vault']}');
+        }
+        c.io.outln(
+          'each device switches with tsm realms use-server; until the realm '
+          'is server-only, devices may still write the repository directly',
+        );
+        return TsmExit.ok;
+      });
+    case 'use-server':
+      final repository = a.option('repository')?.trim();
+      final on = !a.flag('off');
+      return _withAdmin(c, (admin) async {
+        final answer = await _Proven(c, admin).request(
+          'serverRealm.useServer',
+          {'repository': ?repository, 'on': on},
+        );
+        c.io.outln(
+          on
+              ? '${answer['repository']} is reached through ${answer['realm']} '
+                    'on this device'
+              : '${answer['repository']} is reached directly on this device',
+        );
+        return TsmExit.ok;
+      });
+    case 'server-only':
+      final repository = a.option('repository')?.trim();
+      final on = !a.flag('off');
+      return _withAdmin(c, (admin) async {
+        final answer = await _Proven(c, admin).request(
+          'serverRealm.serverOnly',
+          {'repository': ?repository, 'on': on},
+        );
+        if (!on) {
+          c.io.outln('${answer['repository']}: parallel access allowed again');
+          return TsmExit.ok;
+        }
+        c.io.outln(
+          '${answer['repository']} is server-only: every device reaches it '
+          'through the server; its tokens were removed from the primary and '
+          'this device',
+        );
+        final revoke = (answer['revoke'] as List? ?? const []).cast<Map>();
+        if (revoke.isNotEmpty) {
+          c.io.outln('revoke on GitHub the access of:');
+          for (final d in revoke) {
+            final how = switch (d['githubAuth']) {
+              'app' => 'GitHub App sign-in',
+              'token' =>
+                'fine-grained token'
+                    '${d['githubTokenExpires'] == null ? '' : ' (until ${d['githubTokenExpires']})'}',
+              _ => 'its GitHub access',
+            };
+            c.io.outln('  ${d['device']}: $how');
+          }
+        }
+        return TsmExit.ok;
+      });
+    case 'migrate':
+      final to = need('to');
+      if (to != 'local' && to != 'github') {
+        throw TsmFailure.usage('--to is local or github');
+      }
+      final repository = a.option('repository')?.trim();
+      final t = token();
+      if (to == 'github' && (repository == null || t == null)) {
+        throw TsmFailure.usage(
+          'a move to github takes --repository <owner/name> and --token-env',
+        );
+      }
+      final fields = await server();
+      return _withAdmin(c, (admin) async {
+        final proven = _Proven(c, admin);
+        final request = {
+          ...fields,
+          'storage': to,
+          'repository': ?repository,
+          'token': ?t,
+        };
+        final dry = await proven.request('serverRealm.migrate', {
+          ...request,
+          'dryRun': true,
+        });
+        final migration = (dry['migration'] as Map? ?? const {});
+        final loss = (migration['loss'] as Map? ?? const {});
+        c.io.outln(tsmMigrationLossText(migration, loss));
+        var go = a.flag('yes');
+        if (!go && c.io.stdinIsTerminal()) {
+          c.io.outln('Move realm ${fields['realm']} to $to? [y/N]');
+          final line = (await c.io.readLine())?.trim().toLowerCase();
+          go = line == 'y' || line == 'yes';
+        }
+        if (!go) {
+          c.io.outln('nothing was moved (--yes moves it)');
+          return TsmExit.ok;
+        }
+        final done = await proven.request('serverRealm.migrate', request);
+        c.io.outln('realm ${fields['realm']} moved to $to');
+        realmLines((done['migration'] as Map?)?['realms']);
+        return TsmExit.ok;
+      });
+    default:
+      throw TsmFailure.usage(
+        'realms takes list, create, adopt, use-server, server-only or '
+        'migrate, not "$action"',
+      );
+  }
+}
+
+/// **[D]** What a migration leaves behind, as `tsm realms migrate` states it
+/// before it asks (protocol.md 6.20).
+String tsmMigrationLossText(
+  Map<Object?, Object?> migration,
+  Map<Object?, Object?> loss,
+) {
+  final vaults = migration['vaults'];
+  final head = 'the newest version of each of $vaults vault(s) is copied';
+  if (loss['storage'] == 'github') {
+    final commits = loss['commits'];
+    return '$head; the GitHub history of '
+        '${commits ?? 'an uncounted number of'} commits stays in the '
+        'repository but is no longer used';
+  }
+  final versions = loss['versions'] ?? 0;
+  return '$head; the $versions older version(s) kept on the server are not '
+      'carried';
 }

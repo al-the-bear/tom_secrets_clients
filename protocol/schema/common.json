@@ -805,11 +805,10 @@
       }
     },
     "storeHead": {
-      "description": "A vault's head with its write record (section 6.17).",
+      "description": "A vault's head with its write record (section 6.17); a commit the server did not make (an outside write, section 6.20) has no version and no write record.",
       "type": "object",
       "required": [
         "vault",
-        "version",
         "blob",
         "size",
         "written"
@@ -843,6 +842,16 @@
         },
         "signatures": {
           "$ref": "#/$defs/signatures"
+        },
+        "alert": {
+          "description": "[D] outside_write: an outside write while the realm is server-only (section 6.20).",
+          "enum": [
+            "outside_write"
+          ]
+        },
+        "migrated": {
+          "description": "[D] The storage kind the head was copied from by a migration (section 6.20).",
+          "type": "string"
         }
       }
     },
@@ -1051,6 +1060,132 @@
         "github",
         "path"
       ]
+    },
+    "realmRow": {
+      "description": "[D] A realm of a client on a tsm server (section 6.18).",
+      "type": "object",
+      "required": [
+        "realm",
+        "storage",
+        "mode",
+        "vaults",
+        "bytes"
+      ],
+      "properties": {
+        "realm": {
+          "$ref": "common.json#/$defs/storeId"
+        },
+        "storage": {
+          "$ref": "common.json#/$defs/storageKind"
+        },
+        "mode": {
+          "enum": [
+            "direct",
+            "serverOnly",
+            "migrating"
+          ]
+        },
+        "vaults": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "repository": {
+          "type": "string"
+        },
+        "parallel": {
+          "description": "A github realm devices may still write directly (section 6.20).",
+          "const": true
+        },
+        "adopted": {
+          "description": "When a direct-access realm was adopted (section 6.20).",
+          "$ref": "common.json#/$defs/timestamp"
+        },
+        "outsideWrites": {
+          "description": "The outside writes seen while server-only (section 6.20).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "vault",
+              "blob",
+              "seen"
+            ],
+            "properties": {
+              "vault": {
+                "$ref": "common.json#/$defs/vaultPath"
+              },
+              "blob": {
+                "$ref": "common.json#/$defs/blob"
+              },
+              "seen": {
+                "$ref": "common.json#/$defs/timestamp"
+              }
+            }
+          }
+        }
+      }
+    },
+    "migration": {
+      "description": "[D] store.migration: a realm moved, or with dryRun what would be left behind (section 6.20).",
+      "type": "object",
+      "required": [
+        "realm",
+        "from",
+        "to",
+        "vaults",
+        "loss"
+      ],
+      "properties": {
+        "op": {
+          "const": "store.migration"
+        },
+        "realm": {
+          "$ref": "common.json#/$defs/storeId"
+        },
+        "from": {
+          "$ref": "common.json#/$defs/storageKind"
+        },
+        "to": {
+          "$ref": "common.json#/$defs/storageKind"
+        },
+        "vaults": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "loss": {
+          "description": "What a migration leaves behind (section 6.20): a github realm's commits (null: not counted), a directory's kept versions older than each head.",
+          "type": "object",
+          "required": [
+            "storage"
+          ],
+          "properties": {
+            "storage": {
+              "$ref": "common.json#/$defs/storageKind"
+            },
+            "commits": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "versions": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "realms": {
+          "type": "array",
+          "items": {
+            "$ref": "common.json#/$defs/realmRow"
+          }
+        }
+      }
     },
     "serverKey": {
       "description": "tsm-server-key-v1: the server link key (an X-Wing public key) signed by the server identity key (section 6.22).",

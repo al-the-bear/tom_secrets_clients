@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/store.migration.json",
+  "title": "store.migration",
+  "description": "The answer to store.realm.migrate: what is left behind, and after a move the realms (section 6.20). Endpoint: store; direction: s2d; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "realm",
+    "from",
+    "to",
+    "vaults",
+    "loss"
+  ],
+  "properties": {
+    "op": {
+      "const": "store.migration"
+    },
+    "realm": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "from": {
+      "$ref": "common.json#/$defs/storageKind"
+    },
+    "to": {
+      "$ref": "common.json#/$defs/storageKind"
+    },
+    "vaults": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "loss": {
+      "description": "What a migration leaves behind (section 6.20): a github realm's commits (null: not counted), a directory's kept versions older than each head.",
+      "type": "object",
+      "required": [
+        "storage"
+      ],
+      "properties": {
+        "storage": {
+          "$ref": "common.json#/$defs/storageKind"
+        },
+        "commits": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "versions": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "realms": {
+      "type": "array",
+      "items": {
+        "$ref": "common.json#/$defs/realmRow"
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "s2d",
+    "phase": "D"
+  }
+}

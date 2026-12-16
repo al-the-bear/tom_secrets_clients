@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/serverRealm.create.json",
+  "title": "serverRealm.create",
+  "description": "Create a realm on a tsm server: local, or github in a repository with its fine-grained token, which the server checks (section 6.20). Endpoint: admin; direction: a2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "server",
+    "client",
+    "serverIdentity",
+    "realm"
+  ],
+  "properties": {
+    "op": {
+      "const": "serverRealm.create"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "server": {
+      "description": "The tsm server, https://<host>[:<port>] or tunnel+https://<relay>/<server>.",
+      "type": "string"
+    },
+    "client": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "serverIdentity": {
+      "description": "Its identity key (base64), as the user compared its words.",
+      "$ref": "common.json#/$defs/base64"
+    },
+    "realm": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "storage": {
+      "enum": [
+        "local",
+        "github",
+        "object"
+      ]
+    },
+    "repository": {
+      "description": "owner/name on GitHub.",
+      "type": "string"
+    },
+    "token": {
+      "description": "A fine-grained token for it.",
+      "type": "string"
+    },
+    "password": {
+      "description": "Sealed under the connection's bundle key like a bundle, the associated data naming the message and the field (section 6.4).",
+      "type": "object",
+      "required": [
+        "nonce",
+        "ciphertext"
+      ],
+      "properties": {
+        "nonce": {
+          "$ref": "common.json#/$defs/base64"
+        },
+        "ciphertext": {
+          "$ref": "common.json#/$defs/base64"
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "D"
+  }
+}

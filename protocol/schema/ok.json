@@ -43,6 +43,64 @@
       "description": "[D] vault.relocate: whether the old copy was kept for vault.dropCopy (section 6.4).",
       "type": "boolean"
     },
+    "realms": {
+      "description": "[D] serverRealm.list, serverRealm.create, serverRealm.adopt: the client's realms on the server (section 6.20).",
+      "type": "array",
+      "items": {
+        "$ref": "common.json#/$defs/realmRow"
+      }
+    },
+    "heads": {
+      "description": "[D] serverRealm.adopt: the heads the server found (section 6.20).",
+      "type": "array",
+      "items": {
+        "$ref": "common.json#/$defs/storeHead"
+      }
+    },
+    "repository": {
+      "description": "[D] serverRealm.adopt, serverRealm.useServer, serverRealm.serverOnly: the adopted repository, owner/name (section 6.20).",
+      "type": "string"
+    },
+    "realm": {
+      "description": "[D] serverRealm.useServer: the realm, tsm:<server>/<client>/<realm> (section 6.20).",
+      "type": "string"
+    },
+    "on": {
+      "description": "[D] serverRealm.useServer: whether this device uses the server now (section 6.20).",
+      "type": "boolean"
+    },
+    "serverOnly": {
+      "description": "[D] serverRealm.serverOnly: whether the realm is server-only now (section 6.20).",
+      "type": "boolean"
+    },
+    "revoke": {
+      "description": "[D] serverRealm.serverOnly: the devices whose own GitHub access the user revokes on GitHub (section 6.20).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "device"
+        ],
+        "properties": {
+          "device": {
+            "type": "string"
+          },
+          "githubAuth": {
+            "enum": [
+              "app",
+              "token"
+            ]
+          },
+          "githubTokenExpires": {
+            "$ref": "common.json#/$defs/timestamp"
+          }
+        }
+      }
+    },
+    "migration": {
+      "description": "[D] serverRealm.migrate: the server's store.migration (section 6.20).",
+      "$ref": "common.json#/$defs/migration"
+    },
     "name": {
       "description": "[C] inbox.put: the package name, <date>-<random>.age (section 6.4).",
       "type": "string"

@@ -782,7 +782,10 @@ store    team  current  file  on file  fetched just now
 - Each store shows its state (`current`, `offline`, `token_expired`, ...),
   where its copy comes from (`github`, `file`, `tsm`, `cache`), how old the
   copy is and its backend (`on file`, `on github`, `on tsm`; see
-  [`tsm vaults`](#tsm-vaults)). A store on the copy held (GitHub cannot
+  [`tsm vaults`](#tsm-vaults)). A store of an adopted repository this
+  device reaches through a tsm server says `through the tsm server`, and
+  `parallel access: devices may still write the repository directly`
+  until its realm is server-only (see [`tsm realms`](#tsm-realms)). A store on the copy held (GitHub cannot
   serve it now) says why
   (`GitHub not reachable`, or `token expired: enter a new one`). A store
   `rolled_back` says `an older file was put back (version <found>, this
@@ -2449,6 +2452,111 @@ the outer encryption; `denied` (exit 5) with reason `target_exists`,
 `bad_password` or, for `drop-copy`, `not_moved`; `offline` or
 `token_expired` (exit 11) when the new place cannot be reached or refuses
 its credentials.
+
+### `tsm realms`
+
+Realms on a tsm server, and a realm whose vaults are in a GitHub
+repository today served by one without copying anything.
+
+```text
+tsm realms list --server <url> --client <client> [--words <words>] [--json]
+tsm realms create --server <url> --client <client> --realm <realm> [--storage local|github --repository <owner/name> --token-env <VAR>]
+tsm realms adopt --server <url> --client <client> --realm <realm> --token-env <VAR> [--repository <owner/name>]
+tsm realms use-server [--repository <owner/name>] [--off]
+tsm realms server-only [--repository <owner/name>] [--off]
+tsm realms migrate --server <url> --client <client> --realm <realm> --to local|github [--repository <owner/name> --token-env <VAR>] [--yes]
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--server` | The tsm server, `https://<host>[:<port>]` (or `tunnel+https://<relay>/<server>` with `--identity`). |
+| `--client`, `--realm` | The client on the server, and its realm. |
+| `--words`, `--identity` | The server's words as its owner gave them, compared before anything is sent (else asked at the terminal); its identity key through a tunnel. As for [`tsm vaults`](#tsm-vaults). |
+| `--storage` | `create`: `local` (default) or `github`. |
+| `--to` | `migrate`: `local` or `github`. |
+| `--repository` | `create` and `migrate` to `github`: the repository, `owner/name`; `adopt`, `use-server`, `server-only`: the adopted repository (default the primary's). |
+| `--token-env` | The environment variable holding a fine-grained token for the repository (Contents read and write, Metadata read); never the token on the command line. The server checks it by making and deleting a short-lived branch and keeps it. |
+| `--off` | `use-server`: reach the repository directly again; `server-only`: allow parallel access again. |
+| `--yes` | `migrate`: move without asking. |
+| `--json` | `list`: print JSON. |
+
+Each command asks for the master password, as
+[`tsm settings`](#tsm-settings) `set` does, and acts as this device, which
+must be the client's admin on the server (by an invitation, or set up by
+the server's owner).
+
+`create` makes a further realm of the client: further vaults are then
+created there or moved there (`tsm vaults move <store>
+tsm:https://<server>/<client>/<realm>/<path>`).
+
+**Adopting the vaults you have on GitHub.** `adopt` registers the
+repository of the primary (or `--repository`, one the primary lists vaults
+in) as a realm of the server. Nothing is copied: the server reads the
+current heads, and the device lists of the primary and of every vault the
+primary knows in that repository name a new realm key, kept in the primary,
+and this device. Every device of yours then switches when it is ready:
+
+```text
+$ tsm realms adopt --server https://tsm.example.org --client acme --realm home --token-env REPO_TOKEN
+Master password:
+acme-demo/vaults adopted as realm home: 2 vault(s), nothing copied
+  primary.kdbx.tsmx
+  team/web.kdbx
+each device switches with tsm realms use-server; until the realm is server-only, devices may still write the repository directly
+$ tsm realms use-server
+Master password:
+acme-demo/vaults is reached through tsm:https://tsm.example.org/acme/home on this device
+```
+
+`use-server` keeps the realm's record in this device's keychain, so even
+the primary is fetched through the server, and fetches every vault again.
+Until the realm is server-only, a device that has not switched still
+writes the repository directly (parallel access): both keep to the
+version counter and merge as before, but the server's per-device access,
+fetch audit and signed writes cover only the devices that use it.
+
+`server-only` ends parallel access once this device uses the server: the
+primary's record says so, every device reaches the repository through the
+server whether it switched or not, the repository's tokens are removed
+from the primary and this device's keychain, and the devices whose own
+GitHub access you revoke on GitHub are listed (the server cannot revoke
+another's token):
+
+```text
+$ tsm realms server-only
+Master password:
+acme-demo/vaults is server-only: every device reaches it through the server; its tokens were removed from the primary and this device
+revoke on GitHub the access of:
+  laptop: fine-grained token (until 2027-03-01T00:00:00.000Z)
+  phone: GitHub App sign-in
+```
+
+**Moving a realm between storage kinds.** `migrate` moves a realm between
+`github` and `local` storage on the server. It first states what is left
+behind and asks (or `--yes`):
+
+```text
+$ tsm realms migrate --server https://tsm.example.org --client acme --realm home --to local
+Master password:
+the newest version of each of 2 vault(s) is copied; the GitHub history of 41 commits stays in the repository but is no longer used
+Move realm home to local? [y/N]
+y
+realm home moved to local
+home  local  direct  2 vault(s)
+```
+
+The old storage is left as it was. The devices' locators do not change.
+
+Errors: a usage error (exit 2) for a missing option or token, a `--to` that
+is neither `local` nor `github`, or words that differ (nothing is sent);
+`not_found` (exit 6) for `use-server` or `server-only` without an adopted
+realm of that repository; `denied` (exit 5) with reason `use_server_first`
+(`server-only` on a device that reaches the repository directly),
+`server_only` (`use-server --off` on a server-only realm), `exists`,
+`policy`, `not_listed` (this device is no admin of the client),
+`service_key_changed`; `malformed` (exit 8) with reason `token` when the
+token does not reach or cannot write the repository; `unavailable` with
+reason `server` (the server cannot be reached) or `migrating`.
 
 ## Integrations and the helpers
 

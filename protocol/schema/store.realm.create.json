@@ -8,8 +8,7 @@
     "op",
     "client",
     "realm",
-    "storage",
-    "devices"
+    "storage"
   ],
   "properties": {
     "op": {

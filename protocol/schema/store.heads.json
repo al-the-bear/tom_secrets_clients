@@ -20,6 +20,18 @@
     },
     "sth": {
       "$ref": "common.json#/$defs/treeHead"
+    },
+    "mode": {
+      "description": "[D] The realm's mode (section 6.20).",
+      "enum": [
+        "direct",
+        "serverOnly",
+        "migrating"
+      ]
+    },
+    "parallel": {
+      "description": "[D] Devices may still write the realm's repository directly (parallel access, section 6.20).",
+      "const": true
     }
   },
   "x-tsm": {

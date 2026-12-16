@@ -615,6 +615,24 @@
    "storage": "local"
   },
   {
+   "op": "store.realm.migrate",
+   "client": "acme",
+   "realm": "web",
+   "storage": "local",
+   "dryRun": true
+  },
+  {
+   "op": "store.migration",
+   "realm": "web",
+   "from": "github",
+   "to": "local",
+   "vaults": 2,
+   "loss": {
+    "storage": "github",
+    "commits": 41
+   }
+  },
+  {
    "op": "owner.request",
    "body": "{\"op\":\"owner.client.create\",\"client\":\"acme\",\"name\":\"Acme Demo\",\"policy\":{\"maxRealms\":2,\"storageKinds\":[\"local\",\"github\"]}}",
    "nonce": "OO/vARYM2htkgDhlz4qXzA==",

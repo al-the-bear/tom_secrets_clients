@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.67
+
+- `tsm realms list|create|adopt|use-server|server-only|migrate` (protocol.md
+  6.20): realms on a tsm server as the client's admin, a repository on
+  GitHub adopted without copying, this device switched to the server,
+  parallel access ended (the devices to revoke on GitHub listed), a realm
+  moved between `github` and `local` after stating what is left behind;
+  behind the master password, the server's words compared first.
+- `tsm status` says when a store comes through a tsm server and while
+  devices may still write its repository directly (parallel access).
+
 ## 0.2.66
 
 - `tsm vaults` lists the stores with their backend; `tsm vaults move <store>

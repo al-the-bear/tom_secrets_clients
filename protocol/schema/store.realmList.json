@@ -15,40 +15,14 @@
     "realms": {
       "type": "array",
       "items": {
-        "type": "object",
-        "required": [
-          "realm",
-          "storage",
-          "mode",
-          "vaults",
-          "bytes"
-        ],
-        "properties": {
-          "realm": {
-            "$ref": "common.json#/$defs/storeId"
-          },
-          "storage": {
-            "$ref": "common.json#/$defs/storageKind"
-          },
-          "mode": {
-            "enum": [
-              "direct",
-              "serverOnly",
-              "migrating"
-            ]
-          },
-          "vaults": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "bytes": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "repository": {
-            "type": "string"
-          }
-        }
+        "$ref": "common.json#/$defs/realmRow"
+      }
+    },
+    "heads": {
+      "description": "store.realm.adopt: the heads found (section 6.20).",
+      "type": "array",
+      "items": {
+        "$ref": "common.json#/$defs/storeHead"
       }
     }
   },

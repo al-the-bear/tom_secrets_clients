@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/serverRealm.migrate.json",
+  "title": "serverRealm.migrate",
+  "description": "Move a realm between github and local storage; dryRun answers only what is left behind (section 6.20). Endpoint: admin; direction: a2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "server",
+    "client",
+    "serverIdentity",
+    "realm",
+    "storage"
+  ],
+  "properties": {
+    "op": {
+      "const": "serverRealm.migrate"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "server": {
+      "description": "The tsm server, https://<host>[:<port>] or tunnel+https://<relay>/<server>.",
+      "type": "string"
+    },
+    "client": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "serverIdentity": {
+      "description": "Its identity key (base64), as the user compared its words.",
+      "$ref": "common.json#/$defs/base64"
+    },
+    "realm": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "storage": {
+      "enum": [
+        "local",
+        "github"
+      ]
+    },
+    "repository": {
+      "description": "owner/name on GitHub.",
+      "type": "string"
+    },
+    "token": {
+      "description": "A fine-grained token for it.",
+      "type": "string"
+    },
+    "dryRun": {
+      "type": "boolean"
+    },
+    "password": {
+      "description": "Sealed under the connection's bundle key like a bundle, the associated data naming the message and the field (section 6.4).",
+      "type": "object",
+      "required": [
+        "nonce",
+        "ciphertext"
+      ],
+      "properties": {
+        "nonce": {
+          "$ref": "common.json#/$defs/base64"
+        },
+        "ciphertext": {
+          "$ref": "common.json#/$defs/base64"
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "D"
+  }
+}
