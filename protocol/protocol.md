@@ -2637,8 +2637,9 @@ once per session:
    in place of `keyId` and `signatures` (specified; the server built so
    far answers it `denied`, reason `not_listed`).
 3. The answer is `store.session {token, expires, access}`: a bearer token
-   (32 random bytes, base64url), valid 15 minutes or until the device's
-   listing changes, bound to the device, its key and the realm; `access`
+   (opaque to the device: the session's fields under the server's HMAC,
+   6.24), valid 15 minutes or until the device's listing changes, bound to
+   the device, its key and the realm; `access`
    the vaults it may read and write. For a slot key the token comes as
    `sealedToken` instead: an `age` file (6.6) to the slot key's hybrid
    recipient, which only that device opens.
@@ -3304,9 +3305,10 @@ A realm's storage (6.16) is one of:
 bucket, region, pathStyle, credentials}` in the server's configuration),
 each realm under `clients/<client>/realms/<realm>/`:
 
-- `blobs/<sha256>`: the blobs (6.17), written again with every write that
-  names them (so a blob's date says it is in use); a blob no kept version
-  names is deleted once it is an hour old;
+- `blobs/<sha256>`: the blobs (6.17), uploaded there (`PUT
+  /v1/store/blobs/...`) and written again with every write that names them
+  (so a blob's date says it is in use); a blob no kept version names, an
+  upload no write took among them, is deleted once it is an hour old;
 - `index/<vault-path>.json`: the vault's kept versions' write records,
   newest first (at most `keepVersions`), replaced only with
   `If-Match: <the ETag read>`, a new vault's with `If-None-Match: *`, so of
@@ -3314,8 +3316,9 @@ each realm under `clients/<client>/realms/<realm>/`:
   one wins (the other answers `stale_base`);
 - `removed/<client>/<realm>-<time>/`: a realm removed without `purge`.
 
-The server's own state (its keys, realm table, device lists, invitations
-and secret store) stays in its storage directory, not in the bucket.
+The server's own state is not in the bucket: its keys stay in its storage
+directory, its tenancy (clients, realm table, device lists, invitations)
+and secret store in its database (below).
 Access is SigV4 with access keys kept in the server's sealed secret store
 (`tom_secrets_relay storage object-keys`), or with the credentials of the
 AWS role the server runs under (`credentials: role`: an ECS task's or an
@@ -3329,13 +3332,42 @@ start with what to do; bucket versioning off is a warning (recommended
 on, 6.25, B2). Everything in the bucket is ciphertext or a record naming
 hashes, sizes, ids and times.
 
-**Several instances.** Server instances on one bucket write its vaults
-safely through the conditional writes. Their realm table, device lists and
-sessions are each instance's own until the tenancy moves into a shared
-database: share the storage directory and route the administration (owner
-and client-admin requests) to one instance, restart the others after a
-change, and keep a device's session on the instance that opened it
-(session affinity).
+**The database.** A server keeps its tenancy in a SQL database
+(`database:` in its configuration): a SQLite file in its storage directory
+by default, a MariaDB or PostgreSQL database for several instances. Each
+client is a tenant of the server framework's tenancy, its registry row
+holding the client's id, name, policy, admin list and state (`active`,
+`suspended`, `removed`, `purged`); its realms, device lists and invitations
+are rows of that tenant. A request never names the tenant: it is the
+client of the device that authenticated (6.17), or of the client admin or
+owner whose signature verified (6.18). The same database holds the used
+nonces, a change counter and the secret store. The server migrates it at
+every start; a server that finds the files of an older one
+(`tenancy.json`, `secrets.json`) takes them in once and keeps them as
+`*.migrated`.
+
+**Several instances.** Server instances that share one database, one
+bucket and the server's keys serve one store:
+
+- each reads the tenancy again whenever another changed it (the change
+  counter), so an owner's or client admin's request taken by one holds on
+  every other at once;
+- a session token is the session's fields under an HMAC keyed from the
+  identity key, so a session any instance opened is good at every other,
+  and ends when its realm is removed, made again or moved to another
+  storage kind;
+- a store challenge is recorded in the database with the device's nonce,
+  and the database takes each challenge and each signed request's nonce
+  once across all instances;
+- a blob uploaded to one instance is in the bucket, so the write may come
+  to another; the vaults are written safely through the conditional
+  writes;
+- a change that finds the tenancy changed by another instance since the
+  request read it is answered `unavailable` with reason `retry`, and the
+  device sends the request again.
+
+A realm's head log is kept per instance (6.21): one instance serves
+each realm until the log moves into the database.
 
 ### 6.25 Backups **[D]**
 
@@ -4808,7 +4840,7 @@ waited). None of them is a message: no one sends them.
 | `not_found` | no candidate, or the winning entry lacks the field; for admin requests no store of that name | `dimensions` (the request's values), `entry` (`{store, path, uuid}`, when the field is missing), `field`; **[C]** `reason` `no_recipients` (a `vault.recipients` of a vault without a recipients file, 6.4), `inbox` (an `inbox.read` of a package that is gone, 6.4); `file` (a `vault.add` with no vault file there, 6.4); `store` (a `settings.set` naming a store the primary does not list, 6.3); **[B]** `no_github_app` (a `github.signIn` with no App named, 6.3); **[D]** `client`, `vault`, `blob` (an owner request naming no client; a store request naming no vault or no blob the session reads, 6.17, 6.18), `proposal` (an `owner.cosign` of a proposal that is gone or expired, 6.26), `not_signed_in` (a `github.repository.*` request while the device is not signed in with the GitHub App, 6.14), `realm` (a realm the service does not hold, 4.8; on a tsm server a realm or client that does not exist or is another client's, the same answer for both, 6.17) |
 | `ambiguous` | several candidates rank equal | `candidates`: `[{store, path, uuid}]`, never values |
 | `needs_unlock` | the store holding the answer could not be reopened since its key changed; **[C]** a `save` of a store served from its copy under the old key | `store`; **[C]** `reason` `key_changed` (6.4) |
-| `unavailable` | the store holding the answer could not be fetched and has no offline copy; for `propose`, no app is attached; for an admin request, something it needs is not there (6.3) | `store`, `reason` (`no_cache`, `no_app`; **[C]** `no_vault`, `offline` (a `passkeyCreate`, 5.8), `key` (a `passkeyGet` whose key cannot sign), `link` (no session to a paired host), `no_keychain`, `keychain`, `relay` with `relay`, 6.3; `remote_admin_off`, a `remote.pair` while nothing listens, 6.9; `server_mode`, a request a service in server mode does not answer, `identity_store`, `host_keys` and `hardening`, an unlock in server mode it cannot make, 6.11; `control`, a server's control location that cannot be read, or written with an approver's token, 6.14; **[D]** `migrating`, a write to a server realm being moved to another storage kind, 6.20; `tunnel`, a server not registered at the relay its R3 locator names, 6.22; `platform`, an identity provider or its keys that cannot be reached, `kms`, a KMS that refuses or cannot be reached, 6.27, 6.30, 6.31); `derive` (a derived credential that could not be made, 5.2); **[D]** `github` (GitHub refused a `github.repository.*` request, its status and message named, 6.14) |
+| `unavailable` | the store holding the answer could not be fetched and has no offline copy; for `propose`, no app is attached; for an admin request, something it needs is not there (6.3) | `store`, `reason` (`no_cache`, `no_app`; **[C]** `no_vault`, `offline` (a `passkeyCreate`, 5.8), `key` (a `passkeyGet` whose key cannot sign), `link` (no session to a paired host), `no_keychain`, `keychain`, `relay` with `relay`, 6.3; `remote_admin_off`, a `remote.pair` while nothing listens, 6.9; `server_mode`, a request a service in server mode does not answer, `identity_store`, `host_keys` and `hardening`, an unlock in server mode it cannot make, 6.11; `control`, a server's control location that cannot be read, or written with an approver's token, 6.14; **[D]** `migrating`, a write to a server realm being moved to another storage kind, 6.20; `retry`, a tsm server's change that found its tenancy changed by another instance since the request read it, sent again, 6.24; `tunnel`, a server not registered at the relay its R3 locator names, 6.22; `platform`, an identity provider or its keys that cannot be reached, `kms`, a KMS that refuses or cannot be reached, 6.27, 6.30, 6.31); `derive` (a derived credential that could not be made, 5.2); **[D]** `github` (GitHub refused a `github.repository.*` request, its status and message named, 6.14) |
 | `offline` | admin only: a `reload` whose fetch failed for a network reason, a `save` that cannot be taken while offline (6.4), or an `unlock` whose primary cannot be fetched while the device keeps no copy of it | `stores`; `reason` `no_copy` (the `unlock`), **[C]** `recipients` (as for `token_expired`) |
 | `token_expired` | admin only: as `offline`, because GitHub answered 401 or 403 or the token is past its expiry | `stores`; `reason` `no_copy` (the `unlock`, with `repository`, the primary's `owner/name`, whose token `token.set` renews while locked), **[C]** `recipients` (a `vault.create` whose recipients file was not written, the vault created) |
 | `malformed` | a frame, a reference, a binding or a request cannot be read | `reason` (section 4.6, 4.7, or `duplicate_id`, `frame`, `unsealed` (a claim in the clear, 6.2), `pin` (a quick-unlock PIN of fewer than 6 characters, or one that is not UTF-8, 6.4); **[B]** `url`, `propose` (5.5); **[C]** `client_data`, `credentials`, `passkey` (5.8); for admin requests the member that cannot be read, e.g. `password`, `stores`, `repository`, `retentionDays`, and `bytes` for a `save` whose file is no base64 or does not open with the store's keys, 6.4, or the request's own name where its members do not fit (`add`, `remove`, `bundle`, `history`, `move`, `create`, `inbox`, `pair`, `settings`, `device_change`); **[C]** `relay` for a `relay.*` request without a store or a path below `relay/`, or a file over 1 MiB; `token` for a server's token that does not fit its layout, `details.problem` `token_reaches_primary`, `token_writes`, `token_cannot_write` or `token_missing_repository` with `details.repositories`; `control` and `layout` for a control location that is no `github:` or `file:` folder, or the primary's own, and a layout not of 6.14; **[D]** `bad_realm` and `duplicate_realm` (4.8), `locator` (a `tsm:` locator that is neither a relay nor a vault, 6.16), `invitation` (a link or code that is no invitation's, 6.19), `admission` (an admission file that does not open or read, 6.23), `owner` (an owner request whose signatures are neither one signature nor a list of distinct owner keys, 6.26), `enrollment`, `bundle`, `state` and `release` (a request, bundle, sealed state or release statement that does not read, 6.27 to 6.31); on a tsm server's store the member that does not read: `clientNonce`, `vault`, `blob`, `size`, `version`, `list`, `admins`, `realm`, `client`, `storage`, `repository`, `path`, `policy`, `admin`, `request`, `body`) |
