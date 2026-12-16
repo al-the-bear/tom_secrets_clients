@@ -1532,6 +1532,11 @@ void main() {
       expect(r.code, 2, reason: 'no invitation link: $r');
       r = await demo.tsm(['invite', link, '--storage', 'github']);
       expect(r.code, 2, reason: 'github without its repository: $r');
+      r = await demo.tsm(['invite', link, '--storage', 'nas']);
+      expect(r.code, 2, reason: 'no storage kind: $r');
+      expect(r.err, contains('local, github or object'));
+      r = await demo.tsm(['invite', link, '--storage', 'object']);
+      expect(r.code, 5, reason: 'object is a kind; a primary is there: $r');
       r = await demo.tsm(['invite', link, '--existing-realm', '--realm', 'x']);
       expect(r.code, 2, reason: 'existing realm with a realm: $r');
       r = await demo.tsm(['invite', link]);

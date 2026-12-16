@@ -3269,8 +3269,8 @@ Future<int> tsmInvite(TsmContext c, TsmArgs a) async {
     throw TsmFailure.usage('an invitation link starts with tsm-invite:');
   }
   final storage = a.option('storage') ?? 'local';
-  if (storage != 'local' && storage != 'github') {
-    throw TsmFailure.usage('--storage is local or github');
+  if (!const {'local', 'github', 'object'}.contains(storage)) {
+    throw TsmFailure.usage('--storage is local, github or object');
   }
   final existing = a.flag('existing-realm');
   final repository = a.option('repository');

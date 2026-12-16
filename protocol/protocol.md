@@ -3160,28 +3160,41 @@ A realm's storage (6.16) is one of:
 | `path` | a directory or NAS share the owner mapped (`owner.realm.map`) | the owner | S4, S5 |
 
 **The `object` layout.** One bucket per server (`storage.object: {endpoint,
-bucket, region, pathStyle, prefix?, credentials}` in the server's
-configuration), the server's own state under `<prefix>/server/` and each
-realm under `<prefix>/clients/<client>/realms/<realm>/`:
+bucket, region, pathStyle, credentials}` in the server's configuration),
+each realm under `clients/<client>/realms/<realm>/`:
 
-- `blobs/<sha256>`: the blobs (6.17), written once
-  (`If-None-Match: *`);
-- `heads/<vault-path>.json`: the head's write record, replaced only with
-  `If-Match: <the ETag read>`, so two server instances on one bucket never
-  both win a write (the loser answers `stale_base` after reading again);
-- `versions/<vault-path>/<version>.json`: the kept versions' records;
-- `lists/<vault-path>.json` and `../admins.json` (the client's admin
-  list, under `clients/<client>/`);
-- `log/leaves/<index>` and `log/sth.json`: the head log (6.21).
+- `blobs/<sha256>`: the blobs (6.17), written again with every write that
+  names them (so a blob's date says it is in use); a blob no kept version
+  names is deleted once it is an hour old;
+- `index/<vault-path>.json`: the vault's kept versions' write records,
+  newest first (at most `keepVersions`), replaced only with
+  `If-Match: <the ETag read>`, a new vault's with `If-None-Match: *`, so of
+  two server instances on one bucket writing a vault from the same head only
+  one wins (the other answers `stale_base`);
+- `removed/<client>/<realm>-<time>/`: a realm removed without `purge`.
 
-Access is SigV4 with the server's cloud identity where the platform gives
-one (an AWS instance or task role, a GCP workload identity), else access
-keys kept in the server's sealed secret store. The bucket policy grants
-the server's identity alone; bucket versioning on is recommended (6.25,
-B2) and checked at start (a warning when off). A store without
-conditional writes is refused at start: one instance then needs a lock the
-bucket cannot give. Everything in the bucket is ciphertext or a record
-naming hashes, sizes, ids and times.
+The server's own state (its keys, realm table, device lists, invitations
+and secret store) stays in its storage directory, not in the bucket.
+Access is SigV4 with access keys kept in the server's sealed secret store
+(`tom_secrets_relay storage object-keys`), or with the credentials of the
+AWS role the server runs under (`credentials: role`: an ECS task's or an
+EC2 instance's). A GCP workload identity (OAuth for the GCS XML API) is
+not built; Google Cloud Storage is reached through its interoperability
+API with HMAC keys. The bucket policy grants the server's identity alone.
+At start the server checks the bucket: a missing bucket, refused
+credentials, no kept access keys and a store that ignores conditional
+writes (a probe object written twice with `If-None-Match: *`) stop the
+start with what to do; bucket versioning off is a warning (recommended
+on, 6.25, B2). Everything in the bucket is ciphertext or a record naming
+hashes, sizes, ids and times.
+
+**Several instances.** Server instances on one bucket write its vaults
+safely through the conditional writes. Their realm table, device lists and
+sessions are each instance's own until the tenancy moves into a shared
+database: share the storage directory and route the administration (owner
+and client-admin requests) to one instance, restart the others after a
+change, and keep a device's session on the instance that opened it
+(session affinity).
 
 ### 6.25 Backups **[D]**
 
@@ -3206,8 +3219,8 @@ put back from the owner's emergency sheet. The ways:
 `manifest.json`: `{format: "tsm-backup-manifest", version: 1, headerHash?,
 server, created, clients, files[{path, size, sha256}]}`, then the files
 under `server/` and `clients/<client>/` (`client.json`, `admins.json`,
-`realms/<realm>/realm.json`, `lists/`, `heads/`, `versions/`, `blobs/`,
-`log/`), the paths of 6.24's layout. A restore checks every file's hash
+`realms/<realm>/realm.json`, `lists/`, `index/`, `blobs/`, `log/`), a
+realm's files laid out as 6.24's `object` layout. A restore checks every file's hash
 and refuses an export whose manifest lists a file that is missing. The
 owner request `owner.backup.run {targets?, sealed?}` (the owner tool's
 `backup`) writes one now and answers `owner.backupInfo`; `owner.backups`

@@ -1616,7 +1616,7 @@ the client's first realm on the server (or takes the realm the owner
 prepared), its primary vault written under a master password chosen here.
 
 ```text
-tsm invite <link> [--device NAME] [--storage local|github]
+tsm invite <link> [--device NAME] [--storage local|github|object]
            [--repository OWNER/NAME --token-env VAR] [--realm ID]
            [--existing-realm] [--address URL] [--service EXE]
 tsm invite --offline <invitation>.tsm-invite [--out FOLDER] [...]
@@ -1626,7 +1626,7 @@ tsm invite --import <invitation>.tsm-admitted [--address URL]
 | Option | Meaning |
 | --- | --- |
 | `--device` | This device's name on the server (default: the host name up to its first dot, in lower case). |
-| `--storage` | Where the first realm is kept on the server: `local` (the default, the server's disk) or `github` (a repository of the client's, with `--repository` and `--token-env`), within the client's policy. |
+| `--storage` | Where the first realm is kept on the server: `local` (the default, the server's disk), `github` (a repository of the client's, with `--repository` and `--token-env`) or `object` (the server's S3-compatible bucket, where its owner configured one), within the client's policy. |
 | `--repository` | With `--storage github`: the repository, `owner/name`. |
 | `--token-env` | With `--storage github`: the environment variable holding a fine-grained token for the repository (never the token itself). |
 | `--realm` | The first realm's id (default `main`). |

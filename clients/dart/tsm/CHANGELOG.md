@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.65
+
+- `tsm invite --storage object`: the first realm in the tsm server's
+  S3-compatible bucket (protocol.md 6.24), where its owner configured one.
+
 ## 0.2.64
 
 - `tsm invite` through a server's tunnel (protocol.md 6.22, R3): a link
