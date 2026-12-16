@@ -1517,6 +1517,28 @@ void main() {
       expect(r.err, contains('no bootstrap file'));
     });
 
+    test('invite reports what it cannot do before anything runs '
+        '(protocol.md 6.19)', () async {
+      const link =
+          'tsm-invite:https://tsm.example.org/dwmqhhq3itna7ck4?k='
+          '620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c'
+          '#lTtj7kzkiAT6HYA4pY-_fg';
+      var r = await demo.tsm(['invite']);
+      expect(r.code, 2, reason: 'no link: $r');
+      r = await demo.tsm(['invite', link, '4711-0815']);
+      expect(r.code, 2, reason: 'the code as an argument: $r');
+      expect(r.err, contains('never given on the command line'));
+      r = await demo.tsm(['invite', 'https://tsm.example.org/x']);
+      expect(r.code, 2, reason: 'no invitation link: $r');
+      r = await demo.tsm(['invite', link, '--storage', 'github']);
+      expect(r.code, 2, reason: 'github without its repository: $r');
+      r = await demo.tsm(['invite', link, '--existing-realm', '--realm', 'x']);
+      expect(r.code, 2, reason: 'existing realm with a realm: $r');
+      r = await demo.tsm(['invite', link]);
+      expect(r.code, 5, reason: 'a primary is there: $r');
+      expect(r.err, contains('Add a realm'));
+    });
+
     test('pair reports what it cannot do before anything runs', () async {
       var r = await demo.tsm(['pair', '10.8.0.7', '7-guitar-orbit']);
       expect(r.code, 2, reason: 'no port: $r');

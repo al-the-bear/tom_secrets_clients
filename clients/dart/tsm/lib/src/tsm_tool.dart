@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.62';
+const String tsmVersion = '0.2.63';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -440,6 +440,72 @@ final ToolDefinition tsmTool = ToolDefinition(
         'tsm pair 42kqfm-guitar-orbit-maple --relay tsm:https://relay.example',
         'TSM_PAIR_TOKEN=github_pat_… tsm pair 42-guitar-orbit-maple '
             '--relay github:example-org/vaults --token-env TSM_PAIR_TOKEN',
+      ],
+    ),
+    _command(
+      'invite',
+      'Admit this device to a tsm server by an invitation: invite <link>, '
+          'the link the server\'s owner sent; the server\'s words are shown '
+          'to compare, the verification code (sent by another channel) is '
+          'asked for, then the first realm\'s master password. Refused on a '
+          'device that has a primary already (the manager app adds a realm '
+          'beside it).',
+      options: const [
+        OptionDefinition.option(
+          name: 'device',
+          description: "This device's name (default: its host name).",
+          valueName: 'name',
+        ),
+        OptionDefinition.option(
+          name: 'storage',
+          description:
+              'Where the first realm is kept on the server: local (default) '
+              'or github (with --repository and --token-env).',
+          valueName: 'kind',
+        ),
+        OptionDefinition.option(
+          name: 'repository',
+          description: 'With --storage github: the repository, owner/name.',
+          valueName: 'owner/name',
+        ),
+        OptionDefinition.option(
+          name: 'token-env',
+          description:
+              'With --storage github: the environment variable holding a '
+              'fine-grained token for the repository (never the token on '
+              'the command line).',
+          valueName: 'VAR',
+        ),
+        OptionDefinition.option(
+          name: 'realm',
+          description: "The first realm's id (default: main).",
+          valueName: 'id',
+        ),
+        OptionDefinition.flag(
+          name: 'existing-realm',
+          description:
+              'Take the realm the server\'s owner prepared instead of '
+              'creating one.',
+        ),
+        OptionDefinition.option(
+          name: 'address',
+          description:
+              'Reach the server at another address (e.g. on the VPN); its '
+              'identity key is still checked against the link.',
+          valueName: 'url',
+        ),
+        OptionDefinition.option(
+          name: 'service',
+          description:
+              'The service executable (default: TSM_SERVICE, else '
+              'tom_secrets_service beside tsm).',
+          valueName: 'path',
+        ),
+      ],
+      examples: const [
+        'tsm invite "tsm-invite:https://tsm.example.org/dwmqhhq3itna7ck4?k=…#…"',
+        'TSM_REALM_TOKEN=github_pat_… tsm invite "tsm-invite:…" --storage '
+            'github --repository example-org/vaults --token-env TSM_REALM_TOKEN',
       ],
     ),
     _command(
@@ -978,6 +1044,7 @@ const Map<String, _Command> _commands = {
   'ref': tsmRef,
   'start': tsmStart,
   'pair': tsmPair,
+  'invite': tsmInvite,
   'unlock': tsmUnlock,
   'lock': tsmLock,
   'stop': tsmStop,

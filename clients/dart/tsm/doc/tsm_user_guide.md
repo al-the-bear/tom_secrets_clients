@@ -21,6 +21,7 @@ the output; `[exit code N]` marks a command that failed.
 - [The service on a headless host](#the-service-on-a-headless-host)
 - [Approvals from the command line](#approvals-from-the-command-line)
 - [Pairing a headless host](#pairing-a-headless-host)
+- [Joining a tsm server by an invitation](#joining-a-tsm-server-by-an-invitation)
 - [Remote admin from the manager app](#remote-admin-from-the-manager-app)
 - [Installing the service](#installing-the-service)
 - [Keys, GitHub and the history](#keys-github-and-the-history)
@@ -1599,6 +1600,90 @@ tsm: this machine is set up already (/home/demo/.local/share/tom-secrets-manager
   the installed tsm, which the service admits: ...` (both exit 5); no
   install for that user, `tsm: no system install serves <name>: tsm install
   --system first` (exit 6); not on Windows, a usage error (exit 2).
+
+## Joining a tsm server by an invitation
+
+A tsm server keeps vaults for its clients (protocol.md 6.15 to 6.19). Its
+owner admits a client's first device with an **invitation**: a link and a
+separate verification code. The link names the server and its identity
+key; the code comes by another channel (a call, a text message, in
+person). Neither opens anything alone.
+
+### `tsm invite`
+
+Admits this device to the server named by an invitation link and creates
+the client's first realm on the server (or takes the realm the owner
+prepared), its primary vault written under a master password chosen here.
+
+```text
+tsm invite <link> [--device NAME] [--storage local|github]
+           [--repository OWNER/NAME --token-env VAR] [--realm ID]
+           [--existing-realm] [--address URL] [--service EXE]
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--device` | This device's name on the server (default: the host name up to its first dot, in lower case). |
+| `--storage` | Where the first realm is kept on the server: `local` (the default, the server's disk) or `github` (a repository of the client's, with `--repository` and `--token-env`), within the client's policy. |
+| `--repository` | With `--storage github`: the repository, `owner/name`. |
+| `--token-env` | With `--storage github`: the environment variable holding a fine-grained token for the repository (never the token itself). |
+| `--realm` | The first realm's id (default `main`). |
+| `--existing-realm` | Take the realm the owner prepared instead of creating one. |
+| `--address` | Reach the server at another address, for example on the VPN; its identity key is still checked against the link. |
+| `--service` | The service executable (default: `TSM_SERVICE`, else the installed one, else `tom_secrets_service` beside `tsm`). |
+
+**What happens:**
+
+1. The service executable fetches the server's identity key and checks it
+   against the fingerprint in the link before anything else is sent; a
+   server that is not the link's is refused (`service_impostor`, exit 12).
+2. `tsm` shows the server's eight words. Compare them with the words the
+   owner gave you and answer `y`.
+3. Type the verification code when asked: 8 digits (`4711-0815`) or 4
+   words. It is never a command-line argument, so it stays out of the
+   shell history. Link and code are checked together without either being
+   sent: a wrong one says `the link or the code is wrong; 4 tries are
+   left`, and the fifth wrong code burns the invitation.
+4. The server proves its identity key once more inside the handshake,
+   records this device as the client's first admin and creates the realm.
+5. Type the realm's new master password twice. The realm's empty primary
+   is written to the server, with this device's keys for the realm inside
+   it. The server's identity key is pinned in the server pin file
+   (`servers` beside the services' pin file, source `invitation`), and the
+   realm is recorded in `invited-realms.json` in the data directory (no
+   secret).
+
+```text
+$ tsm invite "tsm-invite:https://tsm.example.org/dwmqhhq3itna7ck4?k=620e…038c#lTtj…_fg"
+The server of this invitation shows these words:
+  flute-hazel-apron-lentil-walrus-planet-curtain-lemon
+Compare them with the words the server's owner gave you.
+Are they the same? [y/N] y
+Verification code (from the owner, by another channel):
+admitted to Acme (acme), realm main (local)
+New master password for the realm:
+The same again:
+the realm's primary is on the server: tsm:https://tsm.example.org/acme/main/primary.kdbx
+the server's identity key is pinned (flute-hazel-apron-lentil-walrus-planet-curtain-lemon)
+this device's keys for the realm are inside the primary, under the master password just set
+```
+
+This version admits the device and writes the realm; opening `tsm:`
+vaults on the device comes with the store client in the service and the
+app.
+
+**When it does not work:**
+
+- `denied` (exit 5): this device has a primary already (a
+  `bootstrap.yaml` in its data directory); the manager app's "Add a realm"
+  adds an invited realm beside it. Also: the words were not confirmed, the
+  invitation is burnt, used, revoked or expired, or the server refused the
+  realm (`policy`, `storage`, `token`, `exists`; the invitation stays
+  open).
+- `service_impostor` (exit 12): the server's identity key is not the one
+  the link names.
+- A link that is no invitation link, or a code given as an argument, is a
+  usage error (exit 2).
 
 ## Remote admin from the manager app
 

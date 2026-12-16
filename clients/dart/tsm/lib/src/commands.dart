@@ -3214,3 +3214,185 @@ Future<int> _runSteps(
   c.io.outln(done);
   return TsmExit.ok;
 }
+
+/// **[D]** `tsm invite <link>`: admits this device to a tsm server by an
+/// invitation (protocol.md 6.19), through the service executable's
+/// invitation mode (tsm links no post-quantum code). The server's words are
+/// shown to compare with the owner's; the verification code is typed when
+/// asked, never an argument; the first realm is created (`--storage`,
+/// `--repository`, `--token-env`, `--realm`) or the realm the owner
+/// prepared taken (`--existing-realm`), and its primary written under a new
+/// master password. The server's identity key is pinned in the server pin
+/// file (`servers`, source `invitation`). A device that has a primary
+/// already is refused: the app's "Add a realm" adds an invited realm
+/// beside it.
+Future<int> tsmInvite(TsmContext c, TsmArgs a) async {
+  final link = a.positionalAt(0, 'the invitation link (tsm-invite:…)').trim();
+  if (a.positional.length > 1) {
+    throw TsmFailure.usage(
+      'only the link: the verification code is asked for, never given on '
+      'the command line (it would stay in the shell history)',
+    );
+  }
+  if (!link.startsWith('tsm-invite:')) {
+    throw TsmFailure.usage('an invitation link starts with tsm-invite:');
+  }
+  final storage = a.option('storage') ?? 'local';
+  if (storage != 'local' && storage != 'github') {
+    throw TsmFailure.usage('--storage is local or github');
+  }
+  final existing = a.flag('existing-realm');
+  final repository = a.option('repository');
+  String? token;
+  if (storage == 'github') {
+    final tokenEnv = a.option('token-env');
+    if (repository == null || tokenEnv == null) {
+      throw TsmFailure.usage(
+        '--storage github needs --repository <owner>/<name> and --token-env '
+        '<VAR> (the variable holding a fine-grained token for it)',
+      );
+    }
+    token = c.io.environment[tokenEnv]?.trim();
+    if (token == null || token.isEmpty) {
+      throw TsmFailure.usage(
+        'the environment variable $tokenEnv holds no token',
+      );
+    }
+  } else if (repository != null || a.option('token-env') != null) {
+    throw TsmFailure.usage(
+      '--repository and --token-env go with --storage '
+      'github',
+    );
+  }
+  if (existing && (a.option('storage') != null || a.option('realm') != null)) {
+    throw TsmFailure.usage(
+      '--existing-realm takes the realm the owner prepared: no --storage or '
+      '--realm',
+    );
+  }
+  final env = c.io.environment;
+  final bootstrap = tomSecretsBootstrapPath(environment: env);
+  if (await File(bootstrap).exists()) {
+    c.io.err.writeln(
+      'tsm: this device has a primary already ($bootstrap): the manager '
+      'app\'s "Add a realm" adds an invited realm beside it',
+    );
+    return TsmExit.of('denied');
+  }
+  final service = await _serviceExecutable(c, a);
+  if (service == null) return TsmExit.of('not_found');
+  final device =
+      a.option('device') ??
+      Platform.localHostname.split('.').first.toLowerCase();
+  final invitation = await TomSecretsServiceInvitation.start(
+    executable: service,
+    environment: env,
+    handover: TomSecretsInvitationHandover(
+      dataDirectory: tomSecretsDataDirectory(environment: env),
+      link: link,
+      device: device,
+      platform: Platform.operatingSystem,
+      address: a.option('address'),
+      create: existing
+          ? null
+          : {
+              'realm': ?a.option('realm'),
+              'storage': storage,
+              'repository': ?repository,
+              'token': ?token,
+            },
+    ),
+  );
+  try {
+    final server = await invitation.server();
+    c.io
+      ..outln('The server of this invitation shows these words:')
+      ..outln('  ${server.words}')
+      ..outln('Compare them with the words the server\'s owner gave you.');
+    c.io.out('Are they the same? [y/N] ');
+    final same = await c.io.readLine();
+    if ((same ?? '').trim().toLowerCase() != 'y') {
+      c.io.err.writeln('tsm: not redeemed: the words were not confirmed');
+      return TsmExit.of('denied');
+    }
+    TomSecretsInvitationEnrolled? enrolled;
+    while (enrolled == null) {
+      final code = await c.io.readSecret(
+        'Verification code (from the owner, by another channel): ',
+      );
+      if (code == null || code.trim().isEmpty) {
+        throw TsmFailure.usage('no verification code given');
+      }
+      try {
+        enrolled = await invitation.redeem(code.trim());
+      } on TomSecretsInvitationModeException catch (e) {
+        if (e.code != tomSecretsInvitationWrongCode) rethrow;
+        if (e.reason == 'code') {
+          c.io.err.writeln('tsm: the code is 8 digits or 4 words');
+          continue;
+        }
+        c.io.err.writeln('tsm: ${e.message}');
+        if ((e.left ?? 0) <= 0) return TsmExit.of('denied');
+      }
+    }
+    c.io.outln(
+      'admitted to ${enrolled.clientName} (${enrolled.client}), realm '
+      '${enrolled.realm} (${enrolled.storage})',
+    );
+    final password = await _newRealmPassword(c);
+    final locator = await invitation.create(password);
+    await TomSecretsPinFile(
+      File(tomSecretsServerPinFile(environment: env)),
+    ).pin(
+      _inviteServer(link),
+      null,
+      server.identity,
+      TomSecretsPinSource.invitation,
+    );
+    c.io
+      ..outln('the realm\'s primary is on the server: $locator')
+      ..outln('the server\'s identity key is pinned (${server.words})')
+      ..outln(
+        'this device\'s keys for the realm are inside the primary, under the '
+        'master password just set',
+      );
+    return TsmExit.ok;
+  } on TomSecretsInvitationModeException catch (e) {
+    c.io.err.writeln('tsm: ${e.code}: ${e.message}');
+    return switch (e.code) {
+      'service_impostor' => TsmExit.of('service_impostor'),
+      'handover' => TsmExit.usage,
+      'has_primary' ||
+      'closed' ||
+      'refused' ||
+      tomSecretsInvitationWrongCode => TsmExit.of('denied'),
+      _ => TsmExit.of('unavailable'),
+    };
+  } finally {
+    await invitation.close();
+  }
+}
+
+/// The new realm's master password: from standard input with
+/// `--password-stdin`, else typed twice.
+Future<String> _newRealmPassword(TsmContext c) async {
+  if (c.passwordFromStdin) return c.password();
+  for (;;) {
+    final first = await c.io.readSecret('New master password for the realm: ');
+    if (first == null || first.isEmpty) {
+      throw TsmFailure.usage('no master password given');
+    }
+    final again = await c.io.readSecret('The same again: ');
+    if (again == first) return first;
+    c.io.err.writeln('tsm: the two passwords differ; again');
+  }
+}
+
+/// The address an invitation link names (`https://<host>[:<port>]`), the
+/// server pin's host.
+String _inviteServer(String link) {
+  final rest = link.substring('tsm-invite:'.length);
+  final at = rest.indexOf('https://');
+  final uri = Uri.parse(rest.substring(at < 0 ? 0 : at));
+  return '${uri.scheme}://${uri.authority}';
+}

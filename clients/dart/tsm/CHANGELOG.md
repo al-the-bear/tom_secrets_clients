@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.63
+
+- `tsm invite <link>` (protocol.md 6.19): admits this device to a tsm
+  server by an invitation through the service executable's invitation
+  mode: the server's words shown to compare, the verification code typed
+  when asked (never an argument), the first realm created (`--storage`,
+  `--repository`, `--token-env`, `--realm`) or the owner's taken
+  (`--existing-realm`), its primary written under a new master password,
+  and the server's identity key pinned in the server pin file. Refused on a
+  device that has a primary already.
+
 ## 0.2.62
 
 - `tsm server token <host>` (protocol.md 6.14): what the server machine's
