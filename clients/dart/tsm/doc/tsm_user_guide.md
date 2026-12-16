@@ -785,8 +785,8 @@ store    team  current  file  on file  fetched just now
   [`tsm vaults`](#tsm-vaults)). A store of an adopted repository this
   device reaches through a tsm server says `through the tsm server`, and
   `parallel access: devices may still write the repository directly`
-  until its realm is server-only (see [`tsm realms`](#tsm-realms)). A store on the copy held (GitHub cannot
-  serve it now) says why
+  until its realm is server-only (see [`tsm realms`](#tsm-realms)). A
+  store on the copy held (GitHub cannot serve it now) says why
   (`GitHub not reachable`, or `token expired: enter a new one`). A store
   `rolled_back` says `an older file was put back (version <found>, this
   machine knew <known>)`: someone who can write its repository put an
