@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.60
+
+- The service's invitation mode (protocol.md 6.19), tsm's side:
+  `TomSecretsInvitationHandover`, `TomSecretsServiceInvitation` (the
+  server's words, the redemption with the typed code, the realm's primary
+  written), `TomSecretsInvitationModeException`,
+  `tomSecretsInvitedRealmsFile`.
+- The tsm servers' identity keys are pinned in their own file beside the
+  services' (`tomSecretsServerPinFile`, `servers`), with the new pin source
+  `TomSecretsPinSource.invitation`.
+
 ## 0.2.59
 
 - `TomSecretsServerTokenGuide`: what a server machine's own fine-grained

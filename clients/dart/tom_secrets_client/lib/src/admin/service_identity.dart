@@ -174,7 +174,12 @@ enum TomSecretsPinSource {
   trust('trust'),
 
   /// The pinned key signed the one that replaced it.
-  rotation('rotation');
+  rotation('rotation'),
+
+  /// **[D]** A tsm server's key, proven under the fingerprint of an
+  /// invitation's link and in its handshake (protocol.md 6.19); kept in the
+  /// server pin file ([tomSecretsServerPinFile]).
+  invitation('invitation');
 
   const TomSecretsPinSource(this.wireName);
 
@@ -475,6 +480,21 @@ String tomSecretsPinFile({
   final xdg = env['XDG_CONFIG_HOME'] ?? '';
   final base = xdg.startsWith('/') ? xdg : '${env['HOME'] ?? ''}/.config';
   return '$base/tsm/services';
+}
+
+/// **[D]** Where the tsm servers' identity keys are pinned, beside the
+/// services' pin file ([tomSecretsPinFile]): `servers`, the same format,
+/// each pin's host the server's address (`https://<host>[:<port>]`).
+String tomSecretsServerPinFile({
+  Map<String, String>? environment,
+  String? operatingSystem,
+}) {
+  final services = tomSecretsPinFile(
+    environment: environment,
+    operatingSystem: operatingSystem,
+  );
+  return '${services.substring(0, services.length - 'services'.length)}'
+      'servers';
 }
 
 /// What an admin checks a service's identity with.

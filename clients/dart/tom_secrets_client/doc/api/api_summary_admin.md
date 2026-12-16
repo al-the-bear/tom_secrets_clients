@@ -30,6 +30,8 @@
   - [TomSecretsAlreadyStarted](#tomsecretsalreadystarted)
   - [TomSecretsStartedBySystem](#tomsecretsstartedbysystem)
   - [TomSecretsStartFailed](#tomsecretsstartfailed)
+  - [TomSecretsInvitationHandover](#tomsecretsinvitationhandover)
+  - [TomSecretsServiceInvitation](#tomsecretsserviceinvitation)
   - [TomSecretsPairingHandover](#tomsecretspairinghandover)
   - [TomSecretsPairingReport](#tomsecretspairingreport)
   - [TomSecretsPairingModeException](#tomsecretspairingmodeexception)
@@ -354,12 +356,15 @@ The identity key of a service (protocol.md 6.1), its pins and the check.
 
 `TomSecretsPinSource`: `start` (the started process said it), `pairing` (a
 pairing or a device record), `trust` (the user compared the words),
-`rotation` (the pinned key signed it). `TomSecretsPinVerdict`: `pinned`,
+`rotation` (the pinned key signed it), `invitation` (**[D]** a tsm server's
+key proven by an invitation, kept in the server pin file).
+`TomSecretsPinVerdict`: `pinned`,
 `rotated`, `unpinned`, `changed`.
 
 | Function or constant | What |
 | --- | --- |
 | `tomSecretsPinFile({environment, operatingSystem})` | Where the pin file is: `$TSM_CONFIG_DIR/services`, `%APPDATA%\tsm\services` on Windows, else `$XDG_CONFIG_HOME/tsm/services` or `~/.config/tsm/services` |
+| `tomSecretsServerPinFile({environment, operatingSystem})` | **[D]** Where the tsm servers' identity keys are pinned: `servers` beside the services' pin file, the same format, each host the server's address |
 | `tomSecretsPinsFor(pins, host, runtime)` | The pins that hold for a service: those of the runtime directory, else the host's |
 | `tomSecretsPinDevices(pins, devices)` | Pins the service keys the device records of `pair.list` name, for their hosts; removes a revoked device's |
 | `tomSecretsJudgeIdentity({pinned, presented, changes, crypto})` | How a presented key stands against the pins |
@@ -760,6 +765,38 @@ const TomSecretsStartFailed(String code, String message)
 | --- | --- | --- |
 | `code` | `String` | The failure's code (`runtime`, `device_key`, `handover`, `no_answer`, ...) |
 | `message` | `String` | What happened (no secret) |
+
+---
+
+### TomSecretsInvitationHandover
+
+**[D]** The invitation mode's handover line (`tsm invite`, protocol.md 6.19): redeem `link` as `device` (`platform`) for `dataDirectory`, at another `address` of the server when given, creating the first realm `create` (`{realm?, storage, repository?, token?}`) or taking the realm the owner prepared.
+
+**Kind:** `final class`
+
+| Member | Description |
+| --- | --- |
+| `TomSecretsInvitationHandover({dataDirectory, link, device, platform, address, create})` | A handover. |
+| `fromJson(json)` | static: the handover of a line, or null for another mode's. |
+| `toLine()` | The handover as its line. |
+
+The lines that follow: `{status: server, fingerprint, words, identity}`; tsm's `{code}` answered `{status: enrolled, client, clientName, realm, storage}` or `{status: error, code: wrong_code, left}` (another code may follow while tries are left); tsm's `{password}` answered `{status: created, locator, record}`. Constants `tomSecretsInvitationWrongCode` (`wrong_code`) and `tomSecretsInvitedRealmsFile` (`invited-realms.json`, the record in the data directory).
+
+---
+
+### TomSecretsServiceInvitation
+
+**[D]** tsm's side of the invitation mode: the service executable started with a handover, its lines read. Typedefs `TomSecretsInvitedServer` (`({fingerprint, words, identity})`) and `TomSecretsInvitationEnrolled` (`({client, clientName, realm, storage})`); failures are `TomSecretsInvitationModeException(code, message, {reason, left})` (`handover`, `has_primary`, `service_impostor`, `unreachable`, `wrong_code`, `closed`, `refused`, `write`, `ended`).
+
+**Kind:** `final class`
+
+| Member | Description |
+| --- | --- |
+| `start({executable, arguments, handover, environment})` | static: starts the executable and hands it the handover. |
+| `server()` | The server, its identity key checked against the link by the service. |
+| `redeem(code)` | Redeems with the code the user typed; after `wrong_code` with tries left another may be sent. |
+| `create(password)` | Writes the realm's primary under the new master password; answers its `tsm:` locator. |
+| `close()` | Ends the service process. |
 
 ---
 
