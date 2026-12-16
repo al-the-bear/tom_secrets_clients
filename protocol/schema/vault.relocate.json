@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/vault.relocate.json",
+  "title": "vault.relocate",
+  "description": "Move a further vault to another backend (file:, github:, tsm:), the file as held: written at the new place first, then listed there, then the old copy removed unless kept (section 6.4); from the manager app, or another admin (tsm) with the master password. Endpoint: admin; direction: a2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "store",
+    "location"
+  ],
+  "properties": {
+    "op": {
+      "const": "vault.relocate"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "store": {
+      "$ref": "common.json#/$defs/storeName"
+    },
+    "location": {
+      "type": "string"
+    },
+    "keepSource": {
+      "description": "Keep the old copy until vault.dropCopy (default true).",
+      "type": "boolean"
+    },
+    "githubToken": {
+      "description": "The token of a github: target outside the primary's repository, kept in the entry.",
+      "type": "string",
+      "minLength": 1
+    },
+    "serverIdentity": {
+      "description": "A tsm: target's server identity key (base64), as the user compared its words.",
+      "$ref": "common.json#/$defs/base64"
+    },
+    "password": {
+      "description": "Sealed under the connection's bundle key like a bundle, the associated data naming the message and the field (section 6.4).",
+      "type": "object",
+      "required": [
+        "nonce",
+        "ciphertext"
+      ],
+      "properties": {
+        "nonce": {
+          "$ref": "common.json#/$defs/base64"
+        },
+        "ciphertext": {
+          "$ref": "common.json#/$defs/base64"
+        }
+      }
+    },
+    "realm": {
+      "description": "[D] The realm (its local name); default the device's default realm (section 6.15).",
+      "$ref": "common.json#/$defs/realmName"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "D"
+  }
+}
