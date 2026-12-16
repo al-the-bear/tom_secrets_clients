@@ -48,6 +48,59 @@
               "expired",
               "revoked"
             ]
+          },
+          "code": {
+            "enum": [
+              "digits",
+              "words"
+            ]
+          },
+          "firstRealm": {
+            "enum": [
+              "local",
+              "github"
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "redeemed": {
+            "description": "Once used: the device admitted.",
+            "type": "object",
+            "required": [
+              "device",
+              "platform",
+              "keyId",
+              "at",
+              "realm"
+            ],
+            "properties": {
+              "device": {
+                "type": "string"
+              },
+              "platform": {
+                "type": "string"
+              },
+              "keyId": {
+                "type": "string"
+              },
+              "address": {
+                "type": "string"
+              },
+              "at": {
+                "$ref": "common.json#/$defs/timestamp"
+              },
+              "realm": {
+                "$ref": "common.json#/$defs/storeId"
+              }
+            }
+          },
+          "ended": {
+            "$ref": "common.json#/$defs/timestamp"
+          },
+          "endReason": {
+            "description": "Why it ended: used, wrong_code, expired, revoked, client_removed.",
+            "type": "string"
           }
         }
       }

@@ -2328,9 +2328,14 @@ The tsm server's store and administration (6.16 to 6.18) are built in
 `github` and `path` realms, the challenge and sessions, the store
 operations, the client-admin requests `store.realms`,
 `store.realm.create` and `store.realm.remove`, and the owner requests on
-clients and realms. The rest (realms on devices, invitations, adoption,
-the head log, the deployment and workload sections) is specified and not
-built yet; the vectors and schemas of section 12 carry it all.
+clients and realms. Invitations (6.19) are built in `tom_secrets_relay`
+0.6.0 (the server's side), `tom_secrets_age` 0.3.0 (the handshake on both
+sides), `tom_secrets_core` 0.2.86 (the device's side and a store client),
+the service's invitation mode (0.68.0) and `tsm invite` (0.2.63); the
+app's redemption screen comes with the app's realms. The rest (realms on
+devices, adoption, the head log, the deployment and workload sections) is
+specified and not built yet; the vectors and schemas of section 12 carry
+it all.
 
 **A realm** is one primary vault with the vaults it lists, the master
 password that opens it and everything kept per primary. A device holds one
@@ -2674,13 +2679,13 @@ loopback address only when `owner.loopbackOnly` is set (default false).
 | `owner.clients {}` | `owner.clientList {clients[]}` | every client with its policy, state and usage |
 | `owner.realms {client?}` | `owner.realmList {realms[{client, realm, storage, vaults, bytes, lastWrite, mode}]}` | the realms and their usage, per client, without content: vault count, bytes, last write, `mode` (`direct`, `serverOnly`, `migrating`) |
 | `owner.realm.map {client, realm, path}` | `ok` | make a directory the owner prepared the storage of a new `path` realm |
-| `owner.invite.create {client, expiresDays?, code?, via?, relay?}` | `owner.invitation {invitation, link, code, expires, fingerprint, words, serverKey, via}` | an invitation for the client (6.19); `code` `digits` (default) or `words`; `via` `direct` (default), `tunnel` with its `relay`, or `e2e` (6.22); the code is answered only here; `serverKey` for an invitation file (6.23) |
+| `owner.invite.create {client, expiresDays?, code?, via?, relay?, firstRealm?, note?, again?}` | `owner.invitation {invitation, link, code, expires, fingerprint, words, serverKey, via}` | an invitation for the client (6.19); `code` `digits` (default) or `words`; `via` `direct` (default), `tunnel` with its `relay`, or `e2e` (6.22); `firstRealm` the storage kind of the client's first realm (`local`, `github`); `note` the owner's; `again` invites although the client has an admitted device or an open invitation (else `denied`, reason `exists`); the code is answered only here; `serverKey` for an invitation file (6.23) |
 | `owner.admission.import {file}` | `owner.admission {invitation, client, device, file}` | import an admission request file and answer the answer file (6.23) |
 | `owner.backup.run {targets?, sealed?}` | `owner.backupInfo {file, size, created, sealed, targets}` | write a backup now (6.25) |
 | `owner.backups {}` | `owner.backupList {backups[]}` | the backups written |
 | `owner.keys.set {keys, threshold}` | `ok` | set the owner keys and the threshold (6.26) |
 | `owner.proposals {}` | `owner.proposalList {proposals[]}` | the owner requests waiting for signatures (6.26) |
-| `owner.invites {client?}` | `owner.invitationList {invitations[{invitation, client, created, expires, state, failures}]}` | the invitations, `state` `open`, `used`, `burnt`, `expired` or `revoked` |
+| `owner.invites {client?}` | `owner.invitationList {invitations[{invitation, client, created, expires, state, failures, code, firstRealm, note, redeemed, ended, endReason}]}` | the invitations, `state` `open`, `used`, `burnt`, `expired` or `revoked`; `redeemed {device, platform, keyId, address, at, realm}` once used; `endReason` `used`, `wrong_code`, `expired`, `revoked` or `client_removed` |
 | `owner.invite.revoke {invitation}` | `ok` | revoke an open invitation |
 
 The owner sees ids, names, policies, sizes and times; never a vault's
@@ -2728,10 +2733,21 @@ the owner chooses) without the owner ever handling its keys.
   words of the identity words' list (6.1) `word-word-word-word`;
 - validity: 7 days by default (`expiresDays`, at most 30), single use.
 
+The link's address is the server's public URL (`relay.publicUrl`, an
+`https` URL): without one no invitation is made (`unsupported`, reason
+`publicUrl`). One invitation admits a client's first device; another for
+the same client only with `again` (a lost first device before a second
+joined), else `denied`, reason `exists`. `firstRealm` fixes the storage
+kind of the first realm the device may create.
+
 The server keeps the invitation id, the client, the expiry, the state, the
-failures and the SPAKE2 password scalar `w` (below), in its sealed realm
-table, until the invitation ends; it keeps neither the link secret nor the
-code, which the owner's tool shows once.
+failures, the owner's note and, once used, who used it, in its tenancy
+records; the SPAKE2 password scalar `w` (below) is kept sealed in its
+secret store (under a key derived from its identity key) until the
+invitation ends, then deleted. It keeps neither the link secret nor the
+code, which the owner's tool shows once. Every invitation made, used,
+burnt, revoked or expired, and every wrong code with the address it came
+from, goes into the store's audit log.
 
 **The link parsed.** Scheme `tsm-invite:`, then an `https` URL whose path
 is exactly one segment (the invitation), whose query is exactly `k=` and a
@@ -2740,9 +2756,19 @@ fingerprint, and whose fragment is the secret; a link that does not fit is
 case ignored: 8 digits, or 4 words of the list. `vectors/invitations.json`
 pins valid and invalid links and codes.
 
-**Redemption.** The device opens the WebSocket
-`wss://<host>[:<port>]/v1/invite/<invitation>`. The messages are the
-approval link's frames (9.8): JSON, the plain ones first, then sealed.
+**Redemption.** The device first fetches `GET /v1/identity` and checks
+the identity key's fingerprint against the link's; a server that is not
+the link's is refused (`service_impostor`) before anything else is sent.
+It then opens the WebSocket `wss://<host>[:<port>]/v1/invite/<invitation>`
+(at another address of the same server when told, e.g. on the VPN). The
+messages are the approval link's frames (9.8), one frame (its 4-byte
+length, then the frame) per binary WebSocket message, text messages
+ignored: JSON, the plain ones first, then sealed. The server serves one
+redemption of an invitation at a time and at most
+`store.invitationOpensPerHour` (10) connections per address an hour,
+refused or not. An invitation that is not open is answered after the
+device's `hello` with `{"op":"error","reason"}`, `reason` `burnt`,
+`used`, `revoked`, `expired` or `unknown`.
 
 1. The app shows the server's words from the link's fingerprint and asks
    the user to compare them with the words the owner gave (or the words
@@ -2779,17 +2805,26 @@ approval link's frames (9.8): JSON, the plain ones first, then sealed.
    public key) for the client's realm, and `create {realm?, storage,
    repository?, token?}` when it creates the client's first realm.
 7. Sealed: B records the device as a client admin (its approver key in the
-   client's admin list, version 1, written by the server as the one
+   client's admin list, version 1, or the next version beside the admins
+   there for an invitation made `again`, written by the server as the one
    exception to admin-signed lists, and logged), creates the realm when
-   asked and allowed (or takes the realm the owner created), and answers
-   `{"op":"enrolled","client","clientName","realm","storage","admins"}`, or
-   `{"op":"refused","reason"}` (`policy`, `storage`, `token`, `exists`),
-   after which nothing is kept and the invitation stays open. The
-   invitation is used.
+   asked and allowed (`realm` default `main`; or takes the realm the owner
+   created when `create` is absent), and answers
+   `{"op":"enrolled","client","clientName","realm","storage","admins"}`
+   (`admins` the admin list), or `{"op":"refused","reason","message"}`
+   (`policy`, `storage`, `token`, `exists`, `malformed`), after which
+   nothing is kept and the invitation stays open. The invitation is used.
 8. The device writes the realm's empty primary (a new uid, its master
    password typed on the device) with a signed write and the first device
    lists, signed by its new approver key, and records the realm under the
-   local name the user chose.
+   local name the user chose. The device's approver and slot key for the
+   realm are kept inside that primary (the entry `realm-device` under
+   `.tom-secrets`), nowhere else; the server's identity key is pinned in
+   the server pin file (`servers` beside the services' pin file, source
+   `invitation`). `tsm invite` runs the redemption through the service
+   executable's invitation mode and records the realm in the data
+   directory's `invited-realms.json` (no secret); a device that has a
+   primary already is refused until it holds realms (6.15).
 
 The frames after step 3 are XChaCha20-Poly1305 boxes as in 9.8, with the
 roles `A` and `B` and a counter per role as associated data.

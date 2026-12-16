@@ -35,6 +35,21 @@
     },
     "relay": {
       "type": "string"
+    },
+    "firstRealm": {
+      "description": "The storage kind of the client's first realm the owner chose; the device may create no other.",
+      "enum": [
+        "local",
+        "github"
+      ]
+    },
+    "note": {
+      "description": "The owner's note, shown in owner.invites.",
+      "type": "string"
+    },
+    "again": {
+      "description": "Invite again although the client has an admitted device or an open invitation (a lost first device).",
+      "type": "boolean"
     }
   },
   "x-tsm": {

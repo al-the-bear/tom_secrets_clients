@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/store.uploaded.json",
+  "title": "store.uploaded",
+  "description": "The answer to a blob's PUT (section 6.17). Endpoint: store; direction: s2d; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "blob"
+  ],
+  "properties": {
+    "op": {
+      "const": "store.uploaded"
+    },
+    "blob": {
+      "$ref": "common.json#/$defs/blob"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "s2d",
+    "phase": "D"
+  }
+}

@@ -1832,7 +1832,13 @@ message('owner.invite.create', 'owner', 'o2s', 'D', 'An invitation for a client 
         '(section 6.19).', ['client'], **CLIENT_ID,
         expiresDays={'type': 'integer', 'minimum': 1, 'maximum': 30},
         code={'enum': ['digits', 'words']},
-        via={'enum': ['direct', 'tunnel', 'e2e']}, relay=STR)
+        via={'enum': ['direct', 'tunnel', 'e2e']}, relay=STR,
+        firstRealm={'description': 'The storage kind of the client\'s first realm the owner '
+                                   'chose; the device may create no other.',
+                    'enum': ['local', 'github']},
+        note={'description': 'The owner\'s note, shown in owner.invites.', **STR},
+        again={'description': 'Invite again although the client has an admitted device or an '
+                              'open invitation (a lost first device).', 'type': 'boolean'})
 message('owner.invitation', 'owner', 's2o', 'D', 'The answer to owner.invite.create; the '
         'only place the code is shown.',
         ['invitation', 'link', 'code', 'expires', 'fingerprint', 'words'],
@@ -1848,7 +1854,20 @@ message('owner.invitationList', 'owner', 's2o', 'D', 'The answer to owner.invite
             'type': 'object', 'required': ['invitation', 'client', 'created', 'expires', 'state'],
             'properties': {'invitation': STR, **CLIENT_ID, 'created': ref('timestamp'),
                            'expires': ref('timestamp'), 'failures': INT0,
-                           'state': {'enum': ['open', 'used', 'burnt', 'expired', 'revoked']}}}})
+                           'state': {'enum': ['open', 'used', 'burnt', 'expired', 'revoked']},
+                           'code': {'enum': ['digits', 'words']},
+                           'firstRealm': {'enum': ['local', 'github']}, 'note': STR,
+                           'redeemed': {
+                               'description': 'Once used: the device admitted.',
+                               'type': 'object',
+                               'required': ['device', 'platform', 'keyId', 'at', 'realm'],
+                               'properties': {'device': STR, 'platform': STR, 'keyId': STR,
+                                              'address': STR, 'at': ref('timestamp'),
+                                              'realm': ref('storeId')}},
+                           'ended': ref('timestamp'),
+                           'endReason': {'description': 'Why it ended: used, wrong_code, '
+                                                        'expired, revoked, client_removed.',
+                                         **STR}}}})
 message('owner.invite.revoke', 'owner', 'o2s', 'D', 'Revoke an open invitation.',
         ['invitation'], invitation=STR)
 
