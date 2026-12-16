@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.64
+
+- `tsm invite` through a server's tunnel (protocol.md 6.22, R3): a link
+  `tsm-invite:tunnel+https://<relay>/…` is redeemed through the relay, end
+  to end to the server; the server pin names the tunnel.
+- Offline admission (6.23, R5): `tsm invite --offline
+  <invitation>.tsm-invite [--out FOLDER]` writes the admission request;
+  `tsm invite --import <invitation>.tsm-admitted` imports the answer and
+  writes the realm.
+
 ## 0.2.63
 
 - `tsm invite <link>` (protocol.md 6.19): admits this device to a tsm

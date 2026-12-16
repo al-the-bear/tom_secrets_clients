@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.63';
+const String tsmVersion = '0.2.64';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -490,9 +490,32 @@ final ToolDefinition tsmTool = ToolDefinition(
         OptionDefinition.option(
           name: 'address',
           description:
-              'Reach the server at another address (e.g. on the VPN); its '
-              'identity key is still checked against the link.',
+              'Reach the server at another address (e.g. on the VPN; through '
+              'a tunnel another address of its relay); its identity key is '
+              'still checked against the link.',
           valueName: 'url',
+        ),
+        OptionDefinition.flag(
+          name: 'offline',
+          description:
+              'No connection to the server: invite --offline '
+              '<invitation>.tsm-invite writes the admission request file for '
+              "the server's owner.",
+        ),
+        OptionDefinition.option(
+          name: 'import',
+          description:
+              "The answer file the server's owner gave "
+              '(<invitation>.tsm-admitted): imported, then the realm is '
+              'written once the server is reached.',
+          valueName: 'file',
+        ),
+        OptionDefinition.option(
+          name: 'out',
+          description:
+              'With --offline: the folder the request is written to '
+              '(default: the working directory).',
+          valueName: 'folder',
         ),
         OptionDefinition.option(
           name: 'service',
@@ -504,6 +527,8 @@ final ToolDefinition tsmTool = ToolDefinition(
       ],
       examples: const [
         'tsm invite "tsm-invite:https://tsm.example.org/dwmqhhq3itna7ck4?k=…#…"',
+        'tsm invite --offline dwmqhhq3itna7ck4.tsm-invite',
+        'tsm invite --import dwmqhhq3itna7ck4.tsm-admitted',
         'TSM_REALM_TOKEN=github_pat_… tsm invite "tsm-invite:…" --storage '
             'github --repository example-org/vaults --token-env TSM_REALM_TOKEN',
       ],

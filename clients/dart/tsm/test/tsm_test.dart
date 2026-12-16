@@ -1537,6 +1537,22 @@ void main() {
       r = await demo.tsm(['invite', link]);
       expect(r.code, 5, reason: 'a primary is there: $r');
       expect(r.err, contains('Add a realm'));
+      // Offline admission (protocol.md 6.23).
+      r = await demo.tsm(['invite', '--offline', link]);
+      expect(r.code, 2, reason: 'offline with a link: $r');
+      expect(r.err, contains('invitation file'));
+      r = await demo.tsm(['invite', '--offline', '/demo/none.tsm-invite']);
+      expect(r.code, 2, reason: 'no invitation file: $r');
+      r = await demo.tsm(['invite', '--import', '/demo/none.tsm-admitted']);
+      expect(r.code, 2, reason: 'no answer file: $r');
+      r = await demo.tsm([
+        'invite',
+        '--offline',
+        '--import',
+        '/demo/x.tsm-admitted',
+        '/demo/x.tsm-invite',
+      ]);
+      expect(r.code, 2, reason: 'both: $r');
     });
 
     test('pair reports what it cannot do before anything runs', () async {

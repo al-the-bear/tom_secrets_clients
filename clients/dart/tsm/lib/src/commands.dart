@@ -3227,14 +3227,45 @@ Future<int> _runSteps(
 /// already is refused: the app's "Add a realm" adds an invited realm
 /// beside it.
 Future<int> tsmInvite(TsmContext c, TsmArgs a) async {
-  final link = a.positionalAt(0, 'the invitation link (tsm-invite:…)').trim();
-  if (a.positional.length > 1) {
+  final answerFile = a.option('import');
+  final offline = a.flag('offline');
+  if (answerFile != null && offline) {
     throw TsmFailure.usage(
-      'only the link: the verification code is asked for, never given on '
-      'the command line (it would stay in the shell history)',
+      '--offline writes the request, --import reads the '
+      'answer: one of them',
     );
   }
-  if (!link.startsWith('tsm-invite:')) {
+  final link = answerFile != null
+      ? ''
+      : a
+            .positionalAt(
+              0,
+              offline
+                  ? 'the invitation file (<invitation>.tsm-invite)'
+                  : 'the invitation link (tsm-invite:…)',
+            )
+            .trim();
+  if (a.positional.length > (answerFile != null ? 0 : 1)) {
+    throw TsmFailure.usage(
+      'only the link or file: the verification code is asked for, never '
+      'given on the command line (it would stay in the shell history)',
+    );
+  }
+  if (offline && link.startsWith('tsm-invite:')) {
+    throw TsmFailure.usage(
+      '--offline takes the invitation file the owner wrote '
+      '(<invitation>.tsm-invite, tom_secrets_relay invitations create '
+      '--file): without a connection the link alone cannot prove the '
+      "server's keys",
+    );
+  }
+  if (offline && !File(link).existsSync()) {
+    throw TsmFailure.usage('no invitation file at $link');
+  }
+  if (answerFile != null && !File(answerFile).existsSync()) {
+    throw TsmFailure.usage('no answer file at $answerFile');
+  }
+  if (!offline && answerFile == null && !link.startsWith('tsm-invite:')) {
     throw TsmFailure.usage('an invitation link starts with tsm-invite:');
   }
   final storage = a.option('storage') ?? 'local';
@@ -3289,7 +3320,10 @@ Future<int> tsmInvite(TsmContext c, TsmArgs a) async {
     environment: env,
     handover: TomSecretsInvitationHandover(
       dataDirectory: tomSecretsDataDirectory(environment: env),
-      link: link,
+      link: offline ? '' : link,
+      offline: offline ? File(link).absolute.path : null,
+      answer: answerFile == null ? null : File(answerFile).absolute.path,
+      outDirectory: a.option('out'),
       device: device,
       platform: Platform.operatingSystem,
       address: a.option('address'),
@@ -3315,10 +3349,36 @@ Future<int> tsmInvite(TsmContext c, TsmArgs a) async {
       c.io.err.writeln('tsm: not redeemed: the words were not confirmed');
       return TsmExit.of('denied');
     }
+    if (offline) {
+      for (;;) {
+        final code = await c.io.readSecret(
+          'Verification code (from the owner, by another channel): ',
+        );
+        if (code == null || code.trim().isEmpty) {
+          throw TsmFailure.usage('no verification code given');
+        }
+        try {
+          final file = await invitation.request(code.trim());
+          c.io
+            ..outln('the admission request is written: $file')
+            ..outln(
+              'give it to the server\'s owner (tom_secrets_relay invitations '
+              'import); with the answer file run tsm invite --import '
+              '<invitation>.tsm-admitted and type the code again',
+            );
+          return TsmExit.ok;
+        } on TomSecretsInvitationModeException catch (e) {
+          if (e.code != tomSecretsInvitationWrongCode) rethrow;
+          c.io.err.writeln('tsm: the code is 8 digits or 4 words');
+        }
+      }
+    }
     TomSecretsInvitationEnrolled? enrolled;
     while (enrolled == null) {
       final code = await c.io.readSecret(
-        'Verification code (from the owner, by another channel): ',
+        answerFile != null
+            ? 'Verification code (the one the request was written with): '
+            : 'Verification code (from the owner, by another channel): ',
       );
       if (code == null || code.trim().isEmpty) {
         throw TsmFailure.usage('no verification code given');
@@ -3332,7 +3392,9 @@ Future<int> tsmInvite(TsmContext c, TsmArgs a) async {
           continue;
         }
         c.io.err.writeln('tsm: ${e.message}');
-        if ((e.left ?? 0) <= 0) return TsmExit.of('denied');
+        if (answerFile == null && (e.left ?? 0) <= 0) {
+          return TsmExit.of('denied');
+        }
       }
     }
     c.io.outln(
@@ -3344,7 +3406,7 @@ Future<int> tsmInvite(TsmContext c, TsmArgs a) async {
     await TomSecretsPinFile(
       File(tomSecretsServerPinFile(environment: env)),
     ).pin(
-      _inviteServer(link),
+      _locatorServer(locator),
       null,
       server.identity,
       TomSecretsPinSource.invitation,
@@ -3388,11 +3450,11 @@ Future<String> _newRealmPassword(TsmContext c) async {
   }
 }
 
-/// The address an invitation link names (`https://<host>[:<port>]`), the
-/// server pin's host.
-String _inviteServer(String link) {
-  final rest = link.substring('tsm-invite:'.length);
-  final at = rest.indexOf('https://');
-  final uri = Uri.parse(rest.substring(at < 0 ? 0 : at));
-  return '${uri.scheme}://${uri.authority}';
+/// The server a `tsm:` locator names, the server pin's host:
+/// `https://<host>[:<port>]`, or through a tunnel
+/// `tunnel+https://<relay>/<server>` (the locator without its client, realm
+/// and vault).
+String _locatorServer(String locator) {
+  final parts = locator.substring('tsm:'.length).split('/');
+  return parts.sublist(0, parts.length - 3).join('/');
 }

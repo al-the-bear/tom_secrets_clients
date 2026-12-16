@@ -1619,6 +1619,8 @@ prepared), its primary vault written under a master password chosen here.
 tsm invite <link> [--device NAME] [--storage local|github]
            [--repository OWNER/NAME --token-env VAR] [--realm ID]
            [--existing-realm] [--address URL] [--service EXE]
+tsm invite --offline <invitation>.tsm-invite [--out FOLDER] [...]
+tsm invite --import <invitation>.tsm-admitted [--address URL]
 ```
 
 | Option | Meaning |
@@ -1629,7 +1631,10 @@ tsm invite <link> [--device NAME] [--storage local|github]
 | `--token-env` | With `--storage github`: the environment variable holding a fine-grained token for the repository (never the token itself). |
 | `--realm` | The first realm's id (default `main`). |
 | `--existing-realm` | Take the realm the owner prepared instead of creating one. |
-| `--address` | Reach the server at another address, for example on the VPN; its identity key is still checked against the link. |
+| `--address` | Reach the server at another address, for example on the VPN (through a tunnel: another address of its relay); its identity key is still checked against the link. |
+| `--offline` | No connection to the server: takes the owner's invitation file and writes the admission request file (below). |
+| `--import` | The answer file the owner gave back: imported, then the realm is written once the server is reached. |
+| `--out` | With `--offline`: the folder the request is written to (default: the working directory). |
 | `--service` | The service executable (default: `TSM_SERVICE`, else the installed one, else `tom_secrets_service` beside `tsm`). |
 
 **What happens:**
@@ -1671,6 +1676,37 @@ this device's keys for the realm are inside the primary, under the master passwo
 This version admits the device and writes the realm; opening `tsm:`
 vaults on the device comes with the store client in the service and the
 app.
+
+**A server behind a firewall.** A server with no inbound access keeps an
+outbound tunnel to a relay, and its links read
+`tsm-invite:tunnel+https://<relay>/…`. `tsm invite` then connects to the
+relay, checks that the relay names the server of the link (its identity
+key's fingerprint, and a link key the identity key signed) before
+anything is sent, and runs every request end to end to the server: the
+relay carries bytes it cannot read or change. The realm's locator names
+the tunnel (`tsm:tunnel+https://<relay>/<server>/…`).
+
+**Without any connection (offline admission).** When the device cannot
+reach the server at all, the owner makes the invitation with an
+invitation file (`tom_secrets_relay invitations create … --file`) and
+hands it over with the code sent another way:
+
+1. `tsm invite --offline <invitation>.tsm-invite`: compare the words,
+   type the code. `tsm` writes `<invitation>.tsm-admission`, sealed to the
+   server, with this device's new keys and a proof of the link and the
+   code; the keys wait in the data directory, sealed under a key only the
+   link and the code give.
+2. The owner imports it on the server (`tom_secrets_relay invitations
+   import <file>`) and hands back `<invitation>.tsm-admitted`.
+3. `tsm invite --import <invitation>.tsm-admitted`: type the same code
+   again. The answer must be signed by the server the link names and
+   proven with the code; then, once the server is reached (directly, or
+   through its relay), the realm's primary is written under a new master
+   password.
+
+A wrong code in step 1 is counted when the owner imports the request,
+like a wrong code online; the fifth burns the invitation. An answer that
+is not signed by the server's key is refused.
 
 **When it does not work:**
 
