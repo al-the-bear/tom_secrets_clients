@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.66
+
+- `tsm vaults` lists the stores with their backend; `tsm vaults move <store>
+  <locator>` moves a further vault between `file:`, `github:` and `tsm:`
+  (`vault.relocate`, protocol.md 6.4) behind the master password, a `tsm:`
+  server's words compared (`--words`, or at the terminal) before anything
+  is sent, and offers to remove the old copy; `tsm vaults drop-copy`
+  removes it later.
+- `tsm status` names each store's backend.
+
 ## 0.2.65
 
 - `tsm invite --storage object`: the first realm in the tsm server's

@@ -741,10 +741,10 @@ packages:
     dependency: transitive
     description:
       name: tom_crypto
-      sha256: "8a49fb0b6d3dd94c79aba043c9a186ae2bacbc9c9d4d51bcdc57fda509b40461"
+      sha256: d4ff82bc6e8ae24992b5554f3818d3b5138a4314bfb982185a3fbcfec42e24b2
       url: "https://pub.dev"
     source: hosted
-    version: "1.7.0"
+    version: "1.8.1"
   tom_dcli:
     dependency: transitive
     description:
@@ -797,42 +797,42 @@ packages:
     dependency: transitive
     description:
       name: tom_pqc
-      sha256: b42e013469124e67adf955b6964bae074c78a86e5905cfd8bac054e560fb0d6a
+      sha256: bae18e3ffe05844018e7990cba6c4f83516a646931697961818b34462f9653d0
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.0"
+    version: "0.1.2"
   tom_secrets_age:
     dependency: transitive
     description:
       name: tom_secrets_age
-      sha256: "6077f7623ab62ed7ac66c01dce7518d1d2449403ae24f945369e25806a7dff34"
+      sha256: a4646aba0b3a7571350cce1ad315e30da1cf1560329666e49cb92e1ed94c795d
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.2"
+    version: "0.3.1"
   tom_secrets_client:
     dependency: "direct main"
     description:
       name: tom_secrets_client
-      sha256: "4170e91374e612234685859ad32fc158dab7f42d68c1f5fa5061db4153c2f2ba"
+      sha256: "71d2647ba6a67c4c8bc0e8f8db45d06e1ba644e3ee62cc16c46d2f4c2ccdb7e7"
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.61"
+    version: "0.2.62"
   tom_secrets_core:
     dependency: "direct dev"
     description:
       name: tom_secrets_core
-      sha256: b1cc5a95aa52334422c36a848eb57da8b297eb452ecbc66f996706fd152821d2
+      sha256: acf710b252dec3b76875374b85adb80590436629a878ae52088927dbcc058d52
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.83"
+    version: "0.2.88"
   tom_secrets_service:
     dependency: "direct dev"
     description:
       name: tom_secrets_service
-      sha256: "838c04bf638b88364436830cd572142691b16f28309b1d43852cfe27d9419242"
+      sha256: "06c7c1d8218f9c755b4f3df16cd9aa92b3b62798738bae789ad1e1e7a1e9b41f"
       url: "https://pub.dev"
     source: hosted
-    version: "0.67.0"
+    version: "0.71.0"
   typed_data:
     dependency: transitive
     description:

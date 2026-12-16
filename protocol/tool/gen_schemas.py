@@ -61,7 +61,9 @@ COMMON = {
                                      'uuid': {'$ref': '#/$defs/uuid'}}},
     'storeState': {'enum': ['current', 'offline', 'token_expired', 'needs_unlock', 'unavailable',
                             'rolled_back']},
-    'source': {'enum': ['github', 'file', 'cache']},
+    'source': {'enum': ['github', 'file', 'cache', 'tsm']},
+    'backend': {'description': '[D] Where a store is kept, by its locator\'s kind (section '
+                '6.3).', 'enum': ['file', 'github', 'tsm']},
     'decision': {'enum': ['once', 'always', 'folder', 'never']},
     'secretScope': {'description': 'What a decision covers: the reference, its store, or all.',
                     'enum': ['ref', 'store', 'all']},
@@ -378,10 +380,14 @@ message('ok', 'admin', 's2a', 'A', 'An admin request succeeded; the members its 
                 'the app reads the file again (section 6.4).', 'const': True},
         pending={'description': 'save only: the remote could not take the file and it waits '
                  'in memory as a change not written (section 6.4).', 'const': True},
-        store={'description': 'vault.add, vault.create: the store listed (section 6.3).',
-               **ref('storeName')},
-        location={'description': 'vault.move, vault.add, vault.create: the vault\'s locator '
-                  'now (section 6.3).', 'type': 'string'},
+        store={'description': 'vault.add, vault.create, vault.relocate: the store listed '
+               '(section 6.3).', **ref('storeName')},
+        location={'description': 'vault.move, vault.add, vault.create, vault.relocate, '
+                  'vault.dropCopy: the vault\'s locator now (section 6.3).', 'type': 'string'},
+        previous={'description': '[D] vault.relocate: the locator the vault had, where its '
+                  'old copy stays when kept (section 6.4).', 'type': 'string'},
+        keptSource={'description': '[D] vault.relocate: whether the old copy was kept for '
+                    'vault.dropCopy (section 6.4).', **BOOL},
         name={'description': '[C] inbox.put: the package name, <date>-<random>.age '
               '(section 6.4).', 'type': 'string'},
         conflicts={'description': 'history.resolve: the conflict records the merge wrote '
@@ -464,6 +470,7 @@ GRANT_TARGET = {'type': 'object', 'required': ['host', 'grantId'],
 STORE_STATUS = {'type': 'object', 'required': ['name', 'state', 'source', 'notPushed'],
                 'properties': {'name': ref('storeName'), 'state': ref('storeState'),
                                'source': ref('source'), 'fetchedAt': ref('timestamp'),
+                               'backend': ref('backend'),
                                'notPushed': INT0, 'rewritten': REWRITTEN,
                                'keyChanged': KEY_CHANGED, 'reason': WAIT_REASON,
                                'rollback': ROLLBACK}}
@@ -724,7 +731,30 @@ message('vault.create', 'admin', 'a2s', 'A',
                      'type': 'string', 'minLength': 1},
         keysDue={'description': 'When the vault\'s key file and repository key are due '
                                 'for rotation: its entry\'s Expires (section 6.4).',
-                 'type': 'string', 'format': 'date-time'})
+                 'type': 'string', 'format': 'date-time'},
+        serverIdentity={'description': '[D] A tsm: vault\'s server identity key (base64), '
+                        'as the user compared its words: pinned in the vault\'s entry '
+                        '(section 6.4).', **ref('base64')})
+message('vault.relocate', 'admin', 'a2s', 'D',
+        'Move a further vault to another backend (file:, github:, tsm:), the file as held: '
+        'written at the new place first, then listed there, then the old copy removed '
+        'unless kept (section 6.4); from the manager app, or another admin (tsm) with the '
+        'master password.',
+        ['id', 'store', 'location'], id=ref('id'), store=ref('storeName'), location=STR,
+        keepSource={'description': 'Keep the old copy until vault.dropCopy (default true).',
+                    **BOOL},
+        githubToken={'description': 'The token of a github: target outside the primary\'s '
+                     'repository, kept in the entry.', 'type': 'string', 'minLength': 1},
+        serverIdentity={'description': 'A tsm: target\'s server identity key (base64), as '
+                        'the user compared its words.', **ref('base64')},
+        password={'description': 'The master password, from an admin other than the app '
+                  'that did not claim the service (section 6.3).', **SEALED})
+message('vault.dropCopy', 'admin', 'a2s', 'D',
+        'Remove the copy a vault.relocate left at its old place (section 6.4): only such a '
+        'copy; from the manager app, or another admin (tsm) with the master password.',
+        ['id', 'location'], id=ref('id'), location=STR,
+        password={'description': 'The master password, from an admin other than the app '
+                  'that did not claim the service (section 6.3).', **SEALED})
 message('vault.recipients', 'admin', 'a2s', 'C',
         'Read a shared vault\'s recipients file: of a store, or of the vault at a location '
         'not listed yet, with that repository\'s token (the manager app only).',
@@ -1424,6 +1454,7 @@ message('store_changed', 'admin', 's2a', 'A', 'A store was reopened with new con
 message('store_state', 'admin', 's2a', 'A', 'A store changed state.',
         ['store', 'state', 'source', 'notPushed'], store=ref('storeName'),
         state=ref('storeState'), source=ref('source'), fetchedAt=ref('timestamp'),
+        backend=ref('backend'),
         notPushed=INT0, rewritten=REWRITTEN, keyChanged=KEY_CHANGED, reason=WAIT_REASON,
         rollback=ROLLBACK)
 message('key_expiry', 'admin', 's2a', 'A', 'A key the product rotates expires soon.',

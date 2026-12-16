@@ -762,8 +762,8 @@ identity harbor-violet-cedar-lantern-maple-orbit-pebble-quill
 device   key 3f9c0a5e1b7d2468  (tsm status --device-key prints it whole)
 agent    /run/user/1000/tsm/agent.sock  (SSH_AUTH_SOCK or IdentityAgent for ssh)
 remote   off  (tsm remote enable --listen <address:port>)
-store    primary  current  file  fetched just now
-store    team  current  file  fetched just now
+store    primary  current  file  on file  fetched just now
+store    team  current  file  on file  fetched just now
 ```
 
 - `identity` is the service's identity as words (see
@@ -780,8 +780,10 @@ store    team  current  file  fetched just now
   `ssh` at it (see [`tsm integrations`](#tsm-integrations)), or by hand
   `export SSH_AUTH_SOCK=<that path>`.
 - Each store shows its state (`current`, `offline`, `token_expired`, ...),
-  where its copy comes from (`github`, `file`, `cache`) and how old the copy
-  is. A store on the copy held (GitHub cannot serve it now) says why
+  where its copy comes from (`github`, `file`, `tsm`, `cache`), how old the
+  copy is and its backend (`on file`, `on github`, `on tsm`; see
+  [`tsm vaults`](#tsm-vaults)). A store on the copy held (GitHub cannot
+  serve it now) says why
   (`GitHub not reachable`, or `token expired: enter a new one`). A store
   `rolled_back` says `an older file was put back (version <found>, this
   machine knew <known>)`: someone who can write its repository put an
@@ -2383,6 +2385,70 @@ tsm: not_found: no open vault in demo-org/vaults
 Errors: `not_found` (exit 6) when this machine has no open vault in that
 repository; `offline` or `token_expired` (exit 11) when GitHub cannot be
 reached or refuses the token.
+
+### `tsm vaults`
+
+The vaults the service serves with their backend, and a further vault
+moved to another backend.
+
+```text
+tsm vaults [list] [--json]
+tsm vaults move <store> <locator> [--words <words>] [--identity <key>] [--token-env <VAR>] [--remove-old]
+tsm vaults drop-copy <locator>
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--json` | Print JSON instead of lines (`list`). |
+| `--words` | A `tsm:` target: the server's words as its owner gave them; compared before anything is sent (else asked at the terminal). |
+| `--identity` | A `tsm:` target: the server's identity key (base64). Needed for a vault through a tunnel (`tsm:tunnel+https://…`), where it is checked against the fingerprint the locator names; otherwise read from the server (`GET /v1/identity`). |
+| `--token-env` | A `github:` target in a repository the service holds no token for: the environment variable holding a fine-grained token for it (never the token on the command line). |
+| `--remove-old` | Remove the old copy once the vault was moved (else asked at the terminal, or kept). |
+
+`list` (the default) prints each store with its backend (`file`, `github`,
+`tsm`), its state and where its copy comes from:
+
+<!-- transcript vaults -->
+```text
+$ tsm vaults
+primary  file  current  file
+team  file  current  file
+```
+
+`move` moves a further vault (not the primary) to `file:<path>`,
+`github:<owner>/<repository>/<path>` or
+`tsm:https://<server>/<client>/<realm>/<path>`, in either direction. The
+service writes the file as it holds it (its keys and outer encryption
+unchanged) at the new place first, then the primary's entry names the new
+place; the old copy stays until it is removed. It asks for the master
+password, as [`tsm settings`](#tsm-settings) `set` does. For a `tsm:`
+target the server's identity key is pinned in the primary's entry once its
+words were compared, and the vault is opened there with a realm key the
+primary keeps (made when the realm is new; this device's service must be
+the realm's client admin, which the server's owner sets up by an
+invitation or with `tom_secrets_relay clients`). A `.kdbx` vault moves to a
+`.kdbx` locator and a `.kdbx.tsmx` vault to a `.kdbx.tsmx` one: adding or
+removing the outer encryption is the manager app's Keys screen.
+
+```text
+$ tsm vaults move team tsm:https://tsm.example.org/acme/main/team.kdbx --words harbor-violet-cedar-lantern-maple-orbit-pebble-quill
+Master password:
+team moved to tsm:https://tsm.example.org/acme/main/team.kdbx
+the old copy stays at file:/home/me/vaults/team.kdbx (tsm vaults drop-copy file:/home/me/vaults/team.kdbx removes it)
+```
+
+`drop-copy` removes the old copy a move left (only such a copy) and asks
+for the master password too.
+
+Errors: a usage error (exit 2) when the server's words differ from those
+given or were not confirmed (nothing is sent to the service), or for a
+locator that is no `file:`, `github:` or `tsm:` one; `malformed` (exit 8)
+for the primary, the store's own place or another vault's, or a change of
+the outer encryption; `denied` (exit 5) with reason `target_exists`,
+`service_key_changed` (the realm's vaults pin another server key),
+`bad_password` or, for `drop-copy`, `not_moved`; `offline` or
+`token_expired` (exit 11) when the new place cannot be reached or refuses
+its credentials.
 
 ## Integrations and the helpers
 

@@ -142,7 +142,16 @@
       "enum": [
         "github",
         "file",
-        "cache"
+        "cache",
+        "tsm"
+      ]
+    },
+    "backend": {
+      "description": "[D] Where a store is kept, by its locator's kind (section 6.3).",
+      "enum": [
+        "file",
+        "github",
+        "tsm"
       ]
     },
     "decision": {

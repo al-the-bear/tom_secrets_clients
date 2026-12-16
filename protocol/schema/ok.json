@@ -28,12 +28,20 @@
       "const": true
     },
     "store": {
-      "description": "vault.add, vault.create: the store listed (section 6.3).",
+      "description": "vault.add, vault.create, vault.relocate: the store listed (section 6.3).",
       "$ref": "common.json#/$defs/storeName"
     },
     "location": {
-      "description": "vault.move, vault.add, vault.create: the vault's locator now (section 6.3).",
+      "description": "vault.move, vault.add, vault.create, vault.relocate, vault.dropCopy: the vault's locator now (section 6.3).",
       "type": "string"
+    },
+    "previous": {
+      "description": "[D] vault.relocate: the locator the vault had, where its old copy stays when kept (section 6.4).",
+      "type": "string"
+    },
+    "keptSource": {
+      "description": "[D] vault.relocate: whether the old copy was kept for vault.dropCopy (section 6.4).",
+      "type": "boolean"
     },
     "name": {
       "description": "[C] inbox.put: the package name, <date>-<random>.age (section 6.4).",

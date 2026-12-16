@@ -89,6 +89,9 @@
                 "fetchedAt": {
                   "$ref": "common.json#/$defs/timestamp"
                 },
+                "backend": {
+                  "$ref": "common.json#/$defs/backend"
+                },
                 "notPushed": {
                   "type": "integer",
                   "minimum": 0

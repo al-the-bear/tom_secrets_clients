@@ -1512,6 +1512,7 @@ Future<int> tsmStatus(TsmContext c, TsmArgs a) async {
       ];
       c.io.outln(
         'store    ${s['name']}  ${s['state']}  ${s['source']}'
+        '${s['backend'] == null ? '' : '  on ${s['backend']}'}'
         '${age == null ? '' : '  fetched ${_age(age)}'}'
         '${notes.isEmpty ? '' : '  (${notes.join('; ')})'}',
       );
@@ -3457,4 +3458,247 @@ Future<String> _newRealmPassword(TsmContext c) async {
 String _locatorServer(String locator) {
   final parts = locator.substring('tsm:'.length).split('/');
   return parts.sublist(0, parts.length - 3).join('/');
+}
+
+/// **[D]** `tsm vaults [list] [--json]`,
+/// `tsm vaults move <store> <locator> [--identity B64] [--words W] [--token-env VAR] [--remove-old]`
+/// and `tsm vaults drop-copy <locator>`: the vaults the service serves with their
+/// backend, a further vault moved to another backend (`vault.relocate`,
+/// protocol.md 6.4) and the old copy removed (`vault.dropCopy`), behind
+/// the master password as `tsm settings set` asks for it.
+///
+/// A `tsm:` target's server identity key is read from the server
+/// (`GET /v1/identity`, never through a tunnel: there `--identity` gives
+/// it, checked against the fingerprint the locator names); its words are
+/// computed here and compared with `--words` or, at a terminal, by the
+/// user, before anything is sent to the service. The old copy is removed
+/// only after the user confirmed (`--remove-old`, or yes at the terminal);
+/// otherwise it stays for `tsm vaults drop-copy`.
+Future<int> tsmVaults(TsmContext c, TsmArgs a) async {
+  final action = a.positional.isEmpty ? 'list' : a.positional.first;
+  switch (action) {
+    case 'list':
+      return _withAdmin(c, (admin) async {
+        final report = await admin.request('status');
+        final stores = (report['stores'] as List? ?? const []).cast<Map>();
+        if (a.flag('json')) {
+          _json(c, [
+            for (final s in stores)
+              {
+                'name': s['name'],
+                'state': s['state'],
+                'backend': s['backend'],
+                'source': s['source'],
+              },
+          ]);
+          return TsmExit.ok;
+        }
+        for (final s in stores) {
+          c.io.outln(
+            '${s['name']}  ${s['backend'] ?? '?'}  ${s['state']}  '
+            '${s['source']}',
+          );
+        }
+        return TsmExit.ok;
+      });
+    case 'move':
+      final store = a.positionalAt(1, 'the store to move');
+      final location = a.positionalAt(2, 'the locator it moves to');
+      final kind = tsmVaultBackendOf(location);
+      if (kind == null) {
+        throw TsmFailure.usage(
+          'a vault locator starts with file:, github: or tsm:, not '
+          '"$location"',
+        );
+      }
+      final identityOption = a.option('identity')?.trim();
+      final words = a.option('words')?.trim();
+      String? serverIdentity;
+      if (kind == 'tsm') {
+        serverIdentity = await _tsmServerIdentity(
+          c,
+          location,
+          identityOption,
+          words,
+        );
+      } else if (identityOption != null || words != null) {
+        throw TsmFailure.usage('--identity and --words go with a tsm: target');
+      }
+      final tokenEnv = a.option('token-env')?.trim();
+      String? token;
+      if (tokenEnv != null) {
+        if (kind != 'github') {
+          throw TsmFailure.usage('--token-env goes with a github: target');
+        }
+        token = c.io.environment[tokenEnv]?.trim();
+        if (token == null || token.isEmpty) {
+          throw TsmFailure.usage('the environment variable $tokenEnv is empty');
+        }
+      }
+      return _withAdmin(c, (admin) async {
+        String? password;
+        Future<Map<String, Object?>> request(
+          String op,
+          Map<String, Object?> fields,
+        ) async {
+          if (admin.claimed) return admin.request(op, fields);
+          password ??= await c.password();
+          return admin.requestSealed(
+            op,
+            fields: fields,
+            sealed: {'password': utf8.encode(password!)},
+          );
+        }
+
+        final answer = await request('vault.relocate', {
+          'store': store,
+          'location': location,
+          'keepSource': true,
+          'githubToken': ?token,
+          'serverIdentity': ?serverIdentity,
+        });
+        final previous = answer['previous'] as String?;
+        c.io.outln('$store moved to $location');
+        if (previous == null || answer['keptSource'] == false) {
+          return TsmExit.ok;
+        }
+        var remove = a.flag('remove-old');
+        if (!remove && c.io.stdinIsTerminal()) {
+          c.io.outln('Remove the old copy at $previous? [y/N]');
+          final line = (await c.io.readLine())?.trim().toLowerCase();
+          remove = line == 'y' || line == 'yes';
+        }
+        if (!remove) {
+          c.io.outln(
+            'the old copy stays at $previous (tsm vaults drop-copy '
+            '$previous removes it)',
+          );
+          return TsmExit.ok;
+        }
+        await request('vault.dropCopy', {'location': previous});
+        c.io.outln('old copy removed: $previous');
+        return TsmExit.ok;
+      });
+    case 'drop-copy':
+      final location = a.positionalAt(1, 'the old copy\'s locator');
+      return _withAdmin(c, (admin) async {
+        if (admin.claimed) {
+          await admin.request('vault.dropCopy', {'location': location});
+        } else {
+          await admin.requestSealed(
+            'vault.dropCopy',
+            fields: {'location': location},
+            sealed: {'password': utf8.encode(await c.password())},
+          );
+        }
+        c.io.outln('old copy removed: $location');
+        return TsmExit.ok;
+      });
+    default:
+      throw TsmFailure.usage(
+        'vaults takes list, move or drop-copy, not "$action"',
+      );
+  }
+}
+
+/// The backend a vault [locator] names (`file`, `github`, `tsm`), or null
+/// for anything else.
+String? tsmVaultBackendOf(String locator) {
+  for (final b in const ['file', 'github', 'tsm']) {
+    if (locator.startsWith('$b:') && locator.length > b.length + 1) return b;
+  }
+  return null;
+}
+
+/// The identity key (base64) of the tsm server [location] names: [given]
+/// (`--identity`), else read from the server; its words compared with
+/// [words] or by the user at the terminal. Refused (a usage error, nothing
+/// sent to the service) when they differ or nobody compared them.
+Future<String> _tsmServerIdentity(
+  TsmContext c,
+  String location,
+  String? given,
+  String? words,
+) async {
+  final url = Uri.tryParse(location.substring(4));
+  if (url == null || url.host.isEmpty) {
+    throw TsmFailure.usage(
+      'a tsm: vault is tsm:https://<server>/<client>/<realm>/<path>',
+    );
+  }
+  final tunnel = url.scheme == 'tunnel+https';
+  final List<int> key;
+  if (given != null) {
+    try {
+      key = base64.decode(given);
+    } on FormatException {
+      throw TsmFailure.usage('--identity is the server key in base64');
+    }
+  } else if (tunnel) {
+    throw TsmFailure.usage(
+      'a vault through a tunnel needs --identity (the server\'s key, from '
+      'its owner: tom_secrets_relay owner show)',
+    );
+  } else {
+    key = await _fetchServerIdentity(url);
+  }
+  if (tunnel) {
+    final named = url.pathSegments.isEmpty ? '' : url.pathSegments.first;
+    if (tomSecretsIdentityFingerprint(key) != named) {
+      throw TsmFailure.usage(
+        'the key given is not the server $named the locator names',
+      );
+    }
+  }
+  final shown = tomSecretsIdentityWords(key);
+  if (words != null) {
+    if (!tomSecretsIdentityNamedBy(words, key)) {
+      throw TsmFailure.usage(
+        'the server\'s words are $shown, not the words given: nothing was '
+        'moved',
+      );
+    }
+    return base64.encode(key);
+  }
+  if (!c.io.stdinIsTerminal()) {
+    throw TsmFailure.usage(
+      'compare the server\'s words with its owner and pass them: '
+      '--words $shown',
+    );
+  }
+  c.io.outln('The server\'s words: $shown');
+  c.io.outln('Are they the words its owner gave you? [y/N]');
+  final line = (await c.io.readLine())?.trim().toLowerCase();
+  if (line != 'y' && line != 'yes') {
+    throw TsmFailure.usage('the words were not confirmed: nothing was moved');
+  }
+  return base64.encode(key);
+}
+
+/// `GET /v1/identity` of the server at [url]'s origin: its identity key.
+Future<List<int>> _fetchServerIdentity(Uri url) async {
+  final origin = url.replace(path: '/v1/identity', query: null, fragment: null);
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+  try {
+    final request = await client.getUrl(origin);
+    final response = await request.close().timeout(const Duration(seconds: 20));
+    final text = await utf8.decodeStream(response);
+    if (response.statusCode != 200) {
+      throw TsmFailure.usage(
+        'the server at ${origin.origin} answered ${response.statusCode}',
+      );
+    }
+    final json = jsonDecode(text);
+    final identity = json is Map ? json['identity'] : null;
+    if (identity is! String) {
+      throw TsmFailure.usage('${origin.origin} answers no server identity');
+    }
+    return base64.decode(identity);
+  } on SocketException catch (e) {
+    throw TsmFailure.usage('${origin.origin} cannot be reached: ${e.message}');
+  } on FormatException {
+    throw TsmFailure.usage('${origin.origin} answers no server identity');
+  } finally {
+    client.close(force: true);
+  }
 }

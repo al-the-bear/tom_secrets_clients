@@ -215,6 +215,9 @@ const sessions = <String, List<Step>>{
   'compact': [
     Step(['compact', 'demo-org/vaults'], code: 6),
   ],
+  'vaults': [
+    Step(['vaults']),
+  ],
   'login-logout': [
     Step(['login'], code: 6),
     Step(['logout']),

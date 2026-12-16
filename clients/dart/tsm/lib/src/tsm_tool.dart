@@ -19,7 +19,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.65';
+const String tsmVersion = '0.2.66';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -895,6 +895,49 @@ final ToolDefinition tsmTool = ToolDefinition(
       ],
     ),
     _command(
+      'vaults',
+      'The vaults the service serves with their backend: vaults [list]; '
+          'vaults move <store> <locator> moves a further vault to another '
+          'backend (file:, github:, tsm:) and offers to remove the old copy; '
+          'vaults drop-copy <locator> removes it later (both ask for the '
+          'master password).',
+      options: const [
+        _json,
+        OptionDefinition.option(
+          name: 'identity',
+          description:
+              "A tsm: target's server identity key (base64); needed through "
+              'a tunnel, else read from the server.',
+        ),
+        OptionDefinition.option(
+          name: 'words',
+          description:
+              "The tsm server's words as its owner gave them, compared before "
+              'anything is sent (else asked at the terminal).',
+        ),
+        OptionDefinition.option(
+          name: 'token-env',
+          description:
+              'With a github: target outside the repositories the service '
+              'knows: the environment variable holding its fine-grained token '
+              '(never the token on the command line).',
+        ),
+        OptionDefinition.flag(
+          name: 'remove-old',
+          description:
+              'Remove the old copy once the vault was moved (else asked at '
+              'the terminal, or kept).',
+        ),
+      ],
+      examples: const [
+        'tsm vaults',
+        'tsm vaults move team tsm:https://tsm.example.org/acme/main/team.kdbx',
+        'tsm vaults move team github:acme/vaults/team.kdbx --token-env '
+            'VAULT_TOKEN',
+        'tsm vaults drop-copy file:/home/me/vaults/team.kdbx',
+      ],
+    ),
+    _command(
       'remote',
       'Remote admin of this service by paired manager apps: remote enable '
           '--listen <address:port>, remote disable, remote pair (prints the '
@@ -1088,6 +1131,7 @@ const Map<String, _Command> _commands = {
   'allow': tsmAllow,
   'audit': tsmAudit,
   'settings': tsmSettings,
+  'vaults': tsmVaults,
   'remote': tsmRemote,
   'server': tsmServer,
   'doctor': tsmDoctor,

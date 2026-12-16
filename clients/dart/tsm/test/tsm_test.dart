@@ -36,6 +36,7 @@ import 'package:tom_kdbx_store/tom_kdbx_store.dart';
 import 'package:tom_secrets_service/tom_secrets_service.dart';
 import 'package:tom_secrets_tsm/tom_secrets_tsm.dart'
     show
+        TsmExit,
         tsmHostKeysLine,
         tsmOsKeychainStore,
         tsmPairingAddress,
@@ -691,6 +692,64 @@ void main() {
       scoped.service,
       tomSecretsOsKeychainService(dataDirectory: other.path, environment: env),
     );
+  });
+
+  test('tsm vaults lists the backends, moves a vault behind the master '
+      'password, keeps the old copy until drop-copy, and refuses a tsm '
+      'server whose words differ before anything is sent', () async {
+    await running();
+    var r = await demo.tsm(['vaults'], keychain: keychain);
+    expect(r.code, 0, reason: '$r');
+    expect(r.text, contains('team  file  current'));
+    final target = 'file:${demo.dir}/moved/team.kdbx';
+    demo.passwordPrompts = 0;
+    r = await demo.tsm(['vaults', 'move', 'team', target], keychain: keychain);
+    expect(r.code, 0, reason: '$r');
+    expect(demo.passwordPrompts, 1, reason: 'asked as settings set asks');
+    expect(r.text, contains('team moved to $target'));
+    expect(r.text, contains('the old copy stays at file:${demo.teamPath}'));
+    expect(File(demo.teamPath).existsSync(), isTrue);
+    expect(File('${demo.dir}/moved/team.kdbx').existsSync(), isTrue);
+    r = await demo.tsm(['status'], keychain: keychain);
+    expect(r.text, contains('store    team  current'));
+    expect(r.text, contains('on file'));
+    r = await demo.tsm([
+      'vaults',
+      'drop-copy',
+      'file:${demo.teamPath}',
+    ], keychain: keychain);
+    expect(r.code, 0, reason: '$r');
+    expect(File(demo.teamPath).existsSync(), isFalse);
+    r = await demo.tsm([
+      'vaults',
+      'drop-copy',
+      'file:${demo.teamPath}',
+    ], keychain: keychain);
+    expect(r.code, TsmExit.of('denied'), reason: 'no copy a move left: $r');
+    // A tsm: target: the words computed here from the key given differ
+    // from those passed, so nothing reaches the service.
+    final key = base64.encode(List<int>.generate(64, (i) => i));
+    demo.passwordPrompts = 0;
+    r = await demo.tsm([
+      'vaults',
+      'move',
+      'team',
+      'tsm:https://tsm.example.org/acme/main/team.kdbx',
+      '--identity',
+      key,
+      '--words',
+      'not-the-words',
+    ], keychain: keychain);
+    expect(r.code, TsmExit.usage, reason: '$r');
+    expect(r.err, contains('nothing was moved'));
+    expect(demo.passwordPrompts, 0);
+    r = await demo.tsm([
+      'vaults',
+      'move',
+      'team',
+      'git:acme/vaults/team.kdbx',
+    ], keychain: keychain);
+    expect(r.code, TsmExit.usage);
   });
 
   group('reading', () {
