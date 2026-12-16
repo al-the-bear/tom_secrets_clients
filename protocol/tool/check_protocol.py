@@ -28,7 +28,9 @@
   the links, codes and the redemption's SPAKE2 and key schedule (6.19) as it
   computes them (the ML-KEM-768 part from invitation_kem.json, checked by
   tool/vectors_dart); store.json: every store and owner message (6.17, 6.18)
-  valid against its schema, one of each;
+  valid against its schema, one of each; admission.json: the offline
+  admission's proof key, signed bytes and proofs (6.23); backups.json: the
+  sealed backup's header, read and refused, and its manifest's binding (6.25);
 - link_handshake.json: every transport frame's plaintext is its JSON, valid
   against its schema, a message allowed on the approval link from its side,
   within the link's frame limit; every link message has a frame.
@@ -284,6 +286,45 @@ def main() -> int:
         check(f'`{label}`' in doc, f'protocol.md does not name the label `{label}`')
     check(red['frames'][0] == {'op': 'hello', 'version': 1}, 'invitations.json: first frame')
 
+    adm = load('admission.json')
+    key = tp.admission_key(base64.b64decode(adm['linkSecret']), adm['code'])
+    check(key.hex() == adm['proofKey'], 'admission.json: proof key')
+    for kind, label in (('request', 'tsm-admission-request-v1'),
+                        ('answer', 'tsm-admission-answer-v1')):
+        obj = adm[kind]
+        check(tp.admission_signed_bytes(label, obj).hex() == adm[f'{kind}SignedBytesHex'],
+              f'admission.json: {kind} signed bytes')
+        mac = tp.admission_mac(key, label, obj)
+        check(mac.hex() == adm[f'{kind}Mac'] and base64.b64decode(obj['mac']) == mac,
+              f'admission.json: {kind} proof')
+        check(f'`{label}`' in doc, f'protocol.md does not name the label `{label}`')
+    wrong = tp.admission_mac(tp.admission_key(base64.b64decode(adm['linkSecret']),
+                                              adm['wrongCode']['code']),
+                             'tsm-admission-request-v1', adm['request'])
+    check(wrong.hex() == adm['wrongCode']['requestMac'] and wrong.hex() != adm['requestMac'],
+          'admission.json: the wrong code')
+    check(tp.parse_invitation(adm['inviteFile']['link'])['fingerprint'] ==
+          adm['inviteFile']['serverKey']['server'], 'admission.json: invite file server')
+    validator = Draft202012Validator(
+        {'$id': 'https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/x.json',
+         '$ref': 'common.json#/$defs/serverKey'}, registry=registry)
+    for error in validator.iter_errors(adm['inviteFile']['serverKey']):
+        failures.append(f'admission.json: serverKey: {error.message}')
+
+    bak = load('backups.json')
+    parsed = tp.parse_backup_header(bytes.fromhex(bak['headerHex']) + b'age-encryption.org/v1\n')
+    check(parsed == bak['parsed'], 'backups.json: the header as read')
+    check(bak['manifest']['headerHash'] == parsed['headerHash'], 'backups.json: headerHash')
+    for case in bak['invalid']:
+        try:
+            tp.parse_backup_header(bytes.fromhex(case['hex']))
+            failures.append(f"backups.json: the header ({case['why']}) is read")
+        except tp.BadBackupHeader:
+            pass
+    for label in ('tsm-tunnel-v1_NK-hybrid_25519+MLKEM768_ChaChaPoly_SHA256',
+                  'tsm-server-key-v1', 'tsm-tunnel-register-v1', 'tsm-admission-v1'):
+        check(f'`{label}`' in doc, f'protocol.md does not name `{label}`')
+
     for case in load('hmac.json')['cases']:
         key, sn, an = (base64.b64decode(case[k]) for k in ('adminKey', 'serviceNonce', 'adminNonce'))
         start = case['serviceStart']
@@ -409,6 +450,7 @@ def main() -> int:
         'references_realms.json': gen_vectors.references_realms(),
         'invitations.json': gen_vectors.invitations(),
         'store.json': gen_vectors.store_vectors(),
+        'admission.json': gen_vectors.admission(), 'backups.json': gen_vectors.backups(),
     }
     for name, data in regenerated.items():
         check(load(name) == json.loads(json.dumps(data)),

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/tunnel.register.json",
+  "title": "tunnel.register",
+  "description": "The first message of a server's outbound tunnel to a relay (section 6.22): its identity and link key, signed. Endpoint: store; direction: s2r; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "server",
+    "identity",
+    "serverKey",
+    "time",
+    "signature"
+  ],
+  "properties": {
+    "op": {
+      "const": "tunnel.register"
+    },
+    "server": {
+      "$ref": "common.json#/$defs/fingerprint"
+    },
+    "identity": {
+      "$ref": "common.json#/$defs/base64"
+    },
+    "serverKey": {
+      "$ref": "common.json#/$defs/serverKey"
+    },
+    "time": {
+      "$ref": "common.json#/$defs/timestamp"
+    },
+    "signature": {
+      "$ref": "common.json#/$defs/compositeSignature"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "s2r",
+    "phase": "D"
+  }
+}

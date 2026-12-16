@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/owner.backup.run.json",
+  "title": "owner.backup.run",
+  "description": "Write a backup now (section 6.25). Endpoint: owner; direction: o2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op"
+  ],
+  "properties": {
+    "op": {
+      "const": "owner.backup.run"
+    },
+    "targets": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "sealed": {
+      "type": "boolean"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "owner",
+    "direction": "o2s",
+    "phase": "D"
+  }
+}

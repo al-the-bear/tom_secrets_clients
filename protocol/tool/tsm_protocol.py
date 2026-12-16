@@ -608,11 +608,18 @@ def normal_code(code: str) -> str:
 
 
 def parse_invitation(link: str) -> dict:
-    """{address, invitation, fingerprint, secret} of an invitation link."""
-    prefix = 'tsm-invite:https://'
-    if not link.startswith(prefix):
+    """{via, address, invitation, fingerprint, secret} of an invitation link.
+
+    `via` is `direct` (`tsm-invite:https://`, R1, R2), `tunnel`
+    (`tsm-invite:tunnel+https://<relay>`, R3: the address is the relay's)
+    or `e2e` (`tsm-invite:e2e+https://<host>`, R4)."""
+    for via, scheme in (('direct', 'https://'), ('tunnel', 'tunnel+https://'),
+                        ('e2e', 'e2e+https://')):
+        if link.startswith('tsm-invite:' + scheme):
+            break
+    else:
         raise BadInvitation('scheme')
-    rest = link[len(prefix):]
+    rest = link[len('tsm-invite:' + scheme):]
     rest, hash_sign, secret = rest.partition('#')
     rest, question, query = rest.partition('?')
     host_port, slash, invitation = rest.partition('/')
@@ -631,5 +638,98 @@ def parse_invitation(link: str) -> dict:
     if not _SECRET.match(secret) or base64.urlsafe_b64encode(
             base64.urlsafe_b64decode(secret + '==')).decode().rstrip('=') != secret:
         raise BadInvitation('secret')
-    return {'address': 'https://' + host_port, 'invitation': invitation,
+    return {'via': via, 'address': 'https://' + host_port, 'invitation': invitation,
             'fingerprint': query[2:], 'secret': secret}
+
+
+# --------------------------------------------------------------------------
+# Offline admission (protocol.md 6.23, R5) and sealed backups (6.25).
+# The age layer around both is age v1 (6.6); these are its plaintexts.
+# --------------------------------------------------------------------------
+
+ADMISSION_FIELDS = {
+    'tsm-admission-request-v1': ['invitation', 'server', 'device', 'platform',
+                                 'approverEd25519', 'approverMlDsa65', 'slotKey',
+                                 'create', 'created', 'nonce'],
+    'tsm-admission-answer-v1': ['invitation', 'server', 'device', 'client', 'clientName',
+                                'realm', 'locator', 'reach', 'admins', 'created'],
+}
+
+
+def admission_key(link_secret: bytes, code: str) -> bytes:
+    """The proof key K of an admission file: HKDF-SHA-256 over the link
+    secret and the code's normal form, salt `tsm-admission-v1`."""
+    return hkdf(link_secret + normal_code(code).encode('utf-8'), b'tsm-admission-v1', b'', 32)
+
+
+def _admission_member(obj: dict, name: str) -> str:
+    if name == 'approverEd25519':
+        return obj['approverKey']['ed25519']
+    if name == 'approverMlDsa65':
+        return obj['approverKey']['mlDsa65']
+    value = obj.get(name)
+    if value is None:
+        return ''
+    if isinstance(value, (dict, list)):
+        return canonical_json(value)
+    return str(value)
+
+
+def admission_signed_bytes(label: str, obj: dict) -> bytes:
+    """lps(label) || lps(member) for each member of the label, in order;
+    a member that is an object or array is its canonical JSON."""
+    out = lps(label)
+    for name in ADMISSION_FIELDS[label]:
+        out += lps(_admission_member(obj, name))
+    return out
+
+
+def admission_mac(key: bytes, label: str, obj: dict) -> bytes:
+    return hmac.new(key, admission_signed_bytes(label, obj), hashlib.sha256).digest()
+
+
+def canonical_json(value) -> str:
+    """JSON with object members sorted by name, no whitespace, UTF-8 as is."""
+    return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
+
+
+class BadBackupHeader(ValueError):
+    """A first line that is no sealed backup's header."""
+
+
+_BACKUP_ID = re.compile(r'[A-Za-z0-9_-]{22}\Z')
+_TIMESTAMP = re.compile(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\Z')
+BACKUP_HEADER_MAX = 1024
+
+
+def backup_header(created: str, backup_id: str) -> bytes:
+    """The header line of a sealed backup (6.25)."""
+    return (canonical_json({'created': created, 'format': 'tsm-backup', 'id': backup_id,
+                            'version': 1}) + '\n').encode('utf-8')
+
+
+def parse_backup_header(data: bytes) -> dict:
+    """The header of a sealed backup file whose first bytes are `data`:
+    {created, id, headerHash, ageOffset}, or BadBackupHeader."""
+    end = data.find(b'\n', 0, BACKUP_HEADER_MAX + 1)
+    if end < 0:
+        raise BadBackupHeader('no header line')
+    line = data[:end + 1]
+    try:
+        header = json.loads(line.decode('utf-8'))
+    except (UnicodeDecodeError, ValueError):
+        raise BadBackupHeader('not JSON') from None
+    if not isinstance(header, dict) or set(header) != {'format', 'version', 'created', 'id'}:
+        raise BadBackupHeader('members')
+    if header['format'] != 'tsm-backup' or header['version'] != 1:
+        raise BadBackupHeader('format')
+    if not isinstance(header['created'], str) or not _TIMESTAMP.match(header['created']):
+        raise BadBackupHeader('created')
+    if not isinstance(header['id'], str) or not _BACKUP_ID.match(header['id']):
+        raise BadBackupHeader('id')
+    if line != backup_header(header['created'], header['id']):
+        raise BadBackupHeader('not canonical')
+    if not data[end + 1:].startswith(b'age-encryption.org/v1\n'):
+        raise BadBackupHeader('no age file after the header')
+    return {'created': header['created'], 'id': header['id'],
+            'headerHash': hashlib.sha256(line).hexdigest(), 'ageOffset': end + 1}

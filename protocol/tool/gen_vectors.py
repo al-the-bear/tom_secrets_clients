@@ -989,6 +989,7 @@ def _link(host: str = 'tsm.example.org', invitation: str = INVITE_ID,
 INVALID_LINKS = [
     ('http, not https', _link().replace('https://', 'http://')),
     ('another scheme', _link().replace('tsm-invite:', 'tsm:')),
+    ('a tunnel over http', _link().replace('tsm-invite:https://', 'tsm-invite:tunnel+http://')),
     ('no fragment', _link().split('#')[0]),
     ('no fingerprint', _link().replace('?k=' + INVITE_FINGERPRINT, '')),
     ('a fingerprint in upper case', _link(fingerprint=INVITE_FINGERPRINT.upper())),
@@ -1009,6 +1010,10 @@ def invitations() -> dict:
     links = []
     for host in ('tsm.example.org', 'tsm.example.org:8443', 'localhost:9443'):
         text = _link(host=host)
+        links.append({'link': text, 'parsed': tp.parse_invitation(text),
+                      'secretHex': INVITE_SECRET.hex()})
+    for scheme, host in (('tunnel+https', 'relay.example.org'), ('e2e+https', 'tsm.example.net')):
+        text = _link(host=host).replace('tsm-invite:https://', f'tsm-invite:{scheme}://')
         links.append({'link': text, 'parsed': tp.parse_invitation(text),
                       'secretHex': INVITE_SECRET.hex()})
     bad = []
@@ -1197,6 +1202,189 @@ def store_vectors() -> dict:
                     'as HTTPS bodies, not as frames; the signatures in them have the shape '
                     'of section 9.3 and do not verify.',
             'messages': STORE_MESSAGES}
+
+
+# --------------------------------------------------------------------------
+# Phase D, deployment setups (sections 6.22-6.26): the server key, the
+# admission files, the sealed backup's header, and the new messages.
+# --------------------------------------------------------------------------
+
+SERVER_KEY = {'server': STORE_SERVER, 'key': b64(derive('server link key xwing public', 1216)),
+              'created': '2026-12-16T07:00:00Z',
+              'signature': b64(derive('server key statement signature', 3373))}
+
+FRAMES.extend([
+    ('invite.admission (phase D)', 'admin',
+     {'op': 'invite.admission', 'id': 311, 'link': _sealed('sealed admission link', 120),
+      'code': _sealed('sealed admission code', 8), 'serverKey': SERVER_KEY, 'name': 'acme',
+      'create': {'realm': 'main', 'storage': 'object'}}),
+    ('admissionFile (phase D)', 'admin',
+     {'op': 'admissionFile', 'id': 311, 'file': b64(derive('admission file', 900)),
+      'name': INVITE_ID + '.tsm-admission'}),
+    ('invite.import (phase D)', 'admin',
+     {'op': 'invite.import', 'id': 312, 'file': b64(derive('admitted file', 700)),
+      'password': _sealed('sealed import password')}),
+])
+
+STORE_MESSAGES.extend([
+    {'op': 'store.serverKey', 'identity': b64(derive('store identity public', 1984)),
+     'serverKey': SERVER_KEY},
+    {'op': 'tunnel.register', 'server': STORE_SERVER,
+     'identity': b64(derive('store identity public', 1984)), 'serverKey': SERVER_KEY,
+     'time': '2026-12-16T07:00:05Z', 'signature': b64(derive('tunnel register signature', 3373))},
+    {'op': 'tunnel.server', 'server': STORE_SERVER,
+     'identity': b64(derive('store identity public', 1984)), 'serverKey': SERVER_KEY},
+    {'op': 'owner.request',
+     'body': '{"op":"owner.client.remove","client":"acme"}',
+     'nonce': b64(derive('owner k3 nonce', 16)), 'time': '2026-12-16T08:10:00Z',
+     'signatures': [{'key': _hex('owner key operator'),
+                     'signature': b64(derive('owner k3 operator signature', 3373))}]},
+    {'op': 'owner.proposal', 'id': base64.b32encode(derive('proposal id', 10)).decode().lower(),
+     'body': '{"op":"owner.client.remove","client":"acme"}',
+     'signers': [_hex('owner key operator')], 'needed': 1, 'expires': '2026-12-23T08:10:00Z'},
+    {'op': 'owner.cosign', 'id': base64.b32encode(derive('proposal id', 10)).decode().lower(),
+     'signature': {'key': _hex('owner key client'),
+                   'signature': b64(derive('owner k3 client signature', 3373))}},
+    {'op': 'owner.proposals'},
+    {'op': 'owner.proposalList', 'proposals': [
+        {'id': base64.b32encode(derive('proposal id', 10)).decode().lower(),
+         'body': '{"op":"owner.client.remove","client":"acme"}',
+         'signers': [_hex('owner key operator')], 'needed': 1,
+         'expires': '2026-12-23T08:10:00Z'}]},
+    {'op': 'owner.keys.set', 'threshold': 2, 'keys': [
+        {'label': 'operator', 'publicKey': b64(derive('owner key operator public', 1984))},
+        {'label': 'client', 'publicKey': b64(derive('owner key client public', 1984))}]},
+    {'op': 'owner.backup.run', 'targets': ['object:demo-backups/tsm', 'path:/srv/backup'],
+     'sealed': True},
+    {'op': 'owner.backupInfo', 'file': 'tsm-backup-20261216T090000Z.tsm-backup',
+     'size': 1048576, 'created': '2026-12-16T09:00:00Z', 'sealed': True,
+     'targets': ['object:demo-backups/tsm', 'path:/srv/backup']},
+    {'op': 'owner.backups'},
+    {'op': 'owner.backupList', 'backups': [
+        {'file': 'tsm-backup-20261216T090000Z.tsm-backup', 'size': 1048576,
+         'created': '2026-12-16T09:00:00Z', 'sealed': True}]},
+    {'op': 'owner.admission.import', 'file': b64(derive('admission file', 900))},
+    {'op': 'owner.admission', 'invitation': INVITE_ID, 'client': 'acme', 'device': 'mbp',
+     'file': b64(derive('admitted file', 700))},
+])
+for _message in STORE_MESSAGES:
+    if _message['op'] == 'owner.invitation':
+        _message.update(serverKey=SERVER_KEY, via='direct')
+
+
+def admission() -> dict:
+    """The offline admission files of section 6.23: their plaintexts, the
+    proof key, the signed bytes and the proofs."""
+    key = tp.admission_key(INVITE_SECRET, '4711-0815')
+    invite_file = {'format': 'tsm-invite', 'version': 1, 'link': _link(),
+                   'serverKey': SERVER_KEY}
+    request = {
+        'format': 'tsm-admission-request', 'version': 1, 'invitation': INVITE_ID,
+        'server': INVITE_FINGERPRINT, 'device': 'mbp', 'platform': 'macos',
+        'approverKey': APPROVER_KEY, 'slotKey': b64(derive('store mbp slot key', 1216)),
+        'create': {'realm': 'main', 'storage': 'local'},
+        'created': '2026-12-16T09:30:00Z', 'nonce': b64(derive('admission nonce', 16)),
+    }
+    req_bytes = tp.admission_signed_bytes('tsm-admission-request-v1', request)
+    request_mac = tp.admission_mac(key, 'tsm-admission-request-v1', request)
+    request_file = {**request, 'signatures': _signatures('admission request'),
+                    'mac': b64(request_mac)}
+    answer = {
+        'format': 'tsm-admission-answer', 'version': 1, 'invitation': INVITE_ID,
+        'server': INVITE_FINGERPRINT, 'device': 'mbp', 'client': 'acme',
+        'clientName': 'Acme Demo', 'realm': 'main',
+        'locator': 'tsm:tunnel+https://relay.example.org/' + INVITE_FINGERPRINT +
+                   '/acme/main/primary.kdbx',
+        'reach': {'via': 'tunnel', 'relay': 'tsm:https://relay.example.org'},
+        'admins': ADMIN_LIST, 'created': '2026-12-16T10:00:00Z',
+        'identity': b64(derive('store identity public', 1984)),
+    }
+    ans_bytes = tp.admission_signed_bytes('tsm-admission-answer-v1', answer)
+    answer_mac = tp.admission_mac(key, 'tsm-admission-answer-v1', answer)
+    answer_file = {**answer, 'mac': b64(answer_mac),
+                   'signature': b64(derive('admission answer signature', 3373))}
+    wrong = tp.admission_mac(tp.admission_key(INVITE_SECRET, '4711-0816'),
+                             'tsm-admission-request-v1', request)
+    assert wrong != request_mac
+    return {'note': 'The offline admission of section 6.23 from fixed inputs: the invitation '
+                    'file, the proof key K from the link secret and the code, the request and '
+                    'answer plaintexts (each sealed with age v1 to the server link key and the '
+                    'device slot key respectively, not shown), their signed bytes and proofs, '
+                    'and the proof a wrong code gives. The signatures have the shape of 9.3 '
+                    'and do not verify.',
+            'linkSecret': b64(INVITE_SECRET), 'code': '4711-0815',
+            'proofKey': key.hex(), 'inviteFile': invite_file,
+            'request': request_file, 'requestSignedBytesHex': req_bytes.hex(),
+            'requestMac': request_mac.hex(),
+            'answer': answer_file, 'answerSignedBytesHex': ans_bytes.hex(),
+            'answerMac': answer_mac.hex(),
+            'wrongCode': {'code': '4711-0816', 'requestMac': wrong.hex()}}
+
+
+BAD_HEADERS = [
+    ('not JSON', b'tsm-backup v1\nage-encryption.org/v1\n'),
+    ('members out of order',
+     b'{"format":"tsm-backup","version":1,"created":"2026-12-16T09:00:00Z",'
+     b'"id":"' + b'A' * 22 + b'"}\nage-encryption.org/v1\n'),
+    ('an extra member',
+     b'{"created":"2026-12-16T09:00:00Z","format":"tsm-backup","id":"' + b'A' * 22 +
+     b'","server":"x","version":1}\nage-encryption.org/v1\n'),
+    ('another version',
+     b'{"created":"2026-12-16T09:00:00Z","format":"tsm-backup","id":"' + b'A' * 22 +
+     b'","version":2}\nage-encryption.org/v1\n'),
+    ('a short id',
+     b'{"created":"2026-12-16T09:00:00Z","format":"tsm-backup","id":"AAAA","version":1}\n'
+     b'age-encryption.org/v1\n'),
+    ('a time with an offset',
+     b'{"created":"2026-12-16T09:00:00+01:00","format":"tsm-backup","id":"' + b'A' * 22 +
+     b'","version":1}\nage-encryption.org/v1\n'),
+    ('no age file after it', b'{"created":"2026-12-16T09:00:00Z","format":"tsm-backup","id":"' +
+     b'A' * 22 + b'","version":1}\n-----BEGIN AGE ENCRYPTED FILE-----\n'),
+    ('no line end within 1,024 bytes', b'{' + b' ' * 1100),
+]
+
+
+def backups() -> dict:
+    """The sealed backup header of section 6.25, valid and not, and a manifest."""
+    backup_id = _b64url(derive('backup id', 16))
+    header = tp.backup_header('2026-12-16T09:00:00Z', backup_id)
+    start = header + b'age-encryption.org/v1\n-> mlkem768x25519 ...\n'
+    parsed = tp.parse_backup_header(start)
+    bad = []
+    for why, data in BAD_HEADERS:
+        try:
+            tp.parse_backup_header(data)
+        except tp.BadBackupHeader:
+            bad.append({'why': why, 'hex': data.hex()})
+            continue
+        raise AssertionError(f'backup header ({why}) read')
+    manifest = {
+        'format': 'tsm-backup-manifest', 'version': 1, 'headerHash': parsed['headerHash'],
+        'server': STORE_SERVER, 'created': '2026-12-16T09:00:00Z',
+        'clients': ['acme'],
+        'files': [
+            {'path': 'server/identity.pub', 'size': 1984, 'sha256': _hex('backup f1')},
+            {'path': 'server/owner.json', 'size': 4210, 'sha256': _hex('backup f2')},
+            {'path': 'clients/acme/client.json', 'size': 9022, 'sha256': _hex('backup f3')},
+            {'path': 'clients/acme/realms/main/realm.json', 'size': 211,
+             'sha256': _hex('backup f4')},
+            {'path': 'clients/acme/realms/main/lists/primary.kdbx.json', 'size': 8344,
+             'sha256': _hex('backup f5')},
+            {'path': 'clients/acme/realms/main/heads/primary.kdbx.json', 'size': 7071,
+             'sha256': _hex('backup f6')},
+            {'path': 'clients/acme/realms/main/blobs/' + _hex('store blob 12'), 'size': 48211,
+             'sha256': _hex('store blob 12')},
+            {'path': 'clients/acme/realms/main/log/leaves.json', 'size': 21311,
+             'sha256': _hex('backup f8')},
+        ],
+    }
+    return {'note': 'The sealed backup of section 6.25: a header line (canonical JSON, '
+                    'members sorted, a line feed) followed by an age v1 file whose plaintext '
+                    'is a tar archive with manifest.json first. The header with what a reader '
+                    'takes from it; headers a reader refuses; and a manifest, whose '
+                    'headerHash binds the header to the sealed content.',
+            'header': header.decode(), 'headerHex': header.hex(), 'parsed': parsed,
+            'invalid': bad, 'manifest': manifest}
 
 
 def admin_example() -> dict:
@@ -1501,8 +1689,11 @@ def main() -> None:
     write('references_realms.json', references_realms())
     write('invitations.json', invitations())
     write('store.json', store_vectors())
+    write('admission.json', admission())
+    write('backups.json', backups())
     print(f'{VECTORS}: frames.json, references.json, hmac.json, discovery.json, '
-          'approval_codes.json, references_realms.json, invitations.json, store.json')
+          'approval_codes.json, references_realms.json, invitations.json, store.json, '
+          'admission.json, backups.json')
 
 
 if __name__ == '__main__':

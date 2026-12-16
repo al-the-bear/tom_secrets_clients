@@ -1012,6 +1012,7 @@
           "items": {
             "enum": [
               "local",
+              "object",
               "github"
             ]
           }
@@ -1037,9 +1038,51 @@
     "storageKind": {
       "enum": [
         "local",
+        "object",
         "github",
         "path"
       ]
+    },
+    "serverKey": {
+      "description": "tsm-server-key-v1: the server link key (an X-Wing public key) signed by the server identity key (section 6.22).",
+      "type": "object",
+      "required": [
+        "server",
+        "key",
+        "created",
+        "signature"
+      ],
+      "properties": {
+        "server": {
+          "$ref": "#/$defs/fingerprint"
+        },
+        "key": {
+          "description": "The X-Wing public key, 1,216 bytes, base64.",
+          "$ref": "#/$defs/base64"
+        },
+        "created": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "signature": {
+          "$ref": "#/$defs/compositeSignature"
+        }
+      }
+    },
+    "ownerSignature": {
+      "type": "object",
+      "required": [
+        "key",
+        "signature"
+      ],
+      "properties": {
+        "key": {
+          "description": "The owner key's fingerprint.",
+          "$ref": "#/$defs/fingerprint"
+        },
+        "signature": {
+          "$ref": "#/$defs/compositeSignature"
+        }
+      }
     }
   }
 }

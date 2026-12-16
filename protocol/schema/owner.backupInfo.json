@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/owner.backupInfo.json",
+  "title": "owner.backupInfo",
+  "description": "The answer to owner.backup.run. Endpoint: owner; direction: s2o; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "file",
+    "size",
+    "created",
+    "sealed",
+    "targets"
+  ],
+  "properties": {
+    "op": {
+      "const": "owner.backupInfo"
+    },
+    "file": {
+      "type": "string"
+    },
+    "size": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "created": {
+      "$ref": "common.json#/$defs/timestamp"
+    },
+    "sealed": {
+      "type": "boolean"
+    },
+    "targets": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "owner",
+    "direction": "s2o",
+    "phase": "D"
+  }
+}

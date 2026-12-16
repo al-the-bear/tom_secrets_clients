@@ -206,7 +206,8 @@ COMMON = {
 # (op, endpoint, direction, phase, description, required, properties)
 # direction: c2s client to service, s2c service to client, a2s admin to
 # service, s2a service to admin; [D] on a tsm server's store (section 6.17)
-# d2s device to server, s2d, and its owner requests (6.18) o2s, s2o; on the approval link (section 9.7) a2h approver
+# d2s device to server, s2d, and its owner requests (6.18) o2s, s2o; a tunnel's
+# registration s2r (server to relay) and r2d (relay to device, 6.22); on the approval link (section 9.7) a2h approver
 # to host, h2a host to approver, both either side. `also` names further
 # endpoints a message is used on with the same members.
 MESSAGES = []
@@ -1609,12 +1610,12 @@ COMMON['policy'] = {
     'required': ['realms', 'storage'],
     'properties': {'realms': {'type': 'integer', 'minimum': 1},
                    'storage': {'type': 'array', 'minItems': 1, 'uniqueItems': True,
-                               'items': {'enum': ['local', 'github']}},
+                               'items': {'enum': ['local', 'object', 'github']}},
                    'quotaBytes': {'type': 'integer', 'minimum': 0},
                    'maxVaults': {'type': 'integer', 'minimum': 1},
                    'maxBlobBytes': {'type': 'integer', 'minimum': 1},
                    'keepVersions': {'type': 'integer', 'minimum': 1}}}
-COMMON['storageKind'] = {'enum': ['local', 'github', 'path']}
+COMMON['storageKind'] = {'enum': ['local', 'object', 'github', 'path']}
 
 message('realm.list', 'admin', 'a2s', 'D', 'The device\'s realms (section 6.15).',
         ['id'], id=ref('id'))
@@ -1652,7 +1653,7 @@ message('invite.redeem', 'admin', 'a2s', 'D',
                   **SEALED},
         create={'type': 'object', 'required': ['storage'],
                 'properties': {'realm': ref('storeId'),
-                               'storage': {'enum': ['local', 'github']},
+                               'storage': {'enum': ['local', 'object', 'github']},
                                'repository': STR,
                                'token': {'description': 'Sealed.', **SEALED}}})
 message('splitView.resolve', 'admin', 'a2s', 'D',
@@ -1769,7 +1770,8 @@ REPO_TOKEN = dict(repository={'description': 'owner/name on GitHub.', **STR},
                   token={'description': 'A fine-grained token for it.', **STR})
 message('store.realm.create', 'store', 'd2s', 'D', 'Create a realm within the policy '
         '(inside store.signed).', ['client', 'realm', 'storage', 'devices'], **SCOPE,
-        storage={'enum': ['local', 'github']}, **REPO_TOKEN, devices=ref('deviceList'))
+        storage={'enum': ['local', 'object', 'github']}, **REPO_TOKEN,
+        devices=ref('deviceList'))
 message('store.realm.remove', 'store', 'd2s', 'D', 'Remove a realm (inside store.signed).',
         ['client', 'realm'], **SCOPE, purge=BOOL)
 message('store.realm.adopt', 'store', 'd2s', 'D', 'Register a direct-access realm\'s '
@@ -1780,13 +1782,19 @@ message('store.realm.serverOnly', 'store', 'd2s', 'D', 'End or allow parallel ac
         '(inside store.signed, section 6.20).', ['client', 'realm', 'on'], **SCOPE, on=BOOL)
 message('store.realm.migrate', 'store', 'd2s', 'D', 'Move a realm to another storage kind '
         '(inside store.signed, section 6.20).', ['client', 'realm', 'storage'], **SCOPE,
-        storage={'enum': ['local', 'github']}, **REPO_TOKEN)
+        storage={'enum': ['local', 'object', 'github']}, **REPO_TOKEN)
 
 # ---- phase D: owner requests (section 6.18) -------------------------------
 message('owner.request', 'owner', 'o2s', 'D', 'An owner request: the body signed with the '
-        'owner key (context tsm-owner-request-v1).', ['body', 'nonce', 'time', 'signature'],
+        'owner key, or with several owner keys (context tsm-owner-request-v1, sections 6.18, '
+        '6.26).', ['body', 'nonce', 'time'],
         body={'description': 'The JSON text of one owner request.', **STR},
-        nonce=ref('base64'), time=ref('timestamp'), signature=ref('compositeSignature'))
+        nonce=ref('base64'), time=ref('timestamp'),
+        signature={'description': 'One owner key\'s signature (one owner key).',
+                   **ref('compositeSignature')},
+        signatures={'description': 'Signatures of several owner keys (section 6.26).',
+                    'type': 'array', 'minItems': 1, 'maxItems': 8,
+                    'items': ref('ownerSignature')})
 CLIENT_ID = dict(client=ref('storeId'))
 message('owner.client.create', 'owner', 'o2s', 'D', 'Add a client.',
         ['client', 'name', 'policy'], **CLIENT_ID, name=STR, policy=ref('policy'))
@@ -1817,12 +1825,17 @@ message('owner.realm.map', 'owner', 'o2s', 'D', 'Map a prepared directory as a p
 message('owner.invite.create', 'owner', 'o2s', 'D', 'An invitation for a client '
         '(section 6.19).', ['client'], **CLIENT_ID,
         expiresDays={'type': 'integer', 'minimum': 1, 'maximum': 30},
-        code={'enum': ['digits', 'words']})
+        code={'enum': ['digits', 'words']},
+        via={'enum': ['direct', 'tunnel', 'e2e']}, relay=STR)
 message('owner.invitation', 'owner', 's2o', 'D', 'The answer to owner.invite.create; the '
         'only place the code is shown.',
         ['invitation', 'link', 'code', 'expires', 'fingerprint', 'words'],
         invitation={'type': 'string', 'pattern': r'^[a-z2-7]{16}$'}, link=STR, code=STR,
-        expires=ref('timestamp'), fingerprint=ref('fingerprint'), words=STR)
+        expires=ref('timestamp'), fingerprint=ref('fingerprint'), words=STR,
+        serverKey=ref('serverKey'),
+        via={'description': 'How devices reach the server (section 6.22).',
+             'enum': ['direct', 'tunnel', 'e2e']},
+        relay={'description': 'With via tunnel: the relay.', **STR})
 message('owner.invites', 'owner', 'o2s', 'D', 'The invitations.', [], **CLIENT_ID)
 message('owner.invitationList', 'owner', 's2o', 'D', 'The answer to owner.invites.',
         ['invitations'], invitations={'type': 'array', 'items': {
@@ -1832,6 +1845,97 @@ message('owner.invitationList', 'owner', 's2o', 'D', 'The answer to owner.invite
                            'state': {'enum': ['open', 'used', 'burnt', 'expired', 'revoked']}}}})
 message('owner.invite.revoke', 'owner', 'o2s', 'D', 'Revoke an open invitation.',
         ['invitation'], invitation=STR)
+
+
+# ---- phase D: deployment setups (sections 6.22-6.26) ----------------------
+COMMON['serverKey'] = {
+    'description': 'tsm-server-key-v1: the server link key (an X-Wing public key) signed by '
+                   'the server identity key (section 6.22).',
+    'type': 'object', 'required': ['server', 'key', 'created', 'signature'],
+    'properties': {'server': {'$ref': '#/$defs/fingerprint'},
+                   'key': {'description': 'The X-Wing public key, 1,216 bytes, base64.',
+                           '$ref': '#/$defs/base64'},
+                   'created': {'$ref': '#/$defs/timestamp'},
+                   'signature': {'$ref': '#/$defs/compositeSignature'}}}
+COMMON['ownerSignature'] = {
+    'type': 'object', 'required': ['key', 'signature'],
+    'properties': {'key': {'description': 'The owner key\'s fingerprint.',
+                           '$ref': '#/$defs/fingerprint'},
+                   'signature': {'$ref': '#/$defs/compositeSignature'}}}
+message('store.serverKey', 'store', 's2d', 'D', 'The answer to GET /v1/server-key: the server '
+        'link key, signed by the identity key (section 6.22).',
+        ['identity', 'serverKey'],
+        identity={'description': 'The server\'s public identity key.', **ref('base64')},
+        serverKey=ref('serverKey'))
+message('tunnel.register', 'store', 's2r', 'D', 'The first message of a server\'s outbound '
+        'tunnel to a relay (section 6.22): its identity and link key, signed.',
+        ['server', 'identity', 'serverKey', 'time', 'signature'], server=ref('fingerprint'),
+        identity=ref('base64'), serverKey=ref('serverKey'), time=ref('timestamp'),
+        signature=ref('compositeSignature'))
+message('tunnel.server', 'store', 'r2d', 'D', 'The relay\'s first text message to a device on '
+        'a tunnel: the server\'s registration as the relay holds it (section 6.22).',
+        ['server', 'identity', 'serverKey'], server=ref('fingerprint'), identity=ref('base64'),
+        serverKey=ref('serverKey'))
+message('owner.proposal', 'owner', 's2o', 'D', 'An owner request waiting for more signatures '
+        '(section 6.26).', ['id', 'body', 'signers', 'needed', 'expires'],
+        id={'type': 'string', 'pattern': r'^[a-z2-7]{16}$'}, body=STR,
+        signers={'type': 'array', 'items': ref('fingerprint')},
+        needed={'type': 'integer', 'minimum': 1}, expires=ref('timestamp'))
+message('owner.cosign', 'owner', 'o2s', 'D', 'Add an owner key\'s signature to a proposal '
+        '(section 6.26).', ['id', 'signature'],
+        id={'type': 'string', 'pattern': r'^[a-z2-7]{16}$'}, signature=ref('ownerSignature'))
+message('owner.proposals', 'owner', 'o2s', 'D', 'The proposals waiting (section 6.26).')
+message('owner.proposalList', 'owner', 's2o', 'D', 'The answer to owner.proposals.',
+        ['proposals'], proposals={'type': 'array', 'items': {
+            'type': 'object', 'required': ['id', 'body', 'signers', 'needed', 'expires'],
+            'properties': {'id': STR, 'body': STR,
+                           'signers': {'type': 'array', 'items': ref('fingerprint')},
+                           'needed': INT0, 'expires': ref('timestamp')}}})
+message('owner.keys.set', 'owner', 'o2s', 'D', 'Set the owner keys and the threshold '
+        '(section 6.26); needs the old threshold.', ['keys', 'threshold'],
+        keys={'type': 'array', 'minItems': 1, 'maxItems': 8, 'items': {
+            'type': 'object', 'required': ['label', 'publicKey'],
+            'properties': {'label': {'type': 'string', 'maxLength': 64},
+                           'publicKey': {'description': 'The composite public key, base64.',
+                                         **ref('base64')}}}},
+        threshold={'type': 'integer', 'minimum': 1, 'maximum': 8})
+message('owner.backup.run', 'owner', 'o2s', 'D', 'Write a backup now (section 6.25).', [],
+        targets={'type': 'array', 'items': STR}, sealed=BOOL)
+BACKUP_ROW = {'type': 'object', 'required': ['file', 'size', 'created', 'sealed'],
+              'properties': {'file': STR, 'size': INT0, 'created': ref('timestamp'),
+                             'sealed': BOOL, 'targets': {'type': 'array', 'items': STR}}}
+message('owner.backupInfo', 'owner', 's2o', 'D', 'The answer to owner.backup.run.',
+        ['file', 'size', 'created', 'sealed', 'targets'], **BACKUP_ROW['properties'])
+message('owner.backups', 'owner', 'o2s', 'D', 'The backups written, newest first.')
+message('owner.backupList', 'owner', 's2o', 'D', 'The answer to owner.backups.', ['backups'],
+        backups={'type': 'array', 'items': BACKUP_ROW})
+message('owner.admission.import', 'owner', 'o2s', 'D', 'Import an admission request file '
+        '(section 6.23).', ['file'],
+        file={'description': 'The .tsm-admission file\'s bytes, base64.', **ref('base64')})
+message('owner.admission', 'owner', 's2o', 'D', 'The answer to owner.admission.import: the '
+        'answer file for the device.', ['invitation', 'client', 'device', 'file'],
+        invitation={'type': 'string', 'pattern': r'^[a-z2-7]{16}$'}, client=ref('storeId'),
+        device=STR,
+        file={'description': 'The .tsm-admitted file\'s bytes, base64.', **ref('base64')})
+message('invite.admission', 'admin', 'a2s', 'D', 'Write the admission request file of an '
+        'invitation for a server the device cannot reach (section 6.23).',
+        ['id', 'link', 'code', 'serverKey', 'name'], id=ref('id'),
+        link={'description': 'The invitation link, sealed.', **SEALED},
+        code={'description': 'The verification code, sealed.', **SEALED},
+        serverKey=ref('serverKey'), name=ref('realmName'),
+        create={'type': 'object', 'required': ['storage'],
+                'properties': {'realm': ref('storeId'),
+                               'storage': {'enum': ['local', 'object', 'github']},
+                               'repository': STR,
+                               'token': {'description': 'Sealed.', **SEALED}}})
+message('admissionFile', 'admin', 's2a', 'D', 'The answer to invite.admission.',
+        ['id', 'file', 'name'], id=ref('id'),
+        file={'description': 'The .tsm-admission file, base64.', **ref('base64')},
+        name={'description': 'Its file name, <invitation>.tsm-admission.', **STR})
+message('invite.import', 'admin', 'a2s', 'D', 'Import an admission answer file (section 6.23).',
+        ['id', 'file', 'password'], id=ref('id'),
+        file={'description': 'The .tsm-admitted file, base64.', **ref('base64')},
+        password={'description': 'The master password of the realm to create.', **SEALED})
 
 
 def schema_for(op, endpoint, direction, phase, description, required, also, properties):

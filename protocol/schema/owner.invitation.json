@@ -35,6 +35,21 @@
     },
     "words": {
       "type": "string"
+    },
+    "serverKey": {
+      "$ref": "common.json#/$defs/serverKey"
+    },
+    "via": {
+      "description": "How devices reach the server (section 6.22).",
+      "enum": [
+        "direct",
+        "tunnel",
+        "e2e"
+      ]
+    },
+    "relay": {
+      "description": "With via tunnel: the relay.",
+      "type": "string"
     }
   },
   "x-tsm": {

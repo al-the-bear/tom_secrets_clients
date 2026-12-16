@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/owner.admission.json",
+  "title": "owner.admission",
+  "description": "The answer to owner.admission.import: the answer file for the device. Endpoint: owner; direction: s2o; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "invitation",
+    "client",
+    "device",
+    "file"
+  ],
+  "properties": {
+    "op": {
+      "const": "owner.admission"
+    },
+    "invitation": {
+      "type": "string",
+      "pattern": "^[a-z2-7]{16}$"
+    },
+    "client": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "device": {
+      "type": "string"
+    },
+    "file": {
+      "description": "The .tsm-admitted file's bytes, base64.",
+      "$ref": "common.json#/$defs/base64"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "owner",
+    "direction": "s2o",
+    "phase": "D"
+  }
+}

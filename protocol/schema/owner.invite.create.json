@@ -25,6 +25,16 @@
         "digits",
         "words"
       ]
+    },
+    "via": {
+      "enum": [
+        "direct",
+        "tunnel",
+        "e2e"
+      ]
+    },
+    "relay": {
+      "type": "string"
     }
   },
   "x-tsm": {

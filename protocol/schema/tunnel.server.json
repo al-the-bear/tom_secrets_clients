@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/tunnel.server.json",
+  "title": "tunnel.server",
+  "description": "The relay's first text message to a device on a tunnel: the server's registration as the relay holds it (section 6.22). Endpoint: store; direction: r2d; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "server",
+    "identity",
+    "serverKey"
+  ],
+  "properties": {
+    "op": {
+      "const": "tunnel.server"
+    },
+    "server": {
+      "$ref": "common.json#/$defs/fingerprint"
+    },
+    "identity": {
+      "$ref": "common.json#/$defs/base64"
+    },
+    "serverKey": {
+      "$ref": "common.json#/$defs/serverKey"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "r2d",
+    "phase": "D"
+  }
+}

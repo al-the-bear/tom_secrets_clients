@@ -23,6 +23,7 @@
     "storage": {
       "enum": [
         "local",
+        "object",
         "github"
       ]
     },

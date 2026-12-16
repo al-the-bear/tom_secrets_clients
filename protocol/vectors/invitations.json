@@ -4,6 +4,7 @@
   {
    "link": "tsm-invite:https://tsm.example.org/dwmqhhq3itna7ck4?k=620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c#lTtj7kzkiAT6HYA4pY-_fg",
    "parsed": {
+    "via": "direct",
     "address": "https://tsm.example.org",
     "invitation": "dwmqhhq3itna7ck4",
     "fingerprint": "620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c",
@@ -14,6 +15,7 @@
   {
    "link": "tsm-invite:https://tsm.example.org:8443/dwmqhhq3itna7ck4?k=620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c#lTtj7kzkiAT6HYA4pY-_fg",
    "parsed": {
+    "via": "direct",
     "address": "https://tsm.example.org:8443",
     "invitation": "dwmqhhq3itna7ck4",
     "fingerprint": "620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c",
@@ -24,7 +26,30 @@
   {
    "link": "tsm-invite:https://localhost:9443/dwmqhhq3itna7ck4?k=620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c#lTtj7kzkiAT6HYA4pY-_fg",
    "parsed": {
+    "via": "direct",
     "address": "https://localhost:9443",
+    "invitation": "dwmqhhq3itna7ck4",
+    "fingerprint": "620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c",
+    "secret": "lTtj7kzkiAT6HYA4pY-_fg"
+   },
+   "secretHex": "953b63ee4ce48804fa1d8038a58fbf7e"
+  },
+  {
+   "link": "tsm-invite:tunnel+https://relay.example.org/dwmqhhq3itna7ck4?k=620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c#lTtj7kzkiAT6HYA4pY-_fg",
+   "parsed": {
+    "via": "tunnel",
+    "address": "https://relay.example.org",
+    "invitation": "dwmqhhq3itna7ck4",
+    "fingerprint": "620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c",
+    "secret": "lTtj7kzkiAT6HYA4pY-_fg"
+   },
+   "secretHex": "953b63ee4ce48804fa1d8038a58fbf7e"
+  },
+  {
+   "link": "tsm-invite:e2e+https://tsm.example.net/dwmqhhq3itna7ck4?k=620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c#lTtj7kzkiAT6HYA4pY-_fg",
+   "parsed": {
+    "via": "e2e",
+    "address": "https://tsm.example.net",
     "invitation": "dwmqhhq3itna7ck4",
     "fingerprint": "620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c",
     "secret": "lTtj7kzkiAT6HYA4pY-_fg"
@@ -40,6 +65,10 @@
   {
    "why": "another scheme",
    "link": "tsm:https://tsm.example.org/dwmqhhq3itna7ck4?k=620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c#lTtj7kzkiAT6HYA4pY-_fg"
+  },
+  {
+   "why": "a tunnel over http",
+   "link": "tsm-invite:tunnel+http://tsm.example.org/dwmqhhq3itna7ck4?k=620e19d76c9463fa3d369d6574f6ff483fd202eb6ee5f73fe5796c1cfedf038c#lTtj7kzkiAT6HYA4pY-_fg"
   },
   {
    "why": "no fragment",

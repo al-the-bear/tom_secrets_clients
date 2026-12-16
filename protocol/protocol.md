@@ -2320,7 +2320,7 @@ servers' files). It exits 1 with findings, 0 without; `--json` lists them.
 
 ### 6.15 Realms on a device **[D]**
 
-Sections 6.15 to 6.21 are phase D: specified here first, built by the
+Sections 6.15 to 6.26 are phase D: specified here first, built by the
 todos that follow (the design note
 `design_store_and_realms.tom_secrets_manager.md` of the quest names them).
 No service, library or app implements them yet; the vectors and schemas of
@@ -2412,6 +2412,8 @@ realm); the schemas carry it on every admin request. The realm requests:
 | `realm.rename {id, realm, to}` | `ok` | change a realm's local name; references naming the old name no longer resolve (the app says so) |
 | `realm.default {id, realm}` | `ok` | make a realm the device's default |
 | `invite.redeem {id, link, code, name, password, create?{storage, repository?, token?}}` | `ok {realm, client, server, words}` | redeem a server's invitation (6.19): the service runs the redemption, pins the server, joins the client's realm or creates its first one, under the local name `name` |
+| `invite.admission {id, link, code, serverKey, name, create?}` | `admissionFile {id, file, name}` | write the admission request file of an invitation for a server this device cannot reach (6.23) |
+| `invite.import {id, file, password}` | `ok {realm, client, server}` | import the admission answer file and record the realm (6.23) |
 | `splitView.resolve {id, realm, vault, keep}` | `ok` | end a split view (6.21) by keeping the head with blob `keep`, after the user chose it |
 
 `link`, `code`, `password` and `token` are sealed under the bundle key
@@ -2472,6 +2474,7 @@ its administration (the design note says why). Its parties:
     two clients' realms never overlap;
   - `github`: a GitHub repository the server reaches with a fine-grained
     token kept in the server's secret store (6.20);
+  - `object`: an S3-compatible bucket the owner configured (6.24);
   - `path`: a directory the owner maps to a realm (`owner.realm.map`), for
     a setup the owner prepares by hand; never chosen by a client.
 
@@ -2492,7 +2495,9 @@ tsm:https://<host>[:<port>]/<client-id>/<realm-id>/<vault-path>
 `team/web.kdbx.tsmx`): segments of `[A-Za-z0-9._-]`, none `.` or `..`, at
 most 255 bytes in all. A `tsm:` id without a path names a relay server, as
 before (9.8); one with exactly the three parts above names a vault; any
-other path is `malformed`, reason `locator`. The server's origin
+other path is `malformed`, reason `locator`. A server reached through a
+tunnel or a third-party tunnel has the forms `tsm:tunnel+https://…` and
+`tsm:e2e+https://…` (6.22). The server's origin
 (`https://<host>[:<port>]`, lower case, the default port left out) is the
 server's **address**; the identity key, not the address, is what a device
 trusts.
@@ -2640,7 +2645,7 @@ read changes. Building it is its own todo; until then a device polls
 **Owner requests** go to `POST /v1/owner` as the envelope
 `owner.request {body, nonce, time, signature}`: `body` the JSON text of one request below,
 signed with the owner key (the composite signature, context
-`tsm-owner-request-v1`) over `lps(fingerprint of the server identity key)
+`tsm-owner-request-v1`; with several owner keys `signatures`, 6.26) over `lps(fingerprint of the server identity key)
 || lps(body) || lps(nonce) || lps(time)`. The server takes it when the
 signature verifies under its owner key, `time` is within 5 minutes of its
 clock and `nonce` (16 random bytes, base64) was not used in the last 10
@@ -2658,7 +2663,12 @@ loopback address only when `owner.loopbackOnly` is set (default false).
 | `owner.clients {}` | `owner.clientList {clients[]}` | every client with its policy, state and usage |
 | `owner.realms {client?}` | `owner.realmList {realms[{client, realm, storage, vaults, bytes, lastWrite, mode}]}` | the realms and their usage, per client, without content: vault count, bytes, last write, `mode` (`direct`, `serverOnly`, `migrating`) |
 | `owner.realm.map {client, realm, path}` | `ok` | make a directory the owner prepared the storage of a new `path` realm |
-| `owner.invite.create {client, expiresDays?, code?}` | `owner.invitation {invitation, link, code, expires, fingerprint, words}` | an invitation for the client (6.19); `code` `digits` (default) or `words`; the code is answered only here |
+| `owner.invite.create {client, expiresDays?, code?, via?, relay?}` | `owner.invitation {invitation, link, code, expires, fingerprint, words, serverKey, via}` | an invitation for the client (6.19); `code` `digits` (default) or `words`; `via` `direct` (default), `tunnel` with its `relay`, or `e2e` (6.22); the code is answered only here; `serverKey` for an invitation file (6.23) |
+| `owner.admission.import {file}` | `owner.admission {invitation, client, device, file}` | import an admission request file and answer the answer file (6.23) |
+| `owner.backup.run {targets?, sealed?}` | `owner.backupInfo {file, size, created, sealed, targets}` | write a backup now (6.25) |
+| `owner.backups {}` | `owner.backupList {backups[]}` | the backups written |
+| `owner.keys.set {keys, threshold}` | `ok` | set the owner keys and the threshold (6.26) |
+| `owner.proposals {}` | `owner.proposalList {proposals[]}` | the owner requests waiting for signatures (6.26) |
 | `owner.invites {client?}` | `owner.invitationList {invitations[{invitation, client, created, expires, state, failures}]}` | the invitations, `state` `open`, `used`, `burnt`, `expired` or `revoked` |
 | `owner.invite.revoke {invitation}` | `ok` | revoke an open invitation |
 
@@ -2884,6 +2894,304 @@ detected, not prevented:
   `denied`, reason `split_view`) until the user resolves it
   (`splitView.resolve`, after comparing the heads in the app), which writes
   the kept head as a new version over every other.
+
+### 6.22 Deployment setups and how devices reach a server **[D]**
+
+A tsm server runs where its owner chooses, and devices reach it by the way
+that setup allows. The choice changes who sees what and who can stop the
+service (security.md compares them); it never changes the trust: every
+device pins the server's identity key and is admitted by an invitation's
+link and code (6.19), on every path.
+
+**The setups:**
+
+| Setup | Where the server runs | Run by |
+| --- | --- | --- |
+| S1 | an internet-facing host (bigbeast, a VM) | the operator |
+| S2 | a public cloud account of the operator | the operator |
+| S3 | the client's own cloud account | the client |
+| S4 | the client's premises, not reachable from outside | the client |
+| S5 | the client's network, the operator's server managed remotely | the operator, at the client |
+
+The **operator** is whoever runs the server; the **owner** (6.16) is
+whoever holds the owner key (6.26). In S3 and S4 they are the client.
+
+**The server link key.** Besides its identity key (a signing key) a
+server has a **link key**: an X-Wing key pair (ML-KEM-768 with X25519, as
+`age` uses it, 6.6), made at its first start (`server-link-key.json`) and
+signed by the identity key in the statement `serverKey {server, key,
+created, signature}`: the composite signature, context
+`tsm-server-key-v1`, over `lps(server) || lp(key) || lps(created)`
+(`server` the identity key's fingerprint, `key` the 1,216 public bytes).
+`GET /v1/server-key` answers `store.serverKey {identity, serverKey}`. A
+device takes a link key only in a statement that verifies under the
+identity key it pinned. The link key's ML-KEM-768 and X25519 halves are
+the static keys of the end-to-end handshake below; the whole key is the
+`age` recipient that admission requests are sealed to (6.23).
+
+**The reach modes.** A `tsm:` locator (6.16) and an invitation link
+(6.19) name how a device connects:
+
+| Mode | Path | Locator | Invitation link |
+| --- | --- | --- | --- |
+| R1 | direct HTTPS to the server's address | `tsm:https://<host>/<client>/<realm>/<vault>` | `tsm-invite:https://<host>/<invitation>?k=…#…` |
+| R2 | HTTPS on a VPN or LAN address only; invitations redeemed there | as R1, with the VPN or LAN host | as R1 |
+| R3 | an outbound tunnel the server keeps to a relay; devices connect to the relay, end to end encrypted to the server | `tsm:tunnel+https://<relay>/<server>/<client>/<realm>/<vault>` | `tsm-invite:tunnel+https://<relay>/<invitation>?k=…#…` |
+| R4 | a third-party tunnel (Cloudflare Tunnel, Tailscale Funnel) in front of the server, end to end encrypted to the server | `tsm:e2e+https://<host>/<client>/<realm>/<vault>` | `tsm-invite:e2e+https://<host>/<invitation>?k=…#…` |
+| R5 | no connection at admission: files carried by a person (6.23); later requests by R1 to R4 | as the mode used later | the invitation file of 6.23 |
+
+`<server>` in an R3 locator is the identity key's fingerprint, which is
+also the link's `k`: the relay routes by it. A server may serve several
+modes at once (R2 for the office, R3 for phones); the locators of one
+vault differ only in their prefix, and a device keeps the ones it was
+given, trying them in order. Further devices of a client join its realms
+by the realm pairing with the client's own devices (9.8 over the LAN, a
+relay or a magic-wormhole server), never through the server; they reach
+the server afterwards by the modes their locators name.
+
+**The end-to-end stream (R3, R4).** Where something other than the server
+terminates the connection (a relay, a tunnel provider's TLS), the device
+opens a byte stream to the server and runs a hybrid Noise handshake to the
+server link key, under the protocol name
+
+`tsm-tunnel-v1_NK-hybrid_25519+MLKEM768_ChaChaPoly_SHA256`
+
+with 9.7's symmetric state, nonces and frames (4-byte length, at most
+1 MiB). The device is the initiator `i`, the server the responder `r`:
+
+1. Both start with `MixHash` of the server link key's X25519 public key,
+   then its ML-KEM-768 public key.
+2. **Message 1**, device to server: `e` (32) || `ek` (1,184) || `c0`
+   (1,088) || the encrypted payload: `MixHash(e)`, `MixHash(ek)`,
+   `MixKey(DH(e, rs))`; `c0` an encapsulation to the server's ML-KEM key,
+   `MixHash(c0)`, `MixKey` of its secret; the payload `{"protocol":1}` by
+   `EncryptAndHash`.
+3. **Message 2**, server to device: `e` (32) || `c1` (1,088) || the
+   encrypted payload: `MixHash(e)`, `MixKey(DH(re, ie))`; `c1` an
+   encapsulation to the device's `ek`, `MixHash(c1)`, `MixKey` of its
+   secret; the payload `{"protocol":1,"server":<fingerprint>}`.
+4. **Split** as 9.7: `k1` device to server, `k2` server to device.
+
+The device is anonymous in the handshake: it authenticates inside, by the
+store's challenge and session (6.17), exactly as on R1, and checks the
+`server` in message 2 against its pin. The transport messages then carry
+the HTTP/1.1 exchange of the store API unchanged (requests, answers,
+blobs, the `/v1/subscribe` upgrade), as a byte stream cut into messages of
+at most 64 KiB of plaintext. One stream holds one HTTP connection.
+
+**R3: the outbound tunnel.** A server with `tunnel.relay: tsm:https://<relay>`
+and the relay's instance token in its configuration keeps a WebSocket open
+to `wss://<relay>/v1/tunnel/<server>/serve` (the token in the
+`Authorization` header; pings as the relay's channels, 9.8; reconnect after
+1, 2, 4 … at most 60 s). Its first message is the text
+`tunnel.register {server, identity, serverKey, time, signature}`: the
+composite signature, context `tsm-tunnel-register-v1`, over `lps(server)
+|| lps(relay address) || lps(time)`. The relay checks that `server` is the
+fingerprint of `identity`, the signature and the statement in `serverKey`,
+and that `time` is within 5 minutes; a newer registration of one server
+replaces the older. A device opens `wss://<relay>/v1/tunnel/<server>`
+(no token); the relay answers first with the text
+`tunnel.server {server, identity, serverKey}`, which the device checks against its pin
+before it sends anything, then joins it to the server's registration as a
+**stream**. On the server's WebSocket every binary message is `type`
+(1 byte) || `stream` (4 bytes big-endian) || bytes: `1` open (no bytes),
+`2` data, `3` close; on a device's WebSocket every binary message is data
+of its one stream. The relay carries bytes only: it learns which server,
+when and how much, never a client, a realm or content. A server not
+registered answers the device's connection with a close (code 4404); the
+device reports `unavailable`, reason `tunnel`.
+
+**R4: a third-party tunnel.** A tunnel provider that terminates TLS sees
+what passes through it as plaintext, so the device never sends the store
+API to it directly: it opens `wss://<host>/v1/e2e` (a WebSocket the server
+answers on its address too) and runs the end-to-end stream above, one
+stream per WebSocket, every binary message data. It takes the server link
+key from `GET /v1/server-key` through the provider (a forged statement does
+not verify under the pinned identity key). The provider learns the
+server's address, when and how much.
+
+### 6.23 Offline admission by files (R5) **[D]**
+
+Where a device cannot reach the server when it is admitted (S4 before a
+VPN is set up, S5 behind the client's firewall), the redemption of 6.19
+runs as two files carried by a person. The trust is the same: the link
+secret and the code prove the invitation, the server proves its identity
+key, the device makes its keys itself.
+
+1. **The invitation file.** `owner.invite.create` answers the server link
+   key statement too (`serverKey`); the owner's tool writes
+   `<invitation>.tsm-invite`: `{format: "tsm-invite", version: 1, link,
+   serverKey}`, handed to the person with the code sent another way.
+2. **The request.** The device (`invite.admission`, 6.15; `tsm invite
+   --offline`) checks the statement under the link's fingerprint, makes its
+   approver and slot keys for the realm, and writes
+   `<invitation>.tsm-admission`: an `age` file (6.6, armoured) to the
+   server link key's recipient, whose plaintext is the JSON
+   `{format: "tsm-admission-request", version: 1, invitation, server,
+   device, platform, approverKey {ed25519, mlDsa65}, slotKey, create?,
+   created, nonce, signatures, mac}`:
+   - the signed bytes are `lps(L)`, `L` = `tsm-admission-request-v1`,
+     then `lps` of, in order: `invitation`, `server`, `device`, `platform`,
+     `approverKey.ed25519`, `approverKey.mlDsa65`, `slotKey`, `create` (its
+     canonical JSON: members sorted, no whitespace; empty when absent),
+     `created`, `nonce` (16 random bytes, base64);
+   - `signatures`: the new approver key's signature list (9.3) over them,
+     proving it holds the key;
+   - `mac`: HMAC-SHA-256 under the **proof key** K over them, K =
+     HKDF-SHA-256(link secret || the code's normal form, salt
+     `tsm-admission-v1`, info empty, 32 bytes).
+3. **The import.** The operator imports it on the server (`tom_secrets_relay
+   invitations import <file>`, the owner request `owner.admission.import`).
+   The server opens it with its link key, checks the invitation is open
+   and its own, the proof (a wrong one counts as a wrong code, 6.19: five
+   burn the invitation), the signatures and `created` within the
+   invitation's validity, then admits the device as 6.19 step 7 does and
+   burns the invitation.
+4. **The answer.** It writes `<invitation>.tsm-admitted` (answered as
+   `owner.admission {invitation, client, device, file}`): an `age` file to
+   the device's slot key, whose plaintext is `{format:
+   "tsm-admission-answer", version: 1, invitation, server, device, client,
+   clientName, realm?, locator, reach, admins, created, identity, mac,
+   signature}`: `locator` the first realm's primary, `reach` `{via,
+   address?, relay?}` the mode to use, `admins` the client's admin list,
+   `identity` the server's public identity key. Its signed bytes are
+   `lps(L)` and `lps` of `invitation`, `server`, `device`, `client`,
+   `clientName`, `realm`, `locator`, `reach` (canonical JSON), `admins`
+   (canonical JSON), `created`, with `L` = `tsm-admission-answer-v1`;
+   `mac` is HMAC-SHA-256 under K over them and `signature` the identity
+   key's composite signature over them, context `tsm-admission-answer-v1`.
+5. **The device imports it** (`invite.import`, `tsm invite --import`):
+   checks that `identity` has the link's fingerprint, the signature, the
+   proof and the invitation, records the realm and creates its primary at
+   its first connection by the mode `reach` names (6.19 step 8).
+
+`vectors/admission.json` pins the proof key, the signed bytes and the
+proofs of both files and a wrong code's proof.
+
+### 6.24 Storage kinds **[D]**
+
+A realm's storage (6.16) is one of:
+
+| Kind | Where | Chosen by | Fits |
+| --- | --- | --- | --- |
+| `local` | the server's disk, `<storage>/clients/<client>/realms/<realm>/` | a client admin | S1, S4, S5 |
+| `object` | an S3-compatible bucket: AWS S3, Google Cloud Storage's interoperability API, MinIO | a client admin, where the owner configured a bucket | S2, S3, S5 |
+| `github` | a repository the server reaches with its own token (6.20) | a client admin | every setup with outbound access to GitHub |
+| `path` | a directory or NAS share the owner mapped (`owner.realm.map`) | the owner | S4, S5 |
+
+**The `object` layout.** One bucket per server (`storage.object: {endpoint,
+bucket, region, pathStyle, prefix?, credentials}` in the server's
+configuration), the server's own state under `<prefix>/server/` and each
+realm under `<prefix>/clients/<client>/realms/<realm>/`:
+
+- `blobs/<sha256>`: the blobs (6.17), written once
+  (`If-None-Match: *`);
+- `heads/<vault-path>.json`: the head's write record, replaced only with
+  `If-Match: <the ETag read>`, so two server instances on one bucket never
+  both win a write (the loser answers `stale_base` after reading again);
+- `versions/<vault-path>/<version>.json`: the kept versions' records;
+- `lists/<vault-path>.json` and `../admins.json` (the client's admin
+  list, under `clients/<client>/`);
+- `log/leaves/<index>` and `log/sth.json`: the head log (6.21).
+
+Access is SigV4 with the server's cloud identity where the platform gives
+one (an AWS instance or task role, a GCP workload identity), else access
+keys kept in the server's sealed secret store. The bucket policy grants
+the server's identity alone; bucket versioning on is recommended (6.25,
+B2) and checked at start (a warning when off). A store without
+conditional writes is refused at start: one instance then needs a lock the
+bucket cannot give. Everything in the bucket is ciphertext or a record
+naming hashes, sizes, ids and times.
+
+### 6.25 Backups **[D]**
+
+A backup holds what a restored server needs to serve every client again:
+the server's own state (the identity and owner public keys, the clients,
+policies, admin and device lists, realm table), every realm's blobs, write
+records and head log. It never holds a vault key, a master password, a
+GitHub realm's token, the server's or owner's secret keys, or an open
+invitation's `w`: they are left out, and a restored server asks for the
+tokens again (`store.realm.create`'s token check, 6.20) and has its keys
+put back from the owner's emergency sheet. The ways:
+
+| Backup | What | Fits |
+| --- | --- | --- |
+| B1 | a trusted machine pulls the export over the VPN and commits it to a private repository | S1, S4 |
+| B2 | cloud snapshots of the volume, or bucket versioning, plus a copy to another account or region | S2, S3 |
+| B3 | the export sealed to the owner's backup recipients, stored anywhere (an object store, a NAS, GitHub, offline media) | every setup |
+| B4 | the per-realm GitHub mirror (its own todo) | every setup with GitHub |
+| B5 | in S5, backups only into the client's storage; optionally a B3 copy to the operator | S5 |
+
+**The export** is a tar archive (POSIX ustar) whose first member is
+`manifest.json`: `{format: "tsm-backup-manifest", version: 1, headerHash?,
+server, created, clients, files[{path, size, sha256}]}`, then the files
+under `server/` and `clients/<client>/` (`client.json`, `admins.json`,
+`realms/<realm>/realm.json`, `lists/`, `heads/`, `versions/`, `blobs/`,
+`log/`), the paths of 6.24's layout. A restore checks every file's hash
+and refuses an export whose manifest lists a file that is missing. The
+owner request `owner.backup.run {targets?, sealed?}` (the owner tool's
+`backup`) writes one now and answers `owner.backupInfo`; `owner.backups`
+lists them (`owner.backupList`). Running them regularly is the operator's
+own scheduler; the server records the last backup's time (`/health`).
+
+**The sealed backup (B3)** is one file `tsm-backup-<created>.tsm-backup`:
+
+1. a **header line**: the canonical JSON `{"created":<time>,"format":
+   "tsm-backup","id":<16 random bytes, base64url>,"version":1}` (members
+   sorted, no whitespace) and a line feed, at most 1,024 bytes;
+2. an `age` v1 file (binary, 6.6) to the owner's **backup recipients**
+   (`backup.recipients` in the server's configuration: hybrid `age1pq1…`
+   recipients, the backup identities kept on the owner's emergency sheet),
+   whose plaintext is the export, its manifest carrying `headerHash`, the
+   SHA-256 of the header line.
+
+The header names nothing about the server or its clients, so wherever the
+file lies, it shows only that a backup of some size was made at a time. A
+reader refuses a header that is not exactly that canonical line or is not
+followed by an `age` file, and after decryption one whose `headerHash` is
+not the header's. `vectors/backups.json` pins a header, headers that are
+refused, and a manifest.
+
+### 6.26 Who holds the owner key **[D]**
+
+| Option | Holder | How |
+| --- | --- | --- |
+| K1 | the operator | the owner key made at the first start (6.16), kept on the server or moved to the operator's machine |
+| K2 | the client | the client makes the owner key on its own machine and the server is configured with its public key only (`owner.keys`); in S3 and S4 the client is also the operator |
+| K3 | both | several owner keys and a threshold, e.g. 2 of {operator, client} (below) |
+| K4 | a cloud KMS | the owner key's and the identity key's secrets are kept only wrapped by the cloud's KMS, unwrapped into memory by the server's cloud identity at start and by the owner tool on the server |
+
+**Several owner keys (K3).** The server's configuration (or a previous
+owner request) names `owner: {keys: [{label, publicKey}], threshold}`, at
+most 8 keys. An `owner.request` then carries `signatures` (a list of
+`{key, signature}`, `key` an owner key's fingerprint, each the composite
+signature of 6.18 over the same bytes) in place of `signature`:
+
+- a request that **reads** (`owner.clients`, `owner.realms`,
+  `owner.invites`, `owner.backups`, `owner.proposals`) needs one owner
+  signature;
+- a request that **changes** anything needs `threshold` signatures of
+  different keys; with fewer it is kept as a **proposal** for 7 days and
+  answered `owner.proposal {id, body, signers, needed, expires}`; the
+  time check of 6.18 applies when it is proposed, the nonce stays used;
+- `owner.cosign {id, signature}` adds one key's signature to a proposal
+  (no envelope: the signature over the proposal's bytes is the proof); the
+  last one needed applies it and answers what the request answers;
+- `owner.proposals` lists them for every signer to read what they do
+  (`owner.proposalList`); an expired proposal is dropped;
+- `owner.keys.set {keys, threshold}` changes the set, itself needing the
+  old threshold; the set never becomes empty and the threshold never
+  exceeds the keys.
+
+A server with one owner key (K1, K2, K4) is a set of one with threshold 1,
+and `signature` stands for a list of one.
+
+**K4.** The key files hold the secrets wrapped by the KMS (AWS KMS
+`Encrypt`/`Decrypt`, Google Cloud KMS, Azure Key Vault wrap and unwrap),
+named in the configuration (`keys.kms: <provider>:<key id>`). A copy of
+the server's storage in another account cannot start, as the KMS refuses
+its identity; whoever administers the cloud identity or the KMS key can
+use the keys, and the cloud provider is trusted with them.
 
 ## 7. Approvals and grants
 
@@ -3904,13 +4212,13 @@ waited). None of them is a message: no one sends them.
 | --- | --- | --- |
 | `locked` | the service is locked and no unlock came in time, or `wait` was `false`; for an admin request, the service is locked | — |
 | `denied` | the client may not have this, or a connection is refused | `reason`: `never` (a never grant), `refused` (at the prompt), `no_approver`, `unidentifiable` (the identity could not be measured), `reserved_field` (a passkey field), `not_allowed_op` (`match` / `propose` from a client that is not the browser host or a helper, 5.5, or a `propose` without a grant; **[C]** a passkey request from a client that is neither the browser host nor the passkey plugin, or a `get` / `getMany` / `getFile` / `match` / `propose` from the passkey plugin, 5.8), `system_vault` (a system vault's value asked by the browser host, 5.5), `unlocked` (a `keychain.take` after the unlock, 6.3), **[B]** `extension` (a browser host serving an extension the service does not admit, 5.5), `browser_automation` (a browser host started by a browser under remote control or with a command prefix, or whose command line could not be read, 5.5), `release_build` (a `settings.set` turning on `browserDevelopmentExtension` in a release build, 5.5), `injected` (a process started with an injection variable the device does not allow, `variables` naming them, 7.1), `bad_token` (Windows `hello.token`, or an approval token that matches no waiting request, 9.6), `bad_mac`, `bad_password`, `password_needed` (a `settings.set` or `history.resolve` from an admin other than the app without the master password, 6.3), `bad_seal` (a claim that does not open, 6.2), `needs_key` (a claim checked against a primary no held key opens, 6.2, or an `unlock` of a `.tsmx` primary no key held or given opens, `key` naming the key, 6.4), `bad_bundle`, `bad_pin`, `pin_wiped`, `quick_expired`, `no_quick_unlock`, `rekeyed`, `password_first` (the quick unlock, 6.4; a token that does not open is `bad_token`), `wrong_executable` (admin), `other_user` (a peer of another OS user), `stale_base` (a write over a file that moved: a `save` of a revision the file has moved past, a re-keyed `save` whose branch moved, a `vault.move` whose old file is not the copy held, or **[C]** a `vault.recipients.set` over a recipients file that moved, an `inbox.put` over a package of that name, 6.4), `history_rewritten` (a `save` to a branch rewritten without a compaction, or a `history.resolve` of a branch rewritten again; the app decides, 6.4), `remote` (a `claim` over the remote admin link, 6.9), `rolled_back` (a `save`, or the service's own write of the primary, to a store whose file is older than the version known, or a `history.resolve` `take: merge` without a newer copy held, 6.8), `branch_moving` (a write whose branch moved during every attempt or meanwhile: `save`, `vault.move`, `history.resolve`, `compact`, **[C]** `vault.recipients.set`, `inbox.put`, `inbox.delete`; write again), `target_exists` (a `vault.move` or `vault.create` to a place a file is at already, 6.4), `token_refused`, `token_no_access`, `token_read_only` (a `token.set` whose token GitHub refuses, which does not see the repository, or which may not write there, 6.3; `token_refused` also a `host.token.set`), `read_only` (a `save` or another write of a served vault on a read-only server, 6.14); **[D]** on a tsm server's store (6.17, 6.18): `session` (no session, or one expired or revoked), `not_listed` (a device not in the vault's list, or revoked), `bad_signature` (a write, list, request or session whose signatures do not verify), `suspended` (a suspended client), `quota` (over the client's quota or vault count), `policy` (a realm beyond the policy's count or storage kinds), `stale_base` and `rolled_back` (a write that is no fast-forward or not newer); and on a device `split_view` (a `save` of a vault whose heads conflict, 6.21); **[C]** `exists` (a `relay.create` of a file that is there, 6.4), `not_github` (a `relay.*` request for a store that is not in a GitHub repository, 6.4), `rp_id` (a relying party that is not the page's, 5.8), `not_matched` (a `passkeyGet` of no candidate), `excluded` (a `passkeyCreate` of a passkey the vaults hold), `timeout` (a `passkeyCreate` not confirmed in time) |
-| `not_found` | no candidate, or the winning entry lacks the field; for admin requests no store of that name | `dimensions` (the request's values), `entry` (`{store, path, uuid}`, when the field is missing), `field`; **[C]** `reason` `no_recipients` (a `vault.recipients` of a vault without a recipients file, 6.4), `inbox` (an `inbox.read` of a package that is gone, 6.4); `file` (a `vault.add` with no vault file there, 6.4); `store` (a `settings.set` naming a store the primary does not list, 6.3); **[B]** `no_github_app` (a `github.signIn` with no App named, 6.3); **[D]** `realm` (a realm the service does not hold, 4.8; on a tsm server a realm or client that does not exist or is another client's, the same answer for both, 6.17) |
+| `not_found` | no candidate, or the winning entry lacks the field; for admin requests no store of that name | `dimensions` (the request's values), `entry` (`{store, path, uuid}`, when the field is missing), `field`; **[C]** `reason` `no_recipients` (a `vault.recipients` of a vault without a recipients file, 6.4), `inbox` (an `inbox.read` of a package that is gone, 6.4); `file` (a `vault.add` with no vault file there, 6.4); `store` (a `settings.set` naming a store the primary does not list, 6.3); **[B]** `no_github_app` (a `github.signIn` with no App named, 6.3); **[D]** `proposal` (an `owner.cosign` of a proposal that is gone or expired, 6.26), `realm` (a realm the service does not hold, 4.8; on a tsm server a realm or client that does not exist or is another client's, the same answer for both, 6.17) |
 | `ambiguous` | several candidates rank equal | `candidates`: `[{store, path, uuid}]`, never values |
 | `needs_unlock` | the store holding the answer could not be reopened since its key changed; **[C]** a `save` of a store served from its copy under the old key | `store`; **[C]** `reason` `key_changed` (6.4) |
-| `unavailable` | the store holding the answer could not be fetched and has no offline copy; for `propose`, no app is attached; for an admin request, something it needs is not there (6.3) | `store`, `reason` (`no_cache`, `no_app`; **[C]** `no_vault`, `offline` (a `passkeyCreate`, 5.8), `key` (a `passkeyGet` whose key cannot sign), `link` (no session to a paired host), `no_keychain`, `keychain`, `relay` with `relay`, 6.3; `remote_admin_off`, a `remote.pair` while nothing listens, 6.9; `server_mode`, a request a service in server mode does not answer, `identity_store`, `host_keys` and `hardening`, an unlock in server mode it cannot make, 6.11; `control`, a server's control location that cannot be read, or written with an approver's token, 6.14; **[D]** `migrating`, a write to a server realm being moved to another storage kind, 6.20); `derive` (a derived credential that could not be made, 5.2) |
+| `unavailable` | the store holding the answer could not be fetched and has no offline copy; for `propose`, no app is attached; for an admin request, something it needs is not there (6.3) | `store`, `reason` (`no_cache`, `no_app`; **[C]** `no_vault`, `offline` (a `passkeyCreate`, 5.8), `key` (a `passkeyGet` whose key cannot sign), `link` (no session to a paired host), `no_keychain`, `keychain`, `relay` with `relay`, 6.3; `remote_admin_off`, a `remote.pair` while nothing listens, 6.9; `server_mode`, a request a service in server mode does not answer, `identity_store`, `host_keys` and `hardening`, an unlock in server mode it cannot make, 6.11; `control`, a server's control location that cannot be read, or written with an approver's token, 6.14; **[D]** `migrating`, a write to a server realm being moved to another storage kind, 6.20; `tunnel`, a server not registered at the relay its R3 locator names, 6.22); `derive` (a derived credential that could not be made, 5.2) |
 | `offline` | admin only: a `reload` whose fetch failed for a network reason, a `save` that cannot be taken while offline (6.4), or an `unlock` whose primary cannot be fetched while the device keeps no copy of it | `stores`; `reason` `no_copy` (the `unlock`), **[C]** `recipients` (as for `token_expired`) |
 | `token_expired` | admin only: as `offline`, because GitHub answered 401 or 403 or the token is past its expiry | `stores`; `reason` `no_copy` (the `unlock`, with `repository`, the primary's `owner/name`, whose token `token.set` renews while locked), **[C]** `recipients` (a `vault.create` whose recipients file was not written, the vault created) |
-| `malformed` | a frame, a reference, a binding or a request cannot be read | `reason` (section 4.6, 4.7, or `duplicate_id`, `frame`, `unsealed` (a claim in the clear, 6.2), `pin` (a quick-unlock PIN of fewer than 6 characters, or one that is not UTF-8, 6.4); **[B]** `url`, `propose` (5.5); **[C]** `client_data`, `credentials`, `passkey` (5.8); for admin requests the member that cannot be read, e.g. `password`, `stores`, `repository`, `retentionDays`, and `bytes` for a `save` whose file is no base64 or does not open with the store's keys, 6.4, or the request's own name where its members do not fit (`add`, `remove`, `bundle`, `history`, `move`, `create`, `inbox`, `pair`, `settings`, `device_change`); **[C]** `relay` for a `relay.*` request without a store or a path below `relay/`, or a file over 1 MiB; `token` for a server's token that does not fit its layout, `details.problem` `token_reaches_primary`, `token_writes`, `token_cannot_write` or `token_missing_repository` with `details.repositories`; `control` and `layout` for a control location that is no `github:` or `file:` folder, or the primary's own, and a layout not of 6.14; **[D]** `bad_realm` and `duplicate_realm` (4.8), `locator` (a `tsm:` locator that is neither a relay nor a vault, 6.16), `invitation` (a link or code that is no invitation's, 6.19)) |
+| `malformed` | a frame, a reference, a binding or a request cannot be read | `reason` (section 4.6, 4.7, or `duplicate_id`, `frame`, `unsealed` (a claim in the clear, 6.2), `pin` (a quick-unlock PIN of fewer than 6 characters, or one that is not UTF-8, 6.4); **[B]** `url`, `propose` (5.5); **[C]** `client_data`, `credentials`, `passkey` (5.8); for admin requests the member that cannot be read, e.g. `password`, `stores`, `repository`, `retentionDays`, and `bytes` for a `save` whose file is no base64 or does not open with the store's keys, 6.4, or the request's own name where its members do not fit (`add`, `remove`, `bundle`, `history`, `move`, `create`, `inbox`, `pair`, `settings`, `device_change`); **[C]** `relay` for a `relay.*` request without a store or a path below `relay/`, or a file over 1 MiB; `token` for a server's token that does not fit its layout, `details.problem` `token_reaches_primary`, `token_writes`, `token_cannot_write` or `token_missing_repository` with `details.repositories`; `control` and `layout` for a control location that is no `github:` or `file:` folder, or the primary's own, and a layout not of 6.14; **[D]** `bad_realm` and `duplicate_realm` (4.8), `locator` (a `tsm:` locator that is neither a relay nor a vault, 6.16), `invitation` (a link or code that is no invitation's, 6.19), `admission` (an admission file that does not open or read, 6.23), `owner` (an owner request whose signatures are neither one signature nor a list of distinct owner keys, 6.26)) |
 | `timeout` | an approval was not answered in time | — |
 | `rate_limited` | the identity is held back (section 11) | `retryAfterMs`; `reason`: `requests` (the token bucket), `connections` (a connection over the caps, answered at its `hello` and closed), `held_back` (three refusals at prompts), `too_many_prompts` |
 | `unsupported` | an unknown `op`, a protocol the service does not speak, or a feature not announced; for admin requests something this service or connection cannot do (6.3) | `op`, `protocols` or `features`; `reason` `no_keychain`, `too_large` (with `size`), `system_install`, **[C]** `algorithm` |
@@ -3942,12 +4250,14 @@ the relay's per-address blocks:
 | owner requests | 60 a minute; a request with a bad signature, an old time or a used nonce counts as a failure, 10 in an hour block the address an hour |
 | invitation redemptions | 10 connections an hour per address; 5 wrong codes burn the invitation (6.19) |
 | `/v1/subscribe` | 4 open per device key, 1,000 per client |
+| tunnels at a relay (6.22) | one registration per server; 256 open streams per server; 20 new streams a minute per device address; 1 MiB buffered per stream |
+| proposals (6.26) | 64 open per server; 7 days each |
 
 A limit is answered `rate_limited` (HTTP 429 with `Retry-After`).
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 237 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 254 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for
@@ -3980,7 +4290,14 @@ A limit is answered `rate_limited` (HTTP 429 with `Retry-After`).
   the channel and session keys and confirmations, the messages in order,
   and a wrong code.
 - **[D]** [`vectors/store.json`](vectors/store.json): one example of every
-  store and owner message (6.17, 6.18), valid against its schema.
+  store, tunnel and owner message (6.17, 6.18, 6.22, 6.26), valid against
+  its schema.
+- **[D]** [`vectors/admission.json`](vectors/admission.json): the offline
+  admission files (6.23): the invitation file, the proof key, both files'
+  plaintexts, signed bytes and proofs, and a wrong code's proof.
+- **[D]** [`vectors/backups.json`](vectors/backups.json): the sealed
+  backup's header line (6.25), as read and as refused, and a manifest
+  binding it.
 - [`vectors/hmac.json`](vectors/hmac.json): the admin challenge's inputs and
   MACs.
 - [`vectors/identity_words.json`](vectors/identity_words.json): the 256
@@ -4731,3 +5048,34 @@ part-service) leaves these open; this document fixes them:
     outside the server's guarantees; server-only mode ends it and alerts on
     any write the server did not make. Moving between storage kinds keeps
     each vault's head and its write record, not the older history.
+90. **[D]** Where the server cannot be reached directly, the device still
+    talks to the server alone: through a relay (R3) or a tunnel provider
+    (R4) it runs a hybrid Noise handshake to a link key the server's
+    identity key signed, and the store API runs inside unchanged. The
+    relay and the provider see only that a stream to a server was used,
+    when and how much. The handshake is `NK` because the device
+    authenticates inside with the store's session, exactly as on direct
+    HTTPS, so one authentication serves every path. A relay checks a
+    tunnel registration's signature, so nobody else registers a server's
+    id; a relay that lies about it is caught by the device's pin.
+91. **[D]** A device that cannot reach the server is admitted by two
+    files carried by a person, bound to the invitation by a proof under a
+    key from the link secret and the code, sealed to the server's link key
+    and the device's slot key, and signed by the server's identity key:
+    the person carrying them learns nothing that admits a device, and a
+    wrong code counts as one at the redemption does.
+92. **[D]** Object storage is a storage kind like the others, its head
+    records replaced only by conditional writes, so several server
+    instances may share a bucket without a lock of their own; a store
+    without conditional writes is refused rather than run unsafely.
+93. **[D]** A backup holds ciphertext and records, never a vault key,
+    secret key or GitHub token, so it may lie anywhere. The sealed form
+    adds that its place learns nothing but a size and a time: its only
+    plain part is a header naming neither server nor client, bound to the
+    sealed content by its hash.
+94. **[D]** The owner may be one key or several with a threshold, so an
+    operator managing a server at a client can neither admit nor remove
+    a client alone; reading needs one key, changing the threshold. A
+    change waits as a proposal every signer can read before signing. Keys
+    wrapped by a cloud KMS keep a copied server from starting elsewhere,
+    at the price of trusting the cloud provider with them.

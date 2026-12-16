@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/owner.keys.set.json",
+  "title": "owner.keys.set",
+  "description": "Set the owner keys and the threshold (section 6.26); needs the old threshold. Endpoint: owner; direction: o2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "keys",
+    "threshold"
+  ],
+  "properties": {
+    "op": {
+      "const": "owner.keys.set"
+    },
+    "keys": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "required": [
+          "label",
+          "publicKey"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "publicKey": {
+            "description": "The composite public key, base64.",
+            "$ref": "common.json#/$defs/base64"
+          }
+        }
+      }
+    },
+    "threshold": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8
+    }
+  },
+  "x-tsm": {
+    "endpoint": "owner",
+    "direction": "o2s",
+    "phase": "D"
+  }
+}
