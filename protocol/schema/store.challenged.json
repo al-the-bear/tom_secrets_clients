@@ -6,6 +6,7 @@
   "type": "object",
   "required": [
     "op",
+    "address",
     "nonce",
     "clientNonce",
     "time",
@@ -15,6 +16,10 @@
   "properties": {
     "op": {
       "const": "store.challenged"
+    },
+    "address": {
+      "description": "The address the server signs for: its public URL, else its tunnel address, else the address the request came to (section 6.17).",
+      "type": "string"
     },
     "nonce": {
       "$ref": "common.json#/$defs/base64_32"

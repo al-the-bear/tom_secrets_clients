@@ -1101,7 +1101,8 @@ def invitations() -> dict:
 
 # The store's and the owner's messages (sections 6.17, 6.18).
 STORE_MESSAGES = [
-    {'op': 'store.challenged', 'nonce': b64(derive('store nonce')),
+    {'op': 'store.challenged', 'address': 'https://tsm.example.org',
+     'nonce': b64(derive('store nonce')),
      'clientNonce': b64(derive('store client nonce')), 'time': '2026-12-16T09:00:00Z',
      'identity': b64(derive('store identity public', 1984)),
      'signature': b64(derive('store challenge signature', 3373))},
@@ -1280,7 +1281,8 @@ def admission() -> dict:
     proof key, the signed bytes and the proofs."""
     key = tp.admission_key(INVITE_SECRET, '4711-0815')
     invite_file = {'format': 'tsm-invite', 'version': 1, 'link': _link(),
-                   'serverKey': SERVER_KEY}
+                   'serverKey': SERVER_KEY,
+                   'identity': b64(derive('store identity public', 1984))}
     request = {
         'format': 'tsm-admission-request', 'version': 1, 'invitation': INVITE_ID,
         'server': INVITE_FINGERPRINT, 'device': 'mbp', 'platform': 'macos',

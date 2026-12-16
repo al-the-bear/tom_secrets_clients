@@ -2328,7 +2328,11 @@ The tsm server's store and administration (6.16 to 6.18) are built in
 `github` and `path` realms, the challenge and sessions, the store
 operations, the client-admin requests `store.realms`,
 `store.realm.create` and `store.realm.remove`, and the owner requests on
-clients and realms. Invitations (6.19) are built in `tom_secrets_relay`
+clients and realms. Reach mode R3 (the outbound tunnel, 6.22) and R5 (offline admission by
+files, 6.23) are built in `tom_secrets_relay` 0.7.0, `tom_secrets_age`
+0.3.1, `tom_secrets_core` 0.2.87, the service 0.69.0 and `tsm` 0.2.64;
+R4 (a third-party tunnel, `/v1/e2e`) is not. Invitations (6.19) are built
+in `tom_secrets_relay`
 0.6.0 (the server's side), `tom_secrets_age` 0.3.0 (the handshake on both
 sides), `tom_secrets_core` 0.2.86 (the device's side and a store client),
 the service's invitation mode (0.68.0) and `tsm invite` (0.2.63); the
@@ -2529,11 +2533,16 @@ at the end of this section.
 once per session:
 
 1. `GET /v1/store/challenge?clientNonce=<base64url>` answers
-   `store.challenged {nonce, clientNonce, time, identity, signature}`: 32
-   random bytes, the device's nonce echoed, the server time, the server's
-   public identity key and its composite signature with the context
+   `store.challenged {address, nonce, clientNonce, time, identity,
+   signature}`: the address the server signs for, 32 random bytes, the
+   device's nonce echoed, the server time, the server's public identity
+   key and its composite signature with the context
    `tsm-store-challenge-v1`
-   over `clientNonce || nonce || lps(time) || lps(address)`. The device
+   over `clientNonce || nonce || lps(time) || lps(address)`. `address` is
+   the server's public URL (`relay.publicUrl`) when it has one, else its
+   tunnel address `tunnel+https://<relay>/<server>` when it keeps a tunnel
+   (6.22), else the address the request came to; the device refuses an
+   `address` that is not the one it knows the server by. The device
    checks the signature and the key against its pin (as an admin does,
    6.1: no pin is `service_untrusted` reason `unpinned`, another key
    `service_key_changed`); it sends nothing else before.
@@ -2679,7 +2688,7 @@ loopback address only when `owner.loopbackOnly` is set (default false).
 | `owner.clients {}` | `owner.clientList {clients[]}` | every client with its policy, state and usage |
 | `owner.realms {client?}` | `owner.realmList {realms[{client, realm, storage, vaults, bytes, lastWrite, mode}]}` | the realms and their usage, per client, without content: vault count, bytes, last write, `mode` (`direct`, `serverOnly`, `migrating`) |
 | `owner.realm.map {client, realm, path}` | `ok` | make a directory the owner prepared the storage of a new `path` realm |
-| `owner.invite.create {client, expiresDays?, code?, via?, relay?, firstRealm?, note?, again?}` | `owner.invitation {invitation, link, code, expires, fingerprint, words, serverKey, via}` | an invitation for the client (6.19); `code` `digits` (default) or `words`; `via` `direct` (default), `tunnel` with its `relay`, or `e2e` (6.22); `firstRealm` the storage kind of the client's first realm (`local`, `github`); `note` the owner's; `again` invites although the client has an admitted device or an open invitation (else `denied`, reason `exists`); the code is answered only here; `serverKey` for an invitation file (6.23) |
+| `owner.invite.create {client, expiresDays?, code?, via?, relay?, firstRealm?, note?, again?}` | `owner.invitation {invitation, link, code, expires, fingerprint, words, identity, serverKey, via, relay?}` | an invitation for the client (6.19); `code` `digits` (default) or `words`; `via` `direct` (default), `tunnel` with its `relay`, or `e2e` (6.22); `firstRealm` the storage kind of the client's first realm (`local`, `github`); `note` the owner's; `again` invites although the client has an admitted device or an open invitation (else `denied`, reason `exists`); `relay` (with `via` `tunnel`) the relay, default the server's `tunnel.relay`; the code is answered only here; `identity` and `serverKey` for an invitation file (6.23) |
 | `owner.admission.import {file}` | `owner.admission {invitation, client, device, file}` | import an admission request file and answer the answer file (6.23) |
 | `owner.backup.run {targets?, sealed?}` | `owner.backupInfo {file, size, created, sealed, targets}` | write a backup now (6.25) |
 | `owner.backups {}` | `owner.backupList {backups[]}` | the backups written |
@@ -3037,7 +3046,14 @@ composite signature, context `tsm-tunnel-register-v1`, over `lps(server)
 || lps(relay address) || lps(time)`. The relay checks that `server` is the
 fingerprint of `identity`, the signature and the statement in `serverKey`,
 and that `time` is within 5 minutes; a newer registration of one server
-replaces the older. A device opens `wss://<relay>/v1/tunnel/<server>`
+replaces the older. In token mode the relay takes a registration only
+with one of its instance tokens (else 401 before the upgrade); devices
+need none. It opens at most `relay.tunnels.streamsPerServer` (64) streams
+per server at once (close 4429 beyond) and counts every tunnel connection
+of an address against `relay.tunnels.opensPerHour` (600). The server
+signs for the relay's address as it reaches it, `scheme://host[:port]`
+without the default port, which the relay compares with its own
+(`relay.publicUrl`, else the address the request came to). A device opens `wss://<relay>/v1/tunnel/<server>`
 (no token); the relay answers first with the text
 `tunnel.server {server, identity, serverKey}`, which the device checks against its pin
 before it sends anything, then joins it to the server's registration as a
@@ -3048,6 +3064,13 @@ of its one stream. The relay carries bytes only: it learns which server,
 when and how much, never a client, a realm or content. A server not
 registered answers the device's connection with a close (code 4404); the
 device reports `unavailable`, reason `tunnel`.
+
+**The server's side of a stream.** The server answers each stream with
+the responder's side of the handshake and carries the plaintext to its
+own listener on the loopback address, so the store API, invitations
+(6.19, the link `tsm-invite:tunnel+https://<relay>/…`) and every later
+upgrade (`/v1/subscribe`) run through it unchanged; a device opens one
+stream per HTTP connection.
 
 **R4: a third-party tunnel.** A tunnel provider that terminates TLS sees
 what passes through it as plaintext, so the device never sends the store
@@ -3066,13 +3089,21 @@ runs as two files carried by a person. The trust is the same: the link
 secret and the code prove the invitation, the server proves its identity
 key, the device makes its keys itself.
 
-1. **The invitation file.** `owner.invite.create` answers the server link
-   key statement too (`serverKey`); the owner's tool writes
-   `<invitation>.tsm-invite`: `{format: "tsm-invite", version: 1, link,
-   serverKey}`, handed to the person with the code sent another way.
+1. **The invitation file.** `owner.invite.create` answers the server's
+   public identity key (`identity`) and the server link key statement
+   (`serverKey`) too; the owner's tool writes
+   `<invitation>.tsm-invite` (`tom_secrets_relay invitations create …
+   --file`): `{format: "tsm-invite", version: 1, link, serverKey,
+   identity}`, handed to the person with the code sent another way. The
+   device checks that `identity` has the link's fingerprint and that the
+   statement verifies under it: without a connection the fingerprint alone
+   could not prove the link key.
 2. **The request.** The device (`invite.admission`, 6.15; `tsm invite
-   --offline`) checks the statement under the link's fingerprint, makes its
-   approver and slot keys for the realm, and writes
+   --offline <invitation>.tsm-invite`) checks the file as above, makes its
+   approver and slot keys for the realm (kept until the answer in a
+   pending file of its data directory, sealed with AES-256-GCM under
+   HKDF(K, info `tsm-admission-pending-v1`), so the code is typed again at
+   the import), and writes
    `<invitation>.tsm-admission`: an `age` file (6.6, armoured) to the
    server link key's recipient, whose plaintext is the JSON
    `{format: "tsm-admission-request", version: 1, invitation, server,
@@ -3108,7 +3139,8 @@ key, the device makes its keys itself.
    (canonical JSON), `created`, with `L` = `tsm-admission-answer-v1`;
    `mac` is HMAC-SHA-256 under K over them and `signature` the identity
    key's composite signature over them, context `tsm-admission-answer-v1`.
-5. **The device imports it** (`invite.import`, `tsm invite --import`):
+5. **The device imports it** (`invite.import`, `tsm invite --import
+   <invitation>.tsm-admitted`, the code typed again):
    checks that `identity` has the link's fingerprint, the signature, the
    proof and the invitation, records the realm and creates its primary at
    its first connection by the mode `reach` names (6.19 step 8).

@@ -1677,7 +1677,10 @@ SCOPE = dict(client=ref('storeId'), realm=ref('storeId'))
 SIGS = ref('signatures')
 message('store.challenged', 'store', 's2d', 'D',
         'The answer to GET /v1/challenge: the server proves its identity key.',
-        ['nonce', 'clientNonce', 'time', 'identity', 'signature'],
+        ['address', 'nonce', 'clientNonce', 'time', 'identity', 'signature'],
+        address={'description': 'The address the server signs for: its public URL, '
+                                'else its tunnel address, else the address the request '
+                                'came to (section 6.17).', **STR},
         nonce=ref('base64_32'), clientNonce=ref('base64_32'), time=ref('timestamp'),
         identity={'description': 'The server\'s public identity key.', **ref('base64')},
         signature=ref('compositeSignature'))
@@ -1844,6 +1847,8 @@ message('owner.invitation', 'owner', 's2o', 'D', 'The answer to owner.invite.cre
         ['invitation', 'link', 'code', 'expires', 'fingerprint', 'words'],
         invitation={'type': 'string', 'pattern': r'^[a-z2-7]{16}$'}, link=STR, code=STR,
         expires=ref('timestamp'), fingerprint=ref('fingerprint'), words=STR,
+        identity={'description': 'The server\'s public identity key, for an invitation '
+                                 'file (section 6.23).', **ref('base64')},
         serverKey=ref('serverKey'),
         via={'description': 'How devices reach the server (section 6.22).',
              'enum': ['direct', 'tunnel', 'e2e']},

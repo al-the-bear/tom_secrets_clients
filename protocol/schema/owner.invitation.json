@@ -36,6 +36,10 @@
     "words": {
       "type": "string"
     },
+    "identity": {
+      "description": "The server's public identity key, for an invitation file (section 6.23).",
+      "$ref": "common.json#/$defs/base64"
+    },
     "serverKey": {
       "$ref": "common.json#/$defs/serverKey"
     },

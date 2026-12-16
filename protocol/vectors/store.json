@@ -3,6 +3,7 @@
  "messages": [
   {
    "op": "store.challenged",
+   "address": "https://tsm.example.org",
    "nonce": "emtqN0hrO8ag84vyd5+m5e9UDJwY4lBRiBOacUN2yTY=",
    "clientNonce": "OTeveQ5/NuI0BQR3jo3wrxVvagF1YIIjsA5ygB3mh7I=",
    "time": "2026-12-16T09:00:00Z",
