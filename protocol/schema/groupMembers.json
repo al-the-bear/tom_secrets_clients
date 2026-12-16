@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/groupMembers.json",
+  "title": "groupMembers",
+  "description": "The answer to group.members. Endpoint: admin; direction: s2a; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "group",
+    "members"
+  ],
+  "properties": {
+    "op": {
+      "const": "groupMembers"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "group": {
+      "$ref": "common.json#/$defs/groupId"
+    },
+    "members": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "device",
+          "identity",
+          "state"
+        ],
+        "properties": {
+          "device": {
+            "type": "string"
+          },
+          "identity": {
+            "$ref": "common.json#/$defs/fingerprint"
+          },
+          "approverKeyId": {
+            "type": "string"
+          },
+          "slotKeyId": {
+            "type": "string"
+          },
+          "added": {
+            "$ref": "common.json#/$defs/timestamp"
+          },
+          "addedBy": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "removed",
+              "compromised"
+            ]
+          },
+          "versions": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "D"
+  }
+}

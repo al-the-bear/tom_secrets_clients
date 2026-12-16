@@ -31,6 +31,9 @@
   valid against its schema, one of each; admission.json: the offline
   admission's proof key, signed bytes and proofs (6.23); backups.json: the
   sealed backup's header, read and refused, and its manifest's binding (6.25);
+  workloads.json: the enrollment token, request, policy, group member and
+  release statements' signed bytes and proofs, and the KMS-sealed bundle's
+  and sealed state's headers (6.27-6.31);
 - link_handshake.json: every transport frame's plaintext is its JSON, valid
   against its schema, a message allowed on the approval link from its side,
   within the link's frame limit; every link message has a frame.
@@ -40,6 +43,8 @@ Run by hand (needs jsonschema and referencing). Exit 0 when everything holds.
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import json
 import pathlib
 import re
@@ -325,6 +330,44 @@ def main() -> int:
                   'tsm-server-key-v1', 'tsm-tunnel-register-v1', 'tsm-admission-v1'):
         check(f'`{label}`' in doc, f'protocol.md does not name `{label}`')
 
+    work = load('workloads.json')
+    tok = tp.parse_enroll_token(work['token']['text'])
+    check(tok == work['token']['parsed'], 'workloads.json: token')
+    tkey = tp.enroll_token_key(tok['secret'])
+    check(tkey.hex() == work['token']['proofKey'], 'workloads.json: token proof key')
+    req_bytes = tp.document_signed_bytes('tsm-enroll-request-v1', work['request'])
+    check(req_bytes.hex() == work['requestSignedBytesHex'], 'workloads.json: request bytes')
+    check(hmac.new(tkey, req_bytes, hashlib.sha256).hexdigest() == work['requestTokenMac'],
+          'workloads.json: token proof')
+    check(tp.enroll_binding(work['request']) == work['requestBinding'],
+          'workloads.json: binding')
+    for text in work['token']['refused']:
+        try:
+            tp.parse_enroll_token(text)
+            failures.append(f'workloads.json: token {text!r} read')
+        except tp.BadEnrollToken:
+            pass
+    for name, label in (('policy', 'tsm-enroll-policy-v1'),
+                        ('groupMembers', 'tsm-groupmembers-v1'),
+                        ('release', 'tsm-release-v1')):
+        check(tp.document_signed_bytes(label, work[name]).hex() ==
+              work[f'{name}SignedBytesHex'], f'workloads.json: {name} signed bytes')
+        check(f'`{label}`' in doc, f'protocol.md does not name the label `{label}`')
+    for name in ('bundle', 'sealedState'):
+        got = tp.parse_sealed_header(bytes.fromhex(work[name]['headerHex']) + bytes(48))
+        check(got['header'] == work[name]['parsed']['header'] and
+              got['aadHex'] == work[name]['parsed']['aadHex'] and
+              got['encryptionContext'] == work[name]['parsed']['encryptionContext'],
+              f'workloads.json: {name} header')
+    for case in work['refusedHeaders']:
+        try:
+            tp.parse_sealed_header(bytes.fromhex(case['hex']))
+            failures.append(f"workloads.json: header ({case['why']}) read")
+        except tp.BadSealedHeader:
+            pass
+    for label in ('tsm-enroll-request-v1', 'tsm-enroll-token-v1', 'tsm-groupkeys-v1'):
+        check(f'`{label}`' in doc, f'protocol.md does not name `{label}`')
+
     for case in load('hmac.json')['cases']:
         key, sn, an = (base64.b64decode(case[k]) for k in ('adminKey', 'serviceNonce', 'adminNonce'))
         start = case['serviceStart']
@@ -451,6 +494,7 @@ def main() -> int:
         'invitations.json': gen_vectors.invitations(),
         'store.json': gen_vectors.store_vectors(),
         'admission.json': gen_vectors.admission(), 'backups.json': gen_vectors.backups(),
+        'workloads.json': gen_vectors.workloads(),
     }
     for name, data in regenerated.items():
         check(load(name) == json.loads(json.dumps(data)),

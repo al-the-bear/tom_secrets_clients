@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/group.enroll.answer.json",
+  "title": "group.enroll.answer",
+  "description": "Approve or refuse a waiting enrollment (section 6.27). Endpoint: admin; direction: a2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "group",
+    "request",
+    "decision"
+  ],
+  "properties": {
+    "op": {
+      "const": "group.enroll.answer"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "group": {
+      "$ref": "common.json#/$defs/groupId"
+    },
+    "request": {
+      "type": "string"
+    },
+    "decision": {
+      "enum": [
+        "approve",
+        "refuse"
+      ]
+    },
+    "realm": {
+      "description": "[D] The realm (its local name); default the device's default realm (section 6.15).",
+      "$ref": "common.json#/$defs/realmName"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "D"
+  }
+}

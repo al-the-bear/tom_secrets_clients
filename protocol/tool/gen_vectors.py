@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import json
 import pathlib
 
@@ -1387,6 +1388,194 @@ def backups() -> dict:
             'invalid': bad, 'manifest': manifest}
 
 
+# --------------------------------------------------------------------------
+# Phase D, workload machines (sections 6.27-6.32).
+# --------------------------------------------------------------------------
+
+ENROLL_SECRET = _b64url(derive('enroll token secret', 32))
+ENROLL_TOKEN_ID = base64.b32encode(derive('enroll token id', 10)).decode().lower()
+ENROLL_TOKEN = f'tsmenroll1.web-api.{ENROLL_TOKEN_ID}.{ENROLL_SECRET}'
+ENROLL_REQUEST = {
+    'format': 'tsm-enrollment-request', 'version': 1, 'group': 'web-api',
+    'device': 'web-api-7f3k', 'identity': b64(derive('member identity public', 1984)),
+    'approverKey': {'ed25519': b64(derive('member ed25519 public')),
+                    'mlDsa65': b64(derive('member ml-dsa-65 public', 1952))},
+    'slotKey': b64(derive('member slot key', 1216)), 'platform': 'linux',
+    'versions': {'service': '0.70.0', 'protocol': 1, 'state': 3},
+    'created': '2026-12-16T11:00:00Z', 'nonce': b64(derive('enroll nonce', 16)),
+}
+ENROLL_POLICY = {
+    'id': 'pol-web-api-1', 'group': 'web-api', 'issuer': 'mbp',
+    'created': '2026-12-16T10:00:00Z', 'expires': '2027-12-16T10:00:00Z',
+    'rules': [{'platform': 'aws', 'match': {'account': '123456789012',
+                                            'role': 'arn:aws:iam::123456789012:role/web-api'}},
+              {'platform': 'kubernetes',
+               'match': {'issuer': 'https://oidc.eks.eu-central-1.amazonaws.com/id/DEMO',
+                         'namespace': 'web', 'serviceAccount': 'web-api'}}],
+    'tokens': 'approve', 'agents': [_hex('enroll agent key id', 16)], 'maxMembers': 32,
+}
+RELEASE = {
+    'id': 'rel-web-api-2-4-1', 'scope': 'group:web-api', 'program': 'web-api',
+    'platform': 'linux-x64', 'version': '2.4.1', 'previousHash': _hex('web-api 2.4.0'),
+    'hash': _hex('web-api 2.4.1'), 'released': '2026-12-16T12:00:00Z',
+    'releaseKey': _hex('release key id', 16),
+}
+GROUP_MEMBERS = {
+    'group': 'web-api', 'version': 7,
+    'members': [{'device': 'web-api-7f3k', 'identity': _hex('member identity fingerprint'),
+                 'state': 'active'},
+                {'device': 'web-api-9q2m', 'identity': _hex('member 2 identity fingerprint'),
+                 'state': 'active'}],
+    'approvers': [_hex('approver mbp key id', 16)], 'written': '2026-12-16T11:05:00Z',
+    'writer': 'mbp',
+}
+
+FRAMES.extend([
+    ('groups.list (phase D)', 'admin', {'op': 'groups.list', 'id': 320}),
+    ('groups (phase D)', 'admin',
+     {'op': 'groups', 'id': 320, 'groups': [
+         {'group': 'web-api', 'members': 2, 'control': 'github:acme-demo/servers/web-api',
+          'vaults': ['web'], 'policy': 'pol-web-api-1'}]}),
+    ('group.create (phase D)', 'admin',
+     {'op': 'group.create', 'id': 321, 'group': 'web-api',
+      'control': 'github:acme-demo/servers/web-api', 'layout': 'per_type',
+      'vaults': ['web'], 'readOnly': True}),
+    ('group.members (phase D)', 'admin', {'op': 'group.members', 'id': 322, 'group': 'web-api'}),
+    ('groupMembers (phase D)', 'admin',
+     {'op': 'groupMembers', 'id': 322, 'group': 'web-api', 'members': [
+         {'device': 'web-api-7f3k', 'identity': _hex('member identity fingerprint'),
+          'state': 'active', 'added': '2026-12-16T11:05:00Z', 'addedBy': 'pol-web-api-1',
+          'versions': {'service': '0.70.0', 'protocol': 1, 'state': 3}}]}),
+    ('group.member.remove (phase D)', 'admin',
+     {'op': 'group.member.remove', 'id': 323, 'group': 'web-api', 'device': 'web-api-9q2m'}),
+    ('group.policy.set (phase D)', 'admin',
+     {'op': 'group.policy.set', 'id': 324, 'group': 'web-api',
+      'policy': {'rules': ENROLL_POLICY['rules'], 'tokens': 'approve',
+                 'agents': ENROLL_POLICY['agents'], 'maxMembers': 32}}),
+    ('group.token.create (phase D)', 'admin',
+     {'op': 'group.token.create', 'id': 325, 'group': 'web-api', 'ttlMinutes': 60}),
+    ('enrollToken (phase D)', 'admin',
+     {'op': 'enrollToken', 'id': 325, 'token': ENROLL_TOKEN,
+      'expires': '2026-12-16T12:00:00Z'}),
+    ('group.enroll.answer (phase D)', 'admin',
+     {'op': 'group.enroll.answer', 'id': 326, 'group': 'web-api', 'request': 'enr-1',
+      'decision': 'approve'}),
+    ('group.releaseKey.set (phase D)', 'admin',
+     {'op': 'group.releaseKey.set', 'id': 327, 'group': 'web-api',
+      'keyId': _hex('release key id', 16),
+      'key': {'ed25519': b64(derive('release ed25519 public')),
+              'mlDsa65': b64(derive('release ml-dsa-65 public', 1952))},
+      'scope': {'programs': ['web-api'], 'expires': '2027-12-16T00:00:00Z'}}),
+    ('event enrollment_needed (phase D)', 'admin',
+     {'op': 'enrollment_needed', 'group': 'web-api', 'request': 'enr-1',
+      'device': 'web-api-7f3k', 'proof': 'token', 'covered': False}),
+])
+
+STORE_MESSAGES.extend([
+    {'op': 'enroll.request',
+     'request': {**ENROLL_REQUEST,
+                 'proof': {'kind': 'token', 'token': ENROLL_TOKEN_ID,
+                           'mac': b64(derive('placeholder mac'))},
+                 'signatures': _signatures('enroll request')}},
+    {'op': 'enroll.accepted', 'id': 'enr-1', 'state': 'waiting'},
+    {'op': 'enroll.status', 'id': 'enr-1'},
+    {'op': 'enroll.state', 'id': 'enr-1', 'state': 'approved',
+     'groupKeys': 'github:acme-demo/servers/web-api/hosts/groups/web-api.tsmx'},
+    {'op': 'gateway.auth', 'nonce': b64(derive('gateway nonce')),
+     'proof': {'kind': 'kubernetes', 'jwt': 'eyJhbGciOiJSUzI1NiJ9.e30.demo'}},
+    {'op': 'gateway.session', 'token': _b64url(derive('gateway session token')),
+     'expires': '2026-12-16T11:20:00Z', 'subject': 'k8s:prod/web/web-api',
+     'identity': b64(derive('member identity public', 1984)),
+     'group': {**GROUP_MEMBERS, 'signatures': _signatures('group members')},
+     'signature': b64(derive('gateway session signature', 3373))},
+])
+
+
+def _sealed_file(fields: dict) -> tuple:
+    header = tp.sealed_header(fields)
+    return header, tp.parse_sealed_header(header + derive('ciphertext', 48))
+
+
+def workloads() -> dict:
+    """Section 6.27-6.31's formats from fixed inputs."""
+    token = tp.parse_enroll_token(ENROLL_TOKEN)
+    key = tp.enroll_token_key(token['secret'])
+    req_bytes = tp.document_signed_bytes('tsm-enroll-request-v1', ENROLL_REQUEST)
+    mac = hmac.new(key, req_bytes, hashlib.sha256).digest()
+    bad_tokens = [ENROLL_TOKEN.replace('tsmenroll1', 'tsmenroll2'),
+                  ENROLL_TOKEN.replace('web-api', 'Web-Api'),
+                  ENROLL_TOKEN[:-1], ENROLL_TOKEN[:-1] + 'B' if ENROLL_TOKEN[-1] != 'B' else
+                  ENROLL_TOKEN[:-1] + 'C',
+                  f'tsmenroll1.web-api.{ENROLL_TOKEN_ID[:15]}.{ENROLL_SECRET}']
+    refused_tokens = []
+    for text in bad_tokens:
+        try:
+            tp.parse_enroll_token(text)
+        except tp.BadEnrollToken:
+            refused_tokens.append(text)
+            continue
+        raise AssertionError(f'token {text!r} read')
+    bundle_fields = {
+        'created': '2026-12-16T09:00:00Z', 'expires': '2026-12-23T09:00:00Z',
+        'format': 'tsm-bundle', 'id': _b64url(derive('bundle id', 16)),
+        'kms': {'key': 'arn:aws:kms:eu-central-1:123456789012:key/demo', 'provider': 'aws'},
+        'nonce': b64(derive('bundle nonce', 12)), 'version': 1,
+        'wrappedKey': b64(derive('bundle wrapped key', 184))}
+    bundle_header, bundle = _sealed_file(bundle_fields)
+    state_fields = {
+        'created': '2026-12-16T09:30:00Z', 'format': 'tsm-sealed-state',
+        'id': _b64url(derive('state id', 16)),
+        'kms': {'key': 'projects/demo/locations/europe-west3/keyRings/tsm/cryptoKeys/state',
+                'provider': 'gcp'},
+        'member': 'web-api-7f3k', 'nonce': b64(derive('state nonce', 12)), 'stateVersion': 3,
+        'version': 1, 'wrappedKey': b64(derive('state wrapped key', 113))}
+    state_header, state = _sealed_file(state_fields)
+    bad_headers = []
+    for why, fields in (
+            ('an unknown provider', {**bundle_fields, 'kms': {'key': 'k', 'provider': 'vault'}}),
+            ('a missing member', {k: v for k, v in bundle_fields.items() if k != 'expires'}),
+            ('an extra member', {**state_fields, 'expires': '2026-12-23T09:00:00Z'}),
+            ('a short nonce', {**bundle_fields, 'nonce': b64(bytes(8))}),
+            ('another version', {**state_fields, 'version': 2})):
+        data = tp.sealed_header(fields) + bytes(32)
+        try:
+            tp.parse_sealed_header(data)
+        except tp.BadSealedHeader:
+            bad_headers.append({'why': why, 'hex': data.hex()})
+            continue
+        raise AssertionError(why)
+    not_canonical = bundle_header.replace(b',', b', ', 1) + bytes(32)
+    try:
+        tp.parse_sealed_header(not_canonical)
+        raise AssertionError('a header with a space read')
+    except tp.BadSealedHeader:
+        bad_headers.append({'why': 'not canonical (a space)', 'hex': not_canonical.hex()})
+    return {
+        'note': 'The workload formats of sections 6.27 to 6.31 from fixed inputs: an '
+                'enrollment token, its proof key and the proof over a request\'s signed '
+                'bytes; the binding a platform proof carries; an enrollment policy, a group '
+                'member statement and a release statement with their signed bytes; and the '
+                'headers of a KMS-sealed bundle and of sealed state, with their AAD and '
+                'encryption context, and headers that are refused. Signatures, the KMS '
+                'wrapping and the AES-256-GCM sealing are not computed here.',
+        'token': {'text': ENROLL_TOKEN, 'parsed': token, 'proofKey': key.hex(),
+                  'refused': refused_tokens},
+        'request': ENROLL_REQUEST, 'requestSignedBytesHex': req_bytes.hex(),
+        'requestTokenMac': mac.hex(), 'requestBinding': tp.enroll_binding(ENROLL_REQUEST),
+        'policy': ENROLL_POLICY,
+        'policySignedBytesHex': tp.document_signed_bytes('tsm-enroll-policy-v1',
+                                                         ENROLL_POLICY).hex(),
+        'groupMembers': GROUP_MEMBERS,
+        'groupMembersSignedBytesHex': tp.document_signed_bytes('tsm-groupmembers-v1',
+                                                               GROUP_MEMBERS).hex(),
+        'release': RELEASE,
+        'releaseSignedBytesHex': tp.document_signed_bytes('tsm-release-v1', RELEASE).hex(),
+        'bundle': {'headerHex': bundle_header.hex(), 'parsed': bundle},
+        'sealedState': {'headerHex': state_header.hex(), 'parsed': state},
+        'refusedHeaders': bad_headers,
+    }
+
+
 def admin_example() -> dict:
     key = derive('admin key')
     service_nonce = derive('service nonce')
@@ -1691,9 +1880,10 @@ def main() -> None:
     write('store.json', store_vectors())
     write('admission.json', admission())
     write('backups.json', backups())
+    write('workloads.json', workloads())
     print(f'{VECTORS}: frames.json, references.json, hmac.json, discovery.json, '
           'approval_codes.json, references_realms.json, invitations.json, store.json, '
-          'admission.json, backups.json')
+          'admission.json, backups.json, workloads.json')
 
 
 if __name__ == '__main__':

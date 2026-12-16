@@ -2320,7 +2320,7 @@ servers' files). It exits 1 with findings, 0 without; `--json` lists them.
 
 ### 6.15 Realms on a device **[D]**
 
-Sections 6.15 to 6.26 are phase D: specified here first, built by the
+Sections 6.15 to 6.32 are phase D: specified here first, built by the
 todos that follow (the design note
 `design_store_and_realms.tom_secrets_manager.md` of the quest names them).
 No service, library or app implements them yet; the vectors and schemas of
@@ -3193,6 +3193,312 @@ the server's storage in another account cannot start, as the KMS refuses
 its identity; whoever administers the cloud identity or the KMS key can
 use the keys, and the cloud provider is trusted with them.
 
+### 6.27 Workload machines and enrollment **[D]**
+
+Sections 6.27 to 6.32 are about the machines that **use** secrets: a
+service in server mode (6.11) with its key file, run on an isolated
+server, in a server group, on a Kubernetes node or in front of serverless
+functions. The scenario catalogue
+(`tom_secrets_manager/doc/scenarios/catalogue.yaml`) lists every
+combination with its steps; the documents and the app's setup assistant
+read it.
+
+**Enrollment** is how such a machine gets its device keys into a group
+or host record and its key file. The machine always makes its own keys
+(identity, approver, slot); no key, key file or token is ever baked into
+an image.
+
+| Mode | How | Fits |
+| --- | --- | --- |
+| E1 | pairing over SSH: `tsm pair --server` (9.8) | a machine a person logs into |
+| E2 | offline files over SSH: an enrollment request file out, the sealed key file back | a machine without a path to the store, the relay or the repository |
+| E3 | an enrollment token in the deployment: single use, short-lived, bound to a group; an approver approves, unless a policy covers tokens | a machine with persistent state (a token cannot enroll the next image) |
+| E4 | platform identity: the machine proves its cloud or Kubernetes identity; a signed enrollment policy names who joins which group | replaced instances, autoscaling, pods |
+
+**The enrollment request** is the JSON `{format:
+"tsm-enrollment-request", version: 1, group, device, identity,
+approverKey {ed25519, mlDsa65}, slotKey, platform, versions {service,
+protocol, state}, created, nonce, proof, signatures}`: `identity` the
+service identity public key (6.1), `device` a name (default
+`<group>-<4 random base32>`), `nonce` 16 random bytes. Its signed bytes
+are `lps("tsm-enroll-request-v1")` and `lps` of `group`, `device`,
+`identity`, `approverKey.ed25519`, `approverKey.mlDsa65`, `slotKey`,
+`platform`, `versions` (canonical JSON, 6.23), `created`, `nonce`;
+`signatures` is the new approver key's list (9.3) over them, so the
+machine proves it holds its key. `proof` is outside the signed bytes and
+binds to them: the **binding** is the SHA-256 of the signed bytes, in
+hex.
+
+It travels by the first way the machine has: `POST /v1/enroll` on the
+store server (`enroll.request {request}`, answered `enroll.accepted {id,
+state}`, then polled with `enroll.status {id}` for `enroll.state {id,
+state, groupKeys?}`); the relay mailbox of the group's approvers (6.14, a
+`serverMail` of kind `enroll`); or the group's control location
+(`enroll/<group>/<device>.json`, 6.14). E2 writes it as a file
+(`tsm enroll --request-file`). The approvers see it in the approval watch
+(`enrollment_needed {group, request, device, proof, covered, identity?}`)
+and answer with `group.enroll.answer`; an approved machine appears in the
+group key file (6.28), which it reads at its next fetch, and then serves.
+
+**E3: the enrollment token.** An approver makes one with
+`group.token.create {group, ttlMinutes}` (default 60, at most 1,440),
+answered once as `enrollToken {token, expires}`:
+`tsmenroll1.<group>.<id>.<secret>`, `<id>` 10 random bytes in lower-case
+base32, `<secret>` 32 random bytes in base64url. The group key file
+records `{id, expires, used}`; the secret's proof key, HKDF-SHA-256(the
+32 secret bytes, salt `tsm-enroll-token-v1`, 32 bytes), is kept in the
+realm's primary (`.tom-secrets/enroll-tokens/<id>`), never in the group
+file, so every approver of the realm can check it and the machines
+cannot. The proof is `{kind: "token", token: <id>, mac}`, `mac` the
+HMAC-SHA-256 under the proof key over the request's signed bytes. A
+token is used once and expires; a used, expired or wrong one is refused
+(`denied`, reason `enroll_token`). The group's policy decides whether a
+token's request waits for a person (`tokens: "approve"`, the default) or
+is taken by an enrollment agent (`"auto"`).
+
+**E4: platform identity.** The proof names its kind and carries the
+platform's own evidence; the approver (or an enrollment agent) verifies
+it and matches what it shows against the group's policy:
+
+| `kind` | Evidence | Verified by | Shows | Binding |
+| --- | --- | --- | --- | --- |
+| `aws-sts` | `request`: a SigV4-signed `sts:GetCallerIdentity` POST with the header `X-Tsm-Enroll-Binding: <binding>` among its signed headers | sending it to the STS endpoint it names (one of AWS's, no other host) and reading the answer | `account`, `arn` (the role), `userId` | the signed header |
+| `aws-iid` | `document` and `pkcs7`: the instance identity document and its signature | AWS's published certificate for the region | `account`, `instanceId`, `region` | none: each `instanceId` enrolls once and only within 10 minutes of the document's `pendingTime` |
+| `gcp` | `jwt`: the instance or workload identity token, audience `tsm-enroll:<binding>`, format full | Google's certificates; `aud`, `iss`, `exp` | `project`, `email` (the service account), `instance`, `zone` | the audience |
+| `azure` | `jwt`: the managed identity token for `api://tsm-enroll` | the tenant's OIDC keys; `aud`, `iss`, `exp` | `tenant`, `subscription`, `objectId`, `resourceId` | none: each token's `uti` once, within 5 minutes of `iat` |
+| `kubernetes` | `jwt`: a projected service-account token, audience `tsm`, at most 10 minutes | the cluster's OIDC issuer the policy names, or the API server's TokenReview | `issuer`, `namespace`, `serviceAccount`, `pod`, `podUid` | none: each `jti` once, within its lifetime |
+
+A proof whose evidence does not verify, or shows an identity no rule of
+the policy matches, is refused (`denied`, reason `enroll_policy`); a
+platform that cannot be asked is `unavailable`, reason `platform`.
+
+**The enrollment policy** is a signed object `tsm-enroll-policy-v1`
+(9.4): `{id, group, issuer, created, expires?, rules, tokens, agents,
+maxMembers, signatures}`, `rules` a list of `{platform, match}` whose
+`match` names the identity values to accept (`account`, `role`,
+`project`, `serviceAccount`, `cluster` or `issuer`, `namespace`,
+`subscription`, …; every named value must be equal), `tokens` `approve`
+or `auto`, `agents` the approver key ids that may add members under it,
+`maxMembers` the group's size. An approver sets it with
+`group.policy.set`; it lives in the group key file. An **enrollment
+agent** is a device whose approver key a policy names: it may add members
+that match the policy, and nothing else (no grant, no vault, no other
+group); it is how a group grows while no person is there (an always-on
+approver machine). Without agents, a request waits for a person even when
+the policy covers it, and the prompt says so.
+
+### 6.28 Server groups **[D]**
+
+A **server group** is the set of machines that run one service (every
+instance of an application server). Its members share one key file, its
+grants and its pins, so a new member serves at once and none is trusted
+alone.
+
+- **The group key file** `hosts/groups/<group>.tsmx` in the group's
+  control location (6.14) is a format-2 outer file (6.6) sealed to every
+  member's own slot key and the approvers' slot keys, its path bound in.
+  Its content is the signed object `tsm-groupkeys-v1` (9.4) `{group,
+  version, writer, written, members, vaults, grants, pins, versionsSeen,
+  policy, releaseKeys, tokens, approvers, signatures}`: as a host's key
+  file (6.10), with `members` (each `{device, identity, approverKeyId,
+  slotKey, slotKeyId, added, addedBy, state, versions}`), the grants of
+  the group, `pins` (the program pins and signers of 6.31), `versionsSeen`
+  (the highest version seen of each vault, 6.8), the enrollment policy,
+  the release keys and the tokens' ids. It is signed by an approver; an
+  enrollment agent signs only a version that adds members its policy
+  covers.
+- **Trust the group, never a member.** The approvers sign the member list
+  as `tsm-groupmembers-v1 {group, version, members, approvers, written,
+  writer, signatures}`; a device or a function that talks to a member (a
+  gateway, 6.30) pins the group's approver keys and accepts any member
+  the newest statement lists, so adding or replacing a member changes no
+  pin.
+- **Grants per group.** A grant whose host is `group:<group>` holds on
+  every member, for a program by hash (`pin` `hash`) or by signer (6.31).
+- **Members** are added by an approver (`group.enroll.answer`) or by the
+  policy's agent, removed one by one (`group.member.remove`, the file
+  written again without their slots), and declared compromised one by one
+  (6.13). Members never approve anything: their approver keys sign only
+  their own requests, waiting lists and audit heads.
+- **A fresh member** takes the pins and the vault versions from the group
+  file, never from its first use (6.8), so a new instance cannot be handed
+  an older vault or an unpinned program.
+
+The approver requests: `groups.list` (answered `groups`),
+`group.create {group, control, layout?, vaults, readOnly?}`,
+`group.members` (answered `groupMembers`), `group.member.remove`,
+`group.policy.set`, `group.token.create`, `group.enroll.answer`,
+`group.releaseKey.set` (6.15's realm member applies).
+
+### 6.29 Delivery to Kubernetes **[D]**
+
+A cluster runs the service in one of four ways; the catalogue says when
+each fits.
+
+- **K-A, the node service.** A DaemonSet runs the service in server mode
+  on each node (a group member, enrolled by E4 with the node's identity).
+  Pods reach it through a hostPath socket
+  (`/run/tsm/client.sock`, mounted read-only into the pods that may use
+  it). It identifies the caller from the peer process: its cgroup gives
+  the pod UID, and the kubelet's pod list (`/pods` on the node's
+  authenticated port) gives the namespace, the service account and each
+  container's image digest. A grant's subject is `k8s:<cluster>/
+  <namespace>/<serviceAccount>`, optionally with `image <digest>` or
+  `signer <identity>` (a Sigstore signature of the image, 6.31). A pod
+  the kubelet does not know is refused (`denied`, reason
+  `unidentifiable`).
+- **K-B, the CSI provider.** The node service also serves the Secrets
+  Store CSI driver's provider interface: a `SecretProviderClass` names
+  the references, the driver passes the pod's details and its
+  service-account token, the provider checks the token by TokenReview and
+  decides as for K-A, and the values are written into the pod's tmpfs
+  mount, refreshed at a rotation. The values are then files in the pod.
+- **K-C, a sidecar per pod.** Each pod runs its own service in server
+  mode beside the application (an `emptyDir` socket), enrolled by E4 with
+  the pod's service-account token. Strongest separation, highest cost:
+  one member per pod, one enrollment per start.
+- **K-D, sync into Kubernetes Secrets.** A controller (a group member)
+  writes chosen values into `Secret` objects. **Warning:** every reader
+  of those Secrets (RBAC `get secrets`, etcd backups, anyone who can
+  create a pod in the namespace) reads them, and tsm's audit ends at the
+  write. Only for programs that cannot read anything else.
+
+### 6.30 Delivery to serverless functions **[D]**
+
+- **L-A, derived credentials only.** The function uses its own platform
+  role; where it needs a short-lived credential tsm derives (5.2), a
+  gateway or the build derives it. No long-lived secret reaches the
+  function.
+- **L-B, the network gateway.** A service in server mode, a member of a
+  group, exposes a **network client endpoint** on HTTPS inside the VPC.
+  A function first opens a session: `POST /v1/session` with
+  `gateway.auth {proof, nonce}`, `proof` a platform identity proof (6.27)
+  whose binding is the SHA-256 of `lps("tsm-gateway-v1") ||
+  lps(the gateway's group) || nonce`; the gateway verifies it, maps the
+  identity to a subject (`aws:<account>:<role>`, `gcp:<project>:<email>`,
+  `azure:<tenant>:<objectId>`, `k8s:<cluster>/<namespace>/<sa>`) and
+  answers `gateway.session {token, expires, subject, identity, group,
+  signature}`: a session token (15 minutes), its own identity key, the
+  group's member statement and its composite signature, context
+  `tsm-gateway-v1`, over `nonce || lps(subject) || lps(token)`. The
+  function checks the statement against the group's approver keys it was
+  configured with (public keys, safe in a deploy configuration) and the
+  signature against the member's identity key. Then every `POST
+  /v1/client` carries one client-endpoint request (`get`, `getMany`, 5.2,
+  5.3, unchanged) with `Authorization: Tsm <token>` and is answered with
+  the message the client endpoint answers. Grants name the subject; every
+  call is audited with it. A warm session answers from memory; the target
+  for a cold function, from its first request to a value, is under 30 ms
+  inside the VPC (one TLS handshake and one platform verification).
+- **L-C, a sealed bundle at deploy.** At deploy time a program with a
+  grant (a CI job's `tsm bundle seal`) reads the values and writes a
+  **bundle**: a header line, the canonical JSON `{created, expires,
+  format: "tsm-bundle", id, kms {provider, key}, nonce, version: 1,
+  wrappedKey}` and a line feed, then AES-256-GCM of the plaintext under a
+  32-byte data key, with the header line as associated data. The data key
+  is wrapped by the cloud KMS key the header names, with the encryption
+  context `{"tsm-bundle": id}`, and the KMS key's policy lets only the
+  function's role decrypt. The plaintext is `{values: [{ref, value,
+  version}], subject, created}`. At start the function unwraps the key
+  (one KMS call) and decrypts. The values are fixed at deploy: a rotation
+  needs a new deploy, and an expired bundle is refused.
+- **L-D, sync to the cloud's secret store.** A group member writes chosen
+  values to AWS Secrets Manager, Google Secret Manager or Azure Key Vault,
+  where the function reads them with its role. The cloud account's
+  administrators read them too, and tsm's audit ends at the write.
+
+`vectors/workloads.json` pins a bundle's and sealed state's header, what
+a reader takes from them, and headers that are refused.
+
+### 6.31 Updates without pairing again **[D]**
+
+A new image, a new service version or a new program version must not
+need a person to pair again. What an update would lose, and how each case
+keeps it:
+
+**State.**
+
+- **A state volume** (the default for long-lived machines): the data
+  directory on a volume the new image mounts; nothing is lost.
+- **Sealed state** (replaced instances, offered only with an E4 policy):
+  at shutdown the service writes its data directory as sealed state, a
+  header line `{created, format: "tsm-sealed-state", id, kms {provider,
+  key}, member, nonce, stateVersion, version: 1, wrappedKey}` and the
+  AES-256-GCM sealed archive, the key wrapped by the cloud KMS with the
+  encryption context `{"tsm-sealed-state": member}`, the KMS key usable
+  only by the instance role; the next instance unwraps it at start.
+- **Cattle**: members that keep no state and enroll again by policy at
+  every start (E4); their old record is removed when the new one joins.
+- **A fresh member** takes pins and vault versions from the group file
+  (6.28).
+
+**Program updates.**
+
+- **Release statements.** An approver registers a **release key** for a
+  group or host (`group.releaseKey.set {keyId, key, scope {programs,
+  expires}}`): an approver-key pair (9.2) kept by the release pipeline. A
+  release is the signed object `tsm-release-v1` `{id, scope, program,
+  platform, version, previousHash?, hash, released, releaseKey,
+  signatures}` (9.4), published into the group's control location
+  (`releases/<group>/<id>.json`) or the group key file. A member that
+  takes it, for a program in the key's scope, adds a pinned grant for
+  `hash` with the decision of the grant that pins `previousHash` (or the
+  program's grants), never more; a statement outside the scope or after
+  the key expired is refused (`denied`, reason `release_scope`).
+- **Signer grants.** A grant's `pin` may be `signer:<kind>:<value>`
+  instead of a hash: `macos-dr` (a designated requirement, e.g. `anchor
+  apple generic and certificate leaf[subject.OU] = "76GL2352WM"`),
+  `authenticode` (the publisher's certificate subject and its chain),
+  `sigstore` (an image signature's identity and issuer, checked against
+  its Rekor entry). Any program so signed is covered.
+- **By hand**: approving the next version at its first request, as
+  today.
+
+**Service upgrades.**
+
+- The OS trust follows the signature, not the file: the macOS keychain
+  item trusts the team's designated requirement once the service is
+  team-signed; Windows DPAPI is per account.
+- A TPM seal (a systemd credential, 6.11) is bound to a signed PCR policy
+  (`--tpm2-public-key`) or to the TPM alone, not to the PCR values of
+  one image.
+- Every state file has a **state version** (`stateVersion`: the device
+  settings container, the key file reader, the group file). A newer
+  service migrates forward after writing a backup (`<file>.v<n>.bak`); a
+  service never reads a state version newer than it knows (`unsupported`,
+  reason `state_version`).
+- During a rolling update a group runs versions n and n-1 side by side:
+  changes to the group file are additive within a major version, and a
+  writer writes the lowest state version its members report
+  (`members[].versions.state`).
+
+**The restart.** Client libraries retry `not_running` and a refused
+connection for a short window (`retryWindowMs`, default 10,000, with
+backoff); `/ready` answers only after the unlock and the key file's first
+read; on `SIGTERM` the service stops taking connections and lets open
+requests finish for up to 10 seconds (the drain).
+
+### 6.32 Operations **[D]**
+
+- **Versions.** Every service, gateway, node service and tsm server
+  reports `versions {service, protocol, features[], state {container,
+  hostKeys, groupKeys}}` in `status`, at `GET /v1/version` and in its
+  group record. The integer protocol stays 1 (section 8); features carry
+  additions; a group tolerates n and n-1 (6.31). A client whose feature a
+  gateway lacks gets `unsupported` with `details.features`.
+- **Health and metrics.** `/health` (alive), `/ready` (unlocked, key file
+  current, at least one route for waiting requests) and, on a separate
+  listen address (`metrics.listen`, loopback by default), `/metrics` in
+  the Prometheus text format: requests by op and outcome, approvals,
+  enrollments, the key file's age, whether unlocked, the build. A metric
+  never names a secret, a reference or a program.
+- **What each scenario logs and audits.** The operational log (no value,
+  no reference beyond its store) and the audit chain (7.7) as for a
+  server; a node service and a gateway audit every request with its
+  subject; enrollments, member removals, release statements taken and
+  policy changes are audited on the member and on the approver that
+  wrote them; K-D and L-D audit the sync, not the reads that follow.
+
 ## 7. Approvals and grants
 
 ### 7.1 The identity
@@ -3805,6 +4111,11 @@ member below, in this order. An absent optional member is the empty string;
 | **[D]** signed head | `tsm-store-head-v1` | `server`, `client`, `realm`, `vault`, `version`, `blob`, `device`, `time` | `store.heads.put`, `storeHeads` on the link, the head log (6.21) |
 | **[D]** device list | `tsm-store-devices-v1` | `server`, `client`, `realm`, `vault`, `version`, `devices` (the JSON array), `admin`, `issued` | `store.devices.set`, `store.deviceLists` (6.17) |
 | **[D]** admin list | `tsm-store-admins-v1` | `server`, `client`, `version`, `admins` (the JSON array), `writer`, `issued` | `store.admins.set`, `store.deviceLists` (6.17) |
+| **[D]** enrollment request | `tsm-enroll-request-v1` | `group`, `device`, `identity`, `approverKey.ed25519`, `approverKey.mlDsa65`, `slotKey`, `platform`, `versions` (canonical JSON), `created`, `nonce` | `enroll.request`, the approvers' mailboxes, `enroll/<group>/` (6.27) |
+| **[D]** enrollment policy | `tsm-enroll-policy-v1` | `id`, `group`, `issuer`, `created`, `expires`, `rules`, `tokens`, `agents` (canonical JSON), `maxMembers` | the group key file (6.27) |
+| **[D]** group key file | `tsm-groupkeys-v1` | `group`, `version`, `writer`, `written`, `members`, `vaults`, `grants`, `pins`, `versionsSeen`, `policy`, `releaseKeys`, `tokens`, `approvers` (JSON members as canonical JSON) | `hosts/groups/<group>.tsmx` (6.28) |
+| **[D]** group members | `tsm-groupmembers-v1` | `group`, `version`, `members`, `approvers` (canonical JSON), `written`, `writer` | `gateway.session`, the group's control location (6.28, 6.30) |
+| **[D]** release | `tsm-release-v1` | `id`, `scope`, `program`, `platform`, `version`, `previousHash`, `hash`, `released`, `releaseKey` | `releases/<group>/`, the group key file (6.31) |
 | **[D]** client-admin request | `tsm-store-request-v1` | `server`, `client`, `device`, `body` (the JSON text), `nonce`, `time` | `store.signed` (6.18) |
 
 - **[C]** A **device change** `{id, action, device, outerKey?, preparedBy,
@@ -4211,17 +4522,17 @@ waited). None of them is a message: no one sends them.
 | Kind | Meaning | `details` |
 | --- | --- | --- |
 | `locked` | the service is locked and no unlock came in time, or `wait` was `false`; for an admin request, the service is locked | — |
-| `denied` | the client may not have this, or a connection is refused | `reason`: `never` (a never grant), `refused` (at the prompt), `no_approver`, `unidentifiable` (the identity could not be measured), `reserved_field` (a passkey field), `not_allowed_op` (`match` / `propose` from a client that is not the browser host or a helper, 5.5, or a `propose` without a grant; **[C]** a passkey request from a client that is neither the browser host nor the passkey plugin, or a `get` / `getMany` / `getFile` / `match` / `propose` from the passkey plugin, 5.8), `system_vault` (a system vault's value asked by the browser host, 5.5), `unlocked` (a `keychain.take` after the unlock, 6.3), **[B]** `extension` (a browser host serving an extension the service does not admit, 5.5), `browser_automation` (a browser host started by a browser under remote control or with a command prefix, or whose command line could not be read, 5.5), `release_build` (a `settings.set` turning on `browserDevelopmentExtension` in a release build, 5.5), `injected` (a process started with an injection variable the device does not allow, `variables` naming them, 7.1), `bad_token` (Windows `hello.token`, or an approval token that matches no waiting request, 9.6), `bad_mac`, `bad_password`, `password_needed` (a `settings.set` or `history.resolve` from an admin other than the app without the master password, 6.3), `bad_seal` (a claim that does not open, 6.2), `needs_key` (a claim checked against a primary no held key opens, 6.2, or an `unlock` of a `.tsmx` primary no key held or given opens, `key` naming the key, 6.4), `bad_bundle`, `bad_pin`, `pin_wiped`, `quick_expired`, `no_quick_unlock`, `rekeyed`, `password_first` (the quick unlock, 6.4; a token that does not open is `bad_token`), `wrong_executable` (admin), `other_user` (a peer of another OS user), `stale_base` (a write over a file that moved: a `save` of a revision the file has moved past, a re-keyed `save` whose branch moved, a `vault.move` whose old file is not the copy held, or **[C]** a `vault.recipients.set` over a recipients file that moved, an `inbox.put` over a package of that name, 6.4), `history_rewritten` (a `save` to a branch rewritten without a compaction, or a `history.resolve` of a branch rewritten again; the app decides, 6.4), `remote` (a `claim` over the remote admin link, 6.9), `rolled_back` (a `save`, or the service's own write of the primary, to a store whose file is older than the version known, or a `history.resolve` `take: merge` without a newer copy held, 6.8), `branch_moving` (a write whose branch moved during every attempt or meanwhile: `save`, `vault.move`, `history.resolve`, `compact`, **[C]** `vault.recipients.set`, `inbox.put`, `inbox.delete`; write again), `target_exists` (a `vault.move` or `vault.create` to a place a file is at already, 6.4), `token_refused`, `token_no_access`, `token_read_only` (a `token.set` whose token GitHub refuses, which does not see the repository, or which may not write there, 6.3; `token_refused` also a `host.token.set`), `read_only` (a `save` or another write of a served vault on a read-only server, 6.14); **[D]** on a tsm server's store (6.17, 6.18): `session` (no session, or one expired or revoked), `not_listed` (a device not in the vault's list, or revoked), `bad_signature` (a write, list, request or session whose signatures do not verify), `suspended` (a suspended client), `quota` (over the client's quota or vault count), `policy` (a realm beyond the policy's count or storage kinds), `stale_base` and `rolled_back` (a write that is no fast-forward or not newer); and on a device `split_view` (a `save` of a vault whose heads conflict, 6.21); **[C]** `exists` (a `relay.create` of a file that is there, 6.4), `not_github` (a `relay.*` request for a store that is not in a GitHub repository, 6.4), `rp_id` (a relying party that is not the page's, 5.8), `not_matched` (a `passkeyGet` of no candidate), `excluded` (a `passkeyCreate` of a passkey the vaults hold), `timeout` (a `passkeyCreate` not confirmed in time) |
+| `denied` | the client may not have this, or a connection is refused | `reason`: `never` (a never grant), `refused` (at the prompt), `no_approver`, `unidentifiable` (the identity could not be measured), `reserved_field` (a passkey field), `not_allowed_op` (`match` / `propose` from a client that is not the browser host or a helper, 5.5, or a `propose` without a grant; **[C]** a passkey request from a client that is neither the browser host nor the passkey plugin, or a `get` / `getMany` / `getFile` / `match` / `propose` from the passkey plugin, 5.8), `system_vault` (a system vault's value asked by the browser host, 5.5), `unlocked` (a `keychain.take` after the unlock, 6.3), **[B]** `extension` (a browser host serving an extension the service does not admit, 5.5), `browser_automation` (a browser host started by a browser under remote control or with a command prefix, or whose command line could not be read, 5.5), `release_build` (a `settings.set` turning on `browserDevelopmentExtension` in a release build, 5.5), `injected` (a process started with an injection variable the device does not allow, `variables` naming them, 7.1), `bad_token` (Windows `hello.token`, or an approval token that matches no waiting request, 9.6), `bad_mac`, `bad_password`, `password_needed` (a `settings.set` or `history.resolve` from an admin other than the app without the master password, 6.3), `bad_seal` (a claim that does not open, 6.2), `needs_key` (a claim checked against a primary no held key opens, 6.2, or an `unlock` of a `.tsmx` primary no key held or given opens, `key` naming the key, 6.4), `bad_bundle`, `bad_pin`, `pin_wiped`, `quick_expired`, `no_quick_unlock`, `rekeyed`, `password_first` (the quick unlock, 6.4; a token that does not open is `bad_token`), `wrong_executable` (admin), `other_user` (a peer of another OS user), `stale_base` (a write over a file that moved: a `save` of a revision the file has moved past, a re-keyed `save` whose branch moved, a `vault.move` whose old file is not the copy held, or **[C]** a `vault.recipients.set` over a recipients file that moved, an `inbox.put` over a package of that name, 6.4), `history_rewritten` (a `save` to a branch rewritten without a compaction, or a `history.resolve` of a branch rewritten again; the app decides, 6.4), `remote` (a `claim` over the remote admin link, 6.9), `rolled_back` (a `save`, or the service's own write of the primary, to a store whose file is older than the version known, or a `history.resolve` `take: merge` without a newer copy held, 6.8), `branch_moving` (a write whose branch moved during every attempt or meanwhile: `save`, `vault.move`, `history.resolve`, `compact`, **[C]** `vault.recipients.set`, `inbox.put`, `inbox.delete`; write again), `target_exists` (a `vault.move` or `vault.create` to a place a file is at already, 6.4), `token_refused`, `token_no_access`, `token_read_only` (a `token.set` whose token GitHub refuses, which does not see the repository, or which may not write there, 6.3; `token_refused` also a `host.token.set`), `read_only` (a `save` or another write of a served vault on a read-only server, 6.14); **[D]** for workload machines (6.27 to 6.31): `enroll_token` (a token used, expired or wrong), `enroll_policy` (a proof that does not verify or matches no rule), `not_member` (a device not, or no longer, in the group file), `release_scope` (a release statement outside its key's scope or after it expired); on a tsm server's store (6.17, 6.18): `session` (no session, or one expired or revoked), `not_listed` (a device not in the vault's list, or revoked), `bad_signature` (a write, list, request or session whose signatures do not verify), `suspended` (a suspended client), `quota` (over the client's quota or vault count), `policy` (a realm beyond the policy's count or storage kinds), `stale_base` and `rolled_back` (a write that is no fast-forward or not newer); and on a device `split_view` (a `save` of a vault whose heads conflict, 6.21); **[C]** `exists` (a `relay.create` of a file that is there, 6.4), `not_github` (a `relay.*` request for a store that is not in a GitHub repository, 6.4), `rp_id` (a relying party that is not the page's, 5.8), `not_matched` (a `passkeyGet` of no candidate), `excluded` (a `passkeyCreate` of a passkey the vaults hold), `timeout` (a `passkeyCreate` not confirmed in time) |
 | `not_found` | no candidate, or the winning entry lacks the field; for admin requests no store of that name | `dimensions` (the request's values), `entry` (`{store, path, uuid}`, when the field is missing), `field`; **[C]** `reason` `no_recipients` (a `vault.recipients` of a vault without a recipients file, 6.4), `inbox` (an `inbox.read` of a package that is gone, 6.4); `file` (a `vault.add` with no vault file there, 6.4); `store` (a `settings.set` naming a store the primary does not list, 6.3); **[B]** `no_github_app` (a `github.signIn` with no App named, 6.3); **[D]** `proposal` (an `owner.cosign` of a proposal that is gone or expired, 6.26), `realm` (a realm the service does not hold, 4.8; on a tsm server a realm or client that does not exist or is another client's, the same answer for both, 6.17) |
 | `ambiguous` | several candidates rank equal | `candidates`: `[{store, path, uuid}]`, never values |
 | `needs_unlock` | the store holding the answer could not be reopened since its key changed; **[C]** a `save` of a store served from its copy under the old key | `store`; **[C]** `reason` `key_changed` (6.4) |
-| `unavailable` | the store holding the answer could not be fetched and has no offline copy; for `propose`, no app is attached; for an admin request, something it needs is not there (6.3) | `store`, `reason` (`no_cache`, `no_app`; **[C]** `no_vault`, `offline` (a `passkeyCreate`, 5.8), `key` (a `passkeyGet` whose key cannot sign), `link` (no session to a paired host), `no_keychain`, `keychain`, `relay` with `relay`, 6.3; `remote_admin_off`, a `remote.pair` while nothing listens, 6.9; `server_mode`, a request a service in server mode does not answer, `identity_store`, `host_keys` and `hardening`, an unlock in server mode it cannot make, 6.11; `control`, a server's control location that cannot be read, or written with an approver's token, 6.14; **[D]** `migrating`, a write to a server realm being moved to another storage kind, 6.20; `tunnel`, a server not registered at the relay its R3 locator names, 6.22); `derive` (a derived credential that could not be made, 5.2) |
+| `unavailable` | the store holding the answer could not be fetched and has no offline copy; for `propose`, no app is attached; for an admin request, something it needs is not there (6.3) | `store`, `reason` (`no_cache`, `no_app`; **[C]** `no_vault`, `offline` (a `passkeyCreate`, 5.8), `key` (a `passkeyGet` whose key cannot sign), `link` (no session to a paired host), `no_keychain`, `keychain`, `relay` with `relay`, 6.3; `remote_admin_off`, a `remote.pair` while nothing listens, 6.9; `server_mode`, a request a service in server mode does not answer, `identity_store`, `host_keys` and `hardening`, an unlock in server mode it cannot make, 6.11; `control`, a server's control location that cannot be read, or written with an approver's token, 6.14; **[D]** `migrating`, a write to a server realm being moved to another storage kind, 6.20; `tunnel`, a server not registered at the relay its R3 locator names, 6.22; `platform`, an identity provider or its keys that cannot be reached, `kms`, a KMS that refuses or cannot be reached, 6.27, 6.30, 6.31); `derive` (a derived credential that could not be made, 5.2) |
 | `offline` | admin only: a `reload` whose fetch failed for a network reason, a `save` that cannot be taken while offline (6.4), or an `unlock` whose primary cannot be fetched while the device keeps no copy of it | `stores`; `reason` `no_copy` (the `unlock`), **[C]** `recipients` (as for `token_expired`) |
 | `token_expired` | admin only: as `offline`, because GitHub answered 401 or 403 or the token is past its expiry | `stores`; `reason` `no_copy` (the `unlock`, with `repository`, the primary's `owner/name`, whose token `token.set` renews while locked), **[C]** `recipients` (a `vault.create` whose recipients file was not written, the vault created) |
-| `malformed` | a frame, a reference, a binding or a request cannot be read | `reason` (section 4.6, 4.7, or `duplicate_id`, `frame`, `unsealed` (a claim in the clear, 6.2), `pin` (a quick-unlock PIN of fewer than 6 characters, or one that is not UTF-8, 6.4); **[B]** `url`, `propose` (5.5); **[C]** `client_data`, `credentials`, `passkey` (5.8); for admin requests the member that cannot be read, e.g. `password`, `stores`, `repository`, `retentionDays`, and `bytes` for a `save` whose file is no base64 or does not open with the store's keys, 6.4, or the request's own name where its members do not fit (`add`, `remove`, `bundle`, `history`, `move`, `create`, `inbox`, `pair`, `settings`, `device_change`); **[C]** `relay` for a `relay.*` request without a store or a path below `relay/`, or a file over 1 MiB; `token` for a server's token that does not fit its layout, `details.problem` `token_reaches_primary`, `token_writes`, `token_cannot_write` or `token_missing_repository` with `details.repositories`; `control` and `layout` for a control location that is no `github:` or `file:` folder, or the primary's own, and a layout not of 6.14; **[D]** `bad_realm` and `duplicate_realm` (4.8), `locator` (a `tsm:` locator that is neither a relay nor a vault, 6.16), `invitation` (a link or code that is no invitation's, 6.19), `admission` (an admission file that does not open or read, 6.23), `owner` (an owner request whose signatures are neither one signature nor a list of distinct owner keys, 6.26)) |
+| `malformed` | a frame, a reference, a binding or a request cannot be read | `reason` (section 4.6, 4.7, or `duplicate_id`, `frame`, `unsealed` (a claim in the clear, 6.2), `pin` (a quick-unlock PIN of fewer than 6 characters, or one that is not UTF-8, 6.4); **[B]** `url`, `propose` (5.5); **[C]** `client_data`, `credentials`, `passkey` (5.8); for admin requests the member that cannot be read, e.g. `password`, `stores`, `repository`, `retentionDays`, and `bytes` for a `save` whose file is no base64 or does not open with the store's keys, 6.4, or the request's own name where its members do not fit (`add`, `remove`, `bundle`, `history`, `move`, `create`, `inbox`, `pair`, `settings`, `device_change`); **[C]** `relay` for a `relay.*` request without a store or a path below `relay/`, or a file over 1 MiB; `token` for a server's token that does not fit its layout, `details.problem` `token_reaches_primary`, `token_writes`, `token_cannot_write` or `token_missing_repository` with `details.repositories`; `control` and `layout` for a control location that is no `github:` or `file:` folder, or the primary's own, and a layout not of 6.14; **[D]** `bad_realm` and `duplicate_realm` (4.8), `locator` (a `tsm:` locator that is neither a relay nor a vault, 6.16), `invitation` (a link or code that is no invitation's, 6.19), `admission` (an admission file that does not open or read, 6.23), `owner` (an owner request whose signatures are neither one signature nor a list of distinct owner keys, 6.26), `enrollment`, `bundle`, `state` and `release` (a request, bundle, sealed state or release statement that does not read, 6.27 to 6.31)) |
 | `timeout` | an approval was not answered in time | — |
 | `rate_limited` | the identity is held back (section 11) | `retryAfterMs`; `reason`: `requests` (the token bucket), `connections` (a connection over the caps, answered at its `hello` and closed), `held_back` (three refusals at prompts), `too_many_prompts` |
-| `unsupported` | an unknown `op`, a protocol the service does not speak, or a feature not announced; for admin requests something this service or connection cannot do (6.3) | `op`, `protocols` or `features`; `reason` `no_keychain`, `too_large` (with `size`), `system_install`, **[C]** `algorithm` |
+| `unsupported` | an unknown `op`, a protocol the service does not speak, or a feature not announced; for admin requests something this service or connection cannot do (6.3) | `op`, `protocols` or `features`; `reason` `no_keychain`, `too_large` (with `size`), `system_install`, **[C]** `algorithm`, **[D]** `state_version` (a state file newer than this version reads, 6.31) |
 | `internal` | a failure of the service | `code`, never a value |
 
 ## 11. Rate limits
@@ -4252,12 +4563,15 @@ the relay's per-address blocks:
 | `/v1/subscribe` | 4 open per device key, 1,000 per client |
 | tunnels at a relay (6.22) | one registration per server; 256 open streams per server; 20 new streams a minute per device address; 1 MiB buffered per stream |
 | proposals (6.26) | 64 open per server; 7 days each |
+| enrollment requests (6.27) | 60 an hour per group, 256 waiting per group; a request waits 7 days |
+| platform proofs at a gateway (6.30) | 100 sessions a minute per subject; 10 failed proofs a minute per address block it for an hour |
+| gateway calls | as the client endpoint's token bucket, per subject |
 
 A limit is answered `rate_limited` (HTTP 429 with `Retry-After`).
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 254 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 272 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for
@@ -4298,6 +4612,11 @@ A limit is answered `rate_limited` (HTTP 429 with `Retry-After`).
 - **[D]** [`vectors/backups.json`](vectors/backups.json): the sealed
   backup's header line (6.25), as read and as refused, and a manifest
   binding it.
+- **[D]** [`vectors/workloads.json`](vectors/workloads.json): an
+  enrollment token with its proof key and proof, a request's signed bytes
+  and binding, an enrollment policy, a group member statement and a
+  release statement with their signed bytes, and the headers of a sealed
+  bundle and of sealed state (6.27 to 6.31).
 - [`vectors/hmac.json`](vectors/hmac.json): the admin challenge's inputs and
   MACs.
 - [`vectors/identity_words.json`](vectors/identity_words.json): the 256
@@ -5079,3 +5398,30 @@ part-service) leaves these open; this document fixes them:
     change waits as a proposal every signer can read before signing. Keys
     wrapped by a cloud KMS keep a copied server from starting elsewhere,
     at the price of trusting the cloud provider with them.
+95. **[D]** A workload machine always makes its own keys and is enrolled
+    by one of four ways, from a person over SSH to its platform's
+    identity, so nothing secret is baked into an image and an image can be
+    copied freely. A token proves only what an approver decided for one
+    use within an hour; a platform identity is matched against a policy an
+    approver signed, and only an agent the policy names may act on it, so
+    a group grows unattended without any machine approving itself.
+96. **[D]** Machines that run one service form a group with one key file,
+    one set of grants and pins, and a member list the approvers sign: a
+    caller trusts the group, never a member, so replacing members changes
+    no pin, and a fresh member takes the pins and vault versions from the
+    file rather than from its first use. Members never approve anything.
+97. **[D]** Kubernetes and serverless get four ways each, from the
+    strongest (a node service identifying pods through the kubelet, a
+    gateway checking each function's platform identity) to the most
+    compatible (Kubernetes Secrets, the cloud's secret store), the latter
+    named with what they give up. A gateway authenticates once per session
+    by platform identity and is itself checked against the group's
+    approver keys, so a function holds no secret of its own.
+98. **[D]** Updates keep state on a volume or sealed by a cloud KMS, carry
+    grants to a new program version only through a release key an
+    approver scoped, and never through first use; state formats are
+    versioned, migrated forward with a backup and never read backwards;
+    groups tolerate two versions during a rolling update.
+99. **[D]** Every component reports its versions and serves `/health`,
+    `/ready` and loopback `/metrics`, none of which names a secret or a
+    program, so operating it needs no access to what it protects.

@@ -1938,6 +1938,162 @@ message('invite.import', 'admin', 'a2s', 'D', 'Import an admission answer file (
         password={'description': 'The master password of the realm to create.', **SEALED})
 
 
+# ---- phase D: workload machines (sections 6.27-6.32) ---------------------
+GROUP_ID = {'description': 'A server group (section 6.28).', 'type': 'string',
+            'pattern': r'^[a-z0-9][a-z0-9-]{2,31}$'}
+COMMON['groupId'] = GROUP_ID
+APPROVER_PUBLIC = {'type': 'object', 'required': ['ed25519', 'mlDsa65'],
+                   'properties': {'ed25519': {'$ref': '#/$defs/base64'},
+                                  'mlDsa65': {'$ref': '#/$defs/base64'}}}
+COMMON['approverPublic'] = APPROVER_PUBLIC
+COMMON['platformProof'] = {
+    'description': 'A platform identity proof (section 6.27).', 'type': 'object',
+    'required': ['kind'],
+    'properties': {
+        'kind': {'enum': ['token', 'aws-sts', 'aws-iid', 'gcp', 'azure', 'kubernetes']},
+        'token': {'description': 'kind token: the token id.', 'type': 'string'},
+        'mac': {'description': 'kind token: HMAC under the token key, base64.',
+                '$ref': '#/$defs/base64'},
+        'request': {'description': 'aws-sts: the SigV4-signed GetCallerIdentity request.',
+                    'type': 'object', 'required': ['method', 'url', 'headers', 'body'],
+                    'properties': {'method': {'const': 'POST'}, 'url': STR,
+                                   'headers': {'type': 'object',
+                                               'additionalProperties': STR},
+                                   'body': STR}},
+        'document': {'description': 'aws-iid: the instance identity document.', 'type': 'string'},
+        'pkcs7': {'description': 'aws-iid: its PKCS #7 signature, base64.',
+                  '$ref': '#/$defs/base64'},
+        'jwt': {'description': 'gcp, azure, kubernetes: the identity token.', 'type': 'string'}}}
+COMMON['enrollRequest'] = {
+    'description': 'An enrollment request (sections 6.27, 9.4).', 'type': 'object',
+    'required': ['format', 'version', 'group', 'device', 'identity', 'approverKey', 'slotKey',
+                 'platform', 'versions', 'created', 'nonce', 'proof', 'signatures'],
+    'properties': {'format': {'const': 'tsm-enrollment-request'}, 'version': {'const': 1},
+                   'group': {'$ref': '#/$defs/groupId'}, 'device': STR,
+                   'identity': {'description': 'The service identity public key.',
+                                '$ref': '#/$defs/base64'},
+                   'approverKey': {'$ref': '#/$defs/approverPublic'},
+                   'slotKey': {'$ref': '#/$defs/base64'}, 'platform': STR,
+                   'versions': {'type': 'object', 'properties': {
+                       'service': STR, 'protocol': {'type': 'integer'},
+                       'state': {'type': 'integer'}}},
+                   'created': {'$ref': '#/$defs/timestamp'},
+                   'nonce': {'$ref': '#/$defs/base64'},
+                   'proof': {'$ref': '#/$defs/platformProof'},
+                   'signatures': {'$ref': '#/$defs/signatures'}}}
+COMMON['enrollPolicy'] = {
+    'description': 'tsm-enroll-policy-v1: who may join a group without a person (section '
+                   '6.27).', 'type': 'object',
+    'required': ['id', 'group', 'issuer', 'created', 'rules', 'tokens', 'agents', 'maxMembers',
+                 'signatures'],
+    'properties': {'id': STR, 'group': {'$ref': '#/$defs/groupId'}, 'issuer': STR,
+                   'created': {'$ref': '#/$defs/timestamp'},
+                   'expires': {'$ref': '#/$defs/timestamp'},
+                   'rules': {'type': 'array', 'maxItems': 64, 'items': {
+                       'type': 'object', 'required': ['platform', 'match'],
+                       'properties': {'platform': {'enum': ['aws', 'gcp', 'azure',
+                                                            'kubernetes']},
+                                      'match': {'type': 'object',
+                                                'additionalProperties': STR}}}},
+                   'tokens': {'enum': ['approve', 'auto']},
+                   'agents': {'type': 'array', 'items': {'type': 'string',
+                                                         'pattern': r'^[0-9a-f]{32}$'}},
+                   'maxMembers': {'type': 'integer', 'minimum': 1},
+                   'signatures': {'$ref': '#/$defs/signatures'}}}
+COMMON['releaseStatement'] = {
+    'description': 'tsm-release-v1: a new program version (section 6.31).', 'type': 'object',
+    'required': ['id', 'scope', 'program', 'platform', 'version', 'hash', 'released',
+                 'releaseKey', 'signatures'],
+    'properties': {'id': STR, 'scope': STR, 'program': STR, 'platform': STR, 'version': STR,
+                   'previousHash': {'type': 'string', 'pattern': r'^[0-9a-f]{64}$'},
+                   'hash': {'type': 'string', 'pattern': r'^[0-9a-f]{64}$'},
+                   'released': {'$ref': '#/$defs/timestamp'},
+                   'releaseKey': {'type': 'string', 'pattern': r'^[0-9a-f]{32}$'},
+                   'signatures': {'$ref': '#/$defs/signatures'}}}
+MEMBER_ROW = {'type': 'object', 'required': ['device', 'identity', 'state'],
+              'properties': {'device': STR, 'identity': ref('fingerprint'),
+                             'approverKeyId': STR, 'slotKeyId': STR, 'added': ref('timestamp'),
+                             'addedBy': STR,
+                             'state': {'enum': ['active', 'removed', 'compromised']},
+                             'versions': {'type': 'object'}}}
+
+message('groups.list', 'admin', 'a2s', 'D', 'The server groups this device approves for '
+        '(section 6.28).', ['id'], id=ref('id'))
+message('groups', 'admin', 's2a', 'D', 'The answer to groups.list.', ['id', 'groups'],
+        id=ref('id'), groups={'type': 'array', 'items': {
+            'type': 'object', 'required': ['group', 'members', 'control'],
+            'properties': {'group': ref('groupId'), 'members': INT0, 'control': STR,
+                           'vaults': {'type': 'array', 'items': ref('storeName')},
+                           'policy': STR}}})
+message('group.create', 'admin', 'a2s', 'D', 'Create a server group with its key file '
+        '(section 6.28).', ['id', 'group', 'control', 'vaults'], id=ref('id'),
+        group=ref('groupId'), control=STR, layout=ref('layout'),
+        vaults={'type': 'array', 'items': ref('storeName')}, readOnly=BOOL,
+        password={'description': 'The master password (tsm).', **SEALED})
+message('group.members', 'admin', 'a2s', 'D', 'A group\'s members (section 6.28).',
+        ['id', 'group'], id=ref('id'), group=ref('groupId'))
+message('groupMembers', 'admin', 's2a', 'D', 'The answer to group.members.',
+        ['id', 'group', 'members'], id=ref('id'), group=ref('groupId'),
+        members={'type': 'array', 'items': MEMBER_ROW})
+message('group.member.remove', 'admin', 'a2s', 'D', 'Remove one member of a group '
+        '(section 6.28).', ['id', 'group', 'device'], id=ref('id'), group=ref('groupId'),
+        device=STR, password={'description': 'The master password (tsm).', **SEALED})
+message('group.policy.set', 'admin', 'a2s', 'D', 'Set or remove a group\'s enrollment policy '
+        '(section 6.27); the service signs it with this device\'s approver key.',
+        ['id', 'group'], id=ref('id'), group=ref('groupId'),
+        policy={'description': 'The policy\'s rules and settings; absent: removed.',
+                'type': 'object', 'properties': {
+                    'rules': {'type': 'array'}, 'tokens': {'enum': ['approve', 'auto']},
+                    'agents': {'type': 'array', 'items': STR},
+                    'maxMembers': {'type': 'integer', 'minimum': 1},
+                    'expires': ref('timestamp')}},
+        password={'description': 'The master password (tsm).', **SEALED})
+message('group.token.create', 'admin', 'a2s', 'D', 'An enrollment token for a group '
+        '(section 6.27).', ['id', 'group'], id=ref('id'), group=ref('groupId'),
+        ttlMinutes={'type': 'integer', 'minimum': 1, 'maximum': 1440})
+message('enrollToken', 'admin', 's2a', 'D', 'The answer to group.token.create; the only '
+        'place the token is shown.', ['id', 'token', 'expires'], id=ref('id'),
+        token={'type': 'string', 'pattern': r'^tsmenroll1\.'}, expires=ref('timestamp'))
+message('group.enroll.answer', 'admin', 'a2s', 'D', 'Approve or refuse a waiting enrollment '
+        '(section 6.27).', ['id', 'group', 'request', 'decision'], id=ref('id'),
+        group=ref('groupId'), request=STR, decision={'enum': ['approve', 'refuse']})
+message('group.releaseKey.set', 'admin', 'a2s', 'D', 'Register or remove a release key for '
+        'a group (section 6.31).', ['id', 'group', 'keyId'], id=ref('id'),
+        group=ref('groupId'), keyId={'type': 'string', 'pattern': r'^[0-9a-f]{32}$'},
+        key=ref('approverPublic'),
+        scope={'type': 'object', 'properties': {
+            'programs': {'type': 'array', 'items': STR}, 'expires': ref('timestamp')}},
+        remove=BOOL, password={'description': 'The master password (tsm).', **SEALED})
+message('enrollment_needed', 'admin', 's2a', 'D', 'Event: an enrollment request waits for '
+        'this approver (section 6.27).', ['group', 'request', 'device', 'proof', 'covered'],
+        group=ref('groupId'), request=STR, device=STR,
+        proof={'enum': ['none', 'token', 'aws-sts', 'aws-iid', 'gcp', 'azure', 'kubernetes']},
+        covered={'description': 'The group\'s policy covers it.', **BOOL},
+        identity={'description': 'What the proof showed (account, role, namespace, ...).',
+                  'type': 'object', 'additionalProperties': STR})
+message('enroll.request', 'store', 'd2s', 'D', 'POST /v1/enroll: an enrollment request '
+        '(section 6.27).', ['request'], request=ref('enrollRequest'),
+        client=ref('storeId'), realm=ref('storeId'))
+message('enroll.accepted', 'store', 's2d', 'D', 'The answer to enroll.request.',
+        ['id', 'state'], id=STR, state={'enum': ['waiting', 'approved', 'refused']})
+message('enroll.status', 'store', 'd2s', 'D', 'Ask after an enrollment request.',
+        ['id'], id=STR)
+message('enroll.state', 'store', 's2d', 'D', 'The answer to enroll.status.',
+        ['id', 'state'], id=STR, state={'enum': ['waiting', 'approved', 'refused',
+                                                 'expired']},
+        groupKeys={'description': 'With approved: the group key file\'s locator.', **STR})
+message('gateway.auth', 'store', 'd2s', 'D', 'POST /v1/session at a network gateway: a '
+        'platform identity proof (section 6.30).', ['proof', 'nonce'],
+        proof=ref('platformProof'), nonce=ref('base64_32'))
+message('gateway.session', 'store', 's2d', 'D', 'The answer to gateway.auth.',
+        ['token', 'expires', 'subject', 'identity', 'group', 'signature'], token=STR,
+        expires=ref('timestamp'), subject=STR,
+        identity={'description': 'The gateway member\'s public identity key.',
+                  **ref('base64')},
+        group={'description': 'The tsm-groupmembers-v1 statement naming it.', 'type': 'object'},
+        signature=ref('compositeSignature'))
+
+
 def schema_for(op, endpoint, direction, phase, description, required, also, properties):
     props = {'op': {'const': op}, **properties}
     if endpoint == 'admin' and direction == 'a2s' and 'id' in props and 'realm' not in props:

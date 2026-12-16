@@ -733,3 +733,111 @@ def parse_backup_header(data: bytes) -> dict:
         raise BadBackupHeader('no age file after the header')
     return {'created': header['created'], 'id': header['id'],
             'headerHash': hashlib.sha256(line).hexdigest(), 'ageOffset': end + 1}
+
+
+# --------------------------------------------------------------------------
+# Workload machines (protocol.md 6.27-6.32): enrollment requests and
+# tokens, enrollment policies, group member statements, release statements,
+# and the headers of KMS-sealed bundles and sealed state.
+# --------------------------------------------------------------------------
+
+ADMISSION_FIELDS.update({
+    'tsm-enroll-request-v1': ['group', 'device', 'identity', 'approverEd25519',
+                              'approverMlDsa65', 'slotKey', 'platform', 'versions', 'created',
+                              'nonce'],
+    'tsm-enroll-policy-v1': ['id', 'group', 'issuer', 'created', 'expires', 'rules', 'tokens',
+                             'agents', 'maxMembers'],
+    'tsm-groupmembers-v1': ['group', 'version', 'members', 'approvers', 'written', 'writer'],
+    'tsm-release-v1': ['id', 'scope', 'program', 'platform', 'version', 'previousHash', 'hash',
+                       'released', 'releaseKey'],
+})
+
+
+def document_signed_bytes(label: str, obj: dict) -> bytes:
+    """The signed bytes of a document of 6.23 and 6.27-6.31: lps(label),
+    then lps of each member in order; an object or array member is its
+    canonical JSON, a number its decimal text, an absent one empty."""
+    return admission_signed_bytes(label, obj)
+
+
+ENROLL_TOKEN = re.compile(r'tsmenroll1\.([a-z0-9][a-z0-9-]{2,31})\.([a-z2-7]{16})\.'
+                          r'([A-Za-z0-9_-]{43})\Z')
+
+
+class BadEnrollToken(ValueError):
+    """A text that is no enrollment token."""
+
+
+def parse_enroll_token(text: str) -> dict:
+    """{group, id, secret} of `tsmenroll1.<group>.<id>.<secret>`."""
+    m = ENROLL_TOKEN.match(text.strip())
+    if not m:
+        raise BadEnrollToken('format')
+    secret = m.group(3)
+    if base64.urlsafe_b64encode(base64.urlsafe_b64decode(secret + '=')).decode().rstrip('=') \
+            != secret:
+        raise BadEnrollToken('secret')
+    return {'group': m.group(1), 'id': m.group(2), 'secret': secret}
+
+
+def enroll_token_key(secret: str) -> bytes:
+    """The token's proof key: HKDF-SHA-256 over its 32 secret bytes, salt
+    `tsm-enroll-token-v1`."""
+    return hkdf(base64.urlsafe_b64decode(secret + '='), b'tsm-enroll-token-v1', b'', 32)
+
+
+def enroll_binding(request: dict) -> str:
+    """The binding a platform proof carries: SHA-256 of the request's signed
+    bytes, lower-case hex."""
+    return hashlib.sha256(document_signed_bytes('tsm-enroll-request-v1', request)).hexdigest()
+
+
+class BadSealedHeader(ValueError):
+    """A first line that is no bundle's or sealed state's header."""
+
+
+SEALED_HEADERS = {
+    'tsm-bundle': {'created', 'expires', 'format', 'id', 'kms', 'nonce', 'version',
+                   'wrappedKey'},
+    'tsm-sealed-state': {'created', 'format', 'id', 'kms', 'member', 'nonce', 'stateVersion',
+                         'version', 'wrappedKey'},
+}
+KMS_PROVIDERS = ('aws', 'gcp', 'azure')
+
+
+def sealed_header(fields: dict) -> bytes:
+    return (canonical_json(fields) + '\n').encode('utf-8')
+
+
+def parse_sealed_header(data: bytes) -> dict:
+    """The header of a KMS-sealed bundle or sealed state (6.30, 6.31): the
+    header object, the AAD (the header line) and where the ciphertext
+    starts, or BadSealedHeader."""
+    end = data.find(b'\n', 0, 4097)
+    if end < 0:
+        raise BadSealedHeader('no header line')
+    line = data[:end + 1]
+    try:
+        header = json.loads(line.decode('utf-8'))
+    except (UnicodeDecodeError, ValueError):
+        raise BadSealedHeader('not JSON') from None
+    if not isinstance(header, dict) or header.get('format') not in SEALED_HEADERS:
+        raise BadSealedHeader('format')
+    if set(header) != SEALED_HEADERS[header['format']] or header['version'] != 1:
+        raise BadSealedHeader('members')
+    kms = header['kms']
+    if not (isinstance(kms, dict) and set(kms) == {'provider', 'key'} and
+            kms['provider'] in KMS_PROVIDERS and isinstance(kms['key'], str) and kms['key']):
+        raise BadSealedHeader('kms')
+    if len(base64.b64decode(header['nonce'])) != 12:
+        raise BadSealedHeader('nonce')
+    for name in ('created', 'expires'):
+        if name in header and not _TIMESTAMP.match(header[name]):
+            raise BadSealedHeader(name)
+    if line != sealed_header(header):
+        raise BadSealedHeader('not canonical')
+    if len(data) < end + 1 + 16:
+        raise BadSealedHeader('no ciphertext')
+    return {'header': header, 'aadHex': line.hex(), 'cipherOffset': end + 1,
+            'encryptionContext': {header['format']: header['member'] if
+                                  header['format'] == 'tsm-sealed-state' else header['id']}}

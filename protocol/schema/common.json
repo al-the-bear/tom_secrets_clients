@@ -1083,6 +1083,293 @@
           "$ref": "#/$defs/compositeSignature"
         }
       }
+    },
+    "groupId": {
+      "description": "A server group (section 6.28).",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{2,31}$"
+    },
+    "approverPublic": {
+      "type": "object",
+      "required": [
+        "ed25519",
+        "mlDsa65"
+      ],
+      "properties": {
+        "ed25519": {
+          "$ref": "#/$defs/base64"
+        },
+        "mlDsa65": {
+          "$ref": "#/$defs/base64"
+        }
+      }
+    },
+    "platformProof": {
+      "description": "A platform identity proof (section 6.27).",
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "token",
+            "aws-sts",
+            "aws-iid",
+            "gcp",
+            "azure",
+            "kubernetes"
+          ]
+        },
+        "token": {
+          "description": "kind token: the token id.",
+          "type": "string"
+        },
+        "mac": {
+          "description": "kind token: HMAC under the token key, base64.",
+          "$ref": "#/$defs/base64"
+        },
+        "request": {
+          "description": "aws-sts: the SigV4-signed GetCallerIdentity request.",
+          "type": "object",
+          "required": [
+            "method",
+            "url",
+            "headers",
+            "body"
+          ],
+          "properties": {
+            "method": {
+              "const": "POST"
+            },
+            "url": {
+              "type": "string"
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "body": {
+              "type": "string"
+            }
+          }
+        },
+        "document": {
+          "description": "aws-iid: the instance identity document.",
+          "type": "string"
+        },
+        "pkcs7": {
+          "description": "aws-iid: its PKCS #7 signature, base64.",
+          "$ref": "#/$defs/base64"
+        },
+        "jwt": {
+          "description": "gcp, azure, kubernetes: the identity token.",
+          "type": "string"
+        }
+      }
+    },
+    "enrollRequest": {
+      "description": "An enrollment request (sections 6.27, 9.4).",
+      "type": "object",
+      "required": [
+        "format",
+        "version",
+        "group",
+        "device",
+        "identity",
+        "approverKey",
+        "slotKey",
+        "platform",
+        "versions",
+        "created",
+        "nonce",
+        "proof",
+        "signatures"
+      ],
+      "properties": {
+        "format": {
+          "const": "tsm-enrollment-request"
+        },
+        "version": {
+          "const": 1
+        },
+        "group": {
+          "$ref": "#/$defs/groupId"
+        },
+        "device": {
+          "type": "string"
+        },
+        "identity": {
+          "description": "The service identity public key.",
+          "$ref": "#/$defs/base64"
+        },
+        "approverKey": {
+          "$ref": "#/$defs/approverPublic"
+        },
+        "slotKey": {
+          "$ref": "#/$defs/base64"
+        },
+        "platform": {
+          "type": "string"
+        },
+        "versions": {
+          "type": "object",
+          "properties": {
+            "service": {
+              "type": "string"
+            },
+            "protocol": {
+              "type": "integer"
+            },
+            "state": {
+              "type": "integer"
+            }
+          }
+        },
+        "created": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "nonce": {
+          "$ref": "#/$defs/base64"
+        },
+        "proof": {
+          "$ref": "#/$defs/platformProof"
+        },
+        "signatures": {
+          "$ref": "#/$defs/signatures"
+        }
+      }
+    },
+    "enrollPolicy": {
+      "description": "tsm-enroll-policy-v1: who may join a group without a person (section 6.27).",
+      "type": "object",
+      "required": [
+        "id",
+        "group",
+        "issuer",
+        "created",
+        "rules",
+        "tokens",
+        "agents",
+        "maxMembers",
+        "signatures"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "group": {
+          "$ref": "#/$defs/groupId"
+        },
+        "issuer": {
+          "type": "string"
+        },
+        "created": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "expires": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "rules": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "required": [
+              "platform",
+              "match"
+            ],
+            "properties": {
+              "platform": {
+                "enum": [
+                  "aws",
+                  "gcp",
+                  "azure",
+                  "kubernetes"
+                ]
+              },
+              "match": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "tokens": {
+          "enum": [
+            "approve",
+            "auto"
+          ]
+        },
+        "agents": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          }
+        },
+        "maxMembers": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "signatures": {
+          "$ref": "#/$defs/signatures"
+        }
+      }
+    },
+    "releaseStatement": {
+      "description": "tsm-release-v1: a new program version (section 6.31).",
+      "type": "object",
+      "required": [
+        "id",
+        "scope",
+        "program",
+        "platform",
+        "version",
+        "hash",
+        "released",
+        "releaseKey",
+        "signatures"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "program": {
+          "type": "string"
+        },
+        "platform": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "previousHash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "released": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "releaseKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "signatures": {
+          "$ref": "#/$defs/signatures"
+        }
+      }
     }
   }
 }
