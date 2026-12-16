@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.62
+
+- `package:tom_secrets_client/hardening.dart`: the process hardening (no
+  core dumps, not dumpable or attachable, private files, the Windows process
+  DACL; a server's memory lock, swap and ptrace checks), moved here from
+  `tom_secrets_service`, which re-exports it, so the tsm server applies the
+  same measures without linking the service.
+
 ## 0.2.61
 
 - The invitation mode's offline admission (protocol.md 6.23): the

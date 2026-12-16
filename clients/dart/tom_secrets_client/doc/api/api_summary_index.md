@@ -23,6 +23,7 @@ manager app, `tsm` and the service.
 | --- | --- | --- |
 | [Client](api_summary_client.md) | [README](../../README.md) | `package:tom_secrets_client/tom_secrets_client.dart`: reading secrets from the local service, references, frames, discovery |
 | [Admin](api_summary_admin.md) | [README](../../README.md) | `package:tom_secrets_client/admin.dart`: admin client, runtime directory, starting the service, pairing mode, keyring, paths |
+| [Hardening](api_summary_hardening.md) | [README](../../README.md) | `package:tom_secrets_client/hardening.dart`: the process hardening of the service and the tsm server |
 
 ---
 

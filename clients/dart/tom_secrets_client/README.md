@@ -25,6 +25,9 @@ The package has two libraries:
   directory, the checks of who answers, starting the service, the pairing
   mode, the data directory, the device settings keys and the keychain
   names. A program that only reads secrets needs none of it.
+- `package:tom_secrets_client/hardening.dart` is the process hardening the
+  service and the tsm server apply (no core dumps, no debugger attaching,
+  private files, memory locked on a server, swap checked), through FFI.
 
 ## Installation
 
