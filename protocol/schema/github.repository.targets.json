@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/github.repository.targets.json",
+  "title": "github.repository.targets",
+  "description": "The accounts the GitHub App is installed on, for the signed-in user (the manager app only, section 6.14). Endpoint: admin; direction: a2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id"
+  ],
+  "properties": {
+    "op": {
+      "const": "github.repository.targets"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "realm": {
+      "description": "[D] The realm (its local name); default the device's default realm (section 6.15).",
+      "$ref": "common.json#/$defs/realmName"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "D"
+  }
+}

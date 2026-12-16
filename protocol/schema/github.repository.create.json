@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/github.repository.create.json",
+  "title": "github.repository.create",
+  "description": "Create a private control repository through the GitHub App sign-in (the manager app only, section 6.14). Endpoint: admin; direction: a2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "name"
+  ],
+  "properties": {
+    "op": {
+      "const": "github.repository.create"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "owner": {
+      "description": "The account; default the signed-in user.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]{1,39}$"
+    },
+    "name": {
+      "description": "The repository's name.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,100}$"
+    },
+    "realm": {
+      "description": "[D] The realm (its local name); default the device's default realm (section 6.15).",
+      "$ref": "common.json#/$defs/realmName"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "D"
+  }
+}

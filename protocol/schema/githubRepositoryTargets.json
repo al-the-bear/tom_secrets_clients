@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/githubRepositoryTargets.json",
+  "title": "githubRepositoryTargets",
+  "description": "The answer to github.repository.targets; never a token. Endpoint: admin; direction: s2a; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "targets"
+  ],
+  "properties": {
+    "op": {
+      "const": "githubRepositoryTargets"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "targets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "owner",
+          "kind",
+          "canCreate",
+          "allRepositories"
+        ],
+        "properties": {
+          "owner": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "user",
+              "organization"
+            ]
+          },
+          "canCreate": {
+            "description": "The installation has Administration: write.",
+            "type": "boolean"
+          },
+          "allRepositories": {
+            "description": "It covers every repository of the account (else selected ones).",
+            "type": "boolean"
+          },
+          "settingsUrl": {
+            "description": "The installation's settings page.",
+            "type": "string"
+          },
+          "appSlug": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "D"
+  }
+}
