@@ -23,6 +23,17 @@
 ///
 /// tsm closes the input to stop (the words did not match); the service ends
 /// without redeeming.
+///
+/// **Offline admission** (protocol.md 6.23): with `offline` (the path of the
+/// owner's invitation file `<invitation>.tsm-invite`) instead of `link`, the
+/// service checks the file (no network) and answers `server`; with the
+/// `{"code"}` it writes the admission request `<invitation>.tsm-admission`
+/// into `outDirectory` and answers `{"status":"requested","file"}`. With
+/// `answer` (the path of the answer `<invitation>.tsm-admitted`) it answers
+/// `server` from the pending admission; with the `{"code"}` (typed again)
+/// it imports the answer (`enrolled`), and with the `{"password"}` reaches
+/// the server by the answer's reach (`address` overriding it) and writes
+/// the realm's primary (`created`).
 library;
 
 import 'dart:async';
@@ -51,6 +62,9 @@ final class TomSecretsInvitationHandover {
     required this.platform,
     this.address,
     this.create,
+    this.offline,
+    this.answer,
+    this.outDirectory,
   });
 
   /// The handover of [json], or null for another mode's.
@@ -64,6 +78,9 @@ final class TomSecretsInvitationHandover {
       platform: '${json['platform']}',
       address: json['address'] as String?,
       create: create is Map ? create.cast<String, Object?>() : null,
+      offline: json['offline'] as String?,
+      answer: json['answer'] as String?,
+      outDirectory: json['outDirectory'] as String?,
     );
   }
 
@@ -85,6 +102,17 @@ final class TomSecretsInvitationHandover {
   /// The first realm to create, or null.
   final Map<String, Object?>? create;
 
+  /// **[D]** The owner's invitation file to write an admission request for
+  /// (offline admission), or null.
+  final String? offline;
+
+  /// **[D]** The admission answer file to import, or null.
+  final String? answer;
+
+  /// **[D]** Where the admission request is written (default the working
+  /// directory).
+  final String? outDirectory;
+
   /// The handover as its line.
   String toLine() => jsonEncode({
     'mode': 'invite',
@@ -94,6 +122,9 @@ final class TomSecretsInvitationHandover {
     'platform': platform,
     'address': ?address,
     'create': ?create,
+    'offline': ?offline,
+    'answer': ?answer,
+    'outDirectory': ?outDirectory,
   });
 }
 
@@ -227,6 +258,14 @@ final class TomSecretsServiceInvitation {
       realm: '${m['realm']}',
       storage: '${m['storage']}',
     );
+  }
+
+  /// **[D]** Writes the offline admission request with the [code] typed;
+  /// answers the file's path. Throws [TomSecretsInvitationModeException].
+  Future<String> request(String code) async {
+    await _send({'code': code});
+    final m = await _answer('requested');
+    return '${m['file']}';
   }
 
   /// Writes the realm's primary under [password]; answers its `tsm:`

@@ -776,7 +776,7 @@ const TomSecretsStartFailed(String code, String message)
 
 | Member | Description |
 | --- | --- |
-| `TomSecretsInvitationHandover({dataDirectory, link, device, platform, address, create})` | A handover. |
+| `TomSecretsInvitationHandover({dataDirectory, link, device, platform, address, create, offline, answer, outDirectory})` | A handover; **[D]** `offline` the owner's invitation file to write an admission request for (into `outDirectory`), `answer` an admission answer file to import (protocol.md 6.23). |
 | `fromJson(json)` | static: the handover of a line, or null for another mode's. |
 | `toLine()` | The handover as its line. |
 
@@ -795,6 +795,7 @@ The lines that follow: `{status: server, fingerprint, words, identity}`; tsm's `
 | `start({executable, arguments, handover, environment})` | static: starts the executable and hands it the handover. |
 | `server()` | The server, its identity key checked against the link by the service. |
 | `redeem(code)` | Redeems with the code the user typed; after `wrong_code` with tries left another may be sent. |
+| `request(code)` | **[D]** Offline admission: writes the admission request with the code; answers its path. |
 | `create(password)` | Writes the realm's primary under the new master password; answers its `tsm:` locator. |
 | `close()` | Ends the service process. |
 

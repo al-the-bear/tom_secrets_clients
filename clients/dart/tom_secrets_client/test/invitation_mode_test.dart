@@ -69,6 +69,32 @@ void main() {
       isNull,
     );
     expect(TomSecretsPairingHandover.fromJson(jsonDecode(line)), isNull);
+    const offline = TomSecretsInvitationHandover(
+      dataDirectory: '/demo/data',
+      link: '',
+      device: 'mbp',
+      platform: 'macos',
+      offline: '/demo/dwmqhhq3itna7ck4.tsm-invite',
+      outDirectory: '/demo/out',
+    );
+    final again = TomSecretsInvitationHandover.fromJson(
+      jsonDecode(offline.toLine()),
+    )!;
+    expect(again.offline, '/demo/dwmqhhq3itna7ck4.tsm-invite');
+    expect(again.outDirectory, '/demo/out');
+    const answer = TomSecretsInvitationHandover(
+      dataDirectory: '/demo/data',
+      link: '',
+      device: 'mbp',
+      platform: 'macos',
+      answer: '/demo/dwmqhhq3itna7ck4.tsm-admitted',
+    );
+    expect(
+      TomSecretsInvitationHandover.fromJson(
+        jsonDecode(answer.toLine()),
+      )!.answer,
+      '/demo/dwmqhhq3itna7ck4.tsm-admitted',
+    );
   });
 
   test('a redemption\'s lines: the server, a wrong code, the admission, the '

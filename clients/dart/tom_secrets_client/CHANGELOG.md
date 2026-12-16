@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.61
+
+- The invitation mode's offline admission (protocol.md 6.23): the
+  handover's `offline` (an invitation file), `answer` (an admission answer
+  file) and `outDirectory`; `TomSecretsServiceInvitation.request(code)`.
+
 ## 0.2.60
 
 - The service's invitation mode (protocol.md 6.19), tsm's side:
