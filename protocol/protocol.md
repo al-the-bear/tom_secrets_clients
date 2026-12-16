@@ -2382,7 +2382,11 @@ in `tom_secrets_relay`
 0.6.0 (the server's side), `tom_secrets_age` 0.3.0 (the handshake on both
 sides), `tom_secrets_core` 0.2.86 (the device's side and a store client),
 the service's invitation mode (0.68.0) and `tsm invite` (0.2.63); the
-app's redemption screen comes with the app's realms. The rest (realms on
+app's redemption screen comes with the app's realms. A further vault of
+a primary kept on a tsm server (the `tsm:` locator, opened, refreshed,
+saved, created and moved between backends, 6.4) is built in
+`tom_secrets_core` 0.2.88, `tom_secrets_service` 0.71.0, `tsm` 0.2.66 and
+the manager app. The rest (realms on
 devices, adoption, the head log, the deployment and workload sections) is
 specified and not built yet; the vectors and schemas of section 12 carry
 it all.
