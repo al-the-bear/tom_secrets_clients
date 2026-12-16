@@ -6,8 +6,7 @@
   "type": "object",
   "required": [
     "op",
-    "vault",
-    "sth"
+    "vault"
   ],
   "properties": {
     "op": {

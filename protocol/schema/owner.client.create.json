@@ -22,6 +22,22 @@
     },
     "policy": {
       "$ref": "common.json#/$defs/policy"
+    },
+    "admin": {
+      "description": "Its first admin device, for a setup without invitations: the server writes admin list version 1 (section 6.18).",
+      "type": "object",
+      "required": [
+        "device",
+        "approverKey"
+      ],
+      "properties": {
+        "device": {
+          "type": "string"
+        },
+        "approverKey": {
+          "$ref": "common.json#/$defs/approverPublic"
+        }
+      }
     }
   },
   "x-tsm": {

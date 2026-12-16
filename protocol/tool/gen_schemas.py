@@ -1607,9 +1607,9 @@ COMMON['adminList'] = {
                    'signatures': {'$ref': '#/$defs/signatures'}}}
 COMMON['policy'] = {
     'description': 'A client\'s policy on a tsm server (section 6.16).', 'type': 'object',
-    'required': ['realms', 'storage'],
-    'properties': {'realms': {'type': 'integer', 'minimum': 1},
-                   'storage': {'type': 'array', 'minItems': 1, 'uniqueItems': True,
+    'required': ['maxRealms', 'storageKinds'],
+    'properties': {'maxRealms': {'type': 'integer', 'minimum': 1},
+                   'storageKinds': {'type': 'array', 'minItems': 1, 'uniqueItems': True,
                                'items': {'enum': ['local', 'object', 'github']}},
                    'quotaBytes': {'type': 'integer', 'minimum': 0},
                    'maxVaults': {'type': 'integer', 'minimum': 1},
@@ -1697,7 +1697,7 @@ message('store.session', 'store', 's2d', 'D', 'The answer to store.auth.',
             'write': {'type': 'array', 'items': ref('vaultPath')}}})
 message('store.head', 'store', 'd2s', 'D', 'The current heads of a realm\'s vaults.',
         ['client', 'realm'], **SCOPE, vaults={'type': 'array', 'items': ref('vaultPath')})
-message('store.heads', 'store', 's2d', 'D', 'The answer to store.head.', ['heads', 'sth'],
+message('store.heads', 'store', 's2d', 'D', 'The answer to store.head.', ['heads'],
         heads={'type': 'array', 'items': ref('storeHead')}, sth=ref('treeHead'))
 WRITE_FIELDS = dict(**SCOPE, vault=ref('vaultPath'), version=ref('decimal'),
                     previousBlob={'type': 'string', 'pattern': r'^([0-9a-f]{64})?$'})
@@ -1708,14 +1708,16 @@ message('store.write', 'store', 'd2s', 'D', 'Make an uploaded blob a vault\'s he
         size={'type': 'integer', 'minimum': 0}, writer=STR, written=ref('timestamp'),
         signatures=SIGS)
 message('store.written', 'store', 's2d', 'D', 'The answer to store.write.',
-        ['vault', 'version', 'blob', 'sth'], vault=ref('vaultPath'), version=ref('decimal'),
+        ['vault', 'version', 'blob'], vault=ref('vaultPath'), version=ref('decimal'),
         blob=ref('blob'), sth=ref('treeHead'))
 message('store.delete', 'store', 'd2s', 'D', 'Remove a vault: tsm-store-delete-v1 signed by '
         'an approver of it.',
         ['client', 'realm', 'vault', 'version', 'previousBlob', 'deleter', 'deleted',
          'signatures'], **WRITE_FIELDS, deleter=STR, deleted=ref('timestamp'), signatures=SIGS)
-message('store.deleted', 'store', 's2d', 'D', 'The answer to store.delete.', ['vault', 'sth'],
+message('store.deleted', 'store', 's2d', 'D', 'The answer to store.delete.', ['vault'],
         vault=ref('vaultPath'), sth=ref('treeHead'))
+message('store.uploaded', 'store', 's2d', 'D', 'The answer to a blob\'s PUT (section 6.17).',
+        ['blob'], blob=ref('blob'))
 message('store.history', 'store', 'd2s', 'D', 'The kept versions of a vault.',
         ['client', 'realm', 'vault'], **SCOPE, vault=ref('vaultPath'))
 message('store.versions', 'store', 's2d', 'D', 'The answer to store.history, newest first.',
@@ -1797,7 +1799,11 @@ message('owner.request', 'owner', 'o2s', 'D', 'An owner request: the body signed
                     'items': ref('ownerSignature')})
 CLIENT_ID = dict(client=ref('storeId'))
 message('owner.client.create', 'owner', 'o2s', 'D', 'Add a client.',
-        ['client', 'name', 'policy'], **CLIENT_ID, name=STR, policy=ref('policy'))
+        ['client', 'name', 'policy'], **CLIENT_ID, name=STR, policy=ref('policy'),
+        admin={'description': 'Its first admin device, for a setup without invitations: '
+               'the server writes admin list version 1 (section 6.18).',
+               'type': 'object', 'required': ['device', 'approverKey'],
+               'properties': {'device': STR, 'approverKey': ref('approverPublic')}})
 message('owner.client.update', 'owner', 'o2s', 'D', 'Change a client\'s name or policy.',
         ['client'], **CLIENT_ID, name=STR, policy=ref('policy'))
 message('owner.client.suspend', 'owner', 'o2s', 'D', 'Suspend a client or end it.',

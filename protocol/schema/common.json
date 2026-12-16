@@ -997,15 +997,15 @@
       "description": "A client's policy on a tsm server (section 6.16).",
       "type": "object",
       "required": [
-        "realms",
-        "storage"
+        "maxRealms",
+        "storageKinds"
       ],
       "properties": {
-        "realms": {
+        "maxRealms": {
           "type": "integer",
           "minimum": 1
         },
-        "storage": {
+        "storageKinds": {
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,

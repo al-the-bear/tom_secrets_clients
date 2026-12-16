@@ -8,8 +8,7 @@
     "op",
     "vault",
     "version",
-    "blob",
-    "sth"
+    "blob"
   ],
   "properties": {
     "op": {

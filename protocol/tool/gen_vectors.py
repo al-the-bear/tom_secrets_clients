@@ -823,7 +823,7 @@ ADMIN_LIST = {'server': STORE_SERVER, 'client': 'acme', 'version': '1',
                           'approverKeyId': _hex('store mbp key id', 16)}],
               'writer': 'mbp', 'issued': '2026-12-16T08:00:00Z',
               'signatures': _signatures('store admins')}
-POLICY = {'realms': 2, 'storage': ['local', 'github'], 'quotaBytes': 1073741824,
+POLICY = {'maxRealms': 2, 'storageKinds': ['local', 'github'], 'quotaBytes': 1073741824,
           'maxVaults': 256, 'maxBlobBytes': 134217728, 'keepVersions': 20}
 
 FRAMES.extend([
@@ -1128,6 +1128,7 @@ STORE_MESSAGES = [
      'version': '4', 'previousBlob': _hex('store blob web 3'), 'deleter': 'mbp',
      'deleted': '2026-12-16T09:06:00Z', 'signatures': _signatures('store delete')},
     {'op': 'store.deleted', 'vault': 'team/web.kdbx.tsmx', 'sth': {**TREE_HEAD, 'size': 5}},
+    {'op': 'store.uploaded', 'blob': _hex('store blob 13')},
     {'op': 'store.history', 'client': 'acme', 'realm': 'main', 'vault': 'primary.kdbx'},
     {'op': 'store.versions', 'vault': 'primary.kdbx', 'versions': [STORE_HEAD]},
     {'op': 'store.devices', 'client': 'acme', 'realm': 'main'},
@@ -1163,11 +1164,12 @@ STORE_MESSAGES = [
     {'op': 'store.realm.migrate', 'client': 'acme', 'realm': 'web', 'storage': 'local'},
     {'op': 'owner.request',
      'body': '{"op":"owner.client.create","client":"acme","name":"Acme Demo",'
-             '"policy":{"realms":2,"storage":["local","github"]}}',
+             '"policy":{"maxRealms":2,"storageKinds":["local","github"]}}',
      'nonce': b64(derive('owner nonce', 16)), 'time': '2026-12-16T08:00:00Z',
      'signature': b64(derive('owner signature', 3373))},
-    {'op': 'owner.client.create', 'client': 'acme', 'name': 'Acme Demo', 'policy': POLICY},
-    {'op': 'owner.client.update', 'client': 'acme', 'policy': {**POLICY, 'realms': 3}},
+    {'op': 'owner.client.create', 'client': 'acme', 'name': 'Acme Demo', 'policy': POLICY,
+     'admin': {'device': 'mbp', 'approverKey': APPROVER_KEY}},
+    {'op': 'owner.client.update', 'client': 'acme', 'policy': {**POLICY, 'maxRealms': 3}},
     {'op': 'owner.client.suspend', 'client': 'acme', 'suspended': True},
     {'op': 'owner.client.remove', 'client': 'acme', 'purge': False},
     {'op': 'owner.clientInfo', 'client': 'acme', 'name': 'Acme Demo', 'policy': POLICY,
