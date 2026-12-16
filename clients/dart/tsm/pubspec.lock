@@ -829,10 +829,10 @@ packages:
     dependency: "direct dev"
     description:
       name: tom_secrets_service
-      sha256: "7168ddb5b9b4400b46d29c1be9f7396104943afe82836d8834cd7872ef41a517"
+      sha256: "1c763e75d81b17f4d53326d9ddd84eb4de651d7b4663d72fd868cb860e8e2d5d"
       url: "https://pub.dev"
     source: hosted
-    version: "0.73.0"
+    version: "0.74.0"
   typed_data:
     dependency: transitive
     description:
