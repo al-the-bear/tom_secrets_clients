@@ -875,10 +875,16 @@
     {
      "id": "ttx5ifpbg2vxkkj2",
      "body": "{\"op\":\"owner.client.remove\",\"client\":\"acme\"}",
+     "nonce": "6jhouM581nFXWJW6X0Oq2A==",
+     "time": "2026-12-16T08:10:00Z",
      "signers": [
       "8646bc2af997117f389c81d3b0c14951dfd4b4a844915f52ea871e7204c99fb6"
      ],
+     "signerLabels": [
+      "operator"
+     ],
      "needed": 1,
+     "threshold": 2,
      "expires": "2026-12-23T08:10:00Z"
     }
    ]

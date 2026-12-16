@@ -1253,8 +1253,9 @@ STORE_MESSAGES.extend([
     {'op': 'owner.proposalList', 'proposals': [
         {'id': base64.b32encode(derive('proposal id', 10)).decode().lower(),
          'body': '{"op":"owner.client.remove","client":"acme"}',
-         'signers': [_hex('owner key operator')], 'needed': 1,
-         'expires': '2026-12-23T08:10:00Z'}]},
+         'nonce': b64(derive('owner k3 nonce', 16)), 'time': '2026-12-16T08:10:00Z',
+         'signers': [_hex('owner key operator')], 'signerLabels': ['operator'],
+         'needed': 1, 'threshold': 2, 'expires': '2026-12-23T08:10:00Z'}]},
     {'op': 'owner.keys.set', 'threshold': 2, 'keys': [
         {'label': 'operator', 'publicKey': b64(derive('owner key operator public', 1984))},
         {'label': 'client', 'publicKey': b64(derive('owner key client public', 1984))}]},

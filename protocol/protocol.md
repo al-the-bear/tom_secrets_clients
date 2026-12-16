@@ -2692,8 +2692,9 @@ loopback address only when `owner.loopbackOnly` is set (default false).
 | `owner.admission.import {file}` | `owner.admission {invitation, client, device, file}` | import an admission request file and answer the answer file (6.23) |
 | `owner.backup.run {targets?, sealed?}` | `owner.backupInfo {file, size, created, sealed, targets}` | write a backup now (6.25) |
 | `owner.backups {}` | `owner.backupList {backups[]}` | the backups written |
-| `owner.keys.set {keys, threshold}` | `ok` | set the owner keys and the threshold (6.26) |
+| `owner.keys.set {keys, threshold}` | `ok` | set the owner keys and the threshold, dropping the waiting proposals (6.26) |
 | `owner.proposals {}` | `owner.proposalList {proposals[]}` | the owner requests waiting for signatures (6.26) |
+| `owner.cosign {id, signature}` | `owner.proposal {id, body, signers, needed, expires}`, or the answer of the request it applies | add one owner key's signature to a proposal; the one that reaches the threshold applies it (6.26) |
 | `owner.invites {client?}` | `owner.invitationList {invitations[{invitation, client, created, expires, state, failures, code, firstRealm, note, redeemed, ended, endReason}]}` | the invitations, `state` `open`, `used`, `burnt`, `expired` or `revoked`; `redeemed {device, platform, keyId, address, at, realm}` once used; `endReason` `used`, `wrong_code`, `expired`, `revoked` or `client_removed` |
 | `owner.invite.revoke {invitation}` | `ok` | revoke an open invitation |
 
@@ -3254,37 +3255,85 @@ refused, and a manifest.
 | K3 | both | several owner keys and a threshold, e.g. 2 of {operator, client} (below) |
 | K4 | a cloud KMS | the owner key's and the identity key's secrets are kept only wrapped by the cloud's KMS, unwrapped into memory by the server's cloud identity at start and by the owner tool on the server |
 
-**Several owner keys (K3).** The server's configuration (or a previous
-owner request) names `owner: {keys: [{label, publicKey}], threshold}`, at
-most 8 keys. An `owner.request` then carries `signatures` (a list of
-`{key, signature}`, `key` an owner key's fingerprint, each the composite
-signature of 6.18 over the same bytes) in place of `signature`:
+**Several owner keys (K3).** The server's owner is a set of owner keys
+with a threshold, kept in its storage (`keys/owner-set.json`, at most 8
+keys). It is made at the first start from the configuration's
+`owner: {keys: [{label, publicKey}], threshold}` (else `owner.publicKey`,
+else the owner key the server makes, as a set of one); afterwards a
+configuration naming other keys is ignored with a warning in the log, and
+the set changes only by `owner.keys.set`. An `owner.request` carries
+`signatures` (a list of `{key, signature}`, `key` an owner key's
+fingerprint, each the composite signature of 6.18 over the same bytes) in
+place of `signature`; a lone `signature` is tried under every owner key,
+and a key counts once:
 
 - a request that **reads** (`owner.clients`, `owner.realms`,
   `owner.invites`, `owner.backups`, `owner.proposals`) needs one owner
   signature;
-- a request that **changes** anything needs `threshold` signatures of
-  different keys; with fewer it is kept as a **proposal** for 7 days and
-  answered `owner.proposal {id, body, signers, needed, expires}`; the
-  time check of 6.18 applies when it is proposed, the nonce stays used;
-- `owner.cosign {id, signature}` adds one key's signature to a proposal
-  (no envelope: the signature over the proposal's bytes is the proof); the
-  last one needed applies it and answers what the request answers;
-- `owner.proposals` lists them for every signer to read what they do
-  (`owner.proposalList`); an expired proposal is dropped;
+- a request that **changes** anything (client create, change, suspend and
+  remove, path mapping, invitations, admission, `owner.keys.set`) needs
+  `threshold` signatures of different keys; with fewer it is kept as a
+  **proposal** for 7 days and answered `owner.proposal {id, body, signers,
+  needed, expires}` (with `signerLabels`, `request` decoded, `nonce`,
+  `time`, `threshold`, `proposedBy`, `created`); `id` is 16 characters of
+  lower-case base32; the time check of 6.18 applies when it is proposed,
+  the nonce stays used;
+- `owner.cosign {id, signature: {key, signature}}` adds one key's
+  signature to a proposal (no envelope: the signature over the proposal's
+  bytes, `lps(server) || lps(body) || lps(nonce) || lps(time)`, is the
+  proof); a key that signed already is refused (`denied`, reason
+  `signed`), a proposal that is gone or expired is `not_found`; the
+  cosignature that reaches the threshold applies the request and answers
+  what it answers (an invitation's code goes to that signer);
+- `owner.proposals` lists them, each with its `nonce` and `time` so a
+  signer can sign it, for every signer to read what they do
+  (`owner.proposalList {owners, proposals}`); an expired proposal is
+  dropped;
 - `owner.keys.set {keys, threshold}` changes the set, itself needing the
-  old threshold; the set never becomes empty and the threshold never
-  exceeds the keys.
+  old threshold, and answers `ok {keys, threshold, droppedProposals}`:
+  every waiting proposal is dropped, as its signatures were made under the
+  old set; the set never becomes empty, holds no key or label twice, and
+  the threshold never exceeds the keys.
 
 A server with one owner key (K1, K2, K4) is a set of one with threshold 1,
-and `signature` stands for a list of one.
+and `signature` stands for a list of one. `GET /v1/identity` names the set
+(`owners {keys, threshold}`).
 
-**K4.** The key files hold the secrets wrapped by the KMS (AWS KMS
-`Encrypt`/`Decrypt`, Google Cloud KMS, Azure Key Vault wrap and unwrap),
-named in the configuration (`keys.kms: <provider>:<key id>`). A copy of
-the server's storage in another account cannot start, as the KMS refuses
-its identity; whoever administers the cloud identity or the KMS key can
-use the keys, and the cloud provider is trusted with them.
+The owner tool is the server executable: `tom_secrets_relay owner keygen
+<file>` makes a signer's own owner key on that signer's machine; any
+request signed with `key=<file>` and sent to `server=<url>` (the server's
+words printed to compare); a change with too few signatures prints its
+proposal; `owner proposals` and `owner sign <id>` show what a proposal
+does, `owner sign <id> --yes` signs it; `owner keys set threshold=<n>
+<label>=<public key> ...`.
+
+**K4.** The key files hold the secrets wrapped by the KMS named in the
+configuration, `keys.kms: <provider>:<key id>`: `aws:<key id, ARN or
+alias>` (AWS KMS `Encrypt` / `Decrypt`, SigV4 with the role the server
+runs under or `AWS_ACCESS_KEY_ID`; the region from the ARN, `keys.kmsRegion`
+or `AWS_REGION`), `gcp:projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>`
+(Google Cloud KMS `encrypt` / `decrypt` with the workload's service
+account's token from the metadata server) or
+`azure:https://<vault>.vault.azure.net/keys/<name>[/<version>]` (Key Vault
+`wrapkey` / `unwrapkey` with the managed identity, `keys.kmsAlgorithm`
+default `RSA-OAEP-256`); `keys.kmsEndpoint` replaces the AWS or Google
+endpoint (a private endpoint, an emulator). Each secret (the identity key's,
+the owner key's, the server link key's seed) is sealed with AES-256-GCM
+under a fresh data key, and only the data key is wrapped by the KMS, bound
+to the file's purpose (`tsm-server:<identity|owner|link>`: the encryption
+context, the associated data, the framed id); the file keeps
+`{version: 2, publicKey, kms, wrappedKey, nonce, ciphertext, mac}`. At
+start the server unwraps them into memory; a key file in the clear while
+`keys.kms` is set, or a wrapped one without it, stops the start with what
+to do, and so does a KMS that refuses: a copy of the server's storage in
+another account cannot start, as the KMS refuses its identity.
+`tom_secrets_relay keys wrap --kms <provider>:<key id>` rewrites the files
+of a server that kept them in the clear, each read back through the KMS
+before it replaces the old one. Whoever administers the cloud identity or
+the KMS key can use the keys, and the cloud provider is trusted with them.
+The server applies the service's process hardening at start (no core
+dumps, not dumpable or attachable, its memory locked where the memory-lock
+limit allows, swap checked).
 
 ### 6.27 Workload machines and enrollment **[D]**
 

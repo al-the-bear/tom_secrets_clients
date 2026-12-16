@@ -1906,21 +1906,46 @@ message('tunnel.server', 'store', 'r2d', 'D', 'The relay\'s first text message t
         'a tunnel: the server\'s registration as the relay holds it (section 6.22).',
         ['server', 'identity', 'serverKey'], server=ref('fingerprint'), identity=ref('base64'),
         serverKey=ref('serverKey'))
+# What a proposal answers beside its id, body, signers, needed and expiry:
+# what a signer reads and signs (section 6.26).
+PROPOSAL_EXTRA = {
+    'signerLabels': {'description': 'The labels of the signers\' owner keys, in the order of '
+                     'signers (null for a key no longer in the set).',
+                     'type': 'array', 'items': {'type': ['string', 'null']}},
+    'request': {'description': 'The request body decoded, for the signers to read what it '
+                'does.', 'type': 'object'},
+    'nonce': {'description': 'The proposing envelope\'s nonce, which every signature covers '
+              '(section 6.18).', 'type': 'string'},
+    'time': {'description': 'The proposing envelope\'s time, which every signature covers.',
+             **ref('timestamp')},
+    'threshold': {'description': 'The signatures of different owner keys a change needs.',
+                  'type': 'integer', 'minimum': 1},
+    'proposedBy': {'description': 'The owner key that proposed it.', **ref('fingerprint')},
+    'created': {'description': 'When it was proposed.', **ref('timestamp')},
+}
 message('owner.proposal', 'owner', 's2o', 'D', 'An owner request waiting for more signatures '
         '(section 6.26).', ['id', 'body', 'signers', 'needed', 'expires'],
         id={'type': 'string', 'pattern': r'^[a-z2-7]{16}$'}, body=STR,
         signers={'type': 'array', 'items': ref('fingerprint')},
-        needed={'type': 'integer', 'minimum': 1}, expires=ref('timestamp'))
+        needed={'type': 'integer', 'minimum': 1}, expires=ref('timestamp'), **PROPOSAL_EXTRA)
 message('owner.cosign', 'owner', 'o2s', 'D', 'Add an owner key\'s signature to a proposal '
         '(section 6.26).', ['id', 'signature'],
         id={'type': 'string', 'pattern': r'^[a-z2-7]{16}$'}, signature=ref('ownerSignature'))
 message('owner.proposals', 'owner', 'o2s', 'D', 'The proposals waiting (section 6.26).')
 message('owner.proposalList', 'owner', 's2o', 'D', 'The answer to owner.proposals.',
         ['proposals'], proposals={'type': 'array', 'items': {
-            'type': 'object', 'required': ['id', 'body', 'signers', 'needed', 'expires'],
+            'type': 'object',
+            'required': ['id', 'body', 'nonce', 'time', 'signers', 'needed', 'expires'],
             'properties': {'id': STR, 'body': STR,
                            'signers': {'type': 'array', 'items': ref('fingerprint')},
-                           'needed': INT0, 'expires': ref('timestamp')}}})
+                           'needed': INT0, 'expires': ref('timestamp'), **PROPOSAL_EXTRA}}},
+        owners={'description': 'The owner set: its keys and threshold (section 6.26).',
+                'type': 'object', 'properties': {
+                    'keys': {'type': 'array', 'items': {
+                        'type': 'object', 'properties': {
+                            'label': STR, 'publicKey': ref('base64'),
+                            'fingerprint': ref('fingerprint')}}},
+                    'threshold': {'type': 'integer', 'minimum': 1}}})
 message('owner.keys.set', 'owner', 'o2s', 'D', 'Set the owner keys and the threshold '
         '(section 6.26); needs the old threshold.', ['keys', 'threshold'],
         keys={'type': 'array', 'minItems': 1, 'maxItems': 8, 'items': {
