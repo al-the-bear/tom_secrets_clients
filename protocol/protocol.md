@@ -3057,7 +3057,8 @@ detected, not prevented:
   approval link (`storeHeads {realm, sth, heads[]}`, 9.7; at each link
   session's start and when a head changes, once a tree head is verified),
   and hand the server the heads they hear of (`store.heads.put`), so a
-  fork shown to two devices meets in one log or one link. A received tree
+  fork shown to two devices meets in one log or one link. A phone has no
+  approval link: its heads meet the others' in the server's log only. A received tree
   head of the same size with another root, or one the server proves no
   consistency with, is a split view of the realm (`*`).
 - **A conflict** is two signed heads of one vault and version with
