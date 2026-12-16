@@ -1382,6 +1382,32 @@ message('deviceCode', 'admin', 's2a', 'B', 'The answer to github.signIn.',
         userCode=STR, verificationUri=STR, expiresIn=INT0, interval=INT0)
 message('github.signOut', 'admin', 'a2s', 'B', 'Drop the device\'s GitHub App tokens.',
         ['id'], id=ref('id'))
+message('github.repository.targets', 'admin', 'a2s', 'D',
+        'The accounts the GitHub App is installed on, for the signed-in user (the manager '
+        'app only, section 6.14).', ['id'], id=ref('id'))
+message('githubRepositoryTargets', 'admin', 's2a', 'D',
+        'The answer to github.repository.targets; never a token.', ['id', 'targets'],
+        id=ref('id'),
+        targets={'type': 'array', 'items': {
+            'type': 'object', 'required': ['owner', 'kind', 'canCreate', 'allRepositories'],
+            'properties': {
+                'owner': STR, 'kind': {'enum': ['user', 'organization']},
+                'canCreate': {'description': 'The installation has Administration: write.',
+                              **BOOL},
+                'allRepositories': {'description': 'It covers every repository of the '
+                                    'account (else selected ones).', **BOOL},
+                'settingsUrl': {'description': 'The installation\'s settings page.', **STR},
+                'appSlug': STR}}})
+message('github.repository.create', 'admin', 'a2s', 'D',
+        'Create a private control repository through the GitHub App sign-in (the manager '
+        'app only, section 6.14).', ['id', 'name'], id=ref('id'),
+        owner={'description': 'The account; default the signed-in user.',
+               'type': 'string', 'pattern': '^[A-Za-z0-9-]{1,39}$'},
+        name={'description': 'The repository\'s name.', 'type': 'string',
+              'pattern': '^[A-Za-z0-9._-]{1,100}$'})
+message('githubRepository', 'admin', 's2a', 'D', 'The answer to github.repository.create.',
+        ['id', 'repository'], id=ref('id'),
+        repository={'description': 'owner/name of the repository created.', **STR})
 message('settings.get', 'admin', 'a2s', 'A', 'Read the device settings; on the link, the '
         'host\'s, by an approver it trusts (section 9.7).', ['id'], also=['link'],
         id=ref('id'))

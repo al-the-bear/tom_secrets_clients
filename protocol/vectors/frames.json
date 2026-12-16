@@ -3770,6 +3770,82 @@
    "hex": "00000041007b226f70223a226769746875625f7369676e5f696e222c226f7574636f6d65223a227369676e65645f696e222c226c6f67696e223a2264656d6f2d75736572227d"
   },
   {
+   "name": "github.repository.targets (phase D)",
+   "endpoint": "admin",
+   "type": 0,
+   "json": {
+    "op": "github.repository.targets",
+    "id": 54
+   },
+   "hex": "0000002a007b226f70223a226769746875622e7265706f7369746f72792e74617267657473222c226964223a35347d"
+  },
+  {
+   "name": "githubRepositoryTargets (phase D)",
+   "endpoint": "admin",
+   "type": 0,
+   "json": {
+    "op": "githubRepositoryTargets",
+    "id": 54,
+    "targets": [
+     {
+      "owner": "demo-user",
+      "kind": "user",
+      "canCreate": true,
+      "allRepositories": true,
+      "settingsUrl": "https://github.com/settings/installations/11",
+      "appSlug": "tom-secrets-demo"
+     },
+     {
+      "owner": "demo-org",
+      "kind": "organization",
+      "canCreate": false,
+      "allRepositories": false,
+      "settingsUrl": "https://github.com/organizations/demo-org/settings/installations/22"
+     }
+    ]
+   },
+   "hex": "00000183007b226f70223a226769746875625265706f7369746f727954617267657473222c226964223a35342c2274617267657473223a5b7b226f776e6572223a2264656d6f2d75736572222c226b696e64223a2275736572222c2263616e437265617465223a747275652c22616c6c5265706f7369746f72696573223a747275652c2273657474696e677355726c223a2268747470733a2f2f6769746875622e636f6d2f73657474696e67732f696e7374616c6c6174696f6e732f3131222c22617070536c7567223a22746f6d2d736563726574732d64656d6f227d2c7b226f776e6572223a2264656d6f2d6f7267222c226b696e64223a226f7267616e697a6174696f6e222c2263616e437265617465223a66616c73652c22616c6c5265706f7369746f72696573223a66616c73652c2273657474696e677355726c223a2268747470733a2f2f6769746875622e636f6d2f6f7267616e697a6174696f6e732f64656d6f2d6f72672f73657474696e67732f696e7374616c6c6174696f6e732f3232227d5d7d"
+  },
+  {
+   "name": "github.repository.create (phase D)",
+   "endpoint": "admin",
+   "type": 0,
+   "json": {
+    "op": "github.repository.create",
+    "id": 55,
+    "owner": "demo-user",
+    "name": "demo-control"
+   },
+   "hex": "00000053007b226f70223a226769746875622e7265706f7369746f72792e637265617465222c226964223a35352c226f776e6572223a2264656d6f2d75736572222c226e616d65223a2264656d6f2d636f6e74726f6c227d"
+  },
+  {
+   "name": "githubRepository (phase D)",
+   "endpoint": "admin",
+   "type": 0,
+   "json": {
+    "op": "githubRepository",
+    "id": 55,
+    "repository": "demo-user/demo-control"
+   },
+   "hex": "00000047007b226f70223a226769746875625265706f7369746f7279222c226964223a35352c227265706f7369746f7279223a2264656d6f2d757365722f64656d6f2d636f6e74726f6c227d"
+  },
+  {
+   "name": "error: the App may not create repositories there (phase D)",
+   "endpoint": "admin",
+   "type": 0,
+   "json": {
+    "op": "error",
+    "id": 56,
+    "kind": "denied",
+    "message": "the App may not create repositories there: give it Administration: write",
+    "details": {
+     "reason": "no_permission",
+     "settingsUrl": "https://github.com/organizations/demo-org/settings/installations/22"
+    }
+   },
+   "hex": "000000f4007b226f70223a226572726f72222c226964223a35362c226b696e64223a2264656e696564222c226d657373616765223a2274686520417070206d6179206e6f7420637265617465207265706f7369746f726965732074686572653a20676976652069742041646d696e697374726174696f6e3a207772697465222c2264657461696c73223a7b22726561736f6e223a226e6f5f7065726d697373696f6e222c2273657474696e677355726c223a2268747470733a2f2f6769746875622e636f6d2f6f7267616e697a6174696f6e732f64656d6f2d6f72672f73657474696e67732f696e7374616c6c6174696f6e732f3232227d7d"
+  },
+  {
    "name": "realm.list (phase D)",
    "endpoint": "admin",
    "type": 0,

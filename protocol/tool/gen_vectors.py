@@ -793,6 +793,29 @@ FRAMES = [
     ('github.signOut (phase B)', 'admin', {'op': 'github.signOut', 'id': 53}),
     ('event github_sign_in (phase B)', 'admin',
      {'op': 'github_sign_in', 'outcome': 'signed_in', 'login': 'demo-user'}),
+    ('github.repository.targets (phase D)', 'admin',
+     {'op': 'github.repository.targets', 'id': 54}),
+    ('githubRepositoryTargets (phase D)', 'admin',
+     {'op': 'githubRepositoryTargets', 'id': 54, 'targets': [
+         {'owner': 'demo-user', 'kind': 'user', 'canCreate': True,
+          'allRepositories': True,
+          'settingsUrl': 'https://github.com/settings/installations/11',
+          'appSlug': 'tom-secrets-demo'},
+         {'owner': 'demo-org', 'kind': 'organization', 'canCreate': False,
+          'allRepositories': False,
+          'settingsUrl':
+              'https://github.com/organizations/demo-org/settings/installations/22'}]}),
+    ('github.repository.create (phase D)', 'admin',
+     {'op': 'github.repository.create', 'id': 55, 'owner': 'demo-user',
+      'name': 'demo-control'}),
+    ('githubRepository (phase D)', 'admin',
+     {'op': 'githubRepository', 'id': 55, 'repository': 'demo-user/demo-control'}),
+    ('error: the App may not create repositories there (phase D)', 'admin',
+     {'op': 'error', 'id': 56, 'kind': 'denied',
+      'message': 'the App may not create repositories there: give it Administration: write',
+      'details': {'reason': 'no_permission',
+                  'settingsUrl':
+                      'https://github.com/organizations/demo-org/settings/installations/22'}}),
 ]
 
 
