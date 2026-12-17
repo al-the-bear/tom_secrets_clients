@@ -4883,9 +4883,10 @@ the relay's per-address blocks:
 | gateway calls | as the client endpoint's token bucket, per subject |
 
 A limit is answered `rate_limited` (HTTP 429 with `Retry-After`).
-The server built so far (`tom_secrets_relay` 0.5.0) applies the
-challenges per address and the requests per session (`store.requestsPerMinute`,
-1,200 a minute, in place of the bucket) and 60 owner requests a minute per
+The server built so far (`tom_secrets_relay` 0.14.0) applies the
+challenges per address and the requests per device key, its sessions' and
+its signed client-admin requests together (`store.requestsPerMinute`,
+1,200 a minute, in place of the bucket), and 60 owner requests a minute per
 address, behind the relay's own per-address blocks; the blocks after failed
 sessions and owner requests, the upload volume and the subscribe limits
 are specified and not built yet.
