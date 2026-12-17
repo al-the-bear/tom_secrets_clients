@@ -27,13 +27,13 @@ import 'package:tom_core_storage/settings.dart' show TomInMemorySecretStore;
 import 'package:tom_github_api/testing.dart' show FakeGitHubServer;
 import 'package:tom_secrets_client/admin.dart';
 import 'package:tom_secrets_client/tom_secrets_client.dart';
+import 'package:tom_secure_link/tom_secure_link.dart' show TomLinkKey;
 import 'package:tom_secrets_core/tom_secrets_core.dart'
     show
         tomSecretsGenerateCertificate,
         tomSecretsReceiveRemoteAdminPairingAt,
         TomSecretsAdminLink,
         TomSecretsLinkException,
-        TomSecretsLinkKey,
         TomSecretsPqcIdentityCrypto,
         TomSecretsPairingBundle,
         TomSecretsPairingCode,
@@ -527,7 +527,7 @@ void main() {
       final window = (jsonDecode(r.text) as Map).cast<String, Object?>();
       expect(window['address'], address);
 
-      final appKey = await TomSecretsLinkKey.fromSeeds(
+      final appKey = await TomLinkKey.fromSeeds(
         tomSecretsRandomBytes(32),
         tomSecretsRandomBytes(64),
       );
