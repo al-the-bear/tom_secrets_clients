@@ -713,6 +713,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.67.1"
+  tom_core_relay_client:
+    dependency: transitive
+    description:
+      name: tom_core_relay_client
+      sha256: "31aefa3c6014fc0fe74189ba82f4b585a875c551708d4163c5240632fce26c32"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.0"
   tom_core_storage:
     dependency: "direct main"
     description:
@@ -813,18 +821,18 @@ packages:
     dependency: "direct dev"
     description:
       name: tom_secrets_core
-      sha256: "65d11cd374e65e4d716afaaf12cf0fa9cb5d95bd1c7648b9ab55897be0a55f9d"
+      sha256: "0b261cdf38ed8d0af6bfa1563ea50d750fef86f49a7d8eb9dd54ce248f2e6bbe"
       url: "https://pub.dev"
     source: hosted
-    version: "0.3.0"
+    version: "0.4.0"
   tom_secrets_service:
     dependency: "direct dev"
     description:
       name: tom_secrets_service
-      sha256: "0e01c4620e2c3a42a47797921311f1962844f460847d5c7ed8b5fc6a385daeee"
+      sha256: a976dcbcd4fa202fd05fef60e04d8e598aeca9929a30b38771323f5d2a47b66e
       url: "https://pub.dev"
     source: hosted
-    version: "0.75.1"
+    version: "0.76.0"
   tom_secure_link:
     dependency: "direct dev"
     description:
