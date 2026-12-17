@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/owner.audit.json",
+  "title": "owner.audit",
+  "description": "The audit trail's records, newest first, across every server instance (section 6.18). Endpoint: owner; direction: o2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op"
+  ],
+  "properties": {
+    "op": {
+      "const": "owner.audit"
+    },
+    "target": {
+      "description": "Only records about this: invitation, owner, head_log or blob.",
+      "enum": [
+        "invitation",
+        "owner",
+        "head_log",
+        "blob"
+      ]
+    },
+    "key": {
+      "description": "Only records about this key (an invitation id, an owner op, <client>/<realm>, <client>/<realm>/<blob>).",
+      "type": "string"
+    },
+    "client": {
+      "description": "Only records of this client.",
+      "type": "string"
+    },
+    "since": {
+      "$ref": "common.json#/$defs/timestamp"
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+    }
+  },
+  "x-tsm": {
+    "endpoint": "owner",
+    "direction": "o2s",
+    "phase": "D"
+  }
+}

@@ -955,6 +955,30 @@
    ]
   },
   {
+   "op": "owner.audit",
+   "target": "owner",
+   "client": "acme",
+   "since": "2026-12-01T00:00:00Z",
+   "limit": 50
+  },
+  {
+   "op": "owner.auditList",
+   "records": [
+    {
+     "writer": "store@demo-host",
+     "index": 41,
+     "hash": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+     "at": "2026-12-16T09:00:00Z",
+     "actor": "owner-fingerprint-demo",
+     "target": "owner",
+     "key": "owner.client.suspend",
+     "tenant": "acme",
+     "outcome": "succeeded",
+     "event": "owner.client.suspend"
+    }
+   ]
+  },
+  {
    "op": "owner.admission.import",
    "file": "n4Wb2PFTAibYjo6ZqG44YcBNQCQECJOn/bRNDUJFI2XOe0IqoElKJrScTC7iX759APXdsQx08LDY2AjfPg+NuGlktYg/bfHGdUEW9YiOaj6dFq9/KJEyqq4qhm8eqpEXfLsd9H0nzFfk+KyyLiM5sWuU7ucWzENXxb/ezegoZ6NUdjd5hKAUCSNJUUEpsfTXAbRRIzoxHnP0f4g7BzskRGxq0qVLor0JcY9DrU0hb2VO1Gg7kr88pinKlAwvUixwIDfMhTbqwZixJ1K3T3xCNEKgCyZOJxZlx2y+YTxwN6vaA/BQjIgLx/iEvCsLoJetESoGampcDxJ0Oy+BtHozTkgHI+a+/7t06g7lMvjlDrM6jAkaFOq1PCXv8Ai1pkooD8KmTOT6kgpUcHaqndOOZ2hhwcF58MIUqvdEOGdPdt7Wa4dh2lB0Pv6MYNwPlyQOLaXKks//F5I2k0Xdd/5ET1lV/m+lLO8iI9mgapBFQakLSPAMQ3JFHOTlpGZ+YpUwvtzVdJMzv6bybEAzTh6xeKURI+KPxKP4bu5s7xav8D3KuxNMV7B9CSZdcyppPqVeJyFCrOdTAnA9uIqULma+AH7Gvk7QpgpPwNp86kLURdxZeXbrGkPVBnzgKyNa1BT2uPI4xjigDKoKredR7h0BADKlZztzIVs91uydUXuFdq+dpqWTlVdgYGqiCg+8MrAQyNzNPSu7n2EDZraSrATYsJsSEsM20oajD4OZjxT29qCIWiXkXKyFwYKXSqoEF3HLBOW433czJDixUi9zaeyL3LiojRA2Kv1GHHEHD/Vq89uD3JPJ/Gz+b8Ok6lBbuuyryfnRaCs+P46oL8aLl/NTC4WcxRg970DHNIRcr0b1q/Czn9AlQK6FaGe8qbGP4qgfQQDgV3DS1X3h5keF6WhanfuaD4GyijdWWyok57xBehop2ET0PJ/TebpuzMWfjFo1XiR2zLhStPHzlD7q0GtF+9i3NHMAvUWNqqkiCdqcKTNLDnFv4JjPQ31S3KFpP/+giHvx0epZ7mXEmesXsh39XuEyZUXIEO4PytlzNlxOFklm1WCwqS4HAhCMXfQ/RgMKKoeyZSqx+mnl8LeyFeGMNAo97IUSyQfQiy6bYJwGycAw/dLvLGPKSpNUKeess6ohygXuCYvhFroqoOIay0Uan7P1bY82l7FhG+8oy9M/91KPci5c"
   },

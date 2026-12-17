@@ -2180,6 +2180,22 @@ BACKUP_ROW = {'type': 'object', 'required': ['file', 'size', 'created', 'sealed'
                              'sealed': BOOL, 'targets': {'type': 'array', 'items': STR}}}
 message('owner.backupInfo', 'owner', 's2o', 'D', 'The answer to owner.backup.run.',
         ['file', 'size', 'created', 'sealed', 'targets'], **BACKUP_ROW['properties'])
+message('owner.audit', 'owner', 'o2s', 'D', 'The audit trail\'s records, newest first, across '
+        'every server instance (section 6.18).',
+        target={'description': 'Only records about this: invitation, owner, head_log or blob.',
+                'enum': ['invitation', 'owner', 'head_log', 'blob']},
+        key={'description': 'Only records about this key (an invitation id, an owner op, '
+                            '<client>/<realm>, <client>/<realm>/<blob>).', **STR},
+        client={'description': 'Only records of this client.', **STR},
+        since=ref('timestamp'),
+        limit={'type': 'integer', 'minimum': 1, 'maximum': 1000})
+message('owner.auditList', 'owner', 's2o', 'D', 'The answer to owner.audit.', ['records'],
+        records={'type': 'array', 'items': {
+            'type': 'object',
+            'required': ['writer', 'index', 'hash', 'at', 'actor', 'target', 'outcome', 'event'],
+            'properties': {'writer': STR, 'index': INT0, 'hash': STR, 'at': ref('timestamp'),
+                           'actor': STR, 'target': STR, 'key': STR, 'tenant': STR,
+                           'outcome': STR, 'event': STR, 'detail': STR}}})
 message('owner.backups', 'owner', 'o2s', 'D', 'The backups written, newest first.')
 message('owner.backupList', 'owner', 's2o', 'D', 'The answer to owner.backups.', ['backups'],
         backups={'type': 'array', 'items': BACKUP_ROW})

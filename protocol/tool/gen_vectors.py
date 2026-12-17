@@ -1324,6 +1324,14 @@ STORE_MESSAGES.extend([
     {'op': 'owner.backupList', 'backups': [
         {'file': 'tsm-backup-20261216T090000Z.tsm-backup', 'size': 1048576,
          'created': '2026-12-16T09:00:00Z', 'sealed': True}]},
+    {'op': 'owner.audit', 'target': 'owner', 'client': 'acme',
+     'since': '2026-12-01T00:00:00Z', 'limit': 50},
+    {'op': 'owner.auditList', 'records': [
+        {'writer': 'store@demo-host', 'index': 41,
+         'hash': '3f' * 32, 'at': '2026-12-16T09:00:00Z',
+         'actor': 'owner-fingerprint-demo', 'target': 'owner',
+         'key': 'owner.client.suspend', 'tenant': 'acme', 'outcome': 'succeeded',
+         'event': 'owner.client.suspend'}]},
     {'op': 'owner.admission.import', 'file': b64(derive('admission file', 900))},
     {'op': 'owner.admission', 'invitation': INVITE_ID, 'client': 'acme', 'device': 'mbp',
      'file': b64(derive('admitted file', 700))},

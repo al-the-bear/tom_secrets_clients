@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/owner.auditList.json",
+  "title": "owner.auditList",
+  "description": "The answer to owner.audit. Endpoint: owner; direction: s2o; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "records"
+  ],
+  "properties": {
+    "op": {
+      "const": "owner.auditList"
+    },
+    "records": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "writer",
+          "index",
+          "hash",
+          "at",
+          "actor",
+          "target",
+          "outcome",
+          "event"
+        ],
+        "properties": {
+          "writer": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "hash": {
+            "type": "string"
+          },
+          "at": {
+            "$ref": "common.json#/$defs/timestamp"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "tenant": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "event": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "owner",
+    "direction": "s2o",
+    "phase": "D"
+  }
+}

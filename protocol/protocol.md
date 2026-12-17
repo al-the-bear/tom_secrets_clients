@@ -2772,6 +2772,7 @@ loopback address only when `owner.loopbackOnly` is set (default false).
 | `owner.admission.import {file}` | `owner.admission {invitation, client, device, file}` | import an admission request file and answer the answer file (6.23) |
 | `owner.backup.run {targets?, sealed?}` | `owner.backupInfo {file, size, created, sealed, targets}` | write a backup now (6.25) |
 | `owner.backups {}` | `owner.backupList {backups[]}` | the backups written |
+| `owner.audit {target?, key?, client?, since?, limit?}` | `owner.auditList {records[{writer, index, hash, at, actor, target, key, tenant, outcome, event, ...}]}` | the audit trail's records, newest first, across every instance's hash chain (at most `limit`, 100 by default, 1000 at most): `target` `invitation` (made, used, a wrong code with its address, burnt, revoked, expired), `owner` (every change the owner made or tried, `actor` and `signers` the owner keys that signed), `head_log` (every leaf the head log appended, with the vault and the tree head `sth` the log then signs, 6.21) or `blob` (every blob fetched, with the device, the vault and the size); never a secret |
 | `owner.keys.set {keys, threshold}` | `ok` | set the owner keys and the threshold, dropping the waiting proposals (6.26) |
 | `owner.proposals {}` | `owner.proposalList {proposals[]}` | the owner requests waiting for signatures (6.26) |
 | `owner.cosign {id, signature}` | `owner.proposal {id, body, signers, needed, expires}`, or the answer of the request it applies | add one owner key's signature to a proposal; the one that reaches the threshold applies it (6.26) |
@@ -3440,8 +3441,8 @@ place of `signature`; a lone `signature` is tried under every owner key,
 and a key counts once:
 
 - a request that **reads** (`owner.clients`, `owner.realms`,
-  `owner.invites`, `owner.backups`, `owner.proposals`) needs one owner
-  signature;
+  `owner.invites`, `owner.backups`, `owner.proposals`, `owner.audit`) needs
+  one owner signature;
 - a request that **changes** anything (client create, change, suspend and
   remove, path mapping, invitations, admission, `owner.keys.set`) needs
   `threshold` signatures of different keys; with fewer it is kept as a
@@ -4891,7 +4892,7 @@ are specified and not built yet.
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 286 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 288 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for
