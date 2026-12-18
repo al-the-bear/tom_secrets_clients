@@ -13,19 +13,19 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:tom_build_base/tom_build_base_v2.dart' show ConsoleMarkdownSink;
-import 'package:tom_core_storage/io.dart' show TomDesktopSecretStore;
-import 'package:tom_core_storage/settings.dart'
+import 'package:tom_core_storage/io.dart'
     show
-        TomSecretStore,
-        TomSecretStoreAvailability,
-        TomSecretStoreException,
-        TomSecretStoreStep;
+        TomDesktopSecretStore,
+        TomMacKeychainItem,
+        TomMacKeychainItemStore,
+        TomMacLegacyKeychain;
+import 'package:tom_core_storage/settings.dart'
+    show TomSecretStore, TomSecretStoreAvailability;
 import 'package:tom_secrets_client/admin.dart'
     show
-        TomSecretsKeychainBundle,
-        TomSecretsLegacyKeychain,
         tomSecretsDataDirectory,
         tomSecretsIsAdminProgramHandle,
+        tomSecretsIsOwnKeychainAccount,
         tomSecretsKeychainFileFor,
         tomSecretsOsKeychainService,
         tomSecretsTsmKeychainAccount,
@@ -165,17 +165,27 @@ final class TsmIo {
           } on StateError {
             file = null;
           }
-          final own = TsmKeychainStore(
-            TomSecretsKeychainBundle(
+          // The admin keys an older version made with the security command
+          // line move into tsm's item, for this user's own data directory
+          // only.
+          final own = (Platform.environment['TSM_DATA_DIR'] ?? '').isEmpty;
+          final item = TomMacKeychainItemStore(
+            TomMacKeychainItem(
+              service: tomSecretsKeychainService,
               account: tomSecretsTsmKeychainAccount,
               label: 'Tom Secrets Manager (tsm)',
               keychainPath: file,
             ),
+            legacy: own
+                ? TomMacLegacyKeychain(
+                    service: tomSecretsKeychainService,
+                    programItem: tomSecretsIsOwnKeychainAccount,
+                  )
+                : null,
+            owns: tomSecretsIsAdminProgramHandle,
           );
-          if ((Platform.environment['TSM_DATA_DIR'] ?? '').isEmpty) {
-            await own.migrate();
-          }
-          store = own;
+          if (own) await item.migrate();
+          store = item;
         } else {
           store = tsmOsKeychainStore(Platform.environment);
         }
@@ -355,60 +365,6 @@ Future<int> tsmRunInheriting(
   } finally {
     for (final f in forwards) {
       await f.cancel();
-    }
-  }
-}
-
-/// tsm's one macOS keychain item as a secret store: made by tsm itself
-/// (`SecItemAdd`), so its access list trusts tsm alone (configuration.md,
-/// The keychain). tsm links no core, so it has its own adapter.
-final class TsmKeychainStore
-    implements TomSecretStore, TomSecretStoreAvailability {
-  /// The store over [bundle].
-  TsmKeychainStore(this.bundle);
-
-  /// tsm's item.
-  final TomSecretsKeychainBundle bundle;
-
-  T _guard<T>(TomSecretStoreStep step, T Function() call) {
-    try {
-      return call();
-    } on Object catch (e) {
-      throw TomSecretStoreException(step, e);
-    }
-  }
-
-  @override
-  Future<String?> read(String handle) async =>
-      _guard(TomSecretStoreStep.read, () => bundle.read(handle));
-
-  @override
-  Future<void> write(String handle, String secret) async =>
-      _guard(TomSecretStoreStep.write, () => bundle.write(handle, secret));
-
-  @override
-  Future<void> delete(String handle) async =>
-      _guard(TomSecretStoreStep.write, () => bundle.delete(handle));
-
-  @override
-  Future<bool> isAvailable() async {
-    try {
-      return bundle.isAvailable();
-    } on Object {
-      return false;
-    }
-  }
-
-  /// Moves the legacy admin keys (made with the security command line by
-  /// an older version) into the item and deletes them.
-  Future<void> migrate() async {
-    try {
-      await bundle.migrate(
-        const TomSecretsLegacyKeychain(),
-        tomSecretsIsAdminProgramHandle,
-      );
-    } on Object {
-      // A keychain that cannot be read now: the next run tries again.
     }
   }
 }

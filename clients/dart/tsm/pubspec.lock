@@ -697,6 +697,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.6.22"
+  timezone:
+    dependency: transitive
+    description:
+      name: timezone
+      sha256: "9f4e5a1a0e4fef7dd3424842c0575db01bfb7a11730e8d55753fcd5c5c98767b"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.11.2"
   tom_basics:
     dependency: transitive
     description:
@@ -713,6 +721,38 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.67.1"
+  tom_core_cloud_credentials:
+    dependency: transitive
+    description:
+      name: tom_core_cloud_credentials
+      sha256: aa59243532c274a88b5ac422d3c5f6b0eeab455f2b444ebb188e2a0d48a7ea7c
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.4.0"
+  tom_core_kernel:
+    dependency: transitive
+    description:
+      name: tom_core_kernel
+      sha256: e924e0493a187a57991d14543d1d62b13410c4863b5376bf5d275142c49a32c0
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.20.0"
+  tom_core_kernel_base:
+    dependency: transitive
+    description:
+      name: tom_core_kernel_base
+      sha256: abdcb2507a8b131024c62c44637f20929f974bd78d59fca004d3c97e6474fe0a
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.3.0"
+  tom_core_pqc:
+    dependency: transitive
+    description:
+      name: tom_core_pqc
+      sha256: e16ab36d77dafceafe44b2062cb16184b9b94cb5ef9830c85d8dfb34a764ca34
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.3.0"
   tom_core_relay_client:
     dependency: transitive
     description:
@@ -725,10 +765,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_core_storage
-      sha256: "41d8d66f364820ad1b69d9cfb4380b73728f88ea45d0a0c6789b2411dbaa6fa3"
+      sha256: aa80a4ee1bee54d7bc25042b3796be83078cdffb4587b05b5672c8da0915d1f9
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.7"
+    version: "0.1.8"
   tom_core_sync:
     dependency: transitive
     description:
@@ -765,10 +805,10 @@ packages:
     dependency: transitive
     description:
       name: tom_git
-      sha256: "7757686c959592c4a36fa4b722edfa59c8ccaac64a9e295c6e711e3999c84362"
+      sha256: "3b297d9282d858b54d3a0fe126ac480ab263dda76eddf4c9a55ed34ff22a6413"
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.0"
+    version: "0.3.0"
   tom_github_api:
     dependency: "direct dev"
     description:
@@ -793,6 +833,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.2+tom.5"
+  tom_local_service:
+    dependency: transitive
+    description:
+      name: tom_local_service
+      sha256: d2235f061f642fcdbde15041838ad3131fd01ac0648bdcece77efc5516504b8b
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.1"
   tom_pqc:
     dependency: transitive
     description:
@@ -801,6 +849,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.1.2"
+  tom_reflection:
+    dependency: transitive
+    description:
+      name: tom_reflection
+      sha256: "28230720a56a42f1f293515771ed5d8bf1c0173019db483179f35c406d9e32bb"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.2.1"
   tom_secrets_age:
     dependency: transitive
     description:
@@ -813,26 +869,26 @@ packages:
     dependency: "direct main"
     description:
       name: tom_secrets_client
-      sha256: "71d2647ba6a67c4c8bc0e8f8db45d06e1ba644e3ee62cc16c46d2f4c2ccdb7e7"
+      sha256: a1a689c86546f0a050979804a15f3a9265d34a32c6bd3558a2286fa7cfa7dcc8
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.62"
+    version: "0.3.0"
   tom_secrets_core:
     dependency: "direct dev"
     description:
       name: tom_secrets_core
-      sha256: "0b261cdf38ed8d0af6bfa1563ea50d750fef86f49a7d8eb9dd54ce248f2e6bbe"
+      sha256: b772eb02c942f9f2adb635b3bc15cd69d1a5220ef1b559367e115cd0f1ec54fa
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.0"
+    version: "0.5.0"
   tom_secrets_service:
     dependency: "direct dev"
     description:
       name: tom_secrets_service
-      sha256: a976dcbcd4fa202fd05fef60e04d8e598aeca9929a30b38771323f5d2a47b66e
+      sha256: "9bbe3c76f8eb05b914433e47c963c803267509cfdd2b2e3b5cfca6aa55e4d668"
       url: "https://pub.dev"
     source: hosted
-    version: "0.76.0"
+    version: "0.77.0"
   tom_secure_link:
     dependency: "direct dev"
     description:

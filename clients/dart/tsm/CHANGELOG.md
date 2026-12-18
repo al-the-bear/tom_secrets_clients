@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.68
+
+- On `tom_secrets_client` 0.3.0: `tsm`'s macOS keychain item is
+  `tom_core_storage`'s `TomMacKeychainItemStore` over a
+  `TomMacKeychainItem` (the same item, `tsm.keys.tsm`, and the same move of
+  an older version's admin keys); tsm's own adapter is gone.
+
 ## 0.2.67
 
 - `tsm realms list|create|adopt|use-server|server-only|migrate` (protocol.md

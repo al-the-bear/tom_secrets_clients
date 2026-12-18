@@ -49,13 +49,21 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.19.0"
+  tom_local_service:
+    dependency: transitive
+    description:
+      name: tom_local_service
+      sha256: d2235f061f642fcdbde15041838ad3131fd01ac0648bdcece77efc5516504b8b
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.1"
   tom_secrets_client:
     dependency: "direct main"
     description:
       path: "../../../clients/dart/tom_secrets_client"
       relative: true
     source: path
-    version: "0.2.62"
+    version: "0.3.0"
   typed_data:
     dependency: transitive
     description:

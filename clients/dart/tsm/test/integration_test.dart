@@ -891,6 +891,9 @@ void main() {
     // Asked under a test's name: the probe never touches the user's items.
     if (!await TomDesktopSecretStore(
       service: 'tom-secrets-manager-test',
+      // The `security` items, as the probe always read: no program item
+      // of a test's service is left in the login keychain.
+      macSecurityCommand: true,
     ).isAvailable()) {
       markTestSkipped('no keychain answers in this session');
       return;
