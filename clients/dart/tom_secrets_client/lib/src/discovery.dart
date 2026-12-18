@@ -1,11 +1,14 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-/// Finding the service (protocol.md section 3).
+/// Finding the service (protocol.md section 3). Where the runtime directory
+/// is and how a port file reads are `tom_local_service`'s
+/// (`tomLocalRuntimeDirectory`, `tomLocalReadPortFile`); tsm names the
+/// directory (`tsm`, `TomSecretsManager` on Windows, `TSM_RUNTIME_DIR`) and
+/// its endpoint files.
 library;
 
-import 'dart:ffi';
-import 'dart:io';
+import 'package:tom_local_service/tom_local_service.dart';
 
 /// Where the service's endpoints are, by the rules of protocol.md 3.1.
 sealed class TomSecretsLocation {
@@ -53,15 +56,6 @@ final class TomSecretsNoRuntimeDirectory extends TomSecretsLocation {
   final String reason;
 }
 
-String _strip(String path, String sep) {
-  var end = path.length;
-  while (end > 0 &&
-      (path[end - 1] == '/' || (sep == r'\' && path[end - 1] == r'\'))) {
-    end--;
-  }
-  return end == 0 ? path : path.substring(0, end);
-}
-
 /// The location of the service for [operatingSystem] (`linux`, `macos`,
 /// `windows`; others are treated as `linux`), [environment] and the numeric
 /// user id [uid] (needed only for the `/tmp/tsm-<uid>` fallback).
@@ -71,30 +65,16 @@ TomSecretsLocation discoverTomSecrets({
   int? Function()? uid,
 }) {
   final windows = operatingSystem == 'windows';
-  final sep = windows ? r'\' : '/';
-  String fallback() => '/tmp/tsm-${(uid ?? currentUid)()}';
-  final override = environment['TSM_RUNTIME_DIR'] ?? '';
-  final String directory;
-  if (override.isNotEmpty) {
-    directory = _strip(override, sep);
-  } else if (windows) {
-    final local = environment['LOCALAPPDATA'] ?? '';
-    final profile = environment['USERPROFILE'] ?? '';
-    final String base;
-    if (local.isNotEmpty) {
-      base = _strip(local, r'\');
-    } else if (profile.isNotEmpty) {
-      base = '${_strip(profile, r'\')}\\AppData\\Local';
-    } else {
-      return const TomSecretsNoRuntimeDirectory('no_runtime_directory');
-    }
-    directory = '$base\\TomSecretsManager\\run';
-  } else {
-    final variable = operatingSystem == 'macos' ? 'TMPDIR' : 'XDG_RUNTIME_DIR';
-    final value = environment[variable] ?? '';
-    directory = value.startsWith('/')
-        ? '${_strip(value, '/')}/tsm'
-        : fallback();
+  final directory = tomLocalRuntimeDirectory(
+    name: 'tsm',
+    windowsName: 'TomSecretsManager',
+    overrideVariable: 'TSM_RUNTIME_DIR',
+    environment: environment,
+    operatingSystem: operatingSystem,
+    uid: uid ?? currentUid,
+  );
+  if (directory == null) {
+    return const TomSecretsNoRuntimeDirectory('no_runtime_directory');
   }
   if (windows) {
     return TomSecretsEndpoints(
@@ -111,25 +91,9 @@ TomSecretsLocation discoverTomSecrets({
   );
 }
 
-final RegExp _port = RegExp(r'^[1-9][0-9]{0,4}$');
-
 /// The port of a port file's [text] (decimal 1-65535, no sign or leading
 /// zero, at most one trailing LF or CR LF), or null when it is unreadable.
-int? readTomSecretsPortFile(String text) {
-  final body = text.endsWith('\r\n')
-      ? text.substring(0, text.length - 2)
-      : text.endsWith('\n')
-      ? text.substring(0, text.length - 1)
-      : text;
-  if (!_port.hasMatch(body)) return null;
-  final port = int.parse(body);
-  return port <= 65535 ? port : null;
-}
+int? readTomSecretsPortFile(String text) => tomLocalReadPortFile(text);
 
 /// The numeric id of the process's user (POSIX `getuid`); null on Windows.
-int? currentUid() {
-  if (Platform.isWindows) return null;
-  final getuid = DynamicLibrary.process()
-      .lookupFunction<Uint32 Function(), int Function()>('getuid');
-  return getuid();
-}
+int? currentUid() => tomLocalCurrentUid();

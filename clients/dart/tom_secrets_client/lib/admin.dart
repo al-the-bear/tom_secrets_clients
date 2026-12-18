@@ -24,7 +24,6 @@ export 'src/admin/grant_filter.dart';
 export 'src/admin/integrations.dart';
 export 'src/admin/remote_admin.dart';
 export 'src/admin/keychain_names.dart';
-export 'src/admin/mac_keychain.dart';
 export 'src/admin/invitation_mode.dart';
 export 'src/admin/pairing_mode.dart';
 export 'src/admin/identity_words.dart';

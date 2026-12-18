@@ -27,7 +27,10 @@ The package has two libraries:
   names. A program that only reads secrets needs none of it.
 - `package:tom_secrets_client/hardening.dart` is the process hardening the
   service and the tsm server apply (no core dumps, no debugger attaching,
-  private files, memory locked on a server, swap checked), through FFI.
+  private files, memory locked on a server, swap checked), through
+  `tom_local_service`'s FFI calls; the checks of who answers, the runtime
+  and data directories and the Windows ACLs are `tom_local_service`'s too,
+  under tsm's names and messages.
 
 ## Installation
 

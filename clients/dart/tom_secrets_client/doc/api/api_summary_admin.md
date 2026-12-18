@@ -41,9 +41,7 @@
   - [TomSecretsBrowserHosts](#tomsecretsbrowserhosts)
   - [TomSecretsBrowserHostState](#tomsecretsbrowserhoststate)
   - [TomSecretsBrowserExtension](#tomsecretsbrowserextension)
-  - [TomSecretsKeychainBundle](#tomsecretskeychainbundle)
-  - [TomSecretsLegacyKeychain](#tomsecretslegacykeychain)
-  - [TomSecretsMacKeychain](#tomsecretsmackeychain)
+  - [The keychain's names](#the-keychains-names)
   - [TomSecretsRegistry](#tomsecretsregistry)
   - [TomSecretsIntegrationState](#tomsecretsintegrationstate)
   - [TomSecretsIntegrations](#tomsecretsintegrations)
@@ -1006,42 +1004,29 @@ folder exists), `installed`, `current` (names this host and the product's
 extensions), `manifest` (the file), `sandboxed` (why a Flatpak or Snap
 browser cannot start it, or null), `problems`; `toJson()`.
 
-### TomSecretsKeychainBundle
+### The keychain's names
 
-macOS: one program's secrets in **one** generic-password item it makes
-itself (`SecItemAdd`), so the item's access list trusts that program alone
-(configuration.md, The keychain): the service's
+macOS: every program keeps its secrets in **one** generic-password item it
+makes itself (`SecItemAdd`), so the item's access list trusts that program
+alone (configuration.md, The keychain): the service's
 (`tomSecretsServiceKeychainAccount(dataDirectory)`), the manager app's
 (`tomSecretsAppKeychainAccount`) and `tsm`'s
-(`tomSecretsTsmKeychainAccount`). The item holds the JSON
-`{version: 1, items: {handle: value}}`; each call reads it afresh and writes
-it back with `SecItemUpdate`, which keeps the access list.
-
-| Member | Type | Description |
-| --- | --- | --- |
-| `TomSecretsKeychainBundle({required String account, required String label, String? keychainPath})` | constructor | The item [account] of the keychain [keychainPath] (null: the default one) |
-| `read(String handle)` / `write(String handle, String value)` / `delete(String handle)` | `String?` / `void` / `void` | One secret; throws `TomSecretsKeychainException` |
-| `readAll()` / `writeAll(Map<String, String> items)` | `Map<String, String>` / `void` | Every secret of the item |
-| `isAvailable()` | `bool` | Whether the item can be read now without a prompt (or made) |
-| `migrate(TomSecretsLegacyKeychain legacy, bool Function(String handle) owns)` | `Future<List<String>>` | Moves the legacy items [owns] picks into the item and deletes them; a value the item holds already wins |
-
-### TomSecretsLegacyKeychain
-
-The items an older version made with the `security` command line (service
-`tom-secrets-manager`, the handle as account, base64 of the UTF-8 value),
-whose access list trusts `/usr/bin/security`: `handles()` (attributes
-only), `read(handle)`, `delete(handle)`; `keychainPath` for a scratch
-keychain. `tomSecretsIsOwnKeychainAccount` names the items the product
-makes itself (never migrated), `tomSecretsIsAdminProgramHandle` the app's
-and `tsm`'s (admin keys, the remote-admin link key).
+(`tomSecretsTsmKeychainAccount`), all under the service name
+`tomSecretsKeychainService`. The item, the items an older version made with
+the `security` command line and the FFI calls are `tom_core_storage`'s
+(`TomMacKeychainItem`, `TomMacLegacyKeychain`, `TomMacKeychain`, in
+`package:tom_core_storage/io.dart`); this library only names them, so the
+client links no keychain code. `tomSecretsIsOwnKeychainAccount` names the
+items the product makes itself (never migrated),
+`tomSecretsIsAdminProgramHandle` the app's and `tsm`'s (admin keys, the
+remote-admin link key).
 
 The service's items per data directory: `tomSecretsServiceIdentityKeychainAccount(File file)`
 (its identity key's item, for the key file `service-identity.json`,
-`tomSecretsServiceIdentityFileName`), `tomSecretsDataDirectoryKeychainAccounts(dataDirectory)`
-(that one and `tomSecretsServiceKeychainAccount`), and
-`tomSecretsDeleteDataDirectoryKeychainItems(dataDirectory, {keychainPath})`,
-which deletes both on macOS without reading them and answers how many were
-there (for a test that started the service in a scratch data directory).
+`tomSecretsServiceIdentityFileName`) and
+`tomSecretsDataDirectoryKeychainAccounts(dataDirectory)` (that one and
+`tomSecretsServiceKeychainAccount`); `tom_secrets_core`'s
+`tomSecretsDeleteDataDirectoryKeychainItems` deletes them.
 
 A scratch installation's keychain file: `tomSecretsKeychainVariable`
 (`TSM_KEYCHAIN`, the environment variable naming a keychain file the
@@ -1049,16 +1034,7 @@ product's programs keep their items in instead of the login keychain) and
 `tomSecretsKeychainFileFor(dataDirectory, {environment})`, the file it
 names for a program working on that data directory, or null for the login
 keychain; it is honoured only for a data directory other than this user's
-default one. `tomSecretsErrSecInvalidOwnerEdit` (-25244) is the keychain's
-answer when a program deletes an item another program made.
-
-### TomSecretsMacKeychain
-
-The CoreFoundation and Security calls behind them, through FFI:
-`TomSecretsMacKeychain.instance.add(account, secret, label, keychainPath)`
-(an item trusting the calling program alone), `update`, `read`, `delete`,
-each answering the OSStatus (`tomSecretsErrSecItemNotFound`,
-`tomSecretsKeychainStatusText`).
+default one.
 
 ### TomSecretsBrowserExtension
 

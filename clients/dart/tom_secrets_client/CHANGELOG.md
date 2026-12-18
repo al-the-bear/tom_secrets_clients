@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.3.0
+
+- **On `tom_local_service`:** the process hardening (`hardening.dart`), the
+  checks of who answers (`tomSecretsCheckClientFiles`,
+  `tomSecretsCheckClientPeer`, the admin's `TomSecretsServiceTrust`
+  judgements and system inspector), the runtime directory
+  (`TomSecretsRuntime`, `discoverTomSecrets`), the data directory and the
+  Windows ACLs call `tom_local_service`'s; tsm keeps its names, paths,
+  messages and the account of its system-installed Windows service.
+  `TomSecretsUntrustedReason`, `TomSecretsFileFacts`, `TomSecretsUntrusted`,
+  `TomSecretsClientInspector`, `TomSecretsServicePeer`,
+  `TomSecretsEndpointFacts`, `TomSecretsRuntimeException`,
+  `TomSecretsAlreadyRunning`, `TomSecretsTransport`,
+  `TomSecretsDataDirectoryException`, `TomSecretsDataDirectoryState`,
+  `TomSecretsWindowsAce` and `TomSecretsWindowsAcl` are typedefs of
+  `tom_local_service`'s types. No direct `ffi` dependency left.
+- **Breaking: the macOS keychain item left the client.**
+  `TomSecretsKeychainBundle`, `TomSecretsLegacyKeychain`,
+  `TomSecretsMacKeychain`, `TomSecretsKeychainException`,
+  `tomSecretsKeychainStatusText`, `tomSecretsErrSecItemNotFound`,
+  `tomSecretsErrSecInvalidOwnerEdit` and
+  `tomSecretsDeleteDataDirectoryKeychainItems` are gone: use
+  `tom_core_storage`'s `TomMacKeychainItem`, `TomMacLegacyKeychain` and
+  `TomMacKeychain` (the same item format) and `tom_secrets_core`'s
+  `tomSecretsDeleteDataDirectoryKeychainItems`. The names of the product's
+  items stay here (`keychain_names.dart`).
+
 ## 0.2.62
 
 - `package:tom_secrets_client/hardening.dart`: the process hardening (no

@@ -18,6 +18,11 @@
 /// byte is sent. What is measured ([TomSecretsEndpointFacts]) is kept apart
 /// from the decision ([tomSecretsJudgeService]), which is tested with
 /// recorded facts.
+///
+/// The measurements and the judgements are `tom_local_service`'s
+/// (`TomLocalSystemEndpointInspector`, `tomLocalJudgeEndpointFiles`,
+/// `tomLocalJudgeServicePeer`); tsm keeps which executables it expects, its
+/// advice, its system-installed service's account and the identity check.
 library;
 
 export '../peer_check.dart'
@@ -28,12 +33,9 @@ export '../peer_check.dart'
         tomSecretsCheckClientPeer,
         tomSecretsUntrustedError;
 
-import 'dart:convert';
-import 'dart:ffi';
 import 'dart:io';
-import 'dart:typed_data';
 
-import 'package:ffi/ffi.dart';
+import 'package:tom_local_service/tom_local_service.dart';
 
 import '../peer_check.dart';
 import 'distribution.dart';
@@ -89,69 +91,19 @@ const String tomSecretsKeyChangedAdvice =
     'compare the new words; if you did not, something else answers in its '
     'place: do not enter the master password.';
 
-/// The process at the other end of the admin connection.
-final class TomSecretsServicePeer {
-  /// The peer [pid] of [user] running [executable].
-  const TomSecretsServicePeer({
-    required this.pid,
-    required this.user,
-    required this.executable,
-    this.executableHidden = false,
-  });
+/// The process at the other end of the admin connection: its `pid`, its
+/// OS `user` (a number on Linux and macOS, a SID string on Windows, or null
+/// when it could not be read), its `executable`'s real path (or null), and
+/// `executableHidden` when the OS refuses to show the executable to its own
+/// user (Linux, for a process that made itself not dumpable, as the service
+/// does at its start): such a peer's executable cannot be checked.
+typedef TomSecretsServicePeer = TomLocalServicePeer;
 
-  /// Its process id.
-  final int pid;
-
-  /// Its OS user (a number on Linux and macOS, a SID string on Windows), or
-  /// null when it could not be read.
-  final Object? user;
-
-  /// Its executable's real path, or null when it could not be read.
-  final String? executable;
-
-  /// Whether the OS refuses to show the executable of this process to its
-  /// own user: Linux, for a process that made itself not dumpable (as the
-  /// service does at its start, so no process of the user reads its
-  /// memory). Such a peer's executable cannot be checked.
-  final bool executableHidden;
-}
-
-/// What was measured of an endpoint.
-final class TomSecretsEndpointFacts {
-  /// The facts.
-  const TomSecretsEndpointFacts({
-    required this.operatingSystem,
-    required this.ownUser,
-    required this.ownPid,
-    this.directory,
-    this.socket,
-    this.directoryGrantees,
-    this.peer,
-  });
-
-  /// `linux`, `macos` or `windows`.
-  final String operatingSystem;
-
-  /// This process's OS user (as [TomSecretsServicePeer.user]), or null.
-  final Object? ownUser;
-
-  /// This process's id.
-  final int ownPid;
-
-  /// Linux and macOS: the runtime directory itself (not what a link there
-  /// points to), or null when it could not be read.
-  final TomSecretsFileFacts? directory;
-
-  /// Linux and macOS: the admin socket, or null when it could not be read.
-  final TomSecretsFileFacts? socket;
-
-  /// Windows: who the runtime directory's ACL grants, or null when it could
-  /// not be read.
-  final Set<String>? directoryGrantees;
-
-  /// The process at the other end, or null when it could not be measured.
-  final TomSecretsServicePeer? peer;
-}
+/// What was measured of an endpoint: the `operatingSystem`, this process's
+/// `ownUser` and `ownPid`, on Linux and macOS the runtime `directory` and
+/// the admin `socket` themselves, on Windows the `directoryGrantees`, and
+/// the `peer` at the other end (each null when it could not be read).
+typedef TomSecretsEndpointFacts = TomLocalEndpointFacts;
 
 /// Why the endpoint of [facts] is not this user's service, or null when it
 /// is: its files ([tomSecretsJudgeEndpointFiles]), then the process
@@ -171,88 +123,33 @@ TomSecretsUntrusted? tomSecretsJudgeService(
 TomSecretsUntrusted? tomSecretsJudgeEndpointFiles(
   TomSecretsEndpointFacts facts, {
   bool Function(Set<String> grantees) userOnly = tomSecretsWindowsUserOnly,
-}) {
-  if (facts.operatingSystem == 'windows') {
-    final grantees = facts.directoryGrantees;
-    if (grantees == null) {
-      return (
-        reason: TomSecretsUntrustedReason.owner,
-        message: 'the runtime directory\'s access list cannot be read',
-      );
-    }
-    if (!userOnly(grantees)) {
-      return (
-        reason: TomSecretsUntrustedReason.mode,
-        message:
-            'the runtime directory grants others access '
-            '(${grantees.join(', ')})',
-      );
-    }
-  } else {
-    for (final (what, file, type) in [
-      ('runtime directory', facts.directory, 'directory'),
-      ('admin socket', facts.socket, 'socket'),
-    ]) {
-      final why = tomSecretsJudgeFile(what, file, type, facts.ownUser);
-      if (why != null) return why;
-    }
-  }
-  return null;
-}
+}) => tomLocalJudgeEndpointFiles(
+  facts,
+  userOnly: userOnly,
+  socketName: 'admin socket',
+);
 
 /// Why the process answering on [facts]' endpoint is not the service
-/// expected, or null when it is: it runs as this user and is one of
+/// expected, or null when it is: it runs as this user (or on Windows as the
+/// service a system install made for the user) and is one of
 /// [executables] (real paths). Judged once connected, before anything is
 /// sent.
 TomSecretsUntrusted? tomSecretsJudgeServicePeer(
   TomSecretsEndpointFacts facts, {
   required Set<String> executables,
 }) {
-  final windows = facts.operatingSystem == 'windows';
-  final peer = facts.peer;
-  if (peer == null) {
+  if (facts.peer == null) {
     return (
       reason: TomSecretsUntrustedReason.peerUser,
       message: 'the process answering on the admin endpoint cannot be read',
     );
   }
-  // The user's own process, or on Windows the account of the service a
-  // system install made for this user (protocol.md 3.3).
-  if (!tomSecretsPeerIsOwn(peer.user, facts.ownUser)) {
-    return (
-      reason: TomSecretsUntrustedReason.peerUser,
-      message:
-          'the process answering (pid ${peer.pid}) runs as '
-          '${peer.user ?? 'a user that cannot be read'}, not as this user',
-    );
-  }
-  // This very process serves the endpoint (a service run in-process).
-  if (peer.pid == facts.ownPid) return null;
-  final exe = peer.executable;
-  if (exe == null) {
-    // The one case the OS hides it from its own user (see
-    // TomSecretsServicePeer.executableHidden): nothing to compare.
-    if (peer.executableHidden) return null;
-    return (
-      reason: TomSecretsUntrustedReason.peerExecutable,
-      message:
-          'the executable of the process answering (pid ${peer.pid}) '
-          'cannot be read',
-    );
-  }
-  bool same(String a, String b) =>
-      windows ? a.toLowerCase() == b.toLowerCase() : a == b;
-  if (!executables.any((e) => same(e, exe))) {
-    return (
-      reason: TomSecretsUntrustedReason.peerExecutable,
-      message:
-          'the process answering (pid ${peer.pid}) is $exe, not the '
-          'service expected '
-          '(${executables.isEmpty ? 'none found' : executables.join(', ')}). '
-          'If that is your service, name it in TSM_SERVICE',
-    );
-  }
-  return null;
+  return tomLocalJudgeServicePeer(
+    facts,
+    executables: executables,
+    windowsServiceName: tomSecretsWindowsServiceName,
+    hint: 'If that is your service, name it in TSM_SERVICE',
+  );
 }
 
 /// The service executables an admin whose own executable is
@@ -298,13 +195,7 @@ Set<String> tomSecretsExpectedServiceExecutables({
 }
 
 /// [path] with its links resolved, or as it is when it does not exist.
-String tomSecretsRealExecutable(String path) {
-  try {
-    return File(path).resolveSymbolicLinksSync();
-  } on FileSystemException {
-    return path;
-  }
-}
+String tomSecretsRealExecutable(String path) => tomLocalRealExecutable(path);
 
 /// Reads the facts of an endpoint.
 abstract interface class TomSecretsEndpointInspector {
@@ -318,60 +209,25 @@ abstract interface class TomSecretsEndpointInspector {
   );
 }
 
-/// The inspector of this OS.
+/// The inspector of this OS: `tom_local_service`'s, over the runtime
+/// directory and its admin socket.
 final class TomSecretsSystemEndpointInspector
     implements TomSecretsEndpointInspector {
   /// The inspector.
   const TomSecretsSystemEndpointInspector();
 
+  static const TomLocalSystemEndpointInspector _local =
+      TomLocalSystemEndpointInspector();
+
   @override
-  TomSecretsEndpointFacts files(TomSecretsRuntime runtime) {
-    final own = tomSecretsOwnUser();
-    if (Platform.isWindows) {
-      Set<String>? grantees;
-      try {
-        grantees = tomSecretsWindowsGranteesSync(runtime.directory);
-      } on FileSystemException {
-        grantees = null;
-      }
-      return TomSecretsEndpointFacts(
-        operatingSystem: 'windows',
-        ownUser: own,
-        ownPid: pid,
-        directoryGrantees: grantees,
-      );
-    }
-    final stats = tomSecretsStatFiles([runtime.directory, runtime.adminSocket]);
-    return TomSecretsEndpointFacts(
-      operatingSystem: Platform.operatingSystem,
-      ownUser: own,
-      ownPid: pid,
-      directory: stats[runtime.directory],
-      socket: stats[runtime.adminSocket],
-    );
-  }
+  TomSecretsEndpointFacts files(TomSecretsRuntime runtime) =>
+      _local.files(runtime.directory, socket: runtime.adminSocket);
 
   @override
   TomSecretsEndpointFacts withPeer(
     TomSecretsEndpointFacts facts,
     Socket socket,
-  ) {
-    TomSecretsServicePeer? peer;
-    try {
-      peer = tomSecretsServicePeerOf(socket);
-    } on Object {
-      peer = null;
-    }
-    return TomSecretsEndpointFacts(
-      operatingSystem: facts.operatingSystem,
-      ownUser: facts.ownUser,
-      ownPid: facts.ownPid,
-      directory: facts.directory,
-      socket: facts.socket,
-      directoryGrantees: facts.directoryGrantees,
-      peer: peer,
-    );
-  }
+  ) => _local.withPeer(facts, socket);
 }
 
 /// The check an admin connection runs before it sends anything.
@@ -421,74 +277,5 @@ final class TomSecretsServiceTrust {
 
 /// The process at the other end of [socket], a connection this process
 /// opened; null when the OS names none.
-TomSecretsServicePeer? tomSecretsServicePeerOf(Socket socket) {
-  if (Platform.isLinux) {
-    // SO_PEERCRED (SOL_SOCKET 1, option 17): struct ucred {pid, uid, gid}.
-    final raw = socket.getRawOption(RawSocketOption(1, 17, Uint8List(12)));
-    final data = ByteData.sublistView(raw);
-    final peer = data.getInt32(0, Endian.host);
-    if (peer <= 0) return null;
-    String? exe;
-    var hidden = false;
-    try {
-      exe = tomSecretsRealExecutable(Link('/proc/$peer/exe').targetSync());
-    } on FileSystemException catch (e) {
-      // EACCES (13) / EPERM (1): the process is not dumpable.
-      final code = e.osError?.errorCode;
-      hidden = code == 13 || code == 1;
-    }
-    return TomSecretsServicePeer(
-      pid: peer,
-      user: data.getUint32(4, Endian.host),
-      executable: exe,
-      executableHidden: hidden,
-    );
-  }
-  if (Platform.isMacOS) {
-    // LOCAL_PEERPID (SOL_LOCAL 0, option 2) and LOCAL_PEERCRED (option 1):
-    // struct xucred {cr_version, cr_uid, ...}.
-    final pidRaw = socket.getRawOption(RawSocketOption(0, 2, Uint8List(4)));
-    final peer = ByteData.sublistView(pidRaw).getInt32(0, Endian.host);
-    if (peer <= 0) return null;
-    final cred = socket.getRawOption(RawSocketOption(0, 1, Uint8List(76)));
-    final path = _macPath(peer);
-    return TomSecretsServicePeer(
-      pid: peer,
-      user: ByteData.sublistView(cred).getUint32(4, Endian.host),
-      executable: path == null ? null : tomSecretsRealExecutable(path),
-    );
-  }
-  if (Platform.isWindows) {
-    // The other end's row: its local port is the service's, its remote
-    // port this connection's.
-    final peer = tomSecretsWindowsTcpOwner(
-      localPort: socket.remotePort,
-      remotePort: socket.port,
-    );
-    if (peer == null) return null;
-    final path = tomSecretsWindowsProcessImage(peer);
-    return TomSecretsServicePeer(
-      pid: peer,
-      user: tomSecretsWindowsProcessSid(peer),
-      executable: path == null ? null : tomSecretsRealExecutable(path),
-    );
-  }
-  return null;
-}
-
-// ── macOS ────────────────────────────────────────────────────────────────
-
-String? _macPath(int pid) {
-  final procPidPath = DynamicLibrary.process()
-      .lookupFunction<
-        Int32 Function(Int32, Pointer<Uint8>, Uint32),
-        int Function(int, Pointer<Uint8>, int)
-      >('proc_pidpath');
-  final buf = calloc<Uint8>(4096);
-  try {
-    final n = procPidPath(pid, buf, 4096);
-    return n <= 0 ? null : utf8.decode(buf.asTypedList(n));
-  } finally {
-    calloc.free(buf);
-  }
-}
+TomSecretsServicePeer? tomSecretsServicePeerOf(Socket socket) =>
+    tomLocalServicePeerOf(socket);
