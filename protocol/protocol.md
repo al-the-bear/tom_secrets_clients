@@ -2634,8 +2634,12 @@ once per session:
    vaults that have no device list yet, so the device that created a realm
    writes its primary and first lists (6.19 step 8). A device listed with
    a slot key only (a server-mode host's reading access) sends `slotKeyId`
-   in place of `keyId` and `signatures` (specified; the server built so
-   far answers it `denied`, reason `not_listed`).
+   in place of `keyId` and `signatures`: the server looks the device up by
+   that id in the realm's device lists and takes only an entry whose
+   `slotKey` has it as its id (6.6); else `denied`, reason `not_listed`.
+   Nothing is signed; what proves the device is that only it opens the
+   sealed token (step 3). Such a session reads the vaults whose lists name
+   it and writes none, whatever their `access` says.
 3. The answer is `store.session {token, expires, access}`: a bearer token
    (opaque to the device: the session's fields under the server's HMAC,
    6.24), valid 15 minutes or until the device's listing changes, bound to
