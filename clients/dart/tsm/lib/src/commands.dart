@@ -3456,9 +3456,9 @@ Future<String> _newRealmPassword(TsmContext c) async {
 }
 
 /// The server a `tsm:` locator names, the server pin's host:
-/// `https://<host>[:<port>]`, or through a tunnel
-/// `tunnel+https://<relay>/<server>` (the locator without its client, realm
-/// and vault).
+/// `https://<host>[:<port>]`, through a tunnel
+/// `tunnel+https://<relay>/<server>`, or behind a third-party tunnel
+/// `e2e+https://<host>` (the locator without its client, realm and vault).
 String _locatorServer(String locator) {
   final parts = locator.substring('tsm:'.length).split('/');
   return parts.sublist(0, parts.length - 3).join('/');
@@ -3472,7 +3472,8 @@ String _locatorServer(String locator) {
 /// the master password as `tsm settings set` asks for it.
 ///
 /// A `tsm:` target's server identity key is read from the server
-/// (`GET /v1/identity`, never through a tunnel: there `--identity` gives
+/// (`GET /v1/identity`, behind a third-party tunnel too, never through a
+/// relay's tunnel: there `--identity` gives
 /// it, checked against the fingerprint the locator names); its words are
 /// computed here and compared with `--words` or, at a terminal, by the
 /// user, before anything is sent to the service. The old copy is removed
@@ -3643,6 +3644,9 @@ Future<String> _tsmServerIdentity(
     );
   }
   final tunnel = url.scheme == 'tunnel+https';
+  // R4 (protocol.md 6.22): the identity is public, read through the
+  // third-party tunnel; its words are compared as for a direct server.
+  final e2e = url.scheme.startsWith('e2e+');
   final List<int> key;
   if (given != null) {
     try {
@@ -3656,7 +3660,9 @@ Future<String> _tsmServerIdentity(
       'its owner: tom_secrets_relay owner show)',
     );
   } else {
-    key = await _fetchServerIdentity(url);
+    key = await _fetchServerIdentity(
+      e2e ? url.replace(scheme: url.scheme.substring('e2e+'.length)) : url,
+    );
   }
   if (tunnel) {
     final named = url.pathSegments.isEmpty ? '' : url.pathSegments.first;

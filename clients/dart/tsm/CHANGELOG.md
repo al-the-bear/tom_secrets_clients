@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.69
+
+- A tsm server behind a third-party tunnel (R4, protocol.md 6.22): `tsm
+  invite` redeems `tsm-invite:e2e+https://…` links through the service's
+  invitation mode, end to end through `/v1/e2e`; `tsm vaults move` and
+  `tsm realms --server` take `e2e+https://<host>` servers, their identity
+  read through the tunnel and its words compared.
+
 ## 0.2.68
 
 - On `tom_secrets_client` 0.3.0: `tsm`'s macOS keychain item is

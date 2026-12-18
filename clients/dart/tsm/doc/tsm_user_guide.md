@@ -1691,6 +1691,15 @@ anything is sent, and runs every request end to end to the server: the
 relay carries bytes it cannot read or change. The realm's locator names
 the tunnel (`tsm:tunnel+https://<relay>/<server>/…`).
 
+**A server behind Cloudflare Tunnel or Tailscale Funnel.** Its links read
+`tsm-invite:e2e+https://<host>/…`. The provider terminates TLS, so
+`tsm invite` sends it nothing in the clear: it reads the server key
+(`/v1/server-key`), uses it only when the identity key there is the
+link's and the key is signed by it, and runs every request end to end to
+the server through the WebSocket `/v1/e2e`. The provider sees when and how
+much, never the invitation or the realm. The realm's locator reads
+`tsm:e2e+https://<host>/<client>/<realm>/…`.
+
 **Without any connection (offline admission).** When the device cannot
 reach the server at all, the owner makes the invitation with an
 invitation file (`tom_secrets_relay invitations create … --file`) and
@@ -2404,7 +2413,7 @@ tsm vaults drop-copy <locator>
 | --- | --- |
 | `--json` | Print JSON instead of lines (`list`). |
 | `--words` | A `tsm:` target: the server's words as its owner gave them; compared before anything is sent (else asked at the terminal). |
-| `--identity` | A `tsm:` target: the server's identity key (base64). Needed for a vault through a tunnel (`tsm:tunnel+https://…`), where it is checked against the fingerprint the locator names; otherwise read from the server (`GET /v1/identity`). |
+| `--identity` | A `tsm:` target: the server's identity key (base64). Needed for a vault through a tunnel (`tsm:tunnel+https://…`), where it is checked against the fingerprint the locator names; otherwise read from the server (`GET /v1/identity`, also through a third-party tunnel, `tsm:e2e+https://…`). |
 | `--token-env` | A `github:` target in a repository the service holds no token for: the environment variable holding a fine-grained token for it (never the token on the command line). |
 | `--remove-old` | Remove the old copy once the vault was moved (else asked at the terminal, or kept). |
 
@@ -2469,7 +2478,7 @@ tsm realms migrate --server <url> --client <client> --realm <realm> --to local|g
 
 | Option | Meaning |
 | --- | --- |
-| `--server` | The tsm server, `https://<host>[:<port>]` (or `tunnel+https://<relay>/<server>` with `--identity`). |
+| `--server` | The tsm server, `https://<host>[:<port>]`, `tunnel+https://<relay>/<server>` with `--identity`, or behind a third-party tunnel `e2e+https://<host>`. |
 | `--client`, `--realm` | The client on the server, and its realm. |
 | `--words`, `--identity` | The server's words as its owner gave them, compared before anything is sent (else asked at the terminal); its identity key through a tunnel. As for [`tsm vaults`](#tsm-vaults). |
 | `--storage` | `create`: `local` (default) or `github`. |

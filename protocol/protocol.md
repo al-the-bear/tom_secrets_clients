@@ -2401,7 +2401,8 @@ operations, the client-admin requests `store.realms`,
 clients and realms. Reach mode R3 (the outbound tunnel, 6.22) and R5 (offline admission by
 files, 6.23) are built in `tom_secrets_relay` 0.7.0, `tom_secrets_age`
 0.3.1, `tom_secrets_core` 0.2.87, the service 0.69.0 and `tsm` 0.2.64;
-R4 (a third-party tunnel, `/v1/e2e`) is not. Invitations (6.19) are built
+R4 (a third-party tunnel, `/v1/e2e`) in `tom_secrets_relay` 0.18.0,
+`tom_secrets_core` 0.5.1, the service 0.77.1 and `tsm` 0.2.69. Invitations (6.19) are built
 in `tom_secrets_relay`
 0.6.0 (the server's side), `tom_secrets_age` 0.3.0 (the handshake on both
 sides), `tom_secrets_core` 0.2.86 (the device's side and a store client),
@@ -2618,9 +2619,11 @@ once per session:
    key and its composite signature with the context
    `tsm-store-challenge-v1`
    over `clientNonce || nonce || lps(time) || lps(address)`. `address` is
-   the server's public URL (`relay.publicUrl`) when it has one, else its
-   tunnel address `tunnel+https://<relay>/<server>` when it keeps a tunnel
-   (6.22), else the address the request came to; the device refuses an
+   the one the device reached the server by: through its outbound tunnel
+   (R3, 6.22) its tunnel address `tunnel+https://<relay>/<server>`, through
+   a third-party tunnel (R4) `e2e+` and its public URL
+   (`e2e+https://<host>`), else its public URL (`relay.publicUrl`) when it
+   has one, else the address the request came to; the device refuses an
    `address` that is not the one it knows the server by. The device
    checks the signature and the key against its pin (as an admin does,
    6.1: no pin is `service_untrusted` reason `unpinned`, another key
@@ -2761,7 +2764,9 @@ clock and `nonce` (16 random bytes, base64) was not used in the last 10
 minutes. The owner's tool is the server executable's `owner` command
 (`tom_secrets_relay owner client create acme --realms 3 ...`), which reads
 the owner key and signs; the server also takes the requests on its
-loopback address only when `owner.loopbackOnly` is set (default false).
+loopback address only when `owner.loopbackOnly` is set (default false); a
+request that came in through a tunnel's or `/v1/e2e`'s stream (6.22) is
+not from the loopback address.
 
 | Request | Answer | What |
 | --- | --- | --- |
@@ -3217,16 +3222,34 @@ the responder's side of the handshake and carries the plaintext to its
 own listener on the loopback address, so the store API, invitations
 (6.19, the link `tsm-invite:tunnel+https://<relay>/…`) and every later
 upgrade (`/v1/subscribe`) run through it unchanged; a device opens one
-stream per HTTP connection.
+stream per HTTP connection. A request that arrives through a stream is
+never one from the loopback address (`owner.loopbackOnly`, 6.18, refuses
+it), and the server knows which reach mode it came in by, for the
+address it signs its challenge for (6.17).
 
 **R4: a third-party tunnel.** A tunnel provider that terminates TLS sees
 what passes through it as plaintext, so the device never sends the store
 API to it directly: it opens `wss://<host>/v1/e2e` (a WebSocket the server
 answers on its address too) and runs the end-to-end stream above, one
 stream per WebSocket, every binary message data. It takes the server link
-key from `GET /v1/server-key` through the provider (a forged statement does
-not verify under the pinned identity key). The provider learns the
-server's address, when and how much.
+key from `GET /v1/server-key` through the provider and uses it only when
+the identity key there has the fingerprint it expects (the link's `k`, or
+its pin) and the statement verifies under it (a forged statement is
+refused, `service_impostor`, before anything else is sent). The provider
+learns the server's address, when and how much.
+
+The server's `<host>` is its public URL (`relay.publicUrl`, the tunnel's
+hostname): a server without one answers `/v1/e2e` with the close code
+4404 and makes no `e2e` invitation (`unsupported`, reason `publicUrl`).
+It runs at most `relay.tunnels.streamsPerServer` (64) end-to-end streams
+at once (close 4429 beyond) and counts every `/v1/e2e` connection of an
+address against `relay.tunnels.opensPerHour` (600); behind a provider
+every device has the provider's address unless it is a trusted proxy
+(`relay.trustedProxies`) whose `X-Forwarded-For` names the device. An
+invitation for R4 (`owner.invite.create` `via` `e2e`) has the link
+`tsm-invite:e2e+https://<host>/<invitation>?k=…#…`; the first realm's
+locator is `tsm:e2e+https://<host>/<client>/<realm>/primary.kdbx`, and an
+offline admission answer (6.23) names `reach {via: e2e, address}`.
 
 ### 6.23 Offline admission by files (R5) **[D]**
 
