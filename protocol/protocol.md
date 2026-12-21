@@ -2790,9 +2790,10 @@ a lost subscription costs only time, and it subscribes again after 1, 2,
 4 ... 60 seconds. A `github` realm with subscribers is watched for its
 repository's head (`store.watchSeconds`, 60 by default, a conditional
 request that costs no quota when nothing moved). Instances of one server
-hand each event to the others over `tom_core_server`'s cluster
-invalidation bus, so a device subscribed to one instance hears of a write
-through another. Through an outbound tunnel (R3) or a third-party tunnel
+hand each change to the others over `tom_core_server`'s cluster
+invalidation bus (a short note: kind, realm, vault; the receiving instance
+reads the head from the storage they share), so a device subscribed to
+one instance hears of a write through another. Through an outbound tunnel (R3) or a third-party tunnel
 (R4) a device may not reach the WebSocket; it then refreshes as before.
 
 **The realm's audit.** The server records every head read, blob fetch,
@@ -2815,7 +2816,9 @@ record — keeps them and acknowledges them (`store.audit.ack`, on the
 subscription or as a request); a batch that does not check is not
 acknowledged and raises `audit_broken`. The server keeps the records until
 every client admin acknowledged them, then 30 days more. Each instance
-keeps its own chain of a realm, as it keeps its own head log (6.21). The
+keeps its own chain of a realm, as it keeps its own head log (6.21): a
+client admin's device receives the chain of the instance it is subscribed
+to (the owner reads every instance's in the store's audit trail). The
 client admin's apps compute the alerts of 7.8 from it: a device that was
 listed and is refused as not listed (`revokedDevice`), a device fetching a
 vault it never fetched before (`newVault`), more distinct vaults fetched
