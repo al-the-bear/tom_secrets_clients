@@ -780,8 +780,8 @@ store    team  current  file  on file  fetched just now
   `ssh` at it (see [`tsm integrations`](#tsm-integrations)), or by hand
   `export SSH_AUTH_SOCK=<that path>`.
 - Each store shows its state (`current`, `offline`, `token_expired`, ...),
-  where its copy comes from (`github`, `file`, `tsm`, `cache`, `mirror`), how old the
-  copy is and its backend (`on file`, `on github`, `on tsm`; see
+  where its copy comes from (`github`, `file`, `tsm`, `cache`, `mirror`),
+  how old the copy is and its backend (`on file`, `on github`, `on tsm`; see
   [`tsm vaults`](#tsm-vaults)). A store of an adopted repository this
   device reaches through a tsm server says `through the tsm server`, and
   `parallel access: devices may still write the repository directly`
