@@ -757,6 +757,12 @@ message('vaultRemoved', 'admin', 's2a', 'A', 'The answer to vault.remove.',
         location=STR, historyCut=BOOL,
         historyError={'description': 'Why the history was not cut (the vault is removed).',
                       **STR})
+SHARED_KEY = {'description': '[D] A shared vault\'s own key on a tsm server (device '
+              'tsm-shared-<8 hex>, seeds base64), never the user\'s realm key; with '
+              'serverIdentity (sections 6.4, 6.17).',
+              'type': 'object', 'required': ['device', 'seeds'],
+              'properties': {'device': {'type': 'string', 'pattern': '^tsm-shared-'},
+                             'seeds': ref('base64')}}
 message('vault.add', 'admin', 'a2s', 'A',
         'List an existing vault file as a further vault (the manager app only), with its keys '
         'or the keys kept when it was removed.',
@@ -765,7 +771,10 @@ message('vault.add', 'admin', 'a2s', 'A',
               'properties': {'password': STR, 'keyFile': ref('base64'),
                              'outerKey': ref('base64')}},
         githubToken={'description': 'The token of a github: vault outside the primary\'s '
-                     'repository.', **STR})
+                     'repository.', **STR},
+        serverIdentity={'description': '[D] With sharedKey: the tsm server\'s identity key '
+                        '(base64) the user compared.', **ref('base64')},
+        sharedKey=SHARED_KEY)
 message('vault.candidates', 'admin', 'a2s', 'A',
         'The vaults that could be added (the manager app only).', ['id'], id=ref('id'))
 message('vaultCandidates', 'admin', 's2a', 'A', 'The answer to vault.candidates.',
@@ -795,7 +804,8 @@ message('vault.create', 'admin', 'a2s', 'A',
                  'type': 'string', 'format': 'date-time'},
         serverIdentity={'description': '[D] A tsm: vault\'s server identity key (base64), '
                         'as the user compared its words: pinned in the vault\'s entry '
-                        '(section 6.4).', **ref('base64')})
+                        '(section 6.4).', **ref('base64')},
+        sharedKey=SHARED_KEY)
 message('vault.relocate', 'admin', 'a2s', 'D',
         'Move a further vault to another backend (file:, github:, tsm:), the file as held: '
         'written at the new place first, then listed there, then the old copy removed '
@@ -808,6 +818,10 @@ message('vault.relocate', 'admin', 'a2s', 'D',
                      'repository, kept in the entry.', 'type': 'string', 'minLength': 1},
         serverIdentity={'description': 'A tsm: target\'s server identity key (base64), as '
                         'the user compared its words.', **ref('base64')},
+        recipients={'description': '[D] A shared vault\'s recipients file (base64) as the app '
+                    'wrote it for the new place (its server key set or dropped); default '
+                    'the file as it is.', **ref('base64')},
+        sharedKey=SHARED_KEY,
         password={'description': 'The master password, from an admin other than the app '
                   'that did not claim the service (section 6.3).', **SEALED})
 message('vault.dropCopy', 'admin', 'a2s', 'D',
@@ -861,7 +875,10 @@ message('vault.recipients', 'admin', 'a2s', 'C',
         'not listed yet, with that repository\'s token (the manager app only).',
         ['id'], id=ref('id'), store=ref('storeName'), location=STR,
         githubToken={'description': 'The token of the repository at location, used for '
-                                    'this read only.', 'type': 'string', 'minLength': 1})
+                                    'this read only.', 'type': 'string', 'minLength': 1},
+        serverIdentity={'description': '[D] For a tsm: location the primary does not list: '
+                        'the server\'s identity key (base64) the user compared; read as this '
+                        'device, a client admin of the server.', **ref('base64')})
 message('recipientsData', 'admin', 's2a', 'C', 'The answer to vault.recipients.',
         ['id', 'location', 'revision', 'bytes'], id=ref('id'), store=ref('storeName'),
         location=STR, revision=STR, bytes=ref('base64'))

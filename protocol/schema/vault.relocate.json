@@ -36,6 +36,27 @@
       "description": "A tsm: target's server identity key (base64), as the user compared its words.",
       "$ref": "common.json#/$defs/base64"
     },
+    "recipients": {
+      "description": "[D] A shared vault's recipients file (base64) as the app wrote it for the new place (its server key set or dropped); default the file as it is.",
+      "$ref": "common.json#/$defs/base64"
+    },
+    "sharedKey": {
+      "description": "[D] A shared vault's own key on a tsm server (device tsm-shared-<8 hex>, seeds base64), never the user's realm key; with serverIdentity (sections 6.4, 6.17).",
+      "type": "object",
+      "required": [
+        "device",
+        "seeds"
+      ],
+      "properties": {
+        "device": {
+          "type": "string",
+          "pattern": "^tsm-shared-"
+        },
+        "seeds": {
+          "$ref": "common.json#/$defs/base64"
+        }
+      }
+    },
     "password": {
       "description": "Sealed under the connection's bundle key like a bundle, the associated data naming the message and the field (section 6.4).",
       "type": "object",
