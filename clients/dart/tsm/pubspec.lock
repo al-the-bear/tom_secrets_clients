@@ -781,10 +781,10 @@ packages:
     dependency: transitive
     description:
       name: tom_crypto
-      sha256: e19995a2877a6134bd1dd8d298359c9f6d1fbf8fe25eb06820f411d18f805cda
+      sha256: "8b801e969c5319d2cdf8bc05c874e10912e97b4a1ebcdad8419ab0219fa18ba8"
       url: "https://pub.dev"
     source: hosted
-    version: "1.13.0"
+    version: "1.14.0"
   tom_dcli:
     dependency: transitive
     description:
