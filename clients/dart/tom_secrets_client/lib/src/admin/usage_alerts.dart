@@ -1332,7 +1332,8 @@ final class TomSecretsUsageWatch {
     stores.rules = _analyzer?.rules ?? stores.rules;
     final raised = <TomSecretsUsageAlert>[];
     for (final entry in (listed['stores'] as List? ?? const []).cast<Map>()) {
-      final realm = entry['realm'];
+      // The realm by its audit id, `<address>/<client>/<realm>`.
+      final realm = entry['audit'];
       if (realm is! String) continue;
       final key = 'store:$realm';
       final head = entry['records'] is int ? entry['records']! as int : 0;
@@ -1342,7 +1343,7 @@ final class TomSecretsUsageWatch {
       }
       final since = state.since[key]!;
       final answer = await _request('audit.store.query', {
-        'realm': realm,
+        'audit': realm,
         'from': _storeSeq[realm] ?? 0,
       });
       for (final r in (answer['records'] as List? ?? const []).cast<Map>()) {

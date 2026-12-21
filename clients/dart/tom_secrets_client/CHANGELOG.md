@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2
+
+- **[D]** `TomSecretsUsageWatch` names a tsm server realm by its audit id
+  (`audit`, `<address>/<client>/<realm>`) in `audit.stores` and
+  `audit.store.query`: the admin messages' `realm` is the service's own.
+
 ## 0.3.1
 
 - **[D]** Alerts on the unusual use of tsm server vaults (protocol.md
