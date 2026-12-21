@@ -877,10 +877,10 @@ packages:
     dependency: "direct dev"
     description:
       name: tom_secrets_core
-      sha256: dc5cb98312e77872563363df8624bb77e608b847a1936beab58d1c8eab14d431
+      sha256: "7406862e4f77f525432bb8ae704a8b2968f8153dd524e16eee3e2885eb58362c"
       url: "https://pub.dev"
     source: hosted
-    version: "0.5.1"
+    version: "0.5.2"
   tom_secrets_service:
     dependency: "direct dev"
     description:
