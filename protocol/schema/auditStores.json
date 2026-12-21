@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/auditStores.json",
+  "title": "auditStores",
+  "description": "The answer to audit.stores. Endpoint: admin; direction: s2a; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "stores"
+  ],
+  "properties": {
+    "op": {
+      "const": "auditStores"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "stores": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "audit",
+          "records",
+          "connected",
+          "admin"
+        ],
+        "properties": {
+          "audit": {
+            "description": "The realm's audit id: <address>/<client>/<realm>.",
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "server": {
+            "$ref": "common.json#/$defs/fingerprint"
+          },
+          "client": {
+            "$ref": "common.json#/$defs/storeId"
+          },
+          "serverRealm": {
+            "$ref": "common.json#/$defs/storeId"
+          },
+          "records": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "received": {
+            "$ref": "common.json#/$defs/timestamp"
+          },
+          "problem": {
+            "enum": [
+              "gap",
+              "reordered",
+              "changed",
+              "bad_head"
+            ]
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "admin": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "D"
+  }
+}

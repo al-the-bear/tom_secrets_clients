@@ -43,6 +43,7 @@ import 'package:tom_secrets_tsm/tom_secrets_tsm.dart'
         tsmPairingAddress,
         tsmReadRuntimeAdminKey,
         tsmRuntimeAdminKeyPath,
+        tsmStoreAlertLine,
         tsmWriteRuntimeAdminKey;
 
 import 'support/demo.dart';
@@ -647,6 +648,40 @@ void main() {
     expect(
       now.body.rootGroup.getAllEntries().map((e) => e.label),
       contains('Rewritten meanwhile'),
+    );
+  });
+
+  test('a tsm server realm\'s alerts in tsm status (protocol.md 6.17)', () {
+    const realm = 'https://tsm.example.org/acme/home';
+    const where = {
+      'address': 'https://tsm.example.org',
+      'client': 'acme',
+      'serverRealm': 'home',
+    };
+    expect(
+      tsmStoreAlertLine({
+        'kind': 'outside_write',
+        ...where,
+        'vault': 'team.kdbx',
+        'seen': '2026-12-21T10:00:00Z',
+      }),
+      '$realm  outside_write: team.kdbx was written to the repository '
+      'directly, not through the server (2026-12-21T10:00:00Z); revoke the '
+      'GitHub access of the device that did it',
+    );
+    expect(
+      tsmStoreAlertLine({'kind': 'revoked', ...where}),
+      '$realm  revoked: the server no longer lists this device',
+    );
+    expect(
+      tsmStoreAlertLine({
+        'kind': 'audit_broken',
+        ...where,
+        'problem': 'gap',
+        'seq': 7,
+      }),
+      '$realm  audit_broken: the server\'s audit does not check (gap at '
+      'record 7)',
     );
   });
 

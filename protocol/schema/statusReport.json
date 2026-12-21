@@ -392,6 +392,123 @@
         }
       }
     },
+    "push": {
+      "description": "[D] While unlocked: this device's subscriptions to the realms of its tsm server vaults (section 6.17).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "address",
+          "client",
+          "serverRealm",
+          "state",
+          "pushes"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "server": {
+            "$ref": "common.json#/$defs/fingerprint"
+          },
+          "client": {
+            "$ref": "common.json#/$defs/storeId"
+          },
+          "serverRealm": {
+            "$ref": "common.json#/$defs/storeId"
+          },
+          "state": {
+            "enum": [
+              "connecting",
+              "connected",
+              "reconnecting",
+              "refused",
+              "revoked"
+            ]
+          },
+          "admin": {
+            "type": "boolean"
+          },
+          "since": {
+            "$ref": "common.json#/$defs/timestamp"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "pushes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "storeAlerts": {
+      "description": "[D] While unlocked: the alerts of tsm server realms since the unlock, as the store_alert event names them (section 6.17), the newest last.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "realm",
+          "kind"
+        ],
+        "properties": {
+          "realm": {
+            "$ref": "common.json#/$defs/realmName"
+          },
+          "kind": {
+            "enum": [
+              "outside_write",
+              "suspended",
+              "migrating",
+              "revoked",
+              "audit_broken"
+            ]
+          },
+          "vault": {
+            "$ref": "common.json#/$defs/vaultPath"
+          },
+          "store": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "server": {
+            "$ref": "common.json#/$defs/fingerprint"
+          },
+          "address": {
+            "type": "string"
+          },
+          "client": {
+            "$ref": "common.json#/$defs/storeId"
+          },
+          "serverRealm": {
+            "$ref": "common.json#/$defs/storeId"
+          },
+          "blob": {
+            "$ref": "common.json#/$defs/blob"
+          },
+          "seen": {
+            "$ref": "common.json#/$defs/timestamp"
+          },
+          "problem": {
+            "enum": [
+              "gap",
+              "reordered",
+              "changed",
+              "bad_head"
+            ]
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "at": {
+            "$ref": "common.json#/$defs/timestamp"
+          }
+        }
+      }
+    },
     "splitViews": {
       "description": "[D] While unlocked: the open split views of tsm server vaults (section 6.21), as the split_view event names them.",
       "type": "array",

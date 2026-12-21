@@ -796,6 +796,17 @@ store    team  current  file  on file  fetched just now
   command. A store whose branch on GitHub was rewritten without a
   compaction says `its branch was rewritten` and the same command. A copy
   older than 7 days is flagged `offline copy older than 7 days`.
+- `push` lines name the tsm server realms the service is subscribed to
+  while unlocked (`<address>/<client>/<realm>`), whether the subscription
+  is `connected` (or `reconnecting`, with why), and `client admin (audit)`
+  where this device receives the realm's audit. A change another device
+  makes reaches the service at once; without a subscription it refreshes
+  as before.
+- `alert` lines are what the realms' servers raised since the unlock:
+  `outside_write` (a vault of a server-only adopted repository was written
+  directly, not through the server: revoke the GitHub access of the device
+  that did it), `revoked` (the server no longer lists this device) and
+  `audit_broken` (the realm's audit the server sent does not check).
 - `remote` says where the service listens for the manager apps paired
   with it and how many are (or `off`); see [`tsm remote`](#tsm-remote).
 - Lines starting with `expiring` name the keys a reminder is due for, with

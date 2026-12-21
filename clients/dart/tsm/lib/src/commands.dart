@@ -1521,12 +1521,45 @@ Future<int> tsmStatus(TsmContext c, TsmArgs a) async {
         '${notes.isEmpty ? '' : '  (${notes.join('; ')})'}',
       );
     }
+    // [D] The subscriptions to tsm server realms (protocol.md 6.17): a
+    // pushed change is read at once; without one the refresh goes on.
+    for (final p in (report['push'] as List? ?? const []).cast<Map>()) {
+      c.io.outln(
+        'push     ${_serverRealm(p)}  ${p['state']}'
+        '${p['admin'] == true ? '  client admin (audit)' : ''}'
+        '${p['reason'] == null ? '' : '  (${p['reason']})'}',
+      );
+    }
+    // [D] What the realms' servers raised: a write to an adopted
+    // repository the server did not make while it is server-only, this
+    // device's revocation, an audit that does not check.
+    for (final a in (report['storeAlerts'] as List? ?? const []).cast<Map>()) {
+      c.io.outln('alert    ${tsmStoreAlertLine(a)}');
+    }
     for (final k in (report['expiring'] as List? ?? const []).cast<Map>()) {
       c.io.outln('expiring ${_keyLine(k)}');
     }
     return TsmExit.ok;
   });
 }
+
+/// A tsm server realm in one line: `<address>/<client>/<realm>`.
+String _serverRealm(Map<Object?, Object?> a) =>
+    '${a['address']}/${a['client']}/${a['serverRealm']}';
+
+/// A realm's alert in one line (`tsm status`).
+String tsmStoreAlertLine(Map<Object?, Object?> a) => switch (a['kind']) {
+  'outside_write' =>
+    '${_serverRealm(a)}  outside_write: ${a['vault']} was written to the '
+        'repository directly, not through the server (${a['seen'] ?? a['at']}); '
+        'revoke the GitHub access of the device that did it',
+  'revoked' =>
+    '${_serverRealm(a)}  revoked: the server no longer lists this device',
+  'audit_broken' =>
+    '${_serverRealm(a)}  audit_broken: the server\'s audit does not check '
+        '(${a['problem']}${a['seq'] == null ? '' : ' at record ${a['seq']}'})',
+  _ => '${_serverRealm(a)}  ${a['kind']}',
+};
 
 String _keyLine(Map k) {
   final days = k['daysLeft'] as int;

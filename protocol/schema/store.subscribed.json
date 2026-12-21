@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/store.subscribed.json",
+  "title": "store.subscribed",
+  "description": "On GET /v1/store/subscribe: the subscription is open (section 6.17). Endpoint: store; direction: s2d; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "server",
+    "client",
+    "realm",
+    "mode",
+    "pingSeconds",
+    "expires"
+  ],
+  "properties": {
+    "op": {
+      "const": "store.subscribed"
+    },
+    "server": {
+      "$ref": "common.json#/$defs/fingerprint"
+    },
+    "client": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "realm": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "mode": {
+      "enum": [
+        "direct",
+        "serverOnly",
+        "migrating"
+      ]
+    },
+    "pingSeconds": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "expires": {
+      "$ref": "common.json#/$defs/timestamp"
+    },
+    "audit": {
+      "description": "A client admin's subscription: the realm's last record and the last one this device acknowledged.",
+      "type": "object",
+      "required": [
+        "seq",
+        "acknowledged"
+      ],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "acknowledged": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "s2d",
+    "phase": "D"
+  }
+}

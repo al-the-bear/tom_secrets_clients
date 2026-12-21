@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/store.push.json",
+  "title": "store.push",
+  "description": "On GET /v1/store/subscribe: a change of the realm (section 6.17). Endpoint: store; direction: s2d; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "kind",
+    "client",
+    "realm"
+  ],
+  "properties": {
+    "op": {
+      "const": "store.push"
+    },
+    "client": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "realm": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "kind": {
+      "enum": [
+        "head",
+        "deleted",
+        "devices",
+        "admins",
+        "revoked",
+        "session_ended",
+        "alert",
+        "audit"
+      ]
+    },
+    "head": {
+      "$ref": "common.json#/$defs/storeHead"
+    },
+    "vault": {
+      "$ref": "common.json#/$defs/vaultPath"
+    },
+    "alert": {
+      "enum": [
+        "outside_write"
+      ]
+    },
+    "blob": {
+      "$ref": "common.json#/$defs/blob"
+    },
+    "seen": {
+      "$ref": "common.json#/$defs/timestamp"
+    },
+    "records": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "$ref": "common.json#/$defs/storeAuditRecord"
+      }
+    },
+    "auditHead": {
+      "$ref": "common.json#/$defs/storeAuditHead"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "s2d",
+    "phase": "D"
+  }
+}

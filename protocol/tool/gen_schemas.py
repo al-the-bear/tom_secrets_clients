@@ -567,6 +567,18 @@ SPLIT_VIEW = {
     'raised': ref('timestamp'),
     'resolved': BOOL,
 }
+# [D] A tsm server realm's alert (section 6.17): the store_alert event and
+# status.storeAlerts.
+STORE_ALERT = {
+    'realm': ref('realmName'),
+    'kind': {'enum': ['outside_write', 'suspended', 'migrating', 'revoked',
+                      'audit_broken']},
+    'vault': ref('vaultPath'), 'store': STR, 'message': STR,
+    'server': ref('fingerprint'), 'address': STR, 'client': ref('storeId'),
+    'serverRealm': ref('storeId'), 'blob': ref('blob'), 'seen': ref('timestamp'),
+    'problem': {'enum': ['gap', 'reordered', 'changed', 'bad_head']},
+    'seq': INT0, 'at': ref('timestamp'),
+}
 message('status', 'admin', 'a2s', 'A', 'Ask for the service state.', ['id'], id=ref('id'))
 message('statusReport', 'admin', 's2a', 'A', 'The answer to status.',
         ['id', 'locked', 'lockMode', 'protocol', 'service', 'mode', 'stores', 'admins',
@@ -637,6 +649,24 @@ message('statusReport', 'admin', 's2a', 'A', 'The answer to status.',
                              'device settings stored before it and deleted their offline cache.',
                              **ref('timestamp')},
         expiring={'type': 'array', 'items': EXPIRING_KEY},
+        push={'description': '[D] While unlocked: this device\'s subscriptions to the '
+              'realms of its tsm server vaults (section 6.17).',
+              'type': 'array', 'items': {
+                  'type': 'object',
+                  'required': ['address', 'client', 'serverRealm', 'state', 'pushes'],
+                  'properties': {
+                      'address': STR, 'server': ref('fingerprint'),
+                      'client': ref('storeId'), 'serverRealm': ref('storeId'),
+                      'state': {'enum': ['connecting', 'connected', 'reconnecting',
+                                         'refused', 'revoked']},
+                      'admin': BOOL, 'since': ref('timestamp'), 'reason': STR,
+                      'pushes': INT0}}},
+        storeAlerts={'description': '[D] While unlocked: the alerts of tsm server realms '
+                     'since the unlock, as the store_alert event names them (section '
+                     '6.17), the newest last.',
+                     'type': 'array', 'items': {'type': 'object',
+                                                'required': ['realm', 'kind'],
+                                                'properties': STORE_ALERT}},
         splitViews={'description': '[D] While unlocked: the open split views of tsm '
                     'server vaults (section 6.21), as the split_view event names them.',
                     'type': 'array',
@@ -1509,6 +1539,26 @@ message('audit.hosts', 'admin', 'a2s', 'C', 'The audit chains this device holds 
         'hosts it approves for (section 7.7).', ['id'], id=ref('id'))
 message('auditHosts', 'admin', 's2a', 'C', 'The answer to audit.hosts.', ['id', 'hosts'],
         id=ref('id'), hosts={'type': 'array', 'items': AUDIT_HOST})
+STORE_AUDIT = {
+    'type': 'object', 'required': ['audit', 'records', 'connected', 'admin'],
+    'properties': {
+        'audit': {'description': 'The realm\'s audit id: <address>/<client>/<realm>.',
+                  **STR},
+        'address': STR, 'server': ref('fingerprint'), 'client': ref('storeId'),
+        'serverRealm': ref('storeId'), 'records': INT0, 'received': ref('timestamp'),
+        'problem': {'enum': ['gap', 'reordered', 'changed', 'bad_head']},
+        'connected': BOOL, 'admin': BOOL}}
+message('audit.stores', 'admin', 'a2s', 'D', 'The tsm server realms whose audit this client '
+        'admin\'s device keeps (section 6.17).', ['id'], id=ref('id'))
+message('auditStores', 'admin', 's2a', 'D', 'The answer to audit.stores.', ['id', 'stores'],
+        id=ref('id'), stores={'type': 'array', 'items': STORE_AUDIT})
+message('audit.store.query', 'admin', 'a2s', 'D', 'Read a tsm server realm\'s audit records '
+        'this device keeps (section 6.17); answered with auditStore.', ['id', 'audit'],
+        id=ref('id'), audit=STR, **{'from': INT0},
+        limit={'type': 'integer', 'minimum': 1, 'maximum': 5000})
+message('auditStore', 'admin', 's2a', 'D', 'The answer to audit.store.query: the records '
+        'after from, oldest first.', ['id', 'audit', 'records'], id=ref('id'), audit=STR,
+        records={'type': 'array', 'items': ref('storeAuditRecord')})
 message('audit.host.query', 'admin', 'a2s', 'C', 'Read a host\'s audit records this device '
         'holds (section 7.7); answered with auditRecords.', ['id', 'host', 'from', 'to'],
         id=ref('id'), host=STR, **{'from': ref('timestamp')}, to=ref('timestamp'),
@@ -1736,6 +1786,39 @@ COMMON['treeHead'] = {
                    'root': {'type': 'string', 'pattern': r'^[0-9a-f]{64}$'},
                    'time': {'$ref': '#/$defs/timestamp'},
                    'signature': {'$ref': '#/$defs/compositeSignature'}}}
+COMMON['storeAuditRecord'] = {
+    'description': 'A record of a realm\'s audit (section 6.17): what a device asked of the '
+                   'store, never a blob; hash the SHA-256 of its canonical JSON without hash.',
+    'type': 'object', 'required': ['seq', 'prev', 'at', 'event', 'hash'],
+    'properties': {
+        'seq': {'type': 'integer', 'minimum': 1},
+        'prev': {'type': 'string', 'pattern': r'^[0-9a-f]{64}$'},
+        'hash': {'type': 'string', 'pattern': r'^[0-9a-f]{64}$'},
+        'at': {'$ref': '#/$defs/timestamp'},
+        'event': {'enum': ['head', 'fetched', 'written', 'deleted', 'devices_set',
+                           'admins_set', 'refused', 'outside_write']},
+        'device': STR, 'keyId': STR, 'vault': {'$ref': '#/$defs/vaultPath'},
+        'version': {'$ref': '#/$defs/decimal'}, 'size': {'type': 'integer', 'minimum': 0},
+        'address': STR, 'op': STR, 'reason': STR,
+        'vaults': {'type': 'array', 'items': {
+            'type': 'object', 'required': ['vault'],
+            'properties': {'vault': {'$ref': '#/$defs/vaultPath'},
+                           'version': {'anyOf': [{'$ref': '#/$defs/decimal'},
+                                                 {'type': 'null'}]}}}},
+        'added': {'type': 'array', 'items': STR},
+        'removed': {'type': 'array', 'items': STR}}}
+COMMON['storeAuditHead'] = {
+    'description': 'tsm-store-audithead-v1: a realm audit\'s head signed with the server\'s '
+                   'identity key (section 6.17).',
+    'type': 'object', 'required': ['server', 'client', 'realm', 'seq', 'hash', 'time',
+                                   'signature'],
+    'properties': {'server': {'$ref': '#/$defs/fingerprint'},
+                   'client': {'$ref': '#/$defs/storeId'},
+                   'realm': {'$ref': '#/$defs/storeId'},
+                   'seq': {'type': 'integer', 'minimum': 0},
+                   'hash': {'type': 'string', 'pattern': r'^[0-9a-f]{64}$'},
+                   'time': {'$ref': '#/$defs/timestamp'},
+                   'signature': {'$ref': '#/$defs/compositeSignature'}}}
 COMMON['storeHead'] = {
     'description': 'A vault\'s head with its write record (section 6.17); a commit the '
                    'server did not make (an outside write, section 6.20) has no version '
@@ -1855,10 +1938,10 @@ message('split_view', 'admin', 's2a', 'D', 'Event: the heads a tsm server showed
         'reads go on from the last version verified.',
         ['realm', 'server', 'client', 'serverRealm', 'vault', 'reason', 'heads', 'raised',
          'resolved'], **SPLIT_VIEW)
-message('store_alert', 'admin', 's2a', 'D', 'Event: a server realm reports something '
-        '(sections 6.18, 6.20).', ['realm', 'kind'], realm=ref('realmName'),
-        kind={'enum': ['outside_write', 'suspended', 'migrating']}, vault=ref('vaultPath'),
-        message=STR)
+message('store_alert', 'admin', 's2a', 'D', 'Event: a tsm server realm reports something '
+        '(sections 6.17, 6.18, 6.20): a write to an adopted repository the server did not '
+        'make while it is server-only, this device revoked, its audit not checking.',
+        ['realm', 'kind'], **STORE_ALERT)
 message('storeHeads', 'link', 'both', 'D',
         'The heads gossip of a realm over the approval link (section 6.21).',
         ['realm', 'sth', 'heads'], realm=ref('realmName'), sth=ref('treeHead'),
@@ -1949,9 +2032,36 @@ message('store.log', 'store', 's2d', 'D', 'The answer to store.log.proof and '
 message('store.heads.put', 'store', 'd2s', 'D', 'Hand the server signed heads seen '
         'elsewhere (section 6.21).', ['client', 'realm', 'heads'], **SCOPE,
         heads={'type': 'array', 'maxItems': 256, 'items': ref('signedHead')})
-message('store.changed', 'store', 's2d', 'D', 'On /v1/subscribe: a head the session may read '
-        'changed.', ['client', 'realm', 'vault', 'head'], **SCOPE, vault=ref('vaultPath'),
-        head=ref('storeHead'))
+message('store.audit', 'store', 'd2s', 'D', 'A client admin\'s session: the realm\'s audit '
+        'after the record from (section 6.17).', ['client', 'realm'], **SCOPE,
+        **{'from': INT0})
+message('store.auditRecords', 'store', 's2d', 'D', 'The answer to store.audit: at most 500 '
+        'records after from, and the chain\'s signed head.', ['records', 'auditHead'],
+        records={'type': 'array', 'maxItems': 500, 'items': ref('storeAuditRecord')},
+        auditHead=ref('storeAuditHead'))
+message('store.audit.ack', 'store', 'd2s', 'D', 'A client admin\'s device holds the realm\'s '
+        'audit up to upTo: in a session (with client and realm) or on its subscription.',
+        ['upTo'], **SCOPE, upTo=INT0)
+message('store.audit.acked', 'store', 's2d', 'D', 'The answer to store.audit.ack.', ['upTo'],
+        upTo=INT0)
+message('store.subscribed', 'store', 's2d', 'D', 'On GET /v1/store/subscribe: the '
+        'subscription is open (section 6.17).',
+        ['server', 'client', 'realm', 'mode', 'pingSeconds', 'expires'],
+        server=ref('fingerprint'), **SCOPE,
+        mode={'enum': ['direct', 'serverOnly', 'migrating']},
+        pingSeconds=INT0, expires=ref('timestamp'),
+        audit={'description': 'A client admin\'s subscription: the realm\'s last record and '
+               'the last one this device acknowledged.',
+               'type': 'object', 'required': ['seq', 'acknowledged'],
+               'properties': {'seq': INT0, 'acknowledged': INT0}})
+message('store.push', 'store', 's2d', 'D', 'On GET /v1/store/subscribe: a change of the realm '
+        '(section 6.17).', ['kind', 'client', 'realm'], **SCOPE,
+        kind={'enum': ['head', 'deleted', 'devices', 'admins', 'revoked', 'session_ended',
+                       'alert', 'audit']},
+        head=ref('storeHead'), vault=ref('vaultPath'),
+        alert={'enum': ['outside_write']}, blob=ref('blob'), seen=ref('timestamp'),
+        records={'type': 'array', 'maxItems': 500, 'items': ref('storeAuditRecord')},
+        auditHead=ref('storeAuditHead'))
 message('store.signed', 'store', 'd2s', 'D', 'A client-admin request: tsm-store-request-v1 '
         'signed by a client admin (section 6.18).',
         ['client', 'device', 'keyId', 'body', 'nonce', 'time', 'signatures'],

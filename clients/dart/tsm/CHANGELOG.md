@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.70
+
+- **[D]** `tsm status` lists the subscriptions to tsm server realms
+  (`push`) and their alerts (`alert`: `outside_write`, `revoked`,
+  `audit_broken`); `tsm alerts` takes the alerts of server vaults
+  (`tom_secrets_client` 0.3.2).
+
 ## 0.2.69
 
 - A tsm server behind a third-party tunnel (R4, protocol.md 6.22): `tsm

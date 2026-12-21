@@ -874,6 +874,16 @@ ADMIN_LIST = {'server': STORE_SERVER, 'client': 'acme', 'version': '1',
               'signatures': _signatures('store admins')}
 POLICY = {'maxRealms': 2, 'storageKinds': ['local', 'github'], 'quotaBytes': 1073741824,
           'maxVaults': 256, 'maxBlobBytes': 134217728, 'keepVersions': 20}
+STORE_AUDIT_RECORD = {
+    'seq': 3, 'prev': _hex('store audit 2'), 'at': '2026-12-16T09:05:01Z',
+    'event': 'fetched', 'device': 'phone', 'keyId': _hex('store phone key id', 16),
+    'vault': 'primary.kdbx', 'version': '13', 'size': 48302, 'address': '192.0.2.7',
+    'hash': _hex('store audit 3')}
+STORE_AUDIT_HEAD = {
+    'server': STORE_SERVER, 'client': 'acme', 'realm': 'main', 'seq': 3,
+    'hash': _hex('store audit 3'), 'time': '2026-12-16T09:05:02Z',
+    'signature': b64(derive('store audit head signature', 3373))}
+
 
 FRAMES.extend([
     ('realm.list (phase D)', 'admin', {'op': 'realm.list', 'id': 300}),
@@ -918,7 +928,24 @@ FRAMES.extend([
       'raised': '2026-12-16T10:00:00Z', 'resolved': False}),
     ('event store_alert (phase D)', 'admin',
      {'op': 'store_alert', 'realm': 'acme', 'kind': 'outside_write',
-      'vault': 'primary.kdbx'}),
+      'vault': 'primary.kdbx', 'store': 'primary',
+      'message': 'primary.kdbx was written to the repository directly, not through the '
+                 'server, while only the server may write it',
+      'server': SIGNED_HEAD['server'], 'address': 'https://tsm.example.org',
+      'client': 'acme', 'serverRealm': 'home', 'blob': _hex('store blob outside'),
+      'seen': '2026-12-21T10:00:00Z', 'at': '2026-12-21T10:00:01Z'}),
+    ('audit.stores (phase D)', 'admin', {'op': 'audit.stores', 'id': 311}),
+    ('auditStores (phase D)', 'admin', {'op': 'auditStores', 'id': 311, 'stores': [
+        {'audit': 'https://tsm.example.org/acme/main', 'address': 'https://tsm.example.org',
+         'server': SIGNED_HEAD['server'], 'client': 'acme', 'serverRealm': 'main',
+         'records': 3, 'received': '2026-12-16T09:05:02Z', 'connected': True,
+         'admin': True}]}),
+    ('audit.store.query (phase D)', 'admin',
+     {'op': 'audit.store.query', 'id': 312, 'audit': 'https://tsm.example.org/acme/main',
+      'from': 2}),
+    ('auditStore (phase D)', 'admin',
+     {'op': 'auditStore', 'id': 312, 'audit': 'https://tsm.example.org/acme/main',
+      'records': [STORE_AUDIT_RECORD]}),
     ('error: a realm the service does not hold (phase D)', 'client',
      {'op': 'error', 'id': 309, 'kind': 'not_found', 'message': 'no realm named lab',
       'details': {'reason': 'realm'}}),
@@ -1195,8 +1222,18 @@ STORE_MESSAGES = [
      'inclusion': [{'leaf': _hex('store leaf 13'), 'index': 3,
                     'path': [_hex('store path 1'), _hex('store path 2')]}]},
     {'op': 'store.heads.put', 'client': 'acme', 'realm': 'main', 'heads': [SIGNED_HEAD]},
-    {'op': 'store.changed', 'client': 'acme', 'realm': 'main', 'vault': 'primary.kdbx',
+    {'op': 'store.audit', 'client': 'acme', 'realm': 'main', 'from': 2},
+    {'op': 'store.auditRecords', 'records': [STORE_AUDIT_RECORD],
+     'auditHead': STORE_AUDIT_HEAD},
+    {'op': 'store.audit.ack', 'client': 'acme', 'realm': 'main', 'upTo': 3},
+    {'op': 'store.audit.acked', 'upTo': 3},
+    {'op': 'store.subscribed', 'server': STORE_SERVER, 'client': 'acme', 'realm': 'main',
+     'mode': 'direct', 'pingSeconds': 30, 'expires': '2026-12-16T09:15:01Z',
+     'audit': {'seq': 3, 'acknowledged': 2}},
+    {'op': 'store.push', 'kind': 'head', 'client': 'acme', 'realm': 'main',
      'head': STORE_HEAD},
+    {'op': 'store.push', 'kind': 'audit', 'client': 'acme', 'realm': 'main',
+     'records': [STORE_AUDIT_RECORD], 'auditHead': STORE_AUDIT_HEAD},
     {'op': 'store.signed', 'client': 'acme', 'device': 'mbp',
      'keyId': _hex('store mbp key id', 16),
      'body': '{"op":"store.realm.create","client":"acme","realm":"family","storage":"local"}',

@@ -804,6 +804,145 @@
         }
       }
     },
+    "storeAuditRecord": {
+      "description": "A record of a realm's audit (section 6.17): what a device asked of the store, never a blob; hash the SHA-256 of its canonical JSON without hash.",
+      "type": "object",
+      "required": [
+        "seq",
+        "prev",
+        "at",
+        "event",
+        "hash"
+      ],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "prev": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "event": {
+          "enum": [
+            "head",
+            "fetched",
+            "written",
+            "deleted",
+            "devices_set",
+            "admins_set",
+            "refused",
+            "outside_write"
+          ]
+        },
+        "device": {
+          "type": "string"
+        },
+        "keyId": {
+          "type": "string"
+        },
+        "vault": {
+          "$ref": "#/$defs/vaultPath"
+        },
+        "version": {
+          "$ref": "#/$defs/decimal"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "address": {
+          "type": "string"
+        },
+        "op": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "vaults": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "vault"
+            ],
+            "properties": {
+              "vault": {
+                "$ref": "#/$defs/vaultPath"
+              },
+              "version": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/decimal"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "added": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "removed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "storeAuditHead": {
+      "description": "tsm-store-audithead-v1: a realm audit's head signed with the server's identity key (section 6.17).",
+      "type": "object",
+      "required": [
+        "server",
+        "client",
+        "realm",
+        "seq",
+        "hash",
+        "time",
+        "signature"
+      ],
+      "properties": {
+        "server": {
+          "$ref": "#/$defs/fingerprint"
+        },
+        "client": {
+          "$ref": "#/$defs/storeId"
+        },
+        "realm": {
+          "$ref": "#/$defs/storeId"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "time": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "signature": {
+          "$ref": "#/$defs/compositeSignature"
+        }
+      }
+    },
     "storeHead": {
       "description": "A vault's head with its write record (section 6.17); a commit the server did not make (an outside write, section 6.20) has no version and no write record.",
       "type": "object",

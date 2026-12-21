@@ -120,6 +120,12 @@ Future<String> _revoke(
   TomSecretsUsageAlert alert,
 ) async {
   final grants = alert.grantIds;
+  if (alert.store) {
+    // A tsm server realm's device: its client admins take it off the
+    // realm's device lists (the app's Pairing screen).
+    return 'a device of ${alert.host}: take it off the realm\'s device '
+        'lists to revoke it';
+  }
   if (grants.isEmpty) {
     return 'no grant served it; to stop the host: tsm devices compromised '
         '${alert.host}';
