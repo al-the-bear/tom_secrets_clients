@@ -3531,17 +3531,33 @@ put back from the owner's emergency sheet. The ways:
 | B4 | the per-realm GitHub mirror (its own todo) | every setup with GitHub |
 | B5 | in S5, backups only into the client's storage; optionally a B3 copy to the operator | S5 |
 
-**The export** is a tar archive (POSIX ustar) whose first member is
+**The export** is a tar archive (POSIX ustar, a member name over 100
+characters as GNU tar's long name) whose first member is
 `manifest.json`: `{format: "tsm-backup-manifest", version: 1, headerHash?,
 server, created, clients, files[{path, size, sha256}]}`, then the files
-under `server/` and `clients/<client>/` (`client.json`, `admins.json`,
-`realms/<realm>/realm.json`, `lists/`, `index/`, `blobs/`, `log/`), a
-realm's files laid out as 6.24's `object` layout. A restore checks every file's hash
-and refuses an export whose manifest lists a file that is missing. The
-owner request `owner.backup.run {targets?, sealed?}` (the owner tool's
-`backup`) writes one now and answers `owner.backupInfo`; `owner.backups`
-lists them (`owner.backupList`). Running them regularly is the operator's
-own scheduler; the server records the last backup's time (`/health`).
+under `server/` (`identity.pub`, the identity key's public half;
+`owner.json`, the owner keys and threshold) and `clients/<client>/`
+(`client.json`: name, policy, state, admins; `realms/<realm>/realm.json`,
+`lists/<vault>.json`, `heads/<vault>.json` with the kept versions' write
+records, `blobs/<sha256>`, `log/leaves.json` the head log,
+`log/audit.jsonl` and `log/audit.state.json` the realm's audit). A vault
+or list name keeps its folders, every other character outside `A-Z a-z
+0-9 . _ ~ -` written as `%XX`, so the export unpacks on every file system.
+A `github` realm's vaults stay in its repository: the export holds its
+record and lists only. A restore reads the archive or the folder it was
+unpacked into, checks every file's hash and refuses an export whose
+manifest lists a file that is missing or differs, one made under another
+identity key (the server's `keys/` is put back first), and a store that
+holds clients. The owner request `owner.backup.run {targets?, sealed?}`
+(the owner tool's `backup`; one owner key, whatever the threshold, as it
+reads the store) takes its snapshot with the server's writes held back,
+writes the export into the server's backup folder (its newest kept, the
+others removed) and to each `path:<folder>` target, and answers
+`owner.backupInfo`; `owner.backups` lists the folder's (`owner.backupList`).
+Running them regularly is the operator's own scheduler; the server records
+the last backup's time (`/ready`, and the `health` command's store line).
+`sealed: true` (B3) and `object:` targets are refused (`unsupported`)
+until built.
 
 **The sealed backup (B3)** is one file `tsm-backup-<created>.tsm-backup`:
 
