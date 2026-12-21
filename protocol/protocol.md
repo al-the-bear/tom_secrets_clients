@@ -3325,7 +3325,7 @@ A realm's storage (6.16) is one of:
 | Kind | Where | Chosen by | Fits |
 | --- | --- | --- | --- |
 | `local` | the server's disk, `<storage>/clients/<client>/realms/<realm>/` | a client admin | S1, S4, S5 |
-| `object` | an S3-compatible bucket: AWS S3, Google Cloud Storage's interoperability API, MinIO | a client admin, where the owner configured a bucket | S2, S3, S5 |
+| `object` | a bucket: AWS S3 and MinIO (the S3 API), Google Cloud Storage (its JSON API with the workload identity, or its interoperability API) | a client admin, where the owner configured a bucket | S2, S3, S5 |
 | `github` | a repository the server reaches with its own token (6.20) | a client admin | every setup with outbound access to GitHub |
 | `path` | a directory or NAS share the owner mapped (`owner.realm.map`) | the owner | S4, S5 |
 
@@ -3339,7 +3339,9 @@ each realm under `clients/<client>/realms/<realm>/`:
   upload no write took among them, is deleted once it is an hour old;
 - `index/<vault-path>.json`: the vault's kept versions' write records,
   newest first (at most `keepVersions`), replaced only with
-  `If-Match: <the ETag read>`, a new vault's with `If-None-Match: *`, so of
+  `If-Match: <the ETag read>`, a new vault's with `If-None-Match: *` (on
+  Cloud Storage's JSON API `ifGenerationMatch=<the generation read>`, a new
+  vault's `ifGenerationMatch=0`), so of
   two server instances on one bucket writing a vault from the same head only
   one wins (the other answers `stale_base`);
 - `removed/<client>/<realm>-<time>/`: a realm removed without `purge`.
@@ -3350,12 +3352,16 @@ and secret store in its database (below).
 Access is SigV4 with access keys kept in the server's sealed secret store
 (`tom_secrets_relay storage object-keys`), or with the credentials of the
 AWS role the server runs under (`credentials: role`: an ECS task's or an
-EC2 instance's). A GCP workload identity (OAuth for the GCS XML API) is
-not built; Google Cloud Storage is reached through its interoperability
-API with HMAC keys. The bucket policy grants the server's identity alone.
+EC2 instance's), or Cloud Storage's JSON API with the OAuth access token of
+the Google Cloud service account the server runs as, from the metadata
+server (`credentials: gcp`: a Compute Engine instance's, a GKE workload
+identity's, a Cloud Run service's; no key kept); Google Cloud Storage is
+also reached through its interoperability API with HMAC keys. The bucket
+policy grants the server's identity alone.
 At start the server checks the bucket: a missing bucket, refused
 credentials, no kept access keys and a store that ignores conditional
-writes (a probe object written twice with `If-None-Match: *`) stop the
+writes (a probe object written twice, the second only when none is
+there) stop the
 start with what to do; bucket versioning off is a warning (recommended
 on, 6.25, B2). Everything in the bucket is ciphertext or a record naming
 hashes, sizes, ids and times.
