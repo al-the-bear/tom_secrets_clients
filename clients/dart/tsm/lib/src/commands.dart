@@ -1513,6 +1513,8 @@ Future<int> tsmStatus(TsmContext c, TsmArgs a) async {
         if (s['via'] == 'server') 'through the tsm server',
         if (s['parallelAccess'] == true)
           'parallel access: devices may still write the repository directly',
+        // protocol.md 6.17: the vault's mirror on GitHub.
+        if (s['mirror'] case final Map m) tsmMirrorNote(m),
       ];
       c.io.outln(
         'store    ${s['name']}  ${s['state']}  ${s['source']}'
@@ -3757,6 +3759,24 @@ Future<List<int>> _fetchServerIdentity(Uri url) async {
     client.close(force: true);
   }
 }
+
+/// [D] A store's mirror on GitHub as `tsm status` names it (protocol.md
+/// 6.17).
+String tsmMirrorNote(Map mirror) {
+  final version = mirror['version'] == null ? '' : ' v${mirror['version']}';
+  return switch (mirror['state']) {
+    'serving' =>
+      'served read-only from its mirror$version: the server '
+          'cannot be reached, saves wait for it',
+    'pending' => 'mirror push waiting${_because(mirror)}',
+    'refused' => 'mirror refused$version${_because(mirror)}',
+    'unreadable' => 'mirror not readable${_because(mirror)}',
+    _ => 'mirrored$version',
+  };
+}
+
+String _because(Map mirror) =>
+    mirror['reason'] == null ? '' : ' (${mirror['reason']})';
 
 /// **[D]** `tsm realms list|create|adopt|use-server|server-only|migrate`:
 /// realms on a tsm server, a direct-access realm's repository adopted with

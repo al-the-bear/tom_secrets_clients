@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.71
+
+- **[D]** `tsm status` names a server vault's mirror on GitHub
+  (protocol.md 6.17): `mirrored v<n>`, `mirror push waiting`, `mirror
+  refused`, `mirror not readable`, and `served read-only from its mirror`
+  while the server cannot be reached (source `mirror`).
+
 ## 0.2.70
 
 - **[D]** `tsm status` lists the subscriptions to tsm server realms

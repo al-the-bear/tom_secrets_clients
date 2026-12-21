@@ -780,12 +780,18 @@ store    team  current  file  on file  fetched just now
   `ssh` at it (see [`tsm integrations`](#tsm-integrations)), or by hand
   `export SSH_AUTH_SOCK=<that path>`.
 - Each store shows its state (`current`, `offline`, `token_expired`, ...),
-  where its copy comes from (`github`, `file`, `tsm`, `cache`), how old the
+  where its copy comes from (`github`, `file`, `tsm`, `cache`, `mirror`), how old the
   copy is and its backend (`on file`, `on github`, `on tsm`; see
   [`tsm vaults`](#tsm-vaults)). A store of an adopted repository this
   device reaches through a tsm server says `through the tsm server`, and
   `parallel access: devices may still write the repository directly`
   until its realm is server-only (see [`tsm realms`](#tsm-realms)). A
+  vault on a tsm server with a mirror on GitHub (set in the manager app,
+  Keys) says `mirrored v<n>`, `mirror push waiting` (it goes at the next
+  refresh), `mirror refused` (older than this device has seen) or `mirror
+  not readable`; while its server cannot be reached and the mirror is
+  newer, its source is `mirror` and it says `served read-only from its
+  mirror v<n>: the server cannot be reached, saves wait for it`. A
   store on the copy held (GitHub cannot serve it now) says why
   (`GitHub not reachable`, or `token expired: enter a new one`). A store
   `rolled_back` says `an older file was put back (version <found>, this

@@ -144,6 +144,38 @@
                       "minimum": 0
                     }
                   }
+                },
+                "mirror": {
+                  "description": "[D] The vault's mirror on GitHub (section 6.17): current, pending (a push waits for the next refresh), serving (the vault is served from it read-only while its server is down), refused (older than this device has seen) or unreadable, with the version and why.",
+                  "type": "object",
+                  "required": [
+                    "locator",
+                    "state"
+                  ],
+                  "properties": {
+                    "locator": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "enum": [
+                        "current",
+                        "pending",
+                        "serving",
+                        "refused",
+                        "unreadable"
+                      ]
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "$ref": "common.json#/$defs/timestamp"
+                    }
+                  }
                 }
               }
             }

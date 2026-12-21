@@ -61,7 +61,7 @@ COMMON = {
                                      'uuid': {'$ref': '#/$defs/uuid'}}},
     'storeState': {'enum': ['current', 'offline', 'token_expired', 'needs_unlock', 'unavailable',
                             'rolled_back']},
-    'source': {'enum': ['github', 'file', 'cache', 'tsm']},
+    'source': {'enum': ['github', 'file', 'cache', 'tsm', 'mirror']},
     'backend': {'description': '[D] Where a store is kept, by its locator\'s kind (section '
                 '6.3).', 'enum': ['file', 'github', 'tsm']},
     'decision': {'enum': ['once', 'always', 'folder', 'never']},
@@ -489,6 +489,16 @@ GRANT_FILTER = {'description': 'A grant selection (section 7.3, TomSecretsGrantF
                                'text': STR}}
 GRANT_TARGET = {'type': 'object', 'required': ['host', 'grantId'],
                 'properties': {'host': STR, 'grantId': STR}}
+# [D] A tsm: vault's mirror on GitHub (section 6.17).
+MIRROR_STATE = {'description': '[D] The vault\'s mirror on GitHub (section 6.17): current, '
+                'pending (a push waits for the next refresh), serving (the vault is served '
+                'from it read-only while its server is down), refused (older than this '
+                'device has seen) or unreadable, with the version and why.',
+                'type': 'object', 'required': ['locator', 'state'],
+                'properties': {'locator': STR,
+                               'state': {'enum': ['current', 'pending', 'serving',
+                                                  'refused', 'unreadable']},
+                               'version': INT0, 'reason': STR, 'at': ref('timestamp')}}
 STORE_STATUS = {'type': 'object', 'required': ['name', 'state', 'source', 'notPushed'],
                 'properties': {'name': ref('storeName'), 'state': ref('storeState'),
                                'source': ref('source'), 'fetchedAt': ref('timestamp'),
@@ -501,7 +511,7 @@ STORE_STATUS = {'type': 'object', 'required': ['name', 'state', 'source', 'notPu
                                                   '(section 6.20).', 'const': True},
                                'notPushed': INT0, 'rewritten': REWRITTEN,
                                'keyChanged': KEY_CHANGED, 'reason': WAIT_REASON,
-                               'rollback': ROLLBACK}}
+                               'rollback': ROLLBACK, 'mirror': MIRROR_STATE}}
 HOST_KEYS_STATE = {'description': 'A server\'s key file state (section 6.11): current, '
                    'offline (served from the copy held; fetchedAt when that copy was read), '
                    'refused or unavailable, with the reason, its version and writer.',
@@ -854,6 +864,25 @@ message('vault.relocate', 'admin', 'a2s', 'D',
         sharedKey=SHARED_KEY,
         password={'description': 'The master password, from an admin other than the app '
                   'that did not claim the service (section 6.3).', **SEALED})
+message('vault.mirror', 'admin', 'a2s', 'D',
+        'Set the mirror on GitHub of a tsm: vault (a github: locator), or remove it (null) '
+        '(section 6.17): from the manager app, or another admin with the master password.',
+        ['id', 'store'], id=ref('id'), store=ref('storeName'),
+        mirror={'anyOf': [STR, {'type': 'null'}]},
+        password={'description': 'The master password, from an admin other than the app '
+                  'that did not claim the service (section 6.3).', **SEALED})
+message('vaultMirror', 'admin', 's2a', 'D', 'The answer to vault.mirror: the mirror\'s '
+        'state after its first push (absent when removed).', ['id', 'store'],
+        id=ref('id'), store=ref('storeName'), mirror=MIRROR_STATE)
+message('vault.restoreFromMirror', 'admin', 'a2s', 'D',
+        'Restore a tsm: vault\'s server, new or emptied, from its mirror (section 6.17): '
+        'the mirror\'s newest version written as a new version; the realm\'s head log '
+        'begins again.', ['id', 'store'], id=ref('id'), store=ref('storeName'),
+        password={'description': 'The master password, from an admin other than the app '
+                  'that did not claim the service (section 6.3).', **SEALED})
+message('vaultRestored', 'admin', 's2a', 'D', 'The answer to vault.restoreFromMirror.',
+        ['id', 'store', 'version', 'logRestarted'], id=ref('id'), store=ref('storeName'),
+        version=INT0, revision=STR, logRestarted={'const': True})
 message('vault.dropCopy', 'admin', 'a2s', 'D',
         'Remove the copy a vault.relocate left at its old place (section 6.4): only such a '
         'copy; from the manager app, or another admin (tsm) with the master password.',
