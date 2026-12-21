@@ -530,4 +530,169 @@ void main() {
       );
     });
   });
+
+  group('tsm server realms (protocol.md 6.17)', () {
+    const realm = 'https://tsm.example.org/acme/main';
+    final t0 = DateTime.utc(2026, 12, 21, 10);
+    var seq = 0;
+    Map<String, Object?> rec(
+      String event,
+      String device, {
+      Duration at = Duration.zero,
+      String? vault,
+      String? reason,
+      List<String>? removed,
+    }) => {
+      'seq': ++seq,
+      'at': t0.add(at).toIso8601String(),
+      'event': event,
+      'device': device,
+      'keyId': 'k-$device',
+      'vault': ?vault,
+      'reason': ?reason,
+      'removed': ?removed,
+      'address': '192.0.2.7',
+    };
+
+    setUp(() => seq = 0);
+
+    test('a revoked device trying again raises revokedDevice, once in ten '
+        'minutes', () {
+      final a = TomSecretsStoreUsageAnalyzer();
+      a.add(realm, rec('fetched', 'phone', vault: 'p.kdbx'), baseline: true);
+      a.add(
+        realm,
+        rec('devices_set', 'mbp', vault: 'p.kdbx', removed: ['phone']),
+      );
+      final first = a.add(
+        realm,
+        rec(
+          'refused',
+          'phone',
+          at: const Duration(minutes: 1),
+          reason: 'not_listed',
+        ),
+      );
+      expect(first.single.kind, TomSecretsUsageAlertKind.revokedDevice);
+      expect(first.single.program, 'phone/k-phone');
+      expect(first.single.store, isTrue);
+      expect(first.single.message(), contains('revoked device'));
+      expect(
+        a
+            .add(
+              realm,
+              rec(
+                'refused',
+                'phone',
+                at: const Duration(minutes: 2),
+                reason: 'not_listed',
+              ),
+            )
+            .where((x) => x.kind == TomSecretsUsageAlertKind.revokedDevice),
+        isEmpty,
+      );
+      // A stranger never listed is a refusal, not a revoked device.
+      expect(
+        a.add(
+          realm,
+          rec(
+            'refused',
+            'stranger',
+            at: const Duration(minutes: 3),
+            reason: 'not_listed',
+          ),
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a vault a device never fetched raises newVault, grouped per '
+        'minute; what the baseline taught raises nothing', () {
+      final a = TomSecretsStoreUsageAnalyzer();
+      a.add(realm, rec('fetched', 'laptop', vault: 'p.kdbx'), baseline: true);
+      expect(
+        a.add(
+          realm,
+          rec(
+            'fetched',
+            'laptop',
+            vault: 'p.kdbx',
+            at: const Duration(seconds: 5),
+          ),
+        ),
+        isEmpty,
+      );
+      a.add(
+        realm,
+        rec(
+          'fetched',
+          'laptop',
+          vault: 'q.kdbx',
+          at: const Duration(seconds: 10),
+        ),
+      );
+      a.add(
+        realm,
+        rec(
+          'fetched',
+          'laptop',
+          vault: 'r.kdbx',
+          at: const Duration(seconds: 20),
+        ),
+      );
+      final alerts = a.flush(t0.add(const Duration(minutes: 2)));
+      expect(alerts.single.kind, TomSecretsUsageAlertKind.newVault);
+      expect(alerts.single.items.map((i) => i.ref), ['q.kdbx', 'r.kdbx']);
+      expect(alerts.single.message(), contains('2 vaults'));
+    });
+
+    test('more distinct vaults than the limit in ten minutes raise volume; '
+        'five refusals raise refusals', () {
+      final a = TomSecretsStoreUsageAnalyzer(
+        rules: const TomSecretsAlertRules(volumeLimit: 3),
+      );
+      final raised = <TomSecretsUsageAlert>[];
+      for (var i = 0; i < 4; i++) {
+        raised.addAll(
+          a.add(
+            realm,
+            rec(
+              'fetched',
+              'laptop',
+              vault: 'v$i.kdbx',
+              at: Duration(seconds: i),
+            ),
+          ),
+        );
+      }
+      final volume = raised.where(
+        (x) => x.kind == TomSecretsUsageAlertKind.volume,
+      );
+      expect(volume.single.count, 4);
+      expect(volume.single.message(), contains('distinct vaults'));
+      final refusals = <TomSecretsUsageAlert>[];
+      for (var i = 0; i < 5; i++) {
+        refusals.addAll(
+          a.add(
+            realm,
+            rec(
+              'refused',
+              'other',
+              reason: 'bad_signature',
+              at: Duration(minutes: 1, seconds: i),
+            ),
+          ),
+        );
+      }
+      final burst = refusals.where(
+        (x) => x.kind == TomSecretsUsageAlertKind.refusals,
+      );
+      expect(burst.single.count, 5);
+      // The fetches of new vaults closed as their group, once.
+      expect(
+        refusals.where((x) => x.kind == TomSecretsUsageAlertKind.newVault),
+        hasLength(1),
+      );
+    });
+  });
 }

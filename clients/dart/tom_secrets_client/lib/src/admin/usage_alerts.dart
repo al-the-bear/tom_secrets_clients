@@ -14,6 +14,19 @@
 ///   own 7-day hourly median).
 /// - **Refusals**: a program was refused 5 times in 10 minutes.
 ///
+/// **[D]** The same for the vaults on a tsm server (protocol.md 6.17), from
+/// the realm's audit the server signs and pushes to its client admins'
+/// devices ([TomSecretsStoreUsageAnalyzer], the host the realm
+/// `server/client/realm`, the program the device `<device>/<keyId>`):
+///
+/// - **Revoked device**: a device that was listed (it read or wrote before,
+///   or a device-list change removed it) is refused as not listed;
+/// - **New vault**: a device fetched a vault it never fetched before
+///   (grouped per realm and minute);
+/// - **Volume**: a device fetched more distinct vaults in 10 minutes than
+///   the rules allow;
+/// - **Refusals**: a device was refused 5 times in 10 minutes.
+///
 /// [TomSecretsUsageAnalyzer] is the pure analysis over a host's records in
 /// `seq` order; [TomSecretsUsageWatch] reads them through the admin
 /// endpoint (`audit.hosts`, `audit.host.query`, `settings.get`,
@@ -37,7 +50,13 @@ enum TomSecretsUsageAlertKind {
   volume('volume'),
 
   /// A program refused again and again.
-  refusals('refusals');
+  refusals('refusals'),
+
+  /// **[D]** A revoked device of a tsm server realm tried again.
+  revokedDevice('revokedDevice'),
+
+  /// **[D]** A device fetched a vault it never fetched before.
+  newVault('newVault');
 
   const TomSecretsUsageAlertKind(this.wireName);
 
@@ -271,6 +290,7 @@ final class TomSecretsUsageAlert {
     this.development = false,
     this.tenMinutes = 0,
     this.hour = 0,
+    this.store = false,
   });
 
   /// What it is about.
@@ -309,6 +329,10 @@ final class TomSecretsUsageAlert {
   /// "Expected" raises the baseline to them.
   final int tenMinutes, hour;
 
+  /// **[D]** Whether it is about a tsm server realm ([host] the realm,
+  /// [program] the device): vaults rather than secrets.
+  final bool store;
+
   /// The record that raised it.
   int get seq => items.first.seq;
 
@@ -342,6 +366,21 @@ final class TomSecretsUsageAlert {
         final more = items.length > 5 ? ', and ${items.length - 5} more' : '';
         return '$host served ${items.length} secrets to programs for the '
             'first time: ${shown.join(', ')}$more.';
+      case TomSecretsUsageAlertKind.volume when store:
+        return '$host served $count distinct vaults to device `$program` in '
+            '${window?.inMinutes ?? 10} minutes (more than $threshold).';
+      case TomSecretsUsageAlertKind.refusals when store:
+        return '$host refused device `$program` $count times in '
+            '${(window ?? TomSecretsAlertRules.window).inMinutes} minutes.';
+      case TomSecretsUsageAlertKind.revokedDevice:
+        final i = items.first;
+        return '$host refused the revoked device `$program` '
+            '(${i.outcome}${i.ref == null ? '' : ', `${i.ref}`'}).';
+      case TomSecretsUsageAlertKind.newVault:
+        final vaults = {for (final i in items) '`${i.ref}` to `${i.program}`'};
+        return '$host served ${vaults.length == 1 ? 'a vault' : '${vaults.length} vaults'} '
+            'to a device for the first time: ${vaults.take(5).join(', ')}'
+            '${vaults.length > 5 ? ', and ${vaults.length - 5} more' : ''}.';
       case TomSecretsUsageAlertKind.volume:
         final minutes = window?.inMinutes ?? 10;
         final span = minutes >= 60 ? 'an hour' : '$minutes minutes';
@@ -367,6 +406,7 @@ final class TomSecretsUsageAlert {
       'windowSeconds': ?window?.inSeconds,
     },
     if (development) 'development': true,
+    if (store) 'store': true,
     'grants': grantIds,
     'items': [for (final i in items) i.toJson()],
   };
@@ -807,10 +847,222 @@ final class TomSecretsUsageAnalyzer {
         c.episode.expect(alert.id, [alert.tenMinutes, alert.hour], until);
       case TomSecretsUsageAlertKind.refusals:
         p.refusals.expect(alert.id, [alert.count], until);
-      case TomSecretsUsageAlertKind.firstUse:
+      case TomSecretsUsageAlertKind.firstUse ||
+          TomSecretsUsageAlertKind.revokedDevice ||
+          TomSecretsUsageAlertKind.newVault:
         break;
     }
   }
+}
+
+/// **[D]** The unusual use of a tsm server realm's vaults, from the
+/// realm's audit (protocol.md 6.17) in `seq` order: revoked devices that
+/// try again, vaults a device never fetched before, fetch volume and
+/// refusal bursts. A record taken as [add]'s `baseline` (from before the
+/// watch began) teaches what devices were listed and fetched, and raises
+/// nothing.
+final class TomSecretsStoreUsageAnalyzer {
+  /// The analyzer, with the [rules]' volume limit and refusals.
+  TomSecretsStoreUsageAnalyzer({
+    this.rules = const TomSecretsAlertRules(),
+    Map<String, TomSecretsAlertDecision> decisions = const {},
+  }) : _decisions = Map.of(decisions);
+
+  /// The thresholds.
+  TomSecretsAlertRules rules;
+
+  final Map<String, TomSecretsAlertDecision> _decisions;
+  final Map<String, _Realm> _realms = {};
+
+  /// The highest `seq` taken of [realm], 0 before the first.
+  int seqOf(String realm) => _realms[realm]?.seq ?? 0;
+
+  /// Takes the record [record] of [realm]; one at or below a `seq` taken is
+  /// skipped. Answers the alerts it raised.
+  List<TomSecretsUsageAlert> add(
+    String realm,
+    Map<String, Object?> record, {
+    bool baseline = false,
+  }) {
+    final r = _realms.putIfAbsent(realm, _Realm.new);
+    final seq = record['seq'];
+    if (seq is! int || seq <= r.seq) return const [];
+    r.seq = seq;
+    final time =
+        DateTime.tryParse(record['at'] as String? ?? '')?.toUtc() ??
+        DateTime.now().toUtc();
+    final event = record['event'];
+    final device = record['device'] is String
+        ? '${record['device']}/${record['keyId']}'
+        : null;
+    final out = <TomSecretsUsageAlert>[];
+    out.addAll(_closeGroup(realm, r, time));
+    switch (event) {
+      case 'devices_set' || 'admins_set':
+        for (final d in (record['removed'] as List? ?? const [])) {
+          r.removed.add('$d'.split('/').first);
+        }
+        for (final d in (record['added'] as List? ?? const [])) {
+          r.removed.remove('$d'.split('/').first);
+        }
+      case 'head' || 'fetched' || 'written':
+        if (device == null) break;
+        r.listed.add(record['device']! as String);
+        r.removed.remove(record['device']);
+        if (event != 'fetched') break;
+        final vault = '${record['vault']}';
+        final seen = r.fetched.putIfAbsent(device, () => {});
+        final item = TomSecretsUsageAlertItem(
+          seq: seq,
+          time: time,
+          program: device,
+          outcome: 'fetched',
+          ref: vault,
+        );
+        if (seen.add(vault) && !baseline) {
+          (r.group ??= []).add(item);
+          r.groupStart ??= time;
+        }
+        if (baseline) break;
+        final w = r.fetches.putIfAbsent(device, () => []);
+        w.add((time: time, vault: vault, item: item));
+        w.removeWhere(
+          (x) => time.difference(x.time) > TomSecretsAlertRules.window,
+        );
+        final distinct = {for (final x in w) x.vault}.length;
+        if (distinct > rules.volumeLimit) {
+          if (!r.overVolume.contains(device)) {
+            r.overVolume.add(device);
+            out.add(
+              _raise(
+                TomSecretsUsageAlert(
+                  kind: TomSecretsUsageAlertKind.volume,
+                  host: realm,
+                  time: time,
+                  items: [for (final x in w) x.item],
+                  program: device,
+                  count: distinct,
+                  threshold: rules.volumeLimit,
+                  window: TomSecretsAlertRules.window,
+                  tenMinutes: distinct,
+                  store: true,
+                ),
+              ),
+            );
+          }
+        } else {
+          r.overVolume.remove(device);
+        }
+      case 'refused':
+        if (device == null || baseline) break;
+        final name = record['device']! as String;
+        final item = TomSecretsUsageAlertItem(
+          seq: seq,
+          time: time,
+          program: device,
+          outcome: '${record['op'] ?? 'refused'}: ${record['reason']}',
+          ref: record['vault'] as String?,
+        );
+        if (record['reason'] == 'not_listed' &&
+            (r.removed.contains(name) || r.listed.contains(name))) {
+          final last = r.revokedTold[device];
+          if (last == null ||
+              time.difference(last) > TomSecretsAlertRules.window) {
+            r.revokedTold[device] = time;
+            out.add(
+              _raise(
+                TomSecretsUsageAlert(
+                  kind: TomSecretsUsageAlertKind.revokedDevice,
+                  host: realm,
+                  time: time,
+                  items: [item],
+                  program: device,
+                  store: true,
+                ),
+              ),
+            );
+          }
+        }
+        final w = r.refusals.putIfAbsent(device, () => []);
+        w.add(item);
+        w.removeWhere(
+          (x) => time.difference(x.time) > TomSecretsAlertRules.window,
+        );
+        if (w.length >= rules.refusals && !r.refusing.contains(device)) {
+          r.refusing.add(device);
+          out.add(
+            _raise(
+              TomSecretsUsageAlert(
+                kind: TomSecretsUsageAlertKind.refusals,
+                host: realm,
+                time: time,
+                items: List.of(w),
+                program: device,
+                count: w.length,
+                threshold: rules.refusals,
+                window: TomSecretsAlertRules.window,
+                store: true,
+              ),
+            ),
+          );
+        } else if (w.length < rules.refusals) {
+          r.refusing.remove(device);
+        }
+    }
+    return out;
+  }
+
+  /// Closes the new-vault groups older than a minute at [now].
+  List<TomSecretsUsageAlert> flush(DateTime now) => [
+    for (final e in _realms.entries) ..._closeGroup(e.key, e.value, now),
+  ];
+
+  List<TomSecretsUsageAlert> _closeGroup(String realm, _Realm r, DateTime now) {
+    final start = r.groupStart;
+    final group = r.group;
+    if (start == null || group == null) return const [];
+    if (now.difference(start) < TomSecretsAlertRules.grouping) return const [];
+    r
+      ..group = null
+      ..groupStart = null;
+    return [
+      _raise(
+        TomSecretsUsageAlert(
+          kind: TomSecretsUsageAlertKind.newVault,
+          host: realm,
+          time: start,
+          items: group,
+          program: group.first.program,
+          store: true,
+        ),
+      ),
+    ];
+  }
+
+  TomSecretsUsageAlert _raise(TomSecretsUsageAlert alert) => alert;
+
+  /// Records the user's [decision] about [alert].
+  void decide(TomSecretsUsageAlert alert, TomSecretsAlertDecision decision) =>
+      _decisions[alert.id] = decision;
+}
+
+/// What the store analyzer keeps of one realm.
+final class _Realm {
+  int seq = 0;
+  final Set<String> listed = {};
+  final Set<String> removed = {};
+  final Map<String, Set<String>> fetched = {};
+  final Map<
+    String,
+    List<({DateTime time, String vault, TomSecretsUsageAlertItem item})>
+  >
+  fetches = {};
+  final Map<String, List<TomSecretsUsageAlertItem>> refusals = {};
+  final Set<String> overVolume = {};
+  final Set<String> refusing = {};
+  final Map<String, DateTime> revokedTold = {};
+  List<TomSecretsUsageAlertItem>? group;
+  DateTime? groupStart;
 }
 
 /// What an approver keeps about the alerts, in `alerts.json` beside the pin
@@ -1038,6 +1290,7 @@ final class TomSecretsUsageWatch {
       }
     }
     raised.addAll(analyzer.flush(now));
+    raised.addAll(await _pollStores(now));
     _alerts.addAll(raised);
     // What is older than the told list keeps (30 days) is not told again
     // when the records are read anew after a restart.
@@ -1056,9 +1309,58 @@ final class TomSecretsUsageWatch {
     return tell;
   }
 
+  TomSecretsStoreUsageAnalyzer? _stores;
+  final Map<String, int> _storeSeq = {};
+
+  /// **[D]** The tsm server realms whose audit this client admin's device
+  /// keeps (`audit.stores`, `audit.store.query`): their records since the
+  /// last call through [TomSecretsStoreUsageAnalyzer].
+  Future<List<TomSecretsUsageAlert>> _pollStores(DateTime now) async {
+    final Map<String, Object?> listed;
+    try {
+      listed = await _request('audit.stores');
+    } on Object {
+      // A service before the realms' audit: nothing to read.
+      return const [];
+    }
+    final stores = _stores ??= TomSecretsStoreUsageAnalyzer(
+      decisions: {
+        for (final MapEntry(:key, :value) in state.decisions.entries)
+          key: value.decision,
+      },
+    );
+    stores.rules = _analyzer?.rules ?? stores.rules;
+    final raised = <TomSecretsUsageAlert>[];
+    for (final entry in (listed['stores'] as List? ?? const []).cast<Map>()) {
+      final realm = entry['realm'];
+      if (realm is! String) continue;
+      final key = 'store:$realm';
+      final head = entry['records'] is int ? entry['records']! as int : 0;
+      if (!state.since.containsKey(key)) {
+        state.since[key] = head;
+        state.save(now: now);
+      }
+      final since = state.since[key]!;
+      final answer = await _request('audit.store.query', {
+        'realm': realm,
+        'from': _storeSeq[realm] ?? 0,
+      });
+      for (final r in (answer['records'] as List? ?? const []).cast<Map>()) {
+        final record = r.cast<String, Object?>();
+        final seq = record['seq'];
+        if (seq is! int) continue;
+        raised.addAll(stores.add(realm, record, baseline: seq <= since));
+        if (seq > (_storeSeq[realm] ?? 0)) _storeSeq[realm] = seq;
+      }
+    }
+    raised.addAll(stores.flush(now));
+    return raised;
+  }
+
   /// Records the user's [decision] about [alert] (after its action, such
   /// as a revoked grant, succeeded).
   void decide(TomSecretsUsageAlert alert, TomSecretsAlertDecision decision) {
+    if (alert.store) _stores?.decide(alert, decision);
     _analyzer?.decide(alert, decision);
     state.decisions[alert.id] = (decision: decision, at: _now().toUtc());
     state.save(now: _now());

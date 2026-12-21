@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.1
+
+- **[D]** Alerts on the unusual use of tsm server vaults (protocol.md
+  6.17): `TomSecretsStoreUsageAnalyzer` reads a realm's audit as the server
+  pushes it to its client admins' devices (`audit.stores`,
+  `audit.store.query`) and raises `revokedDevice` (a device that was
+  listed tries again), `newVault` (a device fetched a vault it never
+  fetched before), `volume` (more distinct vaults in 10 minutes than the
+  rules allow) and `refusals` (5 in 10 minutes); `TomSecretsUsageWatch`
+  reads them with the hosts' alerts. `TomSecretsUsageAlert.store` marks a
+  realm's alert.
+
 ## 0.3.0
 
 - **On `tom_local_service`:** the process hardening (`hardening.dart`), the
