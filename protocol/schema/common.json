@@ -567,7 +567,8 @@
           "enum": [
             "waiting",
             "withdrawn",
-            "audit"
+            "audit",
+            "enroll"
           ]
         },
         "sent": {
@@ -597,6 +598,10 @@
           "items": {
             "type": "object"
           }
+        },
+        "request": {
+          "description": "kind enroll: an enrollment request (section 6.27), its JSON text; host is the enrolling machine's device name.",
+          "type": "string"
         }
       }
     },
@@ -1523,6 +1528,76 @@
         },
         "signatures": {
           "$ref": "#/$defs/signatures"
+        }
+      }
+    },
+    "enrollBundle": {
+      "description": "An enrollment bundle (section 6.27): the group, its key file, its approvers' public keys and the relays a machine is set up from. A deployment secret when it carries relay tokens or readToken.",
+      "type": "object",
+      "required": [
+        "format",
+        "version",
+        "group",
+        "keyFile",
+        "approvers"
+      ],
+      "properties": {
+        "format": {
+          "const": "tsm-enrollment-bundle"
+        },
+        "version": {
+          "const": 1
+        },
+        "group": {
+          "$ref": "#/$defs/groupId"
+        },
+        "keyFile": {
+          "description": "The group key file's locator.",
+          "type": "string"
+        },
+        "approvers": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "device",
+              "approverKey",
+              "slotKey"
+            ],
+            "properties": {
+              "device": {
+                "type": "string"
+              },
+              "approverKey": {
+                "$ref": "#/$defs/approverPublic"
+              },
+              "slotKey": {
+                "$ref": "#/$defs/base64"
+              }
+            }
+          }
+        },
+        "relays": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "relay",
+              "token"
+            ],
+            "properties": {
+              "relay": {
+                "type": "string"
+              },
+              "token": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "readToken": {
+          "type": "string"
         }
       }
     },

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/enrollBundle.json",
+  "title": "enrollBundle",
+  "description": "The answer to group.bundle. Endpoint: admin; direction: s2a; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "bundle"
+  ],
+  "properties": {
+    "op": {
+      "const": "enrollBundle"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "bundle": {
+      "$ref": "common.json#/$defs/enrollBundle"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "D"
+  }
+}

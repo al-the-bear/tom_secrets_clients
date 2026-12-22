@@ -50,6 +50,10 @@
       "description": "A lasting grant holds only in the systemd unit the program runs in (section 7.3).",
       "type": "boolean"
     },
+    "forGroup": {
+      "description": "[D] A lasting grant holds for every member of the host's server group (section 6.28), written into the group key file; pinned by the program's hash.",
+      "type": "boolean"
+    },
     "realm": {
       "description": "[D] The realm (its local name); default the device's default realm (section 6.15).",
       "$ref": "common.json#/$defs/realmName"

@@ -3724,16 +3724,43 @@ machine proves it holds its key. `proof` is outside the signed bytes and
 binds to them: the **binding** is the SHA-256 of the signed bytes, in
 hex.
 
-It travels by the first way the machine has: `POST /v1/enroll` on the
-store server (`enroll.request {request}`, answered `enroll.accepted {id,
+**The enrollment bundle** is what a machine is set up from by E2 or E3:
+the JSON `{format: "tsm-enrollment-bundle", version: 1, group, keyFile,
+approvers [{device, approverKey, slotKey}], relays? [{relay, token}],
+readToken?}`, answered by `group.bundle {group, readToken?}` as
+`enrollBundle {bundle}`. `keyFile` is the group key file's locator,
+`approvers` the group's approvers' public keys (the machine records them
+as the approvers whose signatures it trusts, so a bundle is a trust
+anchor and travels like a deployment secret), `relays` the relay servers
+whose mailboxes the group uses with their instance tokens, `readToken` a
+GitHub token the members read the key file with. Neither a member key
+nor a secret of the realm is in it. The machine is set up in server mode
+(6.11) reading `keyFile`, which has no slot for it until it is a member;
+it keeps the request and the bundle's public part in `enrollment.json` in
+its data directory, sends the request again every hour until it is a
+member, and deletes the file once its key file opens.
+
+It travels by the relay mailbox of the group's approvers (6.14): a
+`serverMail` of kind `enroll` whose `request` is the request's JSON, put
+into the mailbox of every approver the bundle names, on every relay it
+names. E2 writes it as a file (`tsm enroll --request > <file>`), which an
+approver imports (`group.enroll.answer` with the file's text as
+`request`). Two more ways are specified: `POST /v1/enroll` on the store
+server (`enroll.request {request}`, answered `enroll.accepted {id,
 state}`, then polled with `enroll.status {id}` for `enroll.state {id,
-state, groupKeys?}`); the relay mailbox of the group's approvers (6.14, a
-`serverMail` of kind `enroll`); or the group's control location
-(`enroll/<group>/<device>.json`, 6.14). E2 writes it as a file
-(`tsm enroll --request-file`). The approvers see it in the approval watch
-(`enrollment_needed {group, request, device, proof, covered, identity?}`)
-and answer with `group.enroll.answer`; an approved machine appears in the
-group key file (6.28), which it reads at its next fetch, and then serves.
+state, groupKeys?}`) and the group's control location
+(`enroll/<group>/<device>.json`, 6.14). An approver reads its mailboxes
+and takes a request only when its own signatures verify, it names a
+group the realm's primary keeps and, with a token, the token checks; a
+refused one is audited (`enrollment_refused`) and the approvers get the
+event `enrollment_refused {group, device, reason, message}`. A request
+taken waits for an approver: the event `enrollment_needed {group,
+request, device, proof, covered, identity?}` (`request` its id, the
+first 32 hex digits of its binding), listed by `group.enrollments
+{group?}` as `groupEnrollments {requests}` (each with the machine's
+identity words); it is answered with `group.enroll.answer`. An approved
+machine appears in the group key file (6.28), which it reads at its next
+fetch, takes the vault versions seen from it, and then serves.
 
 **E3: the enrollment token.** An approver makes one with
 `group.token.create {group, ttlMinutes}` (default 60, at most 1,440),
@@ -3794,8 +3821,9 @@ alone.
   member's own slot key and the approvers' slot keys, its path bound in.
   Its content is the signed object `tsm-groupkeys-v1` (9.4) `{group,
   version, writer, written, members, vaults, grants, pins, versionsSeen,
-  policy, releaseKeys, tokens, approvers, signatures}`: as a host's key
-  file (6.10), with `members` (each `{device, identity, approverKeyId,
+  policy, releaseKeys, tokens, approvers, server, config, signatures}`: as
+  a host's key file (6.10; `server` its read-only setting, relays and
+  read token, 6.14), with `members` (each `{device, identity, approverKeyId,
   slotKey, slotKeyId, added, addedBy, state, versions}`), the grants of
   the group, `pins` (the program pins and signers of 6.31), `versionsSeen`
   (the highest version seen of each vault, 6.8), the enrollment policy,
@@ -3819,11 +3847,38 @@ alone.
   file, never from its first use (6.8), so a new instance cannot be handed
   an older vault or an unpinned program.
 
+- **Pairing into a group (E1).** `pair.record` with `record.group` (and
+  `serverMode`) adds the paired server to the group key file as an active
+  member; the pairing's server bundle names the group key file as its
+  key file.
+- **A member's grants.** An answer in the approval watch (7.5) with
+  `forGroup: true` writes a lasting grant for `group:<group>` into the
+  group key file, pinned by the program's hash; the prompt offers "for
+  every member of <group>". A member's own lasting grants are written
+  for it alone, into the group key file too.
+- **Removing a member** is a device change (`device.change` revoke, 6.13,
+  or `group.member.remove`): it is marked `removed` (or `compromised`),
+  its grants go, and the file is written again without its slot; a
+  compromised member's report offers the guided rotation of the group's
+  vaults. A removed member's key file no longer opens (`no_slot`).
+- **A group's control location** is chosen when the group is created
+  and is not moved: a group file has no `moved` pointer (6.14), and
+  `group.create` for a group that exists is refused (`exists`).
+- **Who signs a key file.** A member is a device of the realm, but only
+  an approver that is no server and no group member is trusted as the
+  signer of a server's or a group's key file.
+
 The approver requests: `groups.list` (answered `groups`),
-`group.create {group, control, layout?, vaults, readOnly?}`,
-`group.members` (answered `groupMembers`), `group.member.remove`,
-`group.policy.set`, `group.token.create`, `group.enroll.answer`,
-`group.releaseKey.set` (6.15's realm member applies).
+`group.create {group, control?, layout?, vaults?, readOnly?, relays?}`,
+`group.vaults.set {group, vaults}`, `group.members` (answered
+`groupMembers`), `group.member.remove`, `group.policy.set`,
+`group.token.create`, `group.bundle` (answered `enrollBundle`),
+`group.enrollments` (answered `groupEnrollments`), `group.enroll.answer`,
+`group.releaseKey.set` (6.15's realm member applies). `tsm` sends them
+with the master password where a request changes the group
+(`group.create`, `group.vaults.set`, `group.token.create`,
+`group.member.remove`) and only where command-line approvals are on for
+`group.enroll.answer`.
 
 ### 6.29 Delivery to Kubernetes **[D]**
 
@@ -4608,7 +4663,7 @@ member below, in this order. An absent optional member is the empty string;
 | **[D]** admin list | `tsm-store-admins-v1` | `server`, `client`, `version`, `admins` (the JSON array), `writer`, `issued` | `store.admins.set`, `store.deviceLists` (6.17) |
 | **[D]** enrollment request | `tsm-enroll-request-v1` | `group`, `device`, `identity`, `approverKey.ed25519`, `approverKey.mlDsa65`, `slotKey`, `platform`, `versions` (canonical JSON), `created`, `nonce` | `enroll.request`, the approvers' mailboxes, `enroll/<group>/` (6.27) |
 | **[D]** enrollment policy | `tsm-enroll-policy-v1` | `id`, `group`, `issuer`, `created`, `expires`, `rules`, `tokens`, `agents` (canonical JSON), `maxMembers` | the group key file (6.27) |
-| **[D]** group key file | `tsm-groupkeys-v1` | `group`, `version`, `writer`, `written`, `members`, `vaults`, `grants`, `pins`, `versionsSeen`, `policy`, `releaseKeys`, `tokens`, `approvers` (JSON members as canonical JSON) | `hosts/groups/<group>.tsmx` (6.28) |
+| **[D]** group key file | `tsm-groupkeys-v1` | `group`, `version`, `writer`, `written`, `members`, `vaults`, `grants`, `pins`, `versionsSeen`, `policy`, `releaseKeys`, `tokens`, `approvers`, `server`, `config` (JSON members as canonical JSON) | `hosts/groups/<group>.tsmx` (6.28) |
 | **[D]** group members | `tsm-groupmembers-v1` | `group`, `version`, `members`, `approvers` (canonical JSON), `written`, `writer` | `gateway.session`, the group's control location (6.28, 6.30) |
 | **[D]** release | `tsm-release-v1` | `id`, `scope`, `program`, `platform`, `version`, `previousHash`, `hash`, `released`, `releaseKey` | `releases/<group>/`, the group key file (6.31) |
 | **[D]** client-admin request | `tsm-store-request-v1` | `server`, `client`, `device`, `body` (the JSON text), `nonce`, `time` | `store.signed` (6.18) |
@@ -5073,7 +5128,7 @@ are specified and not built yet.
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 301 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 307 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for

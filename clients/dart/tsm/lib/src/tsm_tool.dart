@@ -14,12 +14,13 @@ import 'package:tom_secrets_client/tom_secrets_client.dart'
     show TomSecretsClientException;
 
 import 'commands.dart';
+import 'groups.dart';
 import 'helpers.dart';
 import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.71';
+const String tsmVersion = '0.2.72';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -330,9 +331,25 @@ final ToolDefinition tsmTool = ToolDefinition(
     ),
     _command(
       'start',
-      'Start the service (its admin key kept in the keychain).',
+      'Start the service (its admin key kept in the keychain). A machine '
+          'not set up yet with an enrollment token in TSM_ENROLL_TOKEN (or '
+          'the file TSM_ENROLL_TOKEN_FILE names) and its group\'s bundle '
+          'first asks to join the group (E3); the token never reaches the '
+          'service\'s environment.',
       options: const [
         OptionDefinition.flag(name: 'unlock', description: 'Unlock it too.'),
+        OptionDefinition.option(
+          name: 'bundle',
+          description:
+              'E3: the group\'s bundle (default TSM_ENROLL_BUNDLE_FILE).',
+          valueName: 'file',
+        ),
+        OptionDefinition.option(
+          name: 'device',
+          description:
+              'E3: this machine\'s name (default <group>-<host name>).',
+          valueName: 'name',
+        ),
         OptionDefinition.option(
           name: 'bootstrap',
           description:
@@ -425,6 +442,14 @@ final ToolDefinition tsmTool = ToolDefinition(
               'master password, only its key file, which the other machine '
               'writes with the vaults chosen there; started and unlocked '
               'without a password. On Linux after sudo tsm install --system.',
+        ),
+        OptionDefinition.option(
+          name: 'group',
+          description:
+              'With --server: join this server group (E1); the other machine '
+              'chooses the group on its Pairing screen, and nothing is set up '
+              'when it did not.',
+          valueName: 'group',
         ),
         OptionDefinition.option(
           name: 'user',
@@ -1117,8 +1142,154 @@ final ToolDefinition tsmTool = ToolDefinition(
           'beside the primary vault, a control location shared with a '
           'server that may write there); on a server, the warnings of its '
           'own status. Exit 0 when nothing is found, 1 otherwise.',
-      options: const [_json],
-      examples: const ['tsm doctor', 'tsm doctor --json'],
+      options: const [
+        _json,
+        OptionDefinition.option(
+          name: 'image',
+          description:
+              'Check a folder or a container image instead: no set-up data '
+              'directory, key file, tsm server key, enrollment token or '
+              'bundle, age secret key or GitHub token may be in it (run by '
+              'the deployment kits\' build steps).',
+          valueName: 'folder|image',
+        ),
+      ],
+      examples: const [
+        'tsm doctor',
+        'tsm doctor --json',
+        'tsm doctor --image ./rootfs',
+        'tsm doctor --image ghcr.io/example/web-api:1.4.0',
+      ],
+    ),
+    _command(
+      'groups',
+      'Server groups, on an approver (protocol.md 6.28): groups list; groups '
+          'create <group> --vault NAME ... [--control <locator>] [--layout '
+          'L] [--relay tsm:<url> ...] [--writable]; groups vaults <group> '
+          '--vault NAME ...; groups members <group>; groups remove <group> '
+          '<device>; groups token <group> [--ttl 1h] (E3); groups bundle '
+          '<group> [--out <file>] [--read-token-env VAR]; groups requests '
+          '[<group>]; groups answer <group> <id> approve|refuse; groups '
+          'admit <request file> (E2). Changes ask for the master password.',
+      options: const [
+        _json,
+        OptionDefinition.multi(
+          name: 'vault',
+          description: 'A vault of the primary\'s list (repeatable).',
+          valueName: 'name',
+        ),
+        OptionDefinition.option(
+          name: 'control',
+          description:
+              'With create: the control location its key file goes to '
+              '(github:<owner>/<repo>[/<path>] or file:<folder>).',
+          valueName: 'locator',
+        ),
+        OptionDefinition.option(
+          name: 'layout',
+          description: 'With create: per_type (L2, the usual) or another.',
+          valueName: 'layout',
+        ),
+        OptionDefinition.multi(
+          name: 'relay',
+          description:
+              'With create: a relay server (tsm:<url>) its members and '
+              'enrolling machines send through (this device keeps its '
+              'instance token).',
+          valueName: 'relay',
+        ),
+        OptionDefinition.flag(
+          name: 'writable',
+          description: 'With create: members may write (default read-only).',
+        ),
+        OptionDefinition.option(
+          name: 'ttl',
+          description:
+              'With token: its life, 90 (minutes), 30m, 1h, 1d '
+              '(at most a day; default 1h).',
+          valueName: 'time',
+        ),
+        OptionDefinition.option(
+          name: 'uses',
+          description: 'With token: 1 (a token enrolls one machine).',
+          valueName: 'n',
+        ),
+        OptionDefinition.option(
+          name: 'out',
+          description: 'With bundle: the file to write (0600).',
+          valueName: 'file',
+        ),
+        OptionDefinition.option(
+          name: 'read-token-env',
+          description:
+              'With bundle: the environment variable holding a read-only '
+              'GitHub token for the control location, put into the bundle.',
+          valueName: 'VAR',
+        ),
+      ],
+      examples: const [
+        'tsm groups create web-api --vault api --control '
+            'github:example-org/tsm-web-api --layout per_type --relay '
+            'tsm:https://relay.example',
+        'tsm groups token web-api --ttl 1h',
+        'tsm groups bundle web-api --out web-api.tsm-bundle',
+        'tsm groups admit web-api-7.tsm-enroll',
+        'tsm groups remove web-api web-api-7',
+      ],
+    ),
+    _command(
+      'enroll',
+      'Join a server group from a machine reachable only by SSH (E2): '
+          'enroll --request --bundle <file> [--out <file>] sets this machine '
+          'up and writes its request for an approver (tsm groups admit); '
+          'enroll --import <file> takes the group\'s key file carried back. '
+          'With a token (E3) tsm start does it by itself (TSM_ENROLL_TOKEN, '
+          'TSM_ENROLL_TOKEN_FILE, TSM_ENROLL_BUNDLE_FILE).',
+      options: const [
+        OptionDefinition.flag(
+          name: 'request',
+          description: 'Set this machine up and write its request.',
+        ),
+        OptionDefinition.option(
+          name: 'group',
+          description: 'The group (checked against the bundle).',
+          valueName: 'group',
+        ),
+        OptionDefinition.option(
+          name: 'bundle',
+          description:
+              'The group\'s bundle (tsm groups bundle); default '
+              'TSM_ENROLL_BUNDLE_FILE.',
+          valueName: 'file',
+        ),
+        OptionDefinition.option(
+          name: 'device',
+          description: 'This machine\'s name (default <group>-<host name>).',
+          valueName: 'name',
+        ),
+        OptionDefinition.option(
+          name: 'out',
+          description: 'Write the request here (default standard output).',
+          valueName: 'file',
+        ),
+        OptionDefinition.option(
+          name: 'import',
+          description: 'The group\'s key file carried back.',
+          valueName: 'file',
+        ),
+        OptionDefinition.option(
+          name: 'service',
+          description:
+              'The service executable (default: TSM_SERVICE, else '
+              'tom_secrets_service beside tsm).',
+          valueName: 'path',
+        ),
+      ],
+      examples: const [
+        'tsm enroll --request --group web-api --bundle web-api.tsm-bundle '
+            '> web-api-7.tsm-enroll',
+        'tsm enroll --import web-api.tsmx',
+      ],
     ),
     _command(
       'resolve',
@@ -1202,6 +1373,8 @@ const Map<String, _Command> _commands = {
   'remote': tsmRemote,
   'server': tsmServer,
   'doctor': tsmDoctor,
+  'groups': tsmGroups,
+  'enroll': tsmEnroll,
   'resolve': tsmResolve,
   'compact': tsmCompact,
   'login': tsmLogin,

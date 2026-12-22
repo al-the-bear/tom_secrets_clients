@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/enrollment_refused.json",
+  "title": "enrollment_refused",
+  "description": "Event: an enrollment request was refused and audited (section 6.27): its token expired, used or unknown, its group unknown or its signature bad. Endpoint: admin; direction: s2a; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "group",
+    "device",
+    "reason",
+    "message"
+  ],
+  "properties": {
+    "op": {
+      "const": "enrollment_refused"
+    },
+    "group": {
+      "$ref": "common.json#/$defs/groupId"
+    },
+    "device": {
+      "type": "string"
+    },
+    "reason": {
+      "enum": [
+        "format",
+        "signature",
+        "group",
+        "enroll_token",
+        "enroll_policy"
+      ]
+    },
+    "message": {
+      "type": "string"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "D"
+  }
+}

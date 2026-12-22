@@ -181,7 +181,7 @@ COMMON = {
                    'type': 'object', 'required': ['version', 'host', 'kind', 'sent'],
                    'properties': {
                        'version': {'const': 1}, 'host': STR,
-                       'kind': {'enum': ['waiting', 'withdrawn', 'audit']},
+                       'kind': {'enum': ['waiting', 'withdrawn', 'audit', 'enroll']},
                        'sent': {'$ref': '#/$defs/timestamp'},
                        'waiting': {'description': 'kind waiting: the tsm-waiting-v1 signed '
                                    'object (section 7.5), base64.', **STR},
@@ -190,7 +190,10 @@ COMMON = {
                        'entries': {'description': 'kind audit: the chain entries (section '
                                    '7.7).', 'type': 'array', 'items': {'type': 'object'}},
                        'heads': {'description': 'kind audit: the signed heads.',
-                                 'type': 'array', 'items': {'type': 'object'}}}},
+                                 'type': 'array', 'items': {'type': 'object'}},
+                       'request': {'description': 'kind enroll: an enrollment request '
+                                   '(section 6.27), its JSON text; host is the enrolling '
+                                   'machine\'s device name.', **STR}}},
     'keyChange': {'description': 'A key-change statement, signed by the old and the new '
                                  'approver key (section 9.4).',
                   'type': 'object',
@@ -1064,7 +1067,11 @@ message('pair.record', 'admin', 'a2s', 'A',
                                               'server mode (section 9.8).', **BOOL},
                                'control': {'description': '[C] A server: its control '
                                            'location (section 6.14).', **STR},
-                               'layout': ref('layout')}},
+                               'layout': ref('layout'),
+                               'group': {'description': '[D] A server: the server group it '
+                                         'joins (section 6.28, E1); it is added to the '
+                                         'group key file and the control location is the '
+                                         'group\'s.', **ref('groupId')}}},
         link={'description': '[C] The relay link both sides of the pairing agreed on '
               '(section 9.8): kept with the host and the approver, a channel per direction.',
               'type': 'object', 'required': ['relay', 'linkId'], 'additionalProperties': False,
@@ -1277,6 +1284,9 @@ message('pairedDevices', 'admin', 's2a', 'A', 'The answer to pair.list.',
                                       'type': 'array', 'items': STR},
                            'serverMode': {'description': '[C] A server in server mode '
                                           '(section 6.11).', **BOOL},
+                           'group': {'description': '[D] A server: the server group it '
+                                     'is a member of (section 6.28).',
+                                     **ref('groupId')},
                            'heldPrimary': dict(ref('timestamp'), description='[C] A server '
                                                'moved into server mode that held the '
                                                'primary\'s keys before (section 6.11), '
@@ -1405,7 +1415,10 @@ message('approvals.watch.answer', 'admin', 'a2s', 'A',
         decision={'enum': ['once', 'always', 'confirm', 'folder', 'never']},
         secret={'enum': ['ref', 'store', 'all']}, folder=STR, pin=ref('pin'),
         unit={'description': 'A lasting grant holds only in the systemd unit the program '
-              'runs in (section 7.3).', **BOOL})
+              'runs in (section 7.3).', **BOOL},
+        forGroup={'description': '[D] A lasting grant holds for every member of the '
+                  'host\'s server group (section 6.28), written into the group key file; '
+                  'pinned by the program\'s hash.', **BOOL})
 message('keys', 'admin', 'a2s', 'A', 'List every key with its due date.', ['id'], id=ref('id'))
 message('keyList', 'admin', 's2a', 'A', 'The answer to keys.', ['id', 'keys'], id=ref('id'),
         keys={'type': 'array', 'items': {
@@ -2442,6 +2455,23 @@ COMMON['enrollRequest'] = {
                    'nonce': {'$ref': '#/$defs/base64'},
                    'proof': {'$ref': '#/$defs/platformProof'},
                    'signatures': {'$ref': '#/$defs/signatures'}}}
+COMMON['enrollBundle'] = {
+    'description': 'An enrollment bundle (section 6.27): the group, its key file, its '
+                   'approvers\' public keys and the relays a machine is set up from. A '
+                   'deployment secret when it carries relay tokens or readToken.',
+    'type': 'object', 'required': ['format', 'version', 'group', 'keyFile', 'approvers'],
+    'properties': {'format': {'const': 'tsm-enrollment-bundle'}, 'version': {'const': 1},
+                   'group': {'$ref': '#/$defs/groupId'},
+                   'keyFile': {'description': 'The group key file\'s locator.', **STR},
+                   'approvers': {'type': 'array', 'minItems': 1, 'items': {
+                       'type': 'object', 'required': ['device', 'approverKey', 'slotKey'],
+                       'properties': {'device': STR,
+                                      'approverKey': {'$ref': '#/$defs/approverPublic'},
+                                      'slotKey': {'$ref': '#/$defs/base64'}}}},
+                   'relays': {'type': 'array', 'items': {
+                       'type': 'object', 'required': ['relay', 'token'],
+                       'properties': {'relay': STR, 'token': STR}}},
+                   'readToken': STR}}
 COMMON['enrollPolicy'] = {
     'description': 'tsm-enroll-policy-v1: who may join a group without a person (section '
                    '6.27).', 'type': 'object',
@@ -2487,10 +2517,44 @@ message('groups', 'admin', 's2a', 'D', 'The answer to groups.list.', ['id', 'gro
                            'vaults': {'type': 'array', 'items': ref('storeName')},
                            'policy': STR}}})
 message('group.create', 'admin', 'a2s', 'D', 'Create a server group with its key file '
-        '(section 6.28).', ['id', 'group', 'control', 'vaults'], id=ref('id'),
-        group=ref('groupId'), control=STR, layout=ref('layout'),
-        vaults={'type': 'array', 'items': ref('storeName')}, readOnly=BOOL,
+        '(section 6.28).', ['id', 'group'], id=ref('id'),
+        group=ref('groupId'),
+        control={'description': 'The group\'s control location; absent: the primary\'s '
+                 'folder.', **STR}, layout=ref('layout'),
+        vaults={'type': 'array', 'items': ref('storeName')},
+        readOnly={'description': 'Members write to no repository. Default true.', **BOOL},
+        relays={'description': 'The relay servers (`tsm:<url>`) whose mailboxes carry the '
+                'members\' waiting requests, audit and enrollment requests; their instance '
+                'tokens go into the group key file.', 'type': 'array', 'items': STR},
         password={'description': 'The master password (tsm).', **SEALED})
+message('group.vaults.set', 'admin', 'a2s', 'D', 'Set the vaults a server group serves '
+        '(section 6.28): the group key file written again.', ['id', 'group', 'vaults'],
+        id=ref('id'), group=ref('groupId'),
+        vaults={'type': 'array', 'items': ref('storeName')},
+        password={'description': 'The master password (tsm).', **SEALED})
+message('group.bundle', 'admin', 'a2s', 'D', 'The enrollment bundle of a group '
+        '(section 6.27): what a machine is set up from by E2 or E3.', ['id', 'group'],
+        id=ref('id'), group=ref('groupId'),
+        readToken={'description': 'A GitHub token members read the key file with, carried '
+                   'in the bundle (a deployment secret).', **STR})
+message('enrollBundle', 'admin', 's2a', 'D', 'The answer to group.bundle.', ['id', 'bundle'],
+        id=ref('id'), bundle=ref('enrollBundle'))
+message('group.enrollments', 'admin', 'a2s', 'D', 'The enrollment requests waiting for this '
+        'approver (section 6.27); the mailboxes are read first.', ['id'], id=ref('id'),
+        group=ref('groupId'))
+message('groupEnrollments', 'admin', 's2a', 'D', 'The answer to group.enrollments.',
+        ['id', 'requests'], id=ref('id'), requests={'type': 'array', 'items': {
+            'type': 'object',
+            'required': ['id', 'group', 'device', 'proof', 'covered', 'received', 'via',
+                         'words'],
+            'properties': {'id': {'type': 'string', 'pattern': '^[0-9a-f]{32}$'},
+                           'group': ref('groupId'), 'device': STR,
+                           'proof': {'enum': ['none', 'token', 'aws-sts', 'aws-iid', 'gcp',
+                                              'azure', 'kubernetes']},
+                           'covered': BOOL, 'platform': STR, 'created': ref('timestamp'),
+                           'received': ref('timestamp'),
+                           'via': {'enum': ['mailbox', 'file', 'answer']},
+                           'words': STR, 'versions': {'type': 'object'}}}})
 message('group.members', 'admin', 'a2s', 'D', 'A group\'s members (section 6.28).',
         ['id', 'group'], id=ref('id'), group=ref('groupId'))
 message('groupMembers', 'admin', 's2a', 'D', 'The answer to group.members.',
@@ -2525,6 +2589,12 @@ message('group.releaseKey.set', 'admin', 'a2s', 'D', 'Register or remove a relea
         scope={'type': 'object', 'properties': {
             'programs': {'type': 'array', 'items': STR}, 'expires': ref('timestamp')}},
         remove=BOOL, password={'description': 'The master password (tsm).', **SEALED})
+message('enrollment_refused', 'admin', 's2a', 'D', 'Event: an enrollment request was '
+        'refused and audited (section 6.27): its token expired, used or unknown, its group '
+        'unknown or its signature bad.', ['group', 'device', 'reason', 'message'],
+        group=ref('groupId'), device=STR,
+        reason={'enum': ['format', 'signature', 'group', 'enroll_token', 'enroll_policy']},
+        message=STR)
 message('enrollment_needed', 'admin', 's2a', 'D', 'Event: an enrollment request waits for '
         'this approver (section 6.27).', ['group', 'request', 'device', 'proof', 'covered'],
         group=ref('groupId'), request=STR, device=STR,

@@ -26,6 +26,7 @@ import 'tsm_tool.dart' show tsmVersion;
 import 'tsm_context.dart';
 import 'tsm_io.dart' show tsmFromSource;
 import 'approval_watch.dart';
+import 'groups.dart';
 import 'usage_alerts.dart';
 
 /// The options and positional arguments a command was given.
@@ -685,6 +686,12 @@ Future<int> tsmStart(TsmContext c, TsmArgs a) async {
     return tsmUnlock(c, a);
   }
   final env = c.io.environment;
+  // E3 (protocol.md 6.27): a machine not set up yet with an enrollment
+  // token in its deployment asks to join its group first.
+  if (a.option('bootstrap') == null) {
+    final enrolled = await tsmEnrollAtStart(c, a);
+    if (enrolled != null && enrolled != TsmExit.ok) return enrolled;
+  }
   final bootstrap =
       a.option('bootstrap') ?? tomSecretsBootstrapPath(environment: env);
   if (!await File(bootstrap).exists()) {
@@ -998,6 +1005,19 @@ Future<int> _pairWith(
     // machine; set up with no master password.
     if (report.hostKeys case final keyFile?) {
       c.io.outln('  its key file $keyFile');
+    }
+    // E1 (protocol.md 6.27): the other machine added this one to the group
+    // asked for, or nothing is set up here.
+    if (a.option('group') case final group?) {
+      if (!(report.hostKeys ?? '').endsWith('/hosts/groups/$group.tsmx')) {
+        c.io.err.writeln(
+          'tsm: the other machine did not pair this one into the server '
+          'group $group (it named ${report.hostKeys ?? 'no key file'}): '
+          'nothing was set up; choose the group on its Pairing screen and '
+          'pair again',
+        );
+        return TsmExit.of('denied');
+      }
     }
     String? path = report.hostKeys == null ? null : await pairing.setUpServer();
     for (var tried = 1; path == null; tried++) {
@@ -2559,6 +2579,7 @@ String? _layoutOption(TsmArgs a, String? fallback) {
 /// server, from its own `status` (protocol.md 6.14). Exit 0 when nothing
 /// is found, 1 otherwise.
 Future<int> tsmDoctor(TsmContext c, TsmArgs a) async {
+  if (a.option('image') case final image?) return tsmDoctorImage(c, a, image);
   return _withAdmin(c, (admin) async {
     final status = await admin.request('status');
     var devices = const <Map<String, Object?>>[];
@@ -4030,3 +4051,16 @@ String tsmMigrationLossText(
   return '$head; the $versions older version(s) kept on the server are not '
       'carried';
 }
+
+/// **[D]** [_withAdmin] for the other command files.
+Future<int> tsmWithAdmin(
+  TsmContext c,
+  Future<int> Function(TomSecretsAdminClient admin) run,
+) => _withAdmin(c, run);
+
+/// **[D]** [_json] for the other command files.
+void tsmJson(TsmContext c, Object? value) => _json(c, value);
+
+/// **[D]** [_serviceExecutable] for the other command files.
+Future<String?> tsmServiceExecutable(TsmContext c, TsmArgs a) =>
+    _serviceExecutable(c, a);

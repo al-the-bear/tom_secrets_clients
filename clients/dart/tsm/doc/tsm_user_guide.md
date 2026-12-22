@@ -21,6 +21,7 @@ the output; `[exit code N]` marks a command that failed.
 - [The service on a headless host](#the-service-on-a-headless-host)
 - [Approvals from the command line](#approvals-from-the-command-line)
 - [Pairing a headless host](#pairing-a-headless-host)
+- [Server groups and enrollment](#server-groups-and-enrollment)
 - [Joining a tsm server by an invitation](#joining-a-tsm-server-by-an-invitation)
 - [Remote admin from the manager app](#remote-admin-from-the-manager-app)
 - [Installing the service](#installing-the-service)
@@ -499,6 +500,7 @@ answers in the runtime directory (`admin-key`).
 
 ```text
 tsm start [--unlock] [--bootstrap FILE] [--service EXE] [--key-file F]
+          [--bundle FILE] [--device NAME]
 ```
 
 | Option | Meaning |
@@ -507,6 +509,32 @@ tsm start [--unlock] [--bootstrap FILE] [--service EXE] [--key-file F]
 | `--bootstrap` | The bootstrap file (default: `bootstrap.yaml` in the data directory, `TSM_DATA_DIR`). |
 | `--service` | The service executable (default: `TSM_SERVICE`, else the service of `tsm install --system`, else the one `tsm install` installed for you, else `tom_secrets_service` beside `tsm`). |
 | `--key-file` | The key file the primary vault is opened with, when this machine's keychain does not hold it. |
+| `--bundle` | With an enrollment token (E3, [Server groups and enrollment](#server-groups-and-enrollment)): the group's bundle (default: the file `TSM_ENROLL_BUNDLE_FILE` names). |
+| `--device` | With an enrollment token: this machine's name (default `<group>-<host name>`). |
+
+**Joining a group at the first start (E3).** On a machine that is not set
+up yet, a token in `TSM_ENROLL_TOKEN` (or in the file
+`TSM_ENROLL_TOKEN_FILE` names) makes `tsm start` set the machine up from
+the group's bundle and send its request to the group's approvers first,
+then start the service, which waits for the group key file:
+
+```text
+$ TSM_ENROLL_TOKEN_FILE=/run/secrets/tsm-token TSM_ENROLL_BUNDLE_FILE=/run/secrets/web-api.tsm-bundle tsm start --unlock
+web-api-node7 asks to join web-api (1 approver mailbox(es)); its words: amber-basin-cedar-delta-ember-fjord-grove-harbor
+started
+…
+unlocked
+```
+
+Until an approver admitted it, the service has no slot in the group key
+file and serves nothing; it reads the file again at each refresh and
+sends its request again every hour.
+
+The token is handed to the service's enrollment mode on its standard
+input and never reaches the service's environment; `tsm start` removes
+`TSM_ENROLL_TOKEN` and `TSM_ENROLL_TOKEN_FILE` from what the service
+inherits. On a machine set up already a token is not used, and `tsm start`
+says so: remove it from the deployment.
 
 ```sh
 tsm start            # prints started (or already running)
@@ -1452,6 +1480,7 @@ tsm pair [<host:port>] <code> --relay RELAY [--token-env VAR]
          [--relay-api URL] [...]
 tsm pair --system [--user NAME] <host:port> <code> [...]
 tsm pair --server <host:port> <code> [...]
+tsm pair --server --group GROUP <host:port> <code> [...]
 ```
 
 | Option | Meaning |
@@ -1466,6 +1495,7 @@ tsm pair --server <host:port> <code> [...]
 | `--system` | Windows: set up the system-installed service ([`tsm install --system`](#tsm-install)), as an administrator, with the installed `tsm`. |
 | `--user` | Windows, with `--system`: the user whose service it is (default: you). |
 | `--server` | Pair as a **server in server mode**: no vault and no master password, only the location of its key file, which the desktop writes with the vaults chosen there; the service is started and unlocked without a password. On Linux after `sudo tsm install --system`. |
+| `--group` | With `--server`: join this server group (E1). On the desktop's Pairing screen choose the same group for the server; its key file is then the group's key file. Paired without the group there, the machine is refused nothing but joins no group: pair it again. |
 
 **To pair on the LAN or over the VPN:**
 
@@ -1622,6 +1652,106 @@ tsm: this machine is set up already (/home/demo/.local/share/tom-secrets-manager
   the installed tsm, which the service admits: ...` (both exit 5); no
   install for that user, `tsm: no system install serves <name>: tsm install
   --system first` (exit 6); not on Windows, a usage error (exit 2).
+
+## Server groups and enrollment
+
+A **server group** is the set of machines that run one service (every
+instance of an application server, protocol.md 6.28). Its members share
+one key file, `hosts/groups/<group>.tsmx` in the group's control location:
+the vaults they serve, their grants and the vault versions they must not
+go below, sealed to each member's own slot key. A member is added, removed
+and declared compromised one by one; the others go on serving.
+
+A machine joins a group by **enrollment** (protocol.md 6.27); it always
+makes its own keys:
+
+| Mode | How |
+| --- | --- |
+| E1 | Pairing over SSH: [`tsm pair --server --group <group>`](#tsm-pair), the group chosen on the desktop's Pairing screen. |
+| E2 | Files over SSH: `tsm enroll --request` writes the machine's request, an approver admits it (`tsm groups admit`), the group key file is carried back (`tsm enroll --import`) when the machine cannot read the control location. |
+| E3 | An enrollment token in the deployment: [`tsm start`](#tsm-start) sends the request through the group's relay mailboxes; an approver approves it. Single use, at most a day, only for machines with persistent state. |
+
+Enrolling an isolated machine (E2), step by step:
+
+1. On an approver (a desktop with command-line approvals on), once:
+   `tsm groups create web-api --vault api --control
+   github:example-org/tsm-web-api --layout per_type`, then
+   `tsm groups bundle web-api --out web-api.tsm-bundle`.
+2. Copy the bundle to the machine (`scp`).
+3. On the machine (after `sudo tsm install --system` on Linux):
+   `tsm enroll --request --group web-api --bundle web-api.tsm-bundle >
+   node7.tsm-enroll`. It prints its words.
+4. Copy `node7.tsm-enroll` back and admit it: `tsm groups admit
+   node7.tsm-enroll`, comparing the words it shows with the ones the
+   machine printed.
+5. Where the machine reads the control location (a read token in the
+   bundle), `tsm start --unlock` there and it serves. Where it does not,
+   copy the group key file (`hosts/groups/web-api.tsmx`) to it and run
+   `tsm enroll --import web-api.tsmx`, then `tsm start --unlock`; carry the
+   file again whenever the group changes.
+
+### `tsm groups`
+
+Server groups, on an approver. Requests that change a group ask for the
+master password; `admit` and `answer` need command-line approvals on.
+
+```text
+tsm groups list
+tsm groups create <group> --vault NAME ... [--control LOCATOR] [--layout L]
+                  [--relay tsm:<url> ...] [--writable]
+tsm groups vaults <group> --vault NAME ...
+tsm groups members <group>
+tsm groups remove <group> <device>
+tsm groups token <group> [--ttl 1h] [--uses 1]
+tsm groups bundle <group> [--out FILE] [--read-token-env VAR]
+tsm groups requests [<group>]
+tsm groups answer <group> <id> approve|refuse
+tsm groups admit <request file>
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--vault` | A vault of the primary's list the group serves (repeatable). |
+| `--control` | With `create`: the control location the group key file goes to, `github:<owner>/<repo>[/<path>]` or `file:<folder>` (default: beside the primary; a group's own repository is better). |
+| `--layout` | With `create`: the control location's layout, usually `per_type` (L2). |
+| `--relay` | With `create`: a relay server (`tsm:<url>`) whose mailboxes the members and enrolling machines send through; this device must keep its instance token. Needed for E3. |
+| `--writable` | With `create`: members may write (default read-only). |
+| `--ttl` | With `token`: its life, `90` (minutes), `30m`, `1h`, `1d`; at most a day, default an hour. |
+| `--uses` | With `token`: `1`, the only value (a token enrolls one machine). |
+| `--out` | With `bundle`: the file to write (mode 0600). |
+| `--read-token-env` | With `bundle`: the environment variable holding a read-only GitHub token for the control location, put into the bundle. |
+| `--json` | Print JSON. |
+
+`token` prints the token once (`tsmenroll1.<group>.<id>.<secret>`) with
+its expiry; only its proof key is kept, in the primary vault. Put it into
+the deployment as a secret (`TSM_ENROLL_TOKEN` or a file
+`TSM_ENROLL_TOKEN_FILE` names), never into an image. A request with a
+used, expired or unknown token is refused, audited and alerted. `remove`
+is a device change: the member's slot leaves the group key file at once,
+or once another trusted device approved it. `requests` reads the
+mailboxes and lists the waiting requests with the machines' words.
+
+### `tsm enroll`
+
+Sets this machine up to join a server group from files (E2).
+
+```text
+tsm enroll --request [--group GROUP] [--bundle FILE] [--device NAME]
+           [--out FILE] [--service EXE]
+tsm enroll --import FILE
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--request` | Set this machine up in server mode reading the group key file and write its request (to standard output, or `--out`). |
+| `--group` | The group, checked against the bundle's. |
+| `--bundle` | The group's bundle (default: the file `TSM_ENROLL_BUNDLE_FILE` names). |
+| `--device` | This machine's name (default `<group>-<host name>`). |
+| `--out` | Write the request to this file. |
+| `--import` | Take the group key file carried back: written where the bootstrap names it, or into `control/hosts/groups/` in the data directory (and the bootstrap pointed there). |
+| `--service` | The service executable (default: `TSM_SERVICE`, else `tom_secrets_service` beside `tsm`). |
+
+A machine set up already is refused (`this machine is set up already`).
 
 ## Joining a tsm server by an invitation
 
@@ -2329,6 +2459,23 @@ for servers it reads their device records; on a server, its own status.
 
 ```text
 tsm doctor [--json]
+tsm doctor --image <folder | image> [--json]
+```
+
+`--image` checks a folder (an unpacked root file system) or a container
+image (Docker exports its file system into a scratch folder) for what must
+never be baked into an image: a set-up data directory (its device
+settings container, `bootstrap.yaml` naming a primary or a key file, the
+service identity key, `enrollment.json`), a server's or a group's key file
+(`hosts/<host>.tsmx`, `hosts/groups/<group>.tsmx`), a tsm server's keys, and in text files an enrollment
+token, an enrollment bundle, an `age` secret key or a GitHub token written
+out in full. The deployment kits' build steps run it after the image is
+built; a finding fails the build.
+
+```text
+$ tsm doctor --image ./rootfs
+a device settings container (device keys): ./rootfs/srv/tsm/device-settings.kdbx
+  fix: the machine makes its own keys at its first start: build the image without them
 ```
 
 | Finding | Meaning |
@@ -2344,7 +2491,8 @@ control_beside_primary: bigbeast keeps its control files beside the primary vaul
 ```
 
 Exit 0 when nothing is found, 1 otherwise; `--json` prints
-`{findings: [{kind, host?, hosts?, message, fix}]}`.
+`{findings: [{kind, host?, hosts?, message, fix}]}` (with `--image`
+`{findings: [{path, kind, fix}]}`).
 
 ### `tsm resolve`
 

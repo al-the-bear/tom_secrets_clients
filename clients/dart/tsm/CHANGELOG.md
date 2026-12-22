@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.72
+
+- **[D]** Server groups and enrollment (protocol.md 6.27, 6.28): `tsm
+  groups` (list, create, vaults, members, remove, token, bundle, requests,
+  answer, admit), `tsm enroll --request` and `--import` (E2), `tsm start`
+  joining a group with `TSM_ENROLL_TOKEN` or `TSM_ENROLL_TOKEN_FILE` and
+  the bundle (E3; the token reaches the service only on its standard input
+  and is removed from the environment it inherits), `tsm pair --server
+  --group` (E1), and `tsm doctor --image <folder | image>`: no key, key
+  file, token or bundle baked into an image.
+
 ## 0.2.71
 
 - **[D]** `tsm status` names a server vault's mirror on GitHub

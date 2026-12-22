@@ -7,9 +7,7 @@
   "required": [
     "op",
     "id",
-    "group",
-    "control",
-    "vaults"
+    "group"
   ],
   "properties": {
     "op": {
@@ -22,6 +20,7 @@
       "$ref": "common.json#/$defs/groupId"
     },
     "control": {
+      "description": "The group's control location; absent: the primary's folder.",
       "type": "string"
     },
     "layout": {
@@ -34,7 +33,15 @@
       }
     },
     "readOnly": {
+      "description": "Members write to no repository. Default true.",
       "type": "boolean"
+    },
+    "relays": {
+      "description": "The relay servers (`tsm:<url>`) whose mailboxes carry the members' waiting requests, audit and enrollment requests; their instance tokens go into the group key file.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     },
     "password": {
       "description": "Sealed under the connection's bundle key like a bundle, the associated data naming the message and the field (section 6.4).",

@@ -159,6 +159,10 @@
             "description": "[C] A server in server mode (section 6.11).",
             "type": "boolean"
           },
+          "group": {
+            "description": "[D] A server: the server group it is a member of (section 6.28).",
+            "$ref": "common.json#/$defs/groupId"
+          },
           "heldPrimary": {
             "$ref": "common.json#/$defs/timestamp",
             "description": "[C] A server moved into server mode that held the primary's keys before (section 6.11), until a re-keyed save of the primary."

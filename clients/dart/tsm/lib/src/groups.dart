@@ -1,0 +1,527 @@
+// Copyright (c) 2026 Peter Nicolai Alexis Kyaw
+// SPDX-License-Identifier: BSD-3-Clause
+
+/// **[D]** Server groups and enrollment from the command line (protocol.md
+/// 6.27, 6.28):
+///
+/// - `tsm groups ...` on an approver: list, create, vaults, members,
+///   remove, token, bundle, requests, answer, admit;
+/// - `tsm enroll --request` (E2) and `tsm enroll --import` on a machine
+///   joining a group;
+/// - `tsm start` with an enrollment token (E3);
+/// - `tsm doctor --image`: no key, key file or token in an image.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:tom_secrets_client/admin.dart';
+
+import 'commands.dart';
+import 'tsm_context.dart';
+
+/// The group key file's path in a control location.
+String _groupPath(String group) => 'hosts/groups/$group.tsmx';
+
+final RegExp _groupId = RegExp(r'^[a-z0-9][a-z0-9-]{2,31}$');
+
+String _group(TsmArgs a, int at) {
+  final group = a.positionalAt(at, 'the group');
+  if (!_groupId.hasMatch(group)) {
+    throw TsmFailure.usage('a group is 3 to 32 of a-z 0-9 -: $group');
+  }
+  return group;
+}
+
+/// A duration as `--ttl` takes it: `90` (minutes), `30m`, `1h`, `1d`.
+Duration tsmTtl(String text) {
+  final m = RegExp(r'^(\d+)([mhd]?)$').firstMatch(text.trim());
+  if (m == null) throw TsmFailure.usage('--ttl is 90, 30m, 1h or 1d: $text');
+  final n = int.parse(m.group(1)!);
+  return switch (m.group(2)) {
+    'h' => Duration(hours: n),
+    'd' => Duration(days: n),
+    _ => Duration(minutes: n),
+  };
+}
+
+/// `tsm groups <action> ...` on an approver (protocol.md 6.28). Changes ask
+/// for the master password; answering a machine's request needs
+/// command-line approvals on (as `tsm approvals --answer`).
+Future<int> tsmGroups(TsmContext c, TsmArgs a) async {
+  final action = a.positionalAt(
+    0,
+    'list, create, vaults, members, remove, '
+    'token, bundle, requests, answer or admit',
+  );
+  Future<Map<String, Object?>> withPassword(
+    TomSecretsAdminClient admin,
+    String op,
+    Map<String, Object?> fields,
+  ) async => admin.claimed
+      ? admin.request(op, fields)
+      : admin.requestSealed(
+          op,
+          fields: fields,
+          sealed: {'password': utf8.encode(await c.password())},
+        );
+  switch (action) {
+    case 'list':
+      return tsmWithAdmin(c, (admin) async {
+        final groups = (await admin.request('groups.list'))['groups']! as List;
+        if (a.flag('json')) {
+          tsmJson(c, {'groups': groups});
+        } else if (groups.isEmpty) {
+          c.io.outln('no server groups');
+        }
+        for (final g in groups.cast<Map>()) {
+          if (a.flag('json')) break;
+          c.io.outln(
+            '${g['group']}  ${g['members']} member(s)  '
+            '${(g['vaults'] as List).join(', ')}  ${g['control']}',
+          );
+        }
+        return TsmExit.ok;
+      });
+    case 'create':
+      final group = _group(a, 1);
+      final vaults = a.all('vault');
+      if (vaults.isEmpty) {
+        throw TsmFailure.usage(
+          'groups create takes --vault NAME, once a vault',
+        );
+      }
+      return tsmWithAdmin(c, (admin) async {
+        final answer = await withPassword(admin, 'group.create', {
+          'group': group,
+          'vaults': vaults,
+          'control': ?a.option('control'),
+          'layout': ?a.option('layout'),
+          'relays': a.all('relay'),
+          'readOnly': !a.flag('writable'),
+        });
+        c.io.outln(
+          'the server group $group serves ${vaults.join(', ')} (its key '
+          'file version ${answer['version']})',
+        );
+        c.io.outln(
+          'machines join with tsm pair --server --group $group (E1), '
+          'tsm enroll --request (E2) or an enrollment token (E3)',
+        );
+        return TsmExit.ok;
+      });
+    case 'vaults':
+      final group = _group(a, 1);
+      final vaults = a.all('vault');
+      return tsmWithAdmin(c, (admin) async {
+        final answer = await withPassword(admin, 'group.vaults.set', {
+          'group': group,
+          'vaults': vaults,
+        });
+        c.io.outln(
+          '$group serves ${vaults.isEmpty ? 'no vault' : vaults.join(', ')} '
+          '(version ${answer['version']})',
+        );
+        return TsmExit.ok;
+      });
+    case 'members':
+      final group = _group(a, 1);
+      return tsmWithAdmin(c, (admin) async {
+        final members =
+            (await admin.request('group.members', {'group': group}))['members']!
+                as List;
+        if (a.flag('json')) {
+          tsmJson(c, {'group': group, 'members': members});
+          return TsmExit.ok;
+        }
+        if (members.isEmpty) c.io.outln('$group has no member yet');
+        for (final m in members.cast<Map>()) {
+          c.io.outln(
+            '${m['device']}  ${m['state']}  added ${m['added']} by '
+            '${m['addedBy']}  identity ${m['identity']}',
+          );
+        }
+        return TsmExit.ok;
+      });
+    case 'remove':
+      final group = _group(a, 1);
+      final device = a.positionalAt(2, 'the member');
+      return tsmWithAdmin(c, (admin) async {
+        // A revocation: the master password typed again, always.
+        final answer = await admin.requestSealed(
+          'group.member.remove',
+          fields: {'group': group, 'device': device},
+          sealed: {'password': utf8.encode(await c.password())},
+        );
+        c.io.outln(
+          answer['state'] == 'done'
+              ? '$device removed: the group\'s key file is written without '
+                    'its slot'
+              : '$device: the removal waits for another device\'s approval',
+        );
+        return TsmExit.ok;
+      });
+    case 'token':
+      final group = _group(a, 1);
+      final ttl = tsmTtl(a.option('ttl') ?? '1h');
+      final uses = int.tryParse(a.option('uses') ?? '1');
+      if (uses != 1) {
+        throw TsmFailure.usage(
+          'a token enrolls one machine (--uses 1): make one per machine',
+        );
+      }
+      return tsmWithAdmin(c, (admin) async {
+        final answer = await withPassword(admin, 'group.token.create', {
+          'group': group,
+          'ttlMinutes': ttl.inMinutes,
+        });
+        c.io.outln('${answer['token']}');
+        c.io.err.writeln(
+          'expires ${answer['expires']}; shown once. Give it to the '
+          'deployment as TSM_ENROLL_TOKEN (or a file named by '
+          'TSM_ENROLL_TOKEN_FILE) with the group\'s bundle (tsm groups '
+          'bundle $group); never bake it into an image.',
+        );
+        return TsmExit.ok;
+      });
+    case 'bundle':
+      final group = _group(a, 1);
+      final readTokenEnv = a.option('read-token-env');
+      String? readToken;
+      if (readTokenEnv != null) {
+        readToken = c.io.environment[readTokenEnv]?.trim();
+        if (readToken == null || readToken.isEmpty) {
+          throw TsmFailure.usage(
+            'the environment variable $readTokenEnv holds no token',
+          );
+        }
+      }
+      return tsmWithAdmin(c, (admin) async {
+        final answer = await admin.request('group.bundle', {
+          'group': group,
+          'readToken': ?readToken,
+        });
+        final text = const JsonEncoder.withIndent(
+          '  ',
+        ).convert(answer['bundle']);
+        final out = a.option('out');
+        if (out == null) {
+          c.io.outln(text);
+        } else {
+          await File(out).writeAsString('$text\n', flush: true);
+          if (!Platform.isWindows) {
+            await Process.run('chmod', ['600', out]);
+          }
+          c.io.outln('the bundle of $group is written to $out');
+        }
+        return TsmExit.ok;
+      });
+    case 'requests':
+      final group = a.positional.length > 1 ? _group(a, 1) : null;
+      return tsmWithAdmin(c, (admin) async {
+        final requests =
+            (await admin.request('group.enrollments', {
+                  'group': ?group,
+                }))['requests']!
+                as List;
+        if (a.flag('json')) {
+          tsmJson(c, {'requests': requests});
+          return TsmExit.ok;
+        }
+        if (requests.isEmpty) c.io.outln('no machine waits to join');
+        for (final r in requests.cast<Map>()) {
+          c.io.outln(
+            '${r['id']}  ${r['group']}  ${r['device']}  proof ${r['proof']}  '
+            '${r['platform']}  ${r['created']}',
+          );
+          c.io.outln('  its words: ${r['words']}');
+        }
+        return TsmExit.ok;
+      });
+    case 'answer':
+      final group = _group(a, 1);
+      final id = a.positionalAt(2, 'the request\'s id');
+      final decision = a.positionalAt(3, 'approve or refuse');
+      if (decision != 'approve' && decision != 'refuse') {
+        throw TsmFailure.usage('the answer is approve or refuse');
+      }
+      return tsmWithAdmin(c, (admin) async {
+        await admin.request('group.enroll.answer', {
+          'group': group,
+          'request': id,
+          'decision': decision,
+        });
+        c.io.outln(
+          decision == 'approve' ? '$id added to $group' : '$id refused',
+        );
+        return TsmExit.ok;
+      });
+    case 'admit':
+      final file = a.positionalAt(1, 'the request file (.tsm-enroll)');
+      final text = await File(file).readAsString();
+      final Object? json;
+      try {
+        json = jsonDecode(text);
+      } on FormatException {
+        throw TsmFailure.usage('$file is no enrollment request');
+      }
+      if (json is! Map || json['format'] != 'tsm-enrollment-request') {
+        throw TsmFailure.usage('$file is no enrollment request');
+      }
+      final request = json.cast<String, Object?>();
+      final group = '${request['group']}';
+      return tsmWithAdmin(c, (admin) async {
+        c.io
+          ..outln('$file asks to add ${request['device']} to $group.')
+          ..outln('Compare its words with what the machine showed:')
+          ..outln(
+            '  ${tomSecretsIdentityWords(base64.decode('${request['identity']}'))}',
+          );
+        c.io.out('Are they the same? [y/N] ');
+        final same = await c.io.readLine();
+        if ((same ?? '').trim().toLowerCase() != 'y') {
+          c.io.err.writeln('tsm: not admitted: the words were not confirmed');
+          return TsmExit.of('denied');
+        }
+        final answer = await admin.request('group.enroll.answer', {
+          'group': group,
+          'request': text,
+          'decision': 'approve',
+        });
+        c.io.outln(
+          '${request['device']} added to $group (key file version '
+          '${answer['version']}); the machine reads it from the control '
+          'location, or a copy you carry back (tsm enroll --import)',
+        );
+        return TsmExit.ok;
+      });
+  }
+  throw TsmFailure.usage('groups: unknown action $action');
+}
+
+/// The enrollment bundle of [path] (or `TSM_ENROLL_BUNDLE_FILE`).
+Future<Map<String, Object?>> _bundle(TsmContext c, String? path) async {
+  final file = path ?? c.io.environment[tomSecretsEnrollBundleFileVariable];
+  if (file == null || file.isEmpty) {
+    throw TsmFailure.usage(
+      'the group\'s bundle: --bundle <file> or TSM_ENROLL_BUNDLE_FILE '
+      '(tsm groups bundle <group> on an approver)',
+    );
+  }
+  final Object? json;
+  try {
+    json = jsonDecode(await File(file).readAsString());
+  } on Object {
+    throw TsmFailure.usage('$file is no enrollment bundle');
+  }
+  if (json is! Map || json['format'] != 'tsm-enrollment-bundle') {
+    throw TsmFailure.usage('$file is no enrollment bundle');
+  }
+  return json.cast<String, Object?>();
+}
+
+/// `tsm enroll --request --group <group> --bundle <file> [--out <file>]`
+/// (E2): this machine set up to join the group, its request written for an
+/// approver (`tsm groups admit`); `tsm enroll --import <file>`: the group's
+/// key file carried back, put where this machine reads it.
+Future<int> tsmEnroll(TsmContext c, TsmArgs a) async {
+  final import = a.option('import');
+  final env = c.io.environment;
+  if (import != null) return _enrollImport(c, import);
+  if (!a.flag('request')) {
+    throw TsmFailure.usage('enroll takes --request or --import <file>');
+  }
+  final bundle = await _bundle(c, a.option('bundle'));
+  final group = a.option('group');
+  if (group != null && bundle['group'] != group) {
+    throw TsmFailure.usage(
+      'the bundle is the group ${bundle['group']}\'s, not $group\'s',
+    );
+  }
+  if (await File(tomSecretsBootstrapPath(environment: env)).exists()) {
+    c.io.err.writeln('tsm: this machine is set up already');
+    return TsmExit.of('denied');
+  }
+  final service = await tsmServiceExecutable(c, a);
+  if (service == null) return TsmExit.of('not_found');
+  final device =
+      a.option('device') ??
+      '${bundle['group']}-${Platform.localHostname.split('.').first.toLowerCase()}';
+  final TomSecretsEnrolled enrolled;
+  try {
+    enrolled = await tomSecretsRunEnrollment(
+      executable: service,
+      handover: TomSecretsEnrollHandover(
+        dataDirectory: tomSecretsDataDirectory(environment: env),
+        bundle: bundle,
+        device: device,
+        platform: Platform.operatingSystem,
+      ),
+      environment: tomSecretsServiceEnvironment(env),
+    );
+  } on TomSecretsEnrollModeException catch (e) {
+    c.io.err.writeln('tsm: not enrolled: ${e.message}');
+    return TsmExit.of('denied');
+  }
+  final text = const JsonEncoder.withIndent('  ').convert(enrolled.request);
+  final out = a.option('out');
+  if (out == null) {
+    c.io.outln(text);
+  } else {
+    await File(out).writeAsString('$text\n', flush: true);
+  }
+  c.io.err
+    ..writeln('$device is set up to join ${bundle['group']}.')
+    ..writeln('Its words (the approver compares them): ${enrolled.words}')
+    ..writeln(
+      'Carry the request to an approver: tsm groups admit '
+      '${out ?? '<file>'}; then tsm start --unlock (it serves once the key '
+      'file has its slot; tsm enroll --import <file> takes a copy carried '
+      'back).',
+    );
+  return TsmExit.ok;
+}
+
+/// The group's key file [file] carried back: written where the bootstrap's
+/// `host_keys:` names it (a `file:` locator), else into the data
+/// directory's control folder, which the bootstrap names from now on.
+Future<int> _enrollImport(TsmContext c, String file) async {
+  final env = c.io.environment;
+  final bootstrapPath = tomSecretsBootstrapPath(environment: env);
+  final bootstrap = File(bootstrapPath);
+  if (!await bootstrap.exists()) {
+    c.io.err.writeln(
+      'tsm: not set up yet: tsm enroll --request --bundle <file> first',
+    );
+    return TsmExit.of('not_found');
+  }
+  final text = await bootstrap.readAsString();
+  final line = RegExp(r'^host_keys:\s*(.+)$', multiLine: true).firstMatch(text);
+  final locator = line
+      ?.group(1)
+      ?.trim()
+      .replaceAll(RegExp(r'''^["']|["']$'''), '');
+  final group = locator == null
+      ? null
+      : RegExp(
+          r'/hosts/groups/([a-z0-9][a-z0-9-]{2,31})\.tsmx$',
+        ).firstMatch(locator)?.group(1);
+  if (locator == null || group == null) {
+    c.io.err.writeln('tsm: this machine is no member of a server group');
+    return TsmExit.of('denied');
+  }
+  final bytes = await File(file).readAsBytes();
+  final String target;
+  if (locator.startsWith('file:')) {
+    target = locator.substring('file:'.length);
+  } else {
+    target =
+        '${tomSecretsDataDirectory(environment: env)}/control/'
+        '${_groupPath(group)}';
+    await bootstrap.writeAsString(
+      text.replaceFirst(line!.group(0)!, 'host_keys: "file:$target"'),
+      flush: true,
+    );
+  }
+  await File(target).parent.create(recursive: true);
+  await File(target).writeAsBytes(bytes, flush: true);
+  c.io.outln('the key file of $group is at $target');
+  c.io.outln('tsm reload (or tsm start --unlock) takes it');
+  return TsmExit.ok;
+}
+
+/// `tsm start` on a machine not set up yet, with an enrollment token in
+/// `TSM_ENROLL_TOKEN` or the file `TSM_ENROLL_TOKEN_FILE` names (E3): the
+/// machine is set up to join the bundle's group and its request goes into
+/// the approvers' mailboxes. The token reaches the enrollment mode on its
+/// standard input only; the service then starts without it in its
+/// environment. A machine set up already ignores a token (a token enrolls a
+/// machine once, with its persistent state). Answers null when no token is
+/// given, else the exit code of the enrollment.
+Future<int?> tsmEnrollAtStart(TsmContext c, TsmArgs a) async {
+  final env = c.io.environment;
+  var token = env[tomSecretsEnrollTokenVariable]?.trim();
+  final tokenFile = env[tomSecretsEnrollTokenFileVariable];
+  if ((token == null || token.isEmpty) && tokenFile != null) {
+    try {
+      token = (await File(tokenFile).readAsString()).trim();
+    } on FileSystemException catch (e) {
+      throw TsmFailure.usage(
+        '$tomSecretsEnrollTokenFileVariable: ${e.message}',
+      );
+    }
+  }
+  if (token == null || token.isEmpty) return null;
+  if (await File(tomSecretsBootstrapPath(environment: env)).exists()) {
+    c.io.err.writeln(
+      'tsm: an enrollment token is set, and this machine is set up already: '
+      'the token is not used (remove it from the deployment)',
+    );
+    return null;
+  }
+  final bundle = await _bundle(c, a.option('bundle'));
+  final service = await tsmServiceExecutable(c, a);
+  if (service == null) return TsmExit.of('not_found');
+  final device =
+      a.option('device') ??
+      '${bundle['group']}-${Platform.localHostname.split('.').first.toLowerCase()}';
+  try {
+    final enrolled = await tomSecretsRunEnrollment(
+      executable: service,
+      handover: TomSecretsEnrollHandover(
+        dataDirectory: tomSecretsDataDirectory(environment: env),
+        bundle: bundle,
+        device: device,
+        platform: Platform.operatingSystem,
+        send: true,
+      ),
+      token: token,
+      environment: tomSecretsServiceEnvironment(env),
+    );
+    c.io.outln(
+      '$device asks to join ${bundle['group']} (${enrolled.sent} '
+      'approver mailbox(es)); its words: ${enrolled.words}',
+    );
+    return TsmExit.ok;
+  } on TomSecretsEnrollModeException catch (e) {
+    c.io.err.writeln('tsm: not enrolled: ${e.message}');
+    return TsmExit.of('denied');
+  }
+}
+
+/// `tsm doctor --image <folder | image>`: what must never be in an image
+/// (a set-up data directory, a key file, a tsm server's keys, an enrollment
+/// token or bundle, an age secret key, a GitHub token). A folder that
+/// exists is checked as it is; anything else is taken for a container image
+/// (Docker exports its file system). Exit 0 when nothing is found, 1
+/// otherwise.
+Future<int> tsmDoctorImage(TsmContext c, TsmArgs a, String target) async {
+  final List<TomSecretsImageFinding> findings;
+  try {
+    findings = Directory(target).existsSync()
+        ? await tomSecretsCheckImageFolder(target)
+        : await tomSecretsCheckImage(
+            target,
+            scratch: Directory.systemTemp.path,
+          );
+  } on ProcessException catch (e) {
+    c.io.err.writeln('tsm: the image $target cannot be read: ${e.message}');
+    return TsmExit.of('not_found');
+  }
+  if (a.flag('json')) {
+    tsmJson(c, {
+      'findings': [
+        for (final f in findings)
+          {'path': f.path, 'kind': f.kind, 'fix': f.fix},
+      ],
+    });
+  } else if (findings.isEmpty) {
+    c.io.outln('no key, key file or token in $target');
+  } else {
+    for (final f in findings) {
+      c.io.outln('${f.kind}: ${f.path}');
+      c.io.outln('  fix: ${f.fix}');
+    }
+  }
+  return findings.isEmpty ? TsmExit.ok : 1;
+}

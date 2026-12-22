@@ -1595,6 +1595,31 @@ FRAMES.extend([
     ('event enrollment_needed (phase D)', 'admin',
      {'op': 'enrollment_needed', 'group': 'web-api', 'request': 'enr-1',
       'device': 'web-api-7f3k', 'proof': 'token', 'covered': False}),
+    ('group.vaults.set (phase D)', 'admin',
+     {'op': 'group.vaults.set', 'id': 328, 'group': 'web-api', 'vaults': ['web-api-prod']}),
+    ('group.bundle (phase D)', 'admin',
+     {'op': 'group.bundle', 'id': 329, 'group': 'web-api'}),
+    ('enrollBundle (phase D)', 'admin',
+     {'op': 'enrollBundle', 'id': 329, 'bundle': {
+         'format': 'tsm-enrollment-bundle', 'version': 1, 'group': 'web-api',
+         'keyFile': 'github:acme/tsm-control/hosts/groups/web-api.tsmx',
+         'approvers': [{'device': 'mbp', 'approverKey': APPROVER_KEY,
+                        'slotKey': b64(derive('store mbp slot key', 1216))}],
+         'relays': [{'relay': 'tsm:https://relay.example.com',
+                     'token': 'demo-instance-token'}]}}),
+    ('group.enrollments (phase D)', 'admin',
+     {'op': 'group.enrollments', 'id': 330, 'group': 'web-api'}),
+    ('groupEnrollments (phase D)', 'admin',
+     {'op': 'groupEnrollments', 'id': 330, 'requests': [
+         {'id': '6b0f3e1a9c2d4e5f60718293a4b5c6d7', 'group': 'web-api',
+          'device': 'web-api-7f3k', 'proof': 'token', 'covered': False,
+          'platform': 'linux', 'created': '2026-12-16T11:00:00Z',
+          'received': '2026-12-16T11:00:04Z', 'via': 'mailbox',
+          'words': 'amber basin cedar delta ember fjord grove harbor',
+          'versions': {'service': '0.70.0', 'protocol': 1, 'state': 3}}]}),
+    ('event enrollment_refused (phase D)', 'admin',
+     {'op': 'enrollment_refused', 'group': 'web-api', 'device': 'web-api-9q2m',
+      'reason': 'enroll_token', 'message': 'the token was used already'}),
 ])
 
 STORE_MESSAGES.extend([

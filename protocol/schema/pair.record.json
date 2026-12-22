@@ -116,6 +116,10 @@
         },
         "layout": {
           "$ref": "common.json#/$defs/layout"
+        },
+        "group": {
+          "description": "[D] A server: the server group it joins (section 6.28, E1); it is added to the group key file and the control location is the group's.",
+          "$ref": "common.json#/$defs/groupId"
         }
       }
     },
