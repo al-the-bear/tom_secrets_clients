@@ -166,6 +166,86 @@ void main() {
     });
   });
 
+  group('a node service (K-A, TSM_NODE_SERVICE=1)', () {
+    const node = TomSecretsEndpoints(
+      directory: '/run/tsm',
+      clientSocket: '/run/tsm/client.sock',
+    );
+    const rootDir = (owner: 0, mode: 0x1ED, type: 'directory'); // 0755
+    const rootSock = (owner: 0, mode: 0x1B6, type: 'socket'); // 0666
+    void check(Map<String, TomSecretsFileFacts?> files) =>
+        tomSecretsCheckNodeFiles(node, _Recorded(files));
+
+    test('named by the environment only', () {
+      expect(tomSecretsNodeService({'TSM_NODE_SERVICE': '1'}), isTrue);
+      expect(tomSecretsNodeService({}), isFalse);
+      expect(tomSecretsNodeService({'TSM_NODE_SERVICE': 'yes'}), isFalse);
+    });
+
+    test('root\'s folder (0755) and a socket open to all pass', () {
+      check({node.directory: rootDir, node.clientSocket!: rootSock});
+    });
+
+    test('a missing folder or socket is not_running', () {
+      expect(() => check({}), _fails(TomSecretsErrorKind.notRunning));
+    });
+
+    final untrusted = TomSecretsErrorKind.serviceUntrusted;
+    for (final (name, dir, sock, reason) in [
+      (
+        'a folder of another user',
+        (owner: _own, mode: 0x1ED, type: 'directory'),
+        rootSock,
+        'owner',
+      ),
+      (
+        'a folder others may write',
+        (owner: 0, mode: 0x1FF, type: 'directory'),
+        rootSock,
+        'mode',
+      ),
+      (
+        'a socket of another user',
+        rootDir,
+        (owner: _own, mode: 0x1B6, type: 'socket'),
+        'owner',
+      ),
+      (
+        'a file where the socket should be',
+        rootDir,
+        (owner: 0, mode: 0x1B6, type: 'other'),
+        'owner',
+      ),
+    ]) {
+      test('$name is service_untrusted ($reason)', () {
+        expect(
+          () => check({node.directory: dir, node.clientSocket!: sock}),
+          _fails(untrusted, reason),
+        );
+      });
+    }
+
+    test('the process answering must run as root', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      server.listen((s) => s.destroy());
+      final socket = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        server.port,
+      );
+      addTearDown(socket.destroy);
+      tomSecretsCheckNodePeer(socket, _Recorded({}, peer: 0));
+      expect(
+        () => tomSecretsCheckNodePeer(socket, _Recorded({})),
+        _fails(untrusted, 'peer_user'),
+      );
+      expect(
+        () => tomSecretsCheckNodePeer(socket, _Recorded({}, peer: null)),
+        _fails(untrusted, 'peer_user'),
+      );
+    });
+  });
+
   group('this OS', () {
     test('lstat reads a directory, a link and a socket themselves', () async {
       final root = Directory('ztmp/test/peer_check');

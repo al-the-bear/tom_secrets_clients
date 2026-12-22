@@ -30,6 +30,7 @@
           "type": "string"
         },
         "subject": {
+          "description": "As a grant's (section 7.3), a pod's service account included: k8s <cluster>/<namespace>/<serviceAccount>[ image <digest>][ exe <path>].",
           "type": "string"
         },
         "secret": {

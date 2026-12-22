@@ -46,6 +46,14 @@
     "pin": {
       "$ref": "common.json#/$defs/pin"
     },
+    "image": {
+      "description": "[D] For a client in a pod: a lasting grant holds only for the image digest it runs (default true; section 7.3).",
+      "type": "boolean"
+    },
+    "program": {
+      "description": "[D] For a client in a pod: a lasting grant holds only for the program measured (default false; section 7.3).",
+      "type": "boolean"
+    },
     "unit": {
       "description": "A lasting grant holds only in the systemd unit the program runs in (section 7.3).",
       "type": "boolean"

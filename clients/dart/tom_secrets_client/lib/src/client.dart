@@ -547,6 +547,7 @@ final class TomSecretsClient {
       throw _notRunning('no runtime directory can be named');
     }
     final windows = _operatingSystem == 'windows';
+    final node = !windows && tomSecretsNodeService(_environment);
     final Socket socket;
     String? token;
     try {
@@ -568,8 +569,13 @@ final class TomSecretsClient {
         );
       } else {
         // Who answers (protocol.md 3.3): the directory and the socket are
-        // this user's alone, before anything is opened.
-        tomSecretsCheckClientFiles(location, _inspector);
+        // this user's alone, before anything is opened; a node service's
+        // (`TSM_NODE_SERVICE=1`, K-A) are root's.
+        if (node) {
+          tomSecretsCheckNodeFiles(location, _inspector);
+        } else {
+          tomSecretsCheckClientFiles(location, _inspector);
+        }
         socket = await Socket.connect(
           InternetAddress(
             location.clientSocket!,
@@ -583,8 +589,13 @@ final class TomSecretsClient {
       throw _notRunning('the connection was refused');
     }
     try {
-      // ... and the process answering runs as this user, before `hello`.
-      tomSecretsCheckClientPeer(socket, _inspector);
+      // ... and the process answering runs as this user (a node service's:
+      // as root), before `hello`.
+      if (node) {
+        tomSecretsCheckNodePeer(socket, _inspector);
+      } else {
+        tomSecretsCheckClientPeer(socket, _inspector);
+      }
     } on Object {
       socket.destroy();
       rethrow;

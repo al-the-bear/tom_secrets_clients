@@ -307,6 +307,46 @@
         "unit": {
           "description": "Linux: the systemd system unit the process runs in, from its cgroup (section 7.1).",
           "type": "string"
+        },
+        "pod": {
+          "description": "[D] The pod the process runs in, as the node's kubelet names it (a node service, section 6.29); its exe is a path inside the container.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cluster",
+            "namespace",
+            "serviceAccount",
+            "pod",
+            "podUid",
+            "container"
+          ],
+          "properties": {
+            "cluster": {
+              "type": "string"
+            },
+            "namespace": {
+              "type": "string"
+            },
+            "serviceAccount": {
+              "type": "string"
+            },
+            "pod": {
+              "type": "string"
+            },
+            "podUid": {
+              "type": "string"
+            },
+            "container": {
+              "type": "string"
+            },
+            "image": {
+              "type": "string"
+            },
+            "imageDigest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          }
         }
       }
     },

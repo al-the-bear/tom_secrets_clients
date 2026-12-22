@@ -149,6 +149,76 @@ void tomSecretsCheckClientPeer(
   }
 }
 
+// ── The node service (K-A, protocol.md 3.3, 6.29) ───────────────────────
+
+/// **[D]** Whether [environment] names a node service: `TSM_NODE_SERVICE=1`,
+/// the service a Kubernetes node runs for its pods, found in the folder
+/// `TSM_RUNTIME_DIR` names (`/run/tsm`, a hostPath mounted into the pod).
+/// Its folder and socket are root's, and it runs as root.
+bool tomSecretsNodeService(Map<String, String> environment) =>
+    environment['TSM_NODE_SERVICE'] == '1';
+
+/// **[D]** Check 1 for a node service: the runtime directory is a directory
+/// of root's that only root writes, and `client.sock` a socket of root's
+/// (open to every user: a pod's program runs as any user). Throws
+/// `not_running` when either is missing, `service_untrusted` otherwise.
+void tomSecretsCheckNodeFiles(
+  TomSecretsEndpoints endpoints,
+  TomSecretsClientInspector inspector,
+) {
+  for (final (what, path, type) in [
+    ('runtime directory', endpoints.directory, 'directory'),
+    ('client socket', endpoints.clientSocket!, 'socket'),
+  ]) {
+    if (!inspector.exists(path)) {
+      throw TomSecretsClientException(
+        TomSecretsErrorKind.notRunning,
+        'the node\'s secrets service is not running: no $what $path',
+      );
+    }
+    final facts = inspector.lstat(path);
+    final TomSecretsUntrusted? why = facts == null
+        ? (
+            reason: TomSecretsUntrustedReason.owner,
+            message: 'the $what cannot be read',
+          )
+        : facts.type != type
+        ? (
+            reason: TomSecretsUntrustedReason.owner,
+            message: 'the $what is no $type (${facts.type})',
+          )
+        : facts.owner != 0
+        ? (
+            reason: TomSecretsUntrustedReason.owner,
+            message: 'the $what belongs to user ${facts.owner}, not to root',
+          )
+        : type == 'directory' && facts.mode & 0x12 != 0
+        ? (
+            reason: TomSecretsUntrustedReason.mode,
+            message:
+                'the $what is writable by others (mode '
+                '${(facts.mode & 0x1FF).toRadixString(8)})',
+          )
+        : null;
+    if (why != null) throw tomSecretsUntrustedError(why, path);
+  }
+}
+
+/// **[D]** Check 2 for a node service: the process answering runs as root.
+void tomSecretsCheckNodePeer(
+  Socket socket,
+  TomSecretsClientInspector inspector,
+) {
+  final peer = inspector.peerUser(socket);
+  if (peer == 0) return;
+  throw tomSecretsUntrustedError((
+    reason: TomSecretsUntrustedReason.peerUser,
+    message: peer == null
+        ? 'the user of the process answering cannot be read'
+        : 'the process answering runs as user $peer, not as root',
+  ), null);
+}
+
 /// The client error of [why] (`service_untrusted`, `details.reason`).
 TomSecretsClientException tomSecretsUntrustedError(
   TomSecretsUntrusted why,

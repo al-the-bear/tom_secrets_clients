@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.5
+
+- **[D]** A node service (K-A, protocol.md 3.3, 6.29): with
+  `TSM_NODE_SERVICE=1` the client checks that the runtime directory and
+  `client.sock` are root's (the folder not writable by others, the socket
+  open to every user) and that root answers, instead of its own user
+  (`tomSecretsNodeService`, `tomSecretsCheckNodeFiles`,
+  `tomSecretsCheckNodePeer`).
+
 ## 0.3.4
 
 - **[D]** `tomSecretsRunEnrollment(proof:)`,
