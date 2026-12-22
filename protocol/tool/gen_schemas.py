@@ -2498,6 +2498,22 @@ COMMON['enrollBundle'] = {
                                             'client': STR, 'realm': STR}},
                    'writable': {'description': '[D] Members may write the control '
                                 'location; a request may be written there.', **BOOL}}}
+COMMON['enrollRule'] = {
+    'description': 'A rule of an enrollment policy (section 6.27): the platform, the identity '
+                   'values that must all be equal, and the trust material its proofs need.',
+    'type': 'object', 'required': ['platform', 'match'],
+    'properties': {'platform': {'enum': ['aws', 'gcp', 'azure', 'kubernetes']},
+                   'match': {'type': 'object', 'additionalProperties': STR},
+                   'proofs': {'description': 'aws: the proofs taken (aws-sts, aws-iid; default '
+                              'both).', 'type': 'array',
+                              'items': {'enum': ['aws-sts', 'aws-iid']}},
+                   'regions': {'description': 'aws-sts: the STS regions asked (default '
+                               'us-east-1).', 'type': 'array', 'items': STR},
+                   'certificates': {'description': 'aws-iid: the PEM certificates AWS signs '
+                                    'instance identity documents with in the accepted regions.',
+                                    'type': 'array', 'items': STR},
+                   'jwks': {'description': 'kubernetes: the cluster\'s key set, for an issuer '
+                            'that cannot be reached.', 'type': 'object'}}}
 COMMON['enrollPolicy'] = {
     'description': 'tsm-enroll-policy-v1: who may join a group without a person (section '
                    '6.27).', 'type': 'object',
@@ -2506,16 +2522,16 @@ COMMON['enrollPolicy'] = {
     'properties': {'id': STR, 'group': {'$ref': '#/$defs/groupId'}, 'issuer': STR,
                    'created': {'$ref': '#/$defs/timestamp'},
                    'expires': {'$ref': '#/$defs/timestamp'},
-                   'rules': {'type': 'array', 'maxItems': 64, 'items': {
-                       'type': 'object', 'required': ['platform', 'match'],
-                       'properties': {'platform': {'enum': ['aws', 'gcp', 'azure',
-                                                            'kubernetes']},
-                                      'match': {'type': 'object',
-                                                'additionalProperties': STR}}}},
+                   'rules': {'type': 'array', 'maxItems': 64, 'items': ref('enrollRule')},
                    'tokens': {'enum': ['approve', 'auto']},
                    'agents': {'type': 'array', 'items': {'type': 'string',
                                                          'pattern': r'^[0-9a-f]{32}$'}},
                    'maxMembers': {'type': 'integer', 'minimum': 1},
+                   'confirm': {'description': 'Whether an approver confirms each enrollment '
+                               'the policy covers.', **BOOL},
+                   'staleAfter': {'description': 'Seconds after which a member enrolled by the '
+                                  'policy that was not seen is removed (default 86400).',
+                                  'type': 'integer', 'minimum': 3600},
                    'signatures': {'$ref': '#/$defs/signatures'}}}
 COMMON['releaseStatement'] = {
     'description': 'tsm-release-v1: a new program version (section 6.31).', 'type': 'object',
@@ -2533,6 +2549,11 @@ MEMBER_ROW = {'type': 'object', 'required': ['device', 'identity', 'state'],
                              'addedBy': STR,
                              'state': {'enum': ['active', 'removed', 'compromised']},
                              'versions': {'type': 'object'},
+                             'byPolicy': {'description': 'The policy that admitted it.',
+                                          'type': 'object',
+                                          'required': ['policy', 'proof', 'principal'],
+                                          'properties': {'policy': STR, 'proof': STR,
+                                                         'principal': STR}},
                              'token': {'description': 'Its own token\'s reach, never the '
                                        'token.', **ref('tokenReach')}}}
 
@@ -2604,7 +2625,10 @@ message('groupEnrollments', 'admin', 's2a', 'D', 'The answer to group.enrollment
                            'received': ref('timestamp'),
                            'via': {'enum': ['mailbox', 'file', 'answer', 'store',
                                             'control']},
-                           'words': STR, 'versions': {'type': 'object'}}}})
+                           'words': STR, 'versions': {'type': 'object'},
+                           'identity': {'description': 'What its platform proof showed.',
+                                        'type': 'object', 'additionalProperties': STR},
+                           'policy': {'description': 'The policy that covers it.', **STR}}}})
 message('group.members', 'admin', 'a2s', 'D', 'A group\'s members (section 6.28).',
         ['id', 'group'], id=ref('id'), group=ref('groupId'))
 message('groupMembers', 'admin', 's2a', 'D', 'The answer to group.members.',
@@ -2633,11 +2657,13 @@ message('group.policy.set', 'admin', 'a2s', 'D', 'Set or remove a group\'s enrol
         '(section 6.27); the service signs it with this device\'s approver key.',
         ['id', 'group'], id=ref('id'), group=ref('groupId'),
         policy={'description': 'The policy\'s rules and settings; absent: removed.',
-                'type': 'object', 'properties': {
-                    'rules': {'type': 'array'}, 'tokens': {'enum': ['approve', 'auto']},
+                'type': 'object', 'required': ['rules', 'maxMembers'], 'properties': {
+                    'rules': {'type': 'array', 'items': ref('enrollRule')},
+                    'tokens': {'enum': ['approve', 'auto']},
                     'agents': {'type': 'array', 'items': STR},
                     'maxMembers': {'type': 'integer', 'minimum': 1},
-                    'expires': ref('timestamp')}},
+                    'expires': ref('timestamp'), 'confirm': BOOL,
+                    'staleAfter': {'type': 'integer', 'minimum': 3600}}},
         password={'description': 'The master password (tsm).', **SEALED})
 message('group.token.create', 'admin', 'a2s', 'D', 'An enrollment token for a group '
         '(section 6.27).', ['id', 'group'], id=ref('id'), group=ref('groupId'),
@@ -2659,8 +2685,19 @@ message('enrollment_refused', 'admin', 's2a', 'D', 'Event: an enrollment request
         'refused and audited (section 6.27): its token expired, used or unknown, its group '
         'unknown or its signature bad.', ['group', 'device', 'reason', 'message'],
         group=ref('groupId'), device=STR,
-        reason={'enum': ['format', 'signature', 'group', 'enroll_token', 'enroll_policy']},
+        reason={'enum': ['format', 'signature', 'group', 'enroll_token', 'enroll_policy',
+                         'platform']},
         message=STR)
+message('enrollment_admitted', 'admin', 's2a', 'D', 'Event: an enrollment agent admitted a '
+        'machine under the group\'s policy, without a person (section 6.27).',
+        ['group', 'device', 'policy', 'proof'], group=ref('groupId'), device=STR,
+        policy=STR,
+        proof={'enum': ['token', 'aws-sts', 'aws-iid', 'gcp', 'azure', 'kubernetes']},
+        identity={'description': 'What the proof showed.', 'type': 'object',
+                  'additionalProperties': STR})
+message('group_member_stale', 'admin', 's2a', 'D', 'Event: a member a policy admitted went '
+        'unseen for the policy\'s staleAfter and was removed (section 6.27).',
+        ['group', 'device'], group=ref('groupId'), device=STR)
 message('enrollment_needed', 'admin', 's2a', 'D', 'Event: an enrollment request waits for '
         'this approver (section 6.27).', ['group', 'request', 'device', 'proof', 'covered'],
         group=ref('groupId'), request=STR, device=STR,

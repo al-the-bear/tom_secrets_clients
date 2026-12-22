@@ -27,7 +27,8 @@
         "signature",
         "group",
         "enroll_token",
-        "enroll_policy"
+        "enroll_policy",
+        "platform"
       ]
     },
     "message": {

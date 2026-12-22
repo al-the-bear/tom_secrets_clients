@@ -58,6 +58,26 @@
           "versions": {
             "type": "object"
           },
+          "byPolicy": {
+            "description": "The policy that admitted it.",
+            "type": "object",
+            "required": [
+              "policy",
+              "proof",
+              "principal"
+            ],
+            "properties": {
+              "policy": {
+                "type": "string"
+              },
+              "proof": {
+                "type": "string"
+              },
+              "principal": {
+                "type": "string"
+              }
+            }
+          },
           "token": {
             "description": "Its own token's reach, never the token.",
             "$ref": "common.json#/$defs/tokenReach"

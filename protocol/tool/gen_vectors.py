@@ -1539,6 +1539,7 @@ ENROLL_POLICY = {
                'match': {'issuer': 'https://oidc.eks.eu-central-1.amazonaws.com/id/DEMO',
                          'namespace': 'web', 'serviceAccount': 'web-api'}}],
     'tokens': 'approve', 'agents': [_hex('enroll agent key id', 16)], 'maxMembers': 32,
+    'confirm': False, 'staleAfter': 86400,
 }
 RELEASE = {
     'id': 'rel-web-api-2-4-1', 'scope': 'group:web-api', 'program': 'web-api',
@@ -1640,6 +1641,19 @@ FRAMES.extend([
     ('event enrollment_refused (phase D)', 'admin',
      {'op': 'enrollment_refused', 'group': 'web-api', 'device': 'web-api-9q2m',
       'reason': 'enroll_token', 'message': 'the token was used already'}),
+    ('event enrollment_admitted (phase D)', 'admin',
+     {'op': 'enrollment_admitted', 'group': 'web-api', 'device': 'web-api-k8s-1',
+      'policy': ENROLL_POLICY['id'], 'proof': 'kubernetes',
+      'identity': {'issuer': 'https://oidc.eks.eu-central-1.amazonaws.com/id/DEMO',
+                   'namespace': 'web', 'serviceAccount': 'web-api', 'pod': 'web-api-5d9c'}}),
+    ('event group_member_stale (phase D)', 'admin',
+     {'op': 'group_member_stale', 'group': 'web-api', 'device': 'web-api-k8s-1'}),
+    ('group.policy.set (phase D): a Kubernetes rule, no person', 'admin',
+     {'op': 'group.policy.set', 'id': 333, 'group': 'web-api',
+      'policy': {'rules': [{'platform': 'kubernetes',
+                            'match': {'issuer': 'https://oidc.eks.eu-central-1.amazonaws.com/id/DEMO',
+                                      'namespace': 'web', 'serviceAccount': 'web-api'}}],
+                 'maxMembers': 20, 'confirm': False, 'staleAfter': 86400}}),
 ])
 
 ENROLL_STORE_ID = '6b0f3e1a9c2d4e5f60718293a4b5c6d7'

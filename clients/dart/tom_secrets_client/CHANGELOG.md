@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.4
+
+- **[D]** `tomSecretsRunEnrollment(proof:)`,
+  `tomSecretsEnrollProofVariable` (`TSM_ENROLL_PROOF`),
+  `tomSecretsEnrollProofKinds` (E4, protocol.md 6.27); the usage analyzer
+  raises a first-use alert for a member's `enrolled:policy` record
+  (protocol.md 7.8).
+
 ## 0.3.3
 
 - **[D]** Enrollment of workload machines (protocol.md 6.27): the service

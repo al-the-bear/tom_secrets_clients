@@ -695,4 +695,36 @@ void main() {
       );
     });
   });
+
+  test('[D] a machine that joined a group by an enrollment policy raises a '
+      'first-use alert; one before the watch raises nothing', () {
+    Map<String, Object?> enrolled() => _record(
+      0,
+      script: null,
+      exe: 'service',
+      refs: const [
+        'group:web-api',
+        'policy:pol-web-api-1',
+        'kubernetes',
+        'system:serviceaccount:web:web-api',
+      ],
+      outcome: 'enrolled:policy',
+      grantId: null,
+    );
+    final alerts = _feed(TomSecretsUsageAnalyzer(), [
+      enrolled(),
+    ], host: 'web-api-7f3k');
+    expect(alerts.single.kind, TomSecretsUsageAlertKind.firstUse);
+    expect(alerts.single.items.single.outcome, 'enrolled:policy');
+    expect(alerts.single.items.single.ref, contains('policy:pol-web-api-1'));
+    expect(
+      _feed(
+        TomSecretsUsageAnalyzer(),
+        [enrolled()],
+        host: 'web-api-7f3k',
+        baseline: true,
+      ),
+      isEmpty,
+    );
+  });
 }

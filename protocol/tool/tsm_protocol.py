@@ -672,6 +672,8 @@ def _admission_member(obj: dict, name: str) -> str:
         return ''
     if isinstance(value, (dict, list)):
         return canonical_json(value)
+    if isinstance(value, bool):
+        return 'true' if value else 'false'
     return str(value)
 
 
@@ -746,7 +748,7 @@ ADMISSION_FIELDS.update({
                               'approverMlDsa65', 'slotKey', 'platform', 'versions', 'created',
                               'nonce'],
     'tsm-enroll-policy-v1': ['id', 'group', 'issuer', 'created', 'expires', 'rules', 'tokens',
-                             'agents', 'maxMembers'],
+                             'agents', 'maxMembers', 'confirm', 'staleAfter'],
     'tsm-groupmembers-v1': ['group', 'version', 'members', 'approvers', 'written', 'writer'],
     'tsm-release-v1': ['id', 'scope', 'program', 'platform', 'version', 'previousHash', 'hash',
                        'released', 'releaseKey'],

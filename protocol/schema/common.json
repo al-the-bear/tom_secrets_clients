@@ -1629,6 +1629,58 @@
         }
       }
     },
+    "enrollRule": {
+      "description": "A rule of an enrollment policy (section 6.27): the platform, the identity values that must all be equal, and the trust material its proofs need.",
+      "type": "object",
+      "required": [
+        "platform",
+        "match"
+      ],
+      "properties": {
+        "platform": {
+          "enum": [
+            "aws",
+            "gcp",
+            "azure",
+            "kubernetes"
+          ]
+        },
+        "match": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "proofs": {
+          "description": "aws: the proofs taken (aws-sts, aws-iid; default both).",
+          "type": "array",
+          "items": {
+            "enum": [
+              "aws-sts",
+              "aws-iid"
+            ]
+          }
+        },
+        "regions": {
+          "description": "aws-sts: the STS regions asked (default us-east-1).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "certificates": {
+          "description": "aws-iid: the PEM certificates AWS signs instance identity documents with in the accepted regions.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "jwks": {
+          "description": "kubernetes: the cluster's key set, for an issuer that cannot be reached.",
+          "type": "object"
+        }
+      }
+    },
     "enrollPolicy": {
       "description": "tsm-enroll-policy-v1: who may join a group without a person (section 6.27).",
       "type": "object",
@@ -1663,27 +1715,7 @@
           "type": "array",
           "maxItems": 64,
           "items": {
-            "type": "object",
-            "required": [
-              "platform",
-              "match"
-            ],
-            "properties": {
-              "platform": {
-                "enum": [
-                  "aws",
-                  "gcp",
-                  "azure",
-                  "kubernetes"
-                ]
-              },
-              "match": {
-                "type": "object",
-                "additionalProperties": {
-                  "type": "string"
-                }
-              }
-            }
+            "$ref": "common.json#/$defs/enrollRule"
           }
         },
         "tokens": {
@@ -1702,6 +1734,15 @@
         "maxMembers": {
           "type": "integer",
           "minimum": 1
+        },
+        "confirm": {
+          "description": "Whether an approver confirms each enrollment the policy covers.",
+          "type": "boolean"
+        },
+        "staleAfter": {
+          "description": "Seconds after which a member enrolled by the policy that was not seen is removed (default 86400).",
+          "type": "integer",
+          "minimum": 3600
         },
         "signatures": {
           "$ref": "#/$defs/signatures"

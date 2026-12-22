@@ -3815,35 +3815,75 @@ token's request waits for a person (`tokens: "approve"`, the default) or
 is taken by an enrollment agent (`"auto"`).
 
 **E4: platform identity.** The proof names its kind and carries the
-platform's own evidence; the approver (or an enrollment agent) verifies
-it and matches what it shows against the group's policy:
+platform's own evidence; an approver verifies it with tom_core's workload
+identity verifiers and matches what it shows against the group's policy.
+No token or key is put into a deployment: the machine is started with
+`TSM_ENROLL_PROOF=<kind>` and the bundle, and its enrollment mode (the
+line `{"proof": "<kind>"}`) makes the proof from its platform; the
+service makes a fresh proof every time it sends the request again.
 
-| `kind` | Evidence | Verified by | Shows | Binding |
-| --- | --- | --- | --- | --- |
-| `aws-sts` | `request`: a SigV4-signed `sts:GetCallerIdentity` POST with the header `X-Tsm-Enroll-Binding: <binding>` among its signed headers | sending it to the STS endpoint it names (one of AWS's, no other host) and reading the answer | `account`, `arn` (the role), `userId` | the signed header |
-| `aws-iid` | `document` and `pkcs7`: the instance identity document and its signature | AWS's published certificate for the region | `account`, `instanceId`, `region` | none: each `instanceId` enrolls once and only within 10 minutes of the document's `pendingTime` |
-| `gcp` | `jwt`: the instance or workload identity token, audience `tsm-enroll:<binding>`, format full | Google's certificates; `aud`, `iss`, `exp` | `project`, `email` (the service account), `instance`, `zone` | the audience |
-| `azure` | `jwt`: the managed identity token for `api://tsm-enroll` | the tenant's OIDC keys; `aud`, `iss`, `exp` | `tenant`, `subscription`, `objectId`, `resourceId` | none: each token's `uti` once, within 5 minutes of `iat` |
-| `kubernetes` | `jwt`: a projected service-account token, audience `tsm`, at most 10 minutes | the cluster's OIDC issuer the policy names, or the API server's TokenReview | `issuer`, `namespace`, `serviceAccount`, `pod`, `podUid` | none: each `jti` once, within its lifetime |
+| `kind` | Evidence | Made from | Verified by | Shows | Binding |
+| --- | --- | --- | --- | --- | --- |
+| `aws-sts` | `request`: a SigV4-signed `sts:GetCallerIdentity` POST with the header `X-Tom-Server-Id: <binding>` among its signed headers | the machine's credentials (`AWS_ACCESS_KEY_ID`, IRSA's web identity, the container's or instance's role), signed for `TSM_ENROLL_AWS_REGION` (default `us-east-1`) | sending it to the STS endpoint of a region the rule names (`regions`, default `us-east-1`; no other host), once, within 5 minutes of its signing | `account`, `arn`, `role` (the assumed role's IAM ARN), `userId` | the signed header |
+| `aws-iid` | `pkcs7`: the instance identity document's PKCS#7 signature (the document inside) | the instance metadata service (IMDSv2) | the AWS certificates the rule names (`certificates`) | `account`, `instanceId`, `region` | none: each instance enrolls once, within 10 minutes of the document's `pendingTime`, and never while it is a member |
+| `gcp` | `jwt`: the instance or workload identity token, audience `tsm-enroll:<binding>`, format full | the metadata server (`GCE_METADATA_HOST`) | Google's certificates; `aud`, `iss`, `exp` | `project`, `serviceAccount` (its e-mail), `instance`, `zone` | the audience |
+| `azure` | `jwt`: the managed identity token for `api://tsm-enroll` | the managed identity endpoint (`AZURE_CLIENT_ID` for a user-assigned one) | Entra ID's keys, the tenants the rules name; `aud`, `iss`, `exp` | `tenant`, `principal` (the object id), `subscription`, `resourceGroup`, `resourceId` | none: each token once, within its lifetime |
+| `kubernetes` | `jwt`: a projected service-account token, audience `tsm`, living at most 10 minutes | the file `TSM_ENROLL_TOKEN_PATH` (default `/var/run/secrets/tokens/tsm`) | the key set of the cluster's OIDC issuer the rule names (discovered, or the rule's `jwks` for an issuer that cannot be reached) | `issuer`, `namespace`, `serviceAccount`, `pod`, `podUid` | none: each token once, within its lifetime |
 
-A proof whose evidence does not verify, or shows an identity no rule of
-the policy matches, is refused (`denied`, reason `enroll_policy`); a
-platform that cannot be asked is `unavailable`, reason `platform`.
+A proof whose evidence does not verify, that was presented before, or
+shows an identity no rule of the policy matches, is refused (`denied`,
+reason `enroll_policy`), and so is a request while the group has
+`maxMembers` active members or once the policy has expired; a platform
+that cannot be asked is `unavailable`, reason `platform`. A request sent
+again while it waits is not verified again.
 
 **The enrollment policy** is a signed object `tsm-enroll-policy-v1`
 (9.4): `{id, group, issuer, created, expires?, rules, tokens, agents,
-maxMembers, signatures}`, `rules` a list of `{platform, match}` whose
-`match` names the identity values to accept (`account`, `role`,
-`project`, `serviceAccount`, `cluster` or `issuer`, `namespace`,
-`subscription`, …; every named value must be equal), `tokens` `approve`
-or `auto`, `agents` the approver key ids that may add members under it,
-`maxMembers` the group's size. An approver sets it with
-`group.policy.set`; it lives in the group key file. An **enrollment
-agent** is a device whose approver key a policy names: it may add members
-that match the policy, and nothing else (no grant, no vault, no other
-group); it is how a group grows while no person is there (an always-on
-approver machine). Without agents, a request waits for a person even when
-the policy covers it, and the prompt says so.
+maxMembers, confirm, staleAfter, signatures}`. `rules` is a list of
+`{platform, match, proofs?, regions?, certificates?, jwks?}`: `match`
+names the identity values to accept, every one equal to what the proof
+shows (`aws` `account` (required), `role`, `arn`, `region`,
+`instanceId`; `gcp` `project` (required), `serviceAccount`, `instance`,
+`zone`; `azure` `tenant` (required), `principal`, `subscription`,
+`resourceGroup`, `resourceId`; `kubernetes` `issuer` and `namespace`
+(required), `serviceAccount`), `proofs` the AWS proofs taken (default
+both; `aws-iid` only with `certificates`), `regions` the STS regions
+asked, `certificates` AWS's PEM certificates for instance identity
+documents, `jwks` a cluster's key set. `tokens` is `approve` or `auto`,
+`agents` the approver key ids that may add members under it (default the
+signing device's), `maxMembers` the group's size, `confirm` whether a
+person confirms each enrollment it covers (default false when every rule
+is Kubernetes or the group autoscales, true otherwise), `staleAfter` the
+seconds a member it admitted may go unseen (default 86,400, at least
+3,600). An approver sets it with `group.policy.set {group, policy?:
+{rules, maxMembers, expires?, tokens?, agents?, confirm?, autoscaling?,
+staleAfter?}}` (`tsm groups policy`, the app's Enrollment policy); the
+service signs it with its approver key and writes it into the group key
+file; without `policy` it is removed. Every approver verifies it under
+the realm's approvers before it acts on it.
+
+An **enrollment agent** is a device whose approver key a policy names: it
+may add members that match the policy, and nothing else (no grant, no
+vault, no other group); it is how a group grows while no person is there
+(an always-on approver machine). A request the policy covers is admitted
+by an agent at once unless `confirm` is set, also a token's under
+`tokens: auto`: audited `enrolled:policy` and told with the event
+`enrollment_admitted` (`{group, device, policy, proof, identity?}`); the
+member's entry records
+`byPolicy {policy, proof, principal}`. Otherwise, and on a device that is
+no agent, it waits for a person in `group.enrollments` with `covered`,
+`policy` and what the proof showed (`identity`). The new member records
+`enrolled:policy` (the group, the policy, the proof and the principal) in
+its own audit when it first opens the group key file; its approvers take
+it with its audit and raise a first-use alert (7.8).
+
+**Members that leave.** On every refresh an agent removes the members the
+policy admitted whose audit has not reached it for `staleAfter` (counted
+from their admission while none came): the group key file is written
+without their slots, the device is revoked (6.13), the removal is audited
+(`member_stale`) and told (`group_member_stale {group, device}`). A
+terminated instance or a deleted pod is gone from the group within a day
+by default; a member a person admitted is never removed this way.
 
 ### 6.28 Server groups **[D]**
 
@@ -3861,7 +3901,8 @@ alone.
   signatures}`: as a host's key file (6.10; `server` its read-only
   setting, relays and read token, 6.14; `moved` a pointer, below), with
   `members` (each `{device, identity, approverKeyId, slotKey, slotKeyId,
-  added, addedBy, state, versions, token?}`), the grants of
+  added, addedBy, state, versions, token?, byPolicy?}`, `byPolicy` how a
+  policy admitted it, 6.27), the grants of
   the group, `pins` (the program pins and signers of 6.31), `versionsSeen`
   (the highest version seen of each vault, 6.8), the enrollment policy,
   the release keys and the tokens' ids. It is signed by an approver; an
@@ -4732,7 +4773,7 @@ member below, in this order. An absent optional member is the empty string;
 | **[D]** device list | `tsm-store-devices-v1` | `server`, `client`, `realm`, `vault`, `version`, `devices` (the JSON array), `admin`, `issued` | `store.devices.set`, `store.deviceLists` (6.17) |
 | **[D]** admin list | `tsm-store-admins-v1` | `server`, `client`, `version`, `admins` (the JSON array), `writer`, `issued` | `store.admins.set`, `store.deviceLists` (6.17) |
 | **[D]** enrollment request | `tsm-enroll-request-v1` | `group`, `device`, `identity`, `approverKey.ed25519`, `approverKey.mlDsa65`, `slotKey`, `platform`, `versions` (canonical JSON), `created`, `nonce` | `enroll.request`, the approvers' mailboxes, `enroll/<group>/` (6.27) |
-| **[D]** enrollment policy | `tsm-enroll-policy-v1` | `id`, `group`, `issuer`, `created`, `expires`, `rules`, `tokens`, `agents` (canonical JSON), `maxMembers` | the group key file (6.27) |
+| **[D]** enrollment policy | `tsm-enroll-policy-v1` | `id`, `group`, `issuer`, `created`, `expires`, `rules`, `tokens`, `agents` (canonical JSON), `maxMembers`, `confirm` (`true` or `false`), `staleAfter` | the group key file (6.27) |
 | **[D]** group key file | `tsm-groupkeys-v1` | `group`, `version`, `writer`, `written`, `members`, `vaults`, `grants`, `pins`, `versionsSeen`, `policy`, `releaseKeys`, `tokens`, `approvers`, `server`, `config`, `moved` (JSON members as canonical JSON) | `hosts/groups/<group>.tsmx` (6.28) |
 | **[D]** group members | `tsm-groupmembers-v1` | `group`, `version`, `members`, `approvers` (canonical JSON), `written`, `writer` | `gateway.session`, the group's control location (6.28, 6.30) |
 | **[D]** release | `tsm-release-v1` | `id`, `scope`, `program`, `platform`, `version`, `previousHash`, `hash`, `released`, `releaseKey` | `releases/<group>/`, the group key file (6.31) |
@@ -5205,7 +5246,7 @@ are specified and not built yet.
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 313 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 315 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for

@@ -36,6 +36,20 @@ const String tomSecretsEnrollTokenVariable = 'TSM_ENROLL_TOKEN';
 /// The environment variable naming a file that holds the token.
 const String tomSecretsEnrollTokenFileVariable = 'TSM_ENROLL_TOKEN_FILE';
 
+/// **[D]** The environment variable naming the platform proof a machine
+/// enrolls with (E4, protocol.md 6.27): `aws-sts`, `aws-iid`, `gcp`,
+/// `azure` or `kubernetes`. No secret: the proof comes from the platform.
+const String tomSecretsEnrollProofVariable = 'TSM_ENROLL_PROOF';
+
+/// **[D]** The platform proof kinds a machine may enroll with.
+const List<String> tomSecretsEnrollProofKinds = [
+  'aws-sts',
+  'aws-iid',
+  'gcp',
+  'azure',
+  'kubernetes',
+];
+
 /// The environment variable naming the enrollment bundle's file.
 const String tomSecretsEnrollBundleFileVariable = 'TSM_ENROLL_BUNDLE_FILE';
 
@@ -118,13 +132,16 @@ typedef TomSecretsEnrolled = ({
 });
 
 /// Runs the enrollment mode: starts [executable] (with [arguments]), hands
-/// it [handover] and the [token] (E3; null for E2), and answers what it set
-/// up. Throws [TomSecretsEnrollModeException].
+/// it [handover] and the [token] (E3; null for E2) or the platform proof's
+/// kind [proof] (E4: `aws-sts`, `aws-iid`, `gcp`, `azure`, `kubernetes`,
+/// made by the mode from the platform), and answers what it set up. Throws
+/// [TomSecretsEnrollModeException].
 Future<TomSecretsEnrolled> tomSecretsRunEnrollment({
   required String executable,
   List<String> arguments = const [],
   required TomSecretsEnrollHandover handover,
   String? token,
+  String? proof,
   Map<String, String>? environment,
 }) async {
   final process = await Process.start(
@@ -137,7 +154,7 @@ Future<TomSecretsEnrolled> tomSecretsRunEnrollment({
   unawaited(process.stderr.drain<void>());
   process.stdin
     ..writeln(handover.toLine())
-    ..writeln(jsonEncode({'token': ?token}));
+    ..writeln(jsonEncode({'token': ?token, 'proof': ?proof}));
   await process.stdin.flush();
   await process.stdin.close();
   final lines = process.stdout

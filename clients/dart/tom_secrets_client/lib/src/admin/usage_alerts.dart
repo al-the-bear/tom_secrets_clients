@@ -696,6 +696,23 @@ final class TomSecretsUsageAnalyzer {
         final alert = _volume(host, p, relaxed, time);
         if (alert != null && !baseline) out.add(_taken(alert));
       }
+    } else if (outcome == 'enrolled:policy' && !baseline) {
+      // [D] A machine that joined a group by an enrollment policy, without
+      // a person (protocol.md 6.27): its first use of the realm, alerted on
+      // every approver that holds its audit.
+      final named = [
+        for (final r in (record['refs'] as List? ?? const []))
+          if (r is String) r,
+      ];
+      (h.group ??= _FirstUseGroup(time)).items.add(
+        TomSecretsUsageAlertItem(
+          seq: seq,
+          time: time,
+          program: program.label,
+          outcome: outcome,
+          ref: named.isEmpty ? null : named.join(' '),
+        ),
+      );
     } else if (outcome.startsWith('denied')) {
       p.refused.add((time: time, seq: seq, ref: outcome, grantId: grantId));
       final alert = _refusals(host, p, time);

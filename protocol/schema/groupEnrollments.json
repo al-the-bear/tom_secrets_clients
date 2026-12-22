@@ -78,6 +78,17 @@
           },
           "versions": {
             "type": "object"
+          },
+          "identity": {
+            "description": "What its platform proof showed.",
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "policy": {
+            "description": "The policy that covers it.",
+            "type": "string"
           }
         }
       }
