@@ -63,7 +63,7 @@ packages:
       path: "../../../clients/dart/tom_secrets_client"
       relative: true
     source: path
-    version: "0.3.3"
+    version: "0.3.4"
   typed_data:
     dependency: transitive
     description:
