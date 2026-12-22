@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/enrollment_admitted.json",
+  "title": "enrollment_admitted",
+  "description": "Event: an enrollment agent admitted a machine under the group's policy, without a person (section 6.27). Endpoint: admin; direction: s2a; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "group",
+    "device",
+    "policy",
+    "proof"
+  ],
+  "properties": {
+    "op": {
+      "const": "enrollment_admitted"
+    },
+    "group": {
+      "$ref": "common.json#/$defs/groupId"
+    },
+    "device": {
+      "type": "string"
+    },
+    "policy": {
+      "type": "string"
+    },
+    "proof": {
+      "enum": [
+        "token",
+        "aws-sts",
+        "aws-iid",
+        "gcp",
+        "azure",
+        "kubernetes"
+      ]
+    },
+    "identity": {
+      "description": "What the proof showed.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "D"
+  }
+}

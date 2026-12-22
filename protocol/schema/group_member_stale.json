@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/group_member_stale.json",
+  "title": "group_member_stale",
+  "description": "Event: a member a policy admitted went unseen for the policy's staleAfter and was removed (section 6.27). Endpoint: admin; direction: s2a; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "group",
+    "device"
+  ],
+  "properties": {
+    "op": {
+      "const": "group_member_stale"
+    },
+    "group": {
+      "$ref": "common.json#/$defs/groupId"
+    },
+    "device": {
+      "type": "string"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "D"
+  }
+}
