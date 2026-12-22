@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.75
+
+- **[D]** `tsm groups policy <group> [--rule ... --max N] [--expires]
+  [--confirm | --no-confirm] [--autoscaling] [--stale-after]
+  [--tokens] [--agent] [--aws-certificate] [--jwks] [--remove]`: the
+  group's enrollment policy for machines that join by their platform
+  identity (E4, protocol.md 6.27).
+- **[D]** `tsm start` with `TSM_ENROLL_PROOF` (`aws-sts`, `aws-iid`,
+  `gcp`, `azure`, `kubernetes`) and the bundle asks to join with a proof
+  made from the platform: no secret in the deployment.
+
 ## 0.2.74
 
 - **[D]** `tsm groups member-token <group> <device> [--token-env VAR]

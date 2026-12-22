@@ -541,6 +541,19 @@ input and never reaches the service's environment; `tsm start` removes
 inherits. On a machine set up already a token is not used, and `tsm start`
 says so: remove it from the deployment.
 
+**Joining by platform identity (E4).** With `TSM_ENROLL_PROOF` (`aws-sts`,
+`aws-iid`, `gcp`, `azure` or `kubernetes`) in place of a token, `tsm
+start` sets the machine up the same way, and the enrollment mode makes the
+proof from the platform: the role's credentials sign an STS request, the
+instance metadata service gives the instance identity document, the GCP
+metadata server or the Azure managed identity a token, Kubernetes the
+projected token (`TSM_ENROLL_TOKEN_PATH`, default
+`/var/run/secrets/tokens/tsm`). No secret is in the deployment; the
+group's enrollment policy ([`tsm groups policy`](#tsm-groups)) decides
+who joins, and its agent admits the machine without a person unless the
+policy asks for one. The service makes a fresh proof every time it sends
+the request again.
+
 ```sh
 tsm start            # prints started (or already running)
 tsm start --unlock   # started, then the master password, then unlocked
@@ -1675,6 +1688,7 @@ makes its own keys:
 | E1 | Pairing over SSH: [`tsm pair --server --group <group>`](#tsm-pair), the group chosen on the desktop's Pairing screen. |
 | E2 | Files over SSH: `tsm enroll --request` writes the machine's request, an approver admits it (`tsm groups admit`), the group key file is carried back (`tsm enroll --import`) when the machine cannot read the control location. |
 | E3 | An enrollment token in the deployment: [`tsm start`](#tsm-start) sends the request by the first way the group's bundle gives (its tsm server, its relays' mailboxes, a writable group's control location); an approver approves it. Single use, at most a day, only for machines with persistent state. |
+| E4 | Platform identity: `TSM_ENROLL_PROOF` and the bundle, no secret; the group's enrollment policy (`tsm groups policy`) decides and its agent admits. For autoscaling groups and pods. |
 
 Enrolling an isolated machine (E2), step by step:
 
@@ -1717,6 +1731,11 @@ tsm groups admit <request file>
 tsm groups member-token <group> <device> [--token-env VAR] [--allow-write]
                         [--clear]
 tsm groups move <group> --control LOCATOR [--layout L]
+tsm groups policy <group> [--rule <platform>:<name>=<value>,... ...
+                  --max N] [--expires 30d] [--confirm | --no-confirm]
+                  [--autoscaling] [--stale-after 24h]
+                  [--tokens approve|auto] [--agent KEYID ...]
+                  [--aws-certificate FILE ...] [--jwks FILE] [--remove]
 ```
 
 | Option | Meaning |
@@ -1736,6 +1755,17 @@ tsm groups move <group> --control LOCATOR [--layout L]
 | `--token-env` | With `member-token`: the environment variable holding the member's own fine-grained token (never the token on the command line); without it, what the token must be. |
 | `--allow-write` | With `member-token`: take a token that can write for a read-only group. |
 | `--clear` | With `member-token`: the member reads with the vaults' tokens again. |
+| `--rule` | With `policy`: a rule, `<platform>:<name>=<value>,...` (aws: `account`, `role`, `arn`, `region`, `instanceId`, `proof`, `stsRegion`; gcp: `project`, `serviceAccount`, `instance`, `zone`; azure: `tenant`, `principal`, `subscription`, `resourceGroup`, `resourceId`; kubernetes: `issuer`, `namespace`, `serviceAccount`). Repeatable. |
+| `--max` | With `policy`: the most members the group may have. |
+| `--expires` | With `policy`: when it ends, `<n>h`, `<n>d` or `<n>w` from now. |
+| `--confirm`, `--no-confirm` | With `policy`: whether a person confirms each enrollment (default: no when every rule is Kubernetes or with `--autoscaling`, yes otherwise). |
+| `--autoscaling` | With `policy`: the group scales by itself. |
+| `--stale-after` | With `policy`: a member it admitted that sends no audit this long is removed (default `24h`, at least `1h`). |
+| `--tokens` | With `policy`: `approve` (a token's request waits for a person, the default) or `auto`. |
+| `--agent` | With `policy`: an approver key id that admits under it (default: this device's). |
+| `--aws-certificate` | With `policy`: AWS's PEM certificate for instance identity documents (`aws-iid`), added to the aws rules. |
+| `--jwks` | With `policy`: the cluster's key set (a JSON file) for an issuer that cannot be reached, added to the kubernetes rules. |
+| `--remove` | With `policy`: remove the group's policy. |
 | `--json` | Print JSON. |
 
 `token` prints the token once (`tsmenroll1.<group>.<id>.<secret>`) with
@@ -1757,6 +1787,14 @@ from its next fetch; once every member has one, the file carries none of
 the primary list's tokens. `members` shows each member's token reach, the
 key reminders name it, and the report of a compromised member names the
 token to delete on GitHub.
+
+`policy` signs the group's enrollment policy (E4) with this device's
+approver key and writes it into the group key file; without options it
+names the policy in force. Machines whose platform proof a rule accepts
+join without a person when this device is one of the policy's agents and
+it does not ask to `--confirm`; every admission is audited, raises a
+first-use alert, and a member it admitted that falls silent for
+`--stale-after` is removed and revoked.
 
 `move` writes the group key file at the new control location and leaves
 a pointer at the old one. Every member follows it at its next fetch,

@@ -20,7 +20,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.74';
+const String tsmVersion = '0.2.75';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -335,7 +335,9 @@ final ToolDefinition tsmTool = ToolDefinition(
           'not set up yet with an enrollment token in TSM_ENROLL_TOKEN (or '
           'the file TSM_ENROLL_TOKEN_FILE names) and its group\'s bundle '
           'first asks to join the group (E3); the token never reaches the '
-          'service\'s environment.',
+          'service\'s environment. With TSM_ENROLL_PROOF (aws-sts, aws-iid, '
+          'gcp, azure, kubernetes) and the bundle it asks with its platform '
+          'identity instead (E4): no secret in the deployment.',
       options: const [
         OptionDefinition.flag(name: 'unlock', description: 'Unlock it too.'),
         OptionDefinition.option(
@@ -1173,8 +1175,12 @@ final ToolDefinition tsmTool = ToolDefinition(
           'admit <request file> (E2); groups member-token <group> <device> '
           '[--token-env VAR] [--allow-write] [--clear] (its own token); '
           'groups move <group> --control <locator> [--layout L] (its key '
-          'file moved, the members following). Changes ask for the master '
-          'password.',
+          'file moved, the members following); groups policy <group> '
+          '[--rule <platform>:<name>=<value>,... --max N] [--expires 30d] '
+          '[--confirm | --no-confirm] [--autoscaling] [--stale-after 24h] '
+          '[--tokens approve|auto] [--agent KEYID ...] [--aws-certificate '
+          'FILE ...] [--jwks FILE] [--remove] (E4: machines join by their '
+          'platform identity). Changes ask for the master password.',
       options: const [
         _json,
         OptionDefinition.multi(
@@ -1285,6 +1291,83 @@ final ToolDefinition tsmTool = ToolDefinition(
               'With member-token: the member reads with the vaults\' tokens '
               'again.',
         ),
+        OptionDefinition.multi(
+          name: 'rule',
+          description:
+              'With policy: a rule, <platform>:<name>=<value>,... (aws: '
+              'account, role, arn, region, instanceId, proof, stsRegion; gcp: '
+              'project, serviceAccount, instance, zone; azure: tenant, '
+              'principal, subscription, resourceGroup, resourceId; '
+              'kubernetes: issuer, namespace, serviceAccount). Repeatable.',
+          valueName: 'rule',
+        ),
+        OptionDefinition.option(
+          name: 'max',
+          description: 'With policy: the most members the group may have.',
+          valueName: 'n',
+        ),
+        OptionDefinition.option(
+          name: 'expires',
+          description:
+              'With policy: when it ends, <n>h, <n>d or <n>w from now.',
+          valueName: 'time',
+        ),
+        OptionDefinition.flag(
+          name: 'confirm',
+          description:
+              'With policy: a person confirms each enrollment (the default '
+              'unless every rule is Kubernetes or --autoscaling).',
+        ),
+        OptionDefinition.flag(
+          name: 'no-confirm',
+          description:
+              'With policy: the enrollment agents admit without a person.',
+        ),
+        OptionDefinition.flag(
+          name: 'autoscaling',
+          description:
+              'With policy: the group scales by itself (no person confirms by '
+              'default).',
+        ),
+        OptionDefinition.option(
+          name: 'stale-after',
+          description:
+              'With policy: a member it admitted and unseen this long is '
+              'removed (default 24h, at least 1h).',
+          valueName: 'time',
+        ),
+        OptionDefinition.option(
+          name: 'tokens',
+          description:
+              'With policy: approve (a token\'s request waits for a person, '
+              'the default) or auto.',
+          valueName: 'approve|auto',
+        ),
+        OptionDefinition.multi(
+          name: 'agent',
+          description:
+              'With policy: an approver key id that admits under it (default: '
+              'this device\'s).',
+          valueName: 'keyId',
+        ),
+        OptionDefinition.multi(
+          name: 'aws-certificate',
+          description:
+              'With policy: a PEM file of AWS\'s certificate for instance '
+              'identity documents (aws-iid), added to the aws rules.',
+          valueName: 'file',
+        ),
+        OptionDefinition.option(
+          name: 'jwks',
+          description:
+              'With policy: the cluster\'s key set (JSON file) for an issuer '
+              'that cannot be reached, added to the kubernetes rules.',
+          valueName: 'file',
+        ),
+        OptionDefinition.flag(
+          name: 'remove',
+          description: 'With policy: remove the group\'s policy.',
+        ),
       ],
       examples: const [
         'tsm groups create web-api --vault api --control '
@@ -1296,6 +1379,9 @@ final ToolDefinition tsmTool = ToolDefinition(
         'tsm groups remove web-api web-api-7',
         'tsm groups member-token web-api web-api-7 --token-env MEMBER_TOKEN',
         'tsm groups move web-api --control github:example-org/tsm-web-api-2',
+        'tsm groups policy web-api --rule kubernetes:issuer=https://oidc.eks.'
+            'eu-central-1.amazonaws.com/id/EXAMPLE,namespace=web,'
+            'serviceAccount=web-api --max 20',
       ],
     ),
     _command(

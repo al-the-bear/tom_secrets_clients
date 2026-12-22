@@ -156,4 +156,16 @@ void main() {
     expect(r.err, contains('the token is not used'));
     expect('${r.out}${r.err}', isNot(contains(_token)));
   });
+
+  test('[E4] start refuses a platform proof it does not know, before '
+      'anything is set up', () async {
+    final data = '${root.path}/data';
+    final r = await tsm(
+      ['start'],
+      environment: {'TSM_DATA_DIR': data, 'TSM_ENROLL_PROOF': 'nonsense'},
+    );
+    expect(r.code, 2, reason: '$r');
+    expect(r.err, contains('TSM_ENROLL_PROOF is one of aws-sts, aws-iid'));
+    expect(Directory(data).existsSync(), isFalse);
+  });
 }

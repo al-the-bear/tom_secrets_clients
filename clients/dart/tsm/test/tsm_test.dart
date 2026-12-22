@@ -426,10 +426,67 @@ void main() {
     ], keychain: keychain);
     expect(r.code, 0, reason: '$r');
     expect(r.text, contains("web-api's key file is written at file:"));
-    expect(
-      File('${ctl2.path}/hosts/groups/web-api.tsmx').existsSync(),
-      isTrue,
-    );
+    expect(File('${ctl2.path}/hosts/groups/web-api.tsmx').existsSync(), isTrue);
+  });
+
+  test('tsm groups policy signs a group\'s enrollment policy from its '
+      'rules, names it, refuses a rule without its boundary, and removes '
+      'it (protocol.md 6.27)', () async {
+    await running();
+    var r = await demo.tsm([
+      'groups',
+      'create',
+      'web-api',
+      '--vault',
+      'team',
+    ], keychain: keychain);
+    expect(r.code, 0, reason: '$r');
+    r = await demo.tsm(['groups', 'policy', 'web-api'], keychain: keychain);
+    expect(r.code, 0, reason: '$r');
+    expect(r.text, contains('web-api has no enrollment policy'));
+    r = await demo.tsm([
+      'groups',
+      'policy',
+      'web-api',
+      '--rule',
+      'kubernetes:issuer=https://oidc.example',
+      '--max',
+      '4',
+    ], keychain: keychain);
+    expect(r.code, isNot(0), reason: '$r');
+    expect(r.err, contains('must name its namespace'));
+    r = await demo.tsm([
+      'groups',
+      'policy',
+      'web-api',
+      '--rule',
+      'kubernetes:issuer=https://oidc.example,namespace=web',
+    ], keychain: keychain);
+    expect(r.code, 2, reason: 'no --max: $r');
+    r = await demo.tsm([
+      'groups',
+      'policy',
+      'web-api',
+      '--rule',
+      'kubernetes:issuer=https://oidc.example,namespace=web,'
+          'serviceAccount=web-api',
+      '--max',
+      '4',
+      '--stale-after',
+      '6h',
+    ], keychain: keychain);
+    expect(r.code, 0, reason: '$r');
+    expect(r.text, contains('joins machines under the policy pol-web-api-'));
+    r = await demo.tsm(['groups', 'policy', 'web-api'], keychain: keychain);
+    expect(r.text, contains('web-api joins machines under the policy pol-'));
+    r = await demo.tsm([
+      'groups',
+      'policy',
+      'web-api',
+      '--remove',
+    ], keychain: keychain);
+    expect(r.code, 0, reason: '$r');
+    expect(r.text, contains('no enrollment policy any more'));
   });
 
   test('tsm devices profile sets a security profile (a development one with '

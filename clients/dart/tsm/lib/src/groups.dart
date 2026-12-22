@@ -5,7 +5,8 @@
 /// 6.27, 6.28):
 ///
 /// - `tsm groups ...` on an approver: list, create, vaults, members,
-///   remove, token, bundle, requests, answer, admit, member-token, move;
+///   remove, token, bundle, requests, answer, admit, member-token, move,
+///   policy;
 /// - `tsm enroll --request` (E2) and `tsm enroll --import` on a machine
 ///   joining a group;
 /// - `tsm start` with an enrollment token (E3);
@@ -52,7 +53,7 @@ Future<int> tsmGroups(TsmContext c, TsmArgs a) async {
   final action = a.positionalAt(
     0,
     'list, create, vaults, members, remove, token, bundle, requests, '
-    'answer, admit, member-token or move',
+    'answer, admit, member-token, move or policy',
   );
   Future<Map<String, Object?>> withPassword(
     TomSecretsAdminClient admin,
@@ -173,6 +174,8 @@ Future<int> tsmGroups(TsmContext c, TsmArgs a) async {
       });
     case 'member-token':
       return _memberToken(c, a, _group(a, 1), a.positionalAt(2, 'the member'));
+    case 'policy':
+      return _policy(c, a, _group(a, 1), withPassword);
     case 'move':
       final group = _group(a, 1);
       final to = a.option('control');
@@ -385,6 +388,143 @@ Future<Map<String, Object?>> _bundle(TsmContext c, String? path) async {
     throw TsmFailure.usage('$file is no enrollment bundle');
   }
   return json.cast<String, Object?>();
+}
+
+/// A policy rule from its command-line form
+/// `<platform>:<name>=<value>,...` (`proof=` and `stsRegion=` for AWS), as
+/// `group.policy.set` takes it; the service checks the names.
+Map<String, Object?> tsmPolicyRule(String text) {
+  final colon = text.indexOf(':');
+  if (colon < 1) {
+    throw TsmFailure.usage(
+      'a rule is <platform>:<name>=<value>,... (e.g. kubernetes:issuer='
+      'https://…,namespace=web): $text',
+    );
+  }
+  final match = <String, String>{};
+  final proofs = <String>[];
+  final regions = <String>[];
+  for (final part in text.substring(colon + 1).split(',')) {
+    if (part.trim().isEmpty) continue;
+    final eq = part.indexOf('=');
+    if (eq < 1) throw TsmFailure.usage('a rule\'s value is name=value: $part');
+    final name = part.substring(0, eq).trim();
+    final value = part.substring(eq + 1).trim();
+    switch (name) {
+      case 'proof':
+        proofs.add(value);
+      case 'stsRegion':
+        regions.add(value);
+      default:
+        match[name] = value;
+    }
+  }
+  return {
+    'platform': text.substring(0, colon).trim(),
+    'match': match,
+    if (proofs.isNotEmpty) 'proofs': proofs,
+    if (regions.isNotEmpty) 'regions': regions,
+  };
+}
+
+/// `tsm groups policy <group>` (protocol.md 6.27, E4): without options the
+/// group's policy; with `--rule` the policy signed by this device and
+/// written into the group key file; `--remove` removes it.
+Future<int> _policy(
+  TsmContext c,
+  TsmArgs a,
+  String group,
+  Future<Map<String, Object?>> Function(
+    TomSecretsAdminClient admin,
+    String op,
+    Map<String, Object?> fields,
+  )
+  withPassword,
+) async {
+  final rules = [for (final r in a.all('rule')) tsmPolicyRule(r)];
+  if (rules.isEmpty && !a.flag('remove')) {
+    return tsmWithAdmin(c, (admin) async {
+      final groups = (await admin.request('groups.list'))['groups']! as List;
+      final g = groups.cast<Map>().where((g) => g['group'] == group);
+      if (g.isEmpty) {
+        throw TsmFailure.usage('this device keeps no group $group');
+      }
+      final id = g.first['policy'];
+      c.io.outln(
+        id == null
+            ? '$group has no enrollment policy: machines join by a person\'s '
+                  'answer (E1, E2, E3)'
+            : '$group joins machines under the policy $id',
+      );
+      return TsmExit.ok;
+    });
+  }
+  // The trust material a rule's proofs need, read from files.
+  final certificates = [
+    for (final f in a.all('aws-certificate')) await File(f).readAsString(),
+  ];
+  final jwksFile = a.option('jwks');
+  final jwks = jwksFile == null
+      ? null
+      : jsonDecode(await File(jwksFile).readAsString());
+  for (final r in rules) {
+    if (r['platform'] == 'aws' && certificates.isNotEmpty) {
+      r['certificates'] = certificates;
+    }
+    if (r['platform'] == 'kubernetes' && jwks != null) r['jwks'] = jwks;
+  }
+  Duration? span(String name) {
+    final text = a.option(name);
+    if (text == null) return null;
+    return tsmDuration(text) ??
+        (throw TsmFailure.usage('--$name is <n>h, <n>d or <n>w: $text'));
+  }
+
+  final max = a.option('max');
+  final maxMembers = int.tryParse(max ?? '');
+  if (rules.isNotEmpty && (maxMembers == null || maxMembers < 1)) {
+    throw TsmFailure.usage('a policy names its member limit: --max <n>');
+  }
+  final expires = span('expires');
+  final stale = span('stale-after');
+  final confirm = a.flag('confirm')
+      ? true
+      : a.flag('no-confirm')
+      ? false
+      : null;
+  return tsmWithAdmin(c, (admin) async {
+    try {
+      final answer = await withPassword(admin, 'group.policy.set', {
+        'group': group,
+        if (rules.isNotEmpty)
+          'policy': {
+            'rules': rules,
+            'maxMembers': maxMembers,
+            if (expires != null)
+              'expires': DateTime.now().toUtc().add(expires).toIso8601String(),
+            'tokens': ?a.option('tokens'),
+            if (a.all('agent').isNotEmpty) 'agents': a.all('agent'),
+            'confirm': ?confirm,
+            if (a.flag('autoscaling')) 'autoscaling': true,
+            if (stale != null) 'staleAfter': stale.inSeconds,
+          },
+      });
+      c.io.outln(
+        rules.isEmpty
+            ? '$group has no enrollment policy any more (key file version '
+                  '${answer['version']})'
+            : '$group joins machines under the policy ${answer['policy']} '
+                  '(key file version ${answer['version']}): no token or key in '
+                  'a deployment; give the machines TSM_ENROLL_PROOF and the '
+                  'group\'s bundle',
+      );
+      return TsmExit.ok;
+    } on TomSecretsAdminException catch (e) {
+      if (e.details['reason'] != 'enroll_policy') rethrow;
+      c.io.err.writeln('tsm: the policy is refused: ${e.message}');
+      return TsmExit.of('malformed');
+    }
+  });
 }
 
 /// `tsm groups member-token <group> <device>` with `[--token-env VAR]`,
@@ -627,12 +767,26 @@ Future<int?> tsmEnrollAtStart(TsmContext c, TsmArgs a) async {
       );
     }
   }
-  if (token == null || token.isEmpty) return null;
-  if (await File(tomSecretsBootstrapPath(environment: env)).exists()) {
-    c.io.err.writeln(
-      'tsm: an enrollment token is set, and this machine is set up already: '
-      'the token is not used (remove it from the deployment)',
+  // E4 (protocol.md 6.27): the platform proof's kind, no secret.
+  final proof = env[tomSecretsEnrollProofVariable]?.trim();
+  if ((token == null || token.isEmpty) && (proof == null || proof.isEmpty)) {
+    return null;
+  }
+  if (proof != null &&
+      proof.isNotEmpty &&
+      !tomSecretsEnrollProofKinds.contains(proof)) {
+    throw TsmFailure.usage(
+      '$tomSecretsEnrollProofVariable is one of '
+      '${tomSecretsEnrollProofKinds.join(', ')}, not $proof',
     );
+  }
+  if (await File(tomSecretsBootstrapPath(environment: env)).exists()) {
+    if (token != null && token.isNotEmpty) {
+      c.io.err.writeln(
+        'tsm: an enrollment token is set, and this machine is set up '
+        'already: the token is not used (remove it from the deployment)',
+      );
+    }
     return null;
   }
   final bundle = await _bundle(c, a.option('bundle'));
@@ -651,7 +805,8 @@ Future<int?> tsmEnrollAtStart(TsmContext c, TsmArgs a) async {
         platform: Platform.operatingSystem,
         send: true,
       ),
-      token: token,
+      token: token == null || token.isEmpty ? null : token,
+      proof: proof == null || proof.isEmpty ? null : proof,
       environment: tomSecretsServiceEnvironment(env),
     );
     c.io.outln(
