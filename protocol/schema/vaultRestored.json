@@ -30,6 +30,10 @@
     },
     "logRestarted": {
       "const": true
+    },
+    "location": {
+      "description": "[D] The vault's new place, when restored onto another server.",
+      "type": "string"
     }
   },
   "x-tsm": {

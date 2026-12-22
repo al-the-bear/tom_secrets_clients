@@ -877,12 +877,22 @@ message('vaultMirror', 'admin', 's2a', 'D', 'The answer to vault.mirror: the mir
 message('vault.restoreFromMirror', 'admin', 'a2s', 'D',
         'Restore a tsm: vault\'s server, new or emptied, from its mirror (section 6.17): '
         'the mirror\'s newest version written as a new version; the realm\'s head log '
-        'begins again.', ['id', 'store'], id=ref('id'), store=ref('storeName'),
+        'begins again. With location and serverIdentity (both or neither), onto that realm '
+        'of another server instead, its old server and keys gone.', ['id', 'store'],
+        id=ref('id'), store=ref('storeName'),
+        location={'description': '[D] A tsm: locator of a realm on another server (the old '
+                  'one and its keys lost): the vault is created there as the client\'s admin and '
+                  'its entry moved in the same save of the primary.', 'type': 'string',
+                  'pattern': '^tsm:'},
+        serverIdentity={'description': '[D] With location: the new server\'s identity key, '
+                        'base64, whose words the user compared.', 'type': 'string'},
         password={'description': 'The master password, from an admin other than the app '
                   'that did not claim the service (section 6.3).', **SEALED})
 message('vaultRestored', 'admin', 's2a', 'D', 'The answer to vault.restoreFromMirror.',
         ['id', 'store', 'version', 'logRestarted'], id=ref('id'), store=ref('storeName'),
-        version=INT0, revision=STR, logRestarted={'const': True})
+        version=INT0, revision=STR, logRestarted={'const': True},
+        location={'description': '[D] The vault\'s new place, when restored onto another '
+                  'server.', 'type': 'string'})
 message('vault.dropCopy', 'admin', 'a2s', 'D',
         'Remove the copy a vault.relocate left at its old place (section 6.4): only such a '
         'copy; from the manager app, or another admin (tsm) with the master password.',
