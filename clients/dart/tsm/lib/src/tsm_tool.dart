@@ -20,7 +20,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.75';
+const String tsmVersion = '0.2.76';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -884,7 +884,8 @@ final ToolDefinition tsmTool = ToolDefinition(
     _command(
       'allow',
       'Pre-approve: allow <host> <subject> <ref|all> (where command-line '
-          'approvals are on).',
+          'approvals are on); a pod\'s subject is '
+          '"k8s <cluster>/<namespace>/<serviceAccount>[ image <digest>]".',
       options: const [
         OptionDefinition.flag(name: 'never', description: 'A never grant.'),
         OptionDefinition.option(

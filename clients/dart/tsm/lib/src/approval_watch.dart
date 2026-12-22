@@ -112,7 +112,14 @@ String tsmWatchProgram(Map<String, Object?> request) {
   final command = identity['command'];
   final started = parent['script'] ?? parent['exe'];
   final unit = identity['unit'];
+  // A program in a pod (K-A): its pod names it, its path is the container's.
+  final pod = identity['pod'];
   return [
+    if (pod is Map)
+      'pod ${pod['namespace']}/${pod['pod']} (service account '
+          '${pod['serviceAccount']}, container ${pod['container']}'
+          '${pod['imageDigest'] == null ? '' : ', image ${pod['imageDigest']}'}'
+          ')',
     hash.length < 12 ? what : '$what (sha256 ${hash.substring(0, 12)})',
     if (command != null) 'starts $command',
     if (started != null) 'started by $started',

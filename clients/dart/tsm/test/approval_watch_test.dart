@@ -74,6 +74,31 @@ final class _Keyboard {
 }
 
 void main() {
+  test('a request from a pod names the pod, its account and its image', () {
+    final line = tsmWatchProgram({
+      'identity': {
+        'exe': '/app/api',
+        'pod': {
+          'cluster': 'demo',
+          'namespace': 'web',
+          'serviceAccount': 'web-api',
+          'pod': 'web-api-7f3k',
+          'podUid': '6f2a1c1e-4b0a-4f3e-9f0e-0e7d1d2b3c4d',
+          'container': 'api',
+          'imageDigest': 'sha256:${'a1' * 32}',
+        },
+      },
+    });
+    expect(
+      line,
+      startsWith(
+        'pod web/web-api-7f3k (service account web-api, container api, '
+        'image sha256:',
+      ),
+    );
+    expect(line, endsWith('/app/api'));
+  });
+
   test('new requests are listed once, grouped by program; answers are '
       'sent pinned, folder and store only when typed; q ends', () async {
     final endpoint = _Endpoint()

@@ -474,6 +474,21 @@ final class TsmContext {
         'systemd unit; run it there (systemctl start <unit>)',
       );
     }
+    // A node service's pod (K-A, protocol.md 6.29): its service account
+    // needs a grant, its image the one a grant pins.
+    if (kind == 'denied' && details['reason'] == 'pod') {
+      io.err.writeln(
+        'tsm: no grant names this pod\'s service account; an approver '
+        'pre-approves it (tsm allow <host> "k8s <cluster>/<namespace>/'
+        '<serviceAccount>" <ref>)',
+      );
+    }
+    if (kind == 'denied' && details['reason'] == 'image') {
+      io.err.writeln(
+        'tsm: the grant holds for another image digest; the pod\'s image '
+        'changed, and an approver grants the new one',
+      );
+    }
     // A service installed on its own admits its own tsm and the programs
     // its record names: another copy of tsm is told which to use.
     if (kind == 'denied' && details['reason'] == 'wrong_executable') {

@@ -1209,9 +1209,13 @@ tsm allow <host> <subject> <reference|'store NAME'|all> [--never]
 | `--pin` | `hash` binds the grant to the program file as it is now; `off` does not. |
 | `--unit` | Linux: the grant holds only while the program runs in this systemd system unit; started outside it, the program is refused (`denied`, reason `unit`). |
 
-- The host is the machine the grant holds on; the subject is the program,
-  as `exe <path>`, `script <interpreter> <path>`, `interpreter <path>` or
-  `folder <path> [interpreter]`.
+- The host is the machine the grant holds on (`group:<group>` for every
+  member of a server group); the subject is the program, as `exe <path>`,
+  `script <interpreter> <path>`, `interpreter <path>` or
+  `folder <path> [interpreter]`, or a Kubernetes pod's service account as
+  `"k8s <cluster>/<namespace>/<serviceAccount>"`, optionally with
+  `image sha256:<digest>` after it (a node service serves a pod only once such a
+  grant names its service account).
 - The secret is a reference in canonical form ([`tsm ref`](#tsm-ref)
   prints it), `'store <name>'` (one argument: quote it) or `all`.
 

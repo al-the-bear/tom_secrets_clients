@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.76
+
+- **[D]** In a pod of a Kubernetes node service (K-A, protocol.md 6.29):
+  `TSM_NODE_SERVICE=1` with `TSM_RUNTIME_DIR` reaches the node's service
+  (tom_secrets_client 0.3.5); `denied` for `pod` and `image` says what
+  the approver grants; `tsm approvals --watch` names a request's pod,
+  service account, container and image; `tsm allow` takes a pod's
+  `k8s <cluster>/<namespace>/<serviceAccount>[ image <digest>]` subject.
+
 ## 0.2.75
 
 - **[D]** `tsm groups policy <group> [--rule ... --max N] [--expires]
