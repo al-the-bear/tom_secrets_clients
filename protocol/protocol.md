@@ -3940,9 +3940,10 @@ store?}`,
 clear?}` (the token sealed under the bundle key, 6.4; answered `ok
 {version?, repositories, readOnly, expires?, beyond?}`) and
 `group.control.move {group, control, layout}` (answered `ok {version}`).
-`groups` names per group its `layout`, `readOnly`, the repositories a
-member's own token must reach (`tokenRepositories`) and a move in progress
-(`move {from, followed}`); `groupMembers` a member's own token's reach
+`groups` names per group its `layout`, `readOnly`, its tsm server
+(`store {server, client, realm}`, 6.27), the repositories a member's own
+token must reach (`tokenRepositories`) and a move in progress (`move
+{from, followed}`); `groupMembers` a member's own token's reach
 (`token`), never the token. `tsm` sends them with the master password
 where a request changes the group (`group.create`, `group.vaults.set`,
 `group.token.create`, `group.member.remove`, `group.member.token.set`,

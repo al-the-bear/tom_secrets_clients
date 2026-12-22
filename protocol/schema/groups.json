@@ -51,6 +51,26 @@
           "readOnly": {
             "type": "boolean"
           },
+          "store": {
+            "description": "The tsm server machines post their requests to (section 6.27).",
+            "type": "object",
+            "required": [
+              "server",
+              "client",
+              "realm"
+            ],
+            "properties": {
+              "server": {
+                "type": "string"
+              },
+              "client": {
+                "type": "string"
+              },
+              "realm": {
+                "type": "string"
+              }
+            }
+          },
           "tokenRepositories": {
             "description": "What a member's own token must reach.",
             "type": "array",

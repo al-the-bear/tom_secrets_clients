@@ -1563,6 +1563,8 @@ FRAMES.extend([
          {'group': 'web-api', 'members': 2, 'control': 'github:acme-demo/servers-2',
           'vaults': ['web'], 'policy': 'pol-web-api-1', 'layout': 'per_type',
           'readOnly': True, 'tokenRepositories': ['acme-demo/servers-2', 'acme-demo/vaults'],
+          'store': {'server': 'https://tsm.acme-demo.example', 'client': 'acme',
+                    'realm': 'servers'},
           'move': {'from': 'github:acme-demo/servers/web-api/hosts/groups/web-api.tsmx',
                    'followed': ['web-api-7f3k']}}]}),
     ('group.create (phase D)', 'admin',

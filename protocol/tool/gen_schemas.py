@@ -2544,6 +2544,11 @@ message('groups', 'admin', 's2a', 'D', 'The answer to groups.list.', ['id', 'gro
             'properties': {'group': ref('groupId'), 'members': INT0, 'control': STR,
                            'vaults': {'type': 'array', 'items': ref('storeName')},
                            'policy': STR, 'layout': ref('layout'), 'readOnly': BOOL,
+                           'store': {
+                               'description': 'The tsm server machines post their requests '
+                               'to (section 6.27).', 'type': 'object',
+                               'required': ['server', 'client', 'realm'],
+                               'properties': {'server': STR, 'client': STR, 'realm': STR}},
                            'tokenRepositories': {
                                'description': 'What a member\'s own token must reach.',
                                'type': 'array', 'items': STR},
