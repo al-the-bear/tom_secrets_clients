@@ -2779,7 +2779,9 @@ as they happen, `store.push {kind, client, realm, ...}`:
   connection is closed with code 4401: a revocation takes effect at once
   on every device that is online;
 - `session_ended`: the session's 15 minutes are over; the connection is
-  closed with 4401 and the device subscribes again with a new session;
+  closed with 4401 and the device subscribes again with a new session (a
+  server that stops closes every subscription with 1000, and the devices
+  subscribe again once it answers);
 - `alert {alert, vault, blob, seen}` (client admins only): `outside_write`,
   a commit to the realm's repository the server did not make while the
   realm is server-only (6.20). The device's service tells its apps
