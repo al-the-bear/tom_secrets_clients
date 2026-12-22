@@ -2340,7 +2340,12 @@ message('owner.keys.set', 'owner', 'o2s', 'D', 'Set the owner keys and the thres
                                          **ref('base64')}}}},
         threshold={'type': 'integer', 'minimum': 1, 'maximum': 8})
 message('owner.backup.run', 'owner', 'o2s', 'D', 'Write a backup now (section 6.25).', [],
-        targets={'type': 'array', 'items': STR}, sealed=BOOL)
+        targets={'description': 'path:<folder>, object:<bucket>/<prefix> or '
+                            'git:<repository>.', 'type': 'array', 'items': STR},
+        sealed=BOOL,
+        recipients={'description': 'Hybrid age1pq1 recipients to seal to '
+                               '(else store.backupRecipients).',
+                    'type': 'array', 'items': STR})
 BACKUP_ROW = {'type': 'object', 'required': ['file', 'size', 'created', 'sealed'],
               'properties': {'file': STR, 'size': INT0, 'created': ref('timestamp'),
                              'sealed': BOOL, 'targets': {'type': 'array', 'items': STR}}}

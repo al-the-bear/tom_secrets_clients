@@ -12,6 +12,7 @@
       "const": "owner.backup.run"
     },
     "targets": {
+      "description": "path:<folder>, object:<bucket>/<prefix> or git:<repository>.",
       "type": "array",
       "items": {
         "type": "string"
@@ -19,6 +20,13 @@
     },
     "sealed": {
       "type": "boolean"
+    },
+    "recipients": {
+      "description": "Hybrid age1pq1 recipients to seal to (else store.backupRecipients).",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     }
   },
   "x-tsm": {

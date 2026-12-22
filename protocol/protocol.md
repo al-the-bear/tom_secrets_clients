@@ -3538,7 +3538,7 @@ put back from the owner's emergency sheet. The ways:
 | B1 | a trusted machine pulls the export over the VPN and commits it to a private repository | S1, S4 |
 | B2 | cloud snapshots of the volume, or bucket versioning, plus a copy to another account or region | S2, S3 |
 | B3 | the export sealed to the owner's backup recipients, stored anywhere (an object store, a NAS, GitHub, offline media) | every setup |
-| B4 | the per-realm GitHub mirror (its own todo) | every setup with GitHub |
+| B4 | the per-realm GitHub mirror (6.17) | every setup with GitHub |
 | B5 | in S5, backups only into the client's storage; optionally a B3 copy to the operator | S5 |
 
 **The export** is a tar archive (POSIX ustar, a member name over 100
@@ -3558,16 +3558,27 @@ record and lists only. A restore reads the archive or the folder it was
 unpacked into, checks every file's hash and refuses an export whose
 manifest lists a file that is missing or differs, one made under another
 identity key (the server's `keys/` is put back first), and a store that
-holds clients. The owner request `owner.backup.run {targets?, sealed?}`
-(the owner tool's `backup`; one owner key, whatever the threshold, as it
-reads the store) takes its snapshot with the server's writes held back,
-writes the export into the server's backup folder (its newest kept, the
-others removed) and to each `path:<folder>` target, and answers
-`owner.backupInfo`; `owner.backups` lists the folder's (`owner.backupList`).
-Running them regularly is the operator's own scheduler; the server records
-the last backup's time (`/ready`, and the `health` command's store line).
-`sealed: true` (B3) and `object:` targets are refused (`unsupported`)
-until built.
+holds clients. The owner request `owner.backup.run {targets?, sealed?,
+recipients?}` (the owner tool's `backup`; one owner key, whatever the
+threshold, as it reads the store) takes its snapshot with the server's
+writes held back, writes the export into the server's backup folder (its
+newest kept, the others removed) and sends it to each target, and answers
+`owner.backupInfo` (`sealed` says which kind); `owner.backups` lists the
+folder's (`owner.backupList`). The targets:
+
+| Target | Where |
+| --- | --- |
+| `path:<folder>` | the file in a folder, written beside it and renamed |
+| `object:<bucket>/<prefix>` | `<prefix>/<file>` and `<prefix>/last-backup.json` in a bucket of `store.backupObject` (its endpoint and credentials) |
+| `git:<repository>` | one commit on `main` that replaces `current/` (the unpacked export) or `current.tsm-backup` (a sealed one) and writes `last-backup.json`; a bare repository on disk (made when missing) or an `https` remote (the token sealed in the secret store) |
+
+A malformed target is refused before the snapshot (`malformed`, reason
+`target`); a target that fails is `unavailable` (reason `target`) after the
+export is kept. Running them regularly is the operator's own scheduler;
+the server records the last backup's time (`/ready`, and the `health`
+command's store line), and each target's `last-backup.json` names it. A
+restore reads an export file, a folder, `object:<bucket>/<prefix>` or
+`git:<repository>`, a sealed one with a backup identity.
 
 **The sealed backup (B3)** is one file `tsm-backup-<created>.tsm-backup`:
 
@@ -3575,10 +3586,11 @@ until built.
    "tsm-backup","id":<16 random bytes, base64url>,"version":1}` (members
    sorted, no whitespace) and a line feed, at most 1,024 bytes;
 2. an `age` v1 file (binary, 6.6) to the owner's **backup recipients**
-   (`backup.recipients` in the server's configuration: hybrid `age1pq1…`
-   recipients, the backup identities kept on the owner's emergency sheet),
-   whose plaintext is the export, its manifest carrying `headerHash`, the
-   SHA-256 of the header line.
+   (the request's `recipients`, else `store.backupRecipients` in the
+   server's configuration: hybrid `age1pq1…` recipients only, the backup
+   identities kept on the owner's emergency sheet; none is `malformed`,
+   reason `recipients`), whose plaintext is the export, its manifest
+   carrying `headerHash`, the SHA-256 of the header line.
 
 The header names nothing about the server or its clients, so wherever the
 file lies, it shows only that a backup of some size was made at a time. A
