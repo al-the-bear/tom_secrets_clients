@@ -519,7 +519,9 @@ the group's bundle and send its request to the group's approvers first,
 then start the service, which waits for the group key file:
 
 ```text
-$ TSM_ENROLL_TOKEN_FILE=/run/secrets/tsm-token TSM_ENROLL_BUNDLE_FILE=/run/secrets/web-api.tsm-bundle tsm start --unlock
+$ export TSM_ENROLL_TOKEN_FILE=/run/secrets/tsm-token
+$ export TSM_ENROLL_BUNDLE_FILE=/run/secrets/web-api.tsm-bundle
+$ tsm start --unlock
 web-api-node7 asks to join web-api (1 approver mailbox(es)); its words: amber-basin-cedar-delta-ember-fjord-grove-harbor
 started
 …
@@ -2466,11 +2468,12 @@ tsm doctor --image <folder | image> [--json]
 image (Docker exports its file system into a scratch folder) for what must
 never be baked into an image: a set-up data directory (its device
 settings container, `bootstrap.yaml` naming a primary or a key file, the
-service identity key, `enrollment.json`), a server's or a group's key file
-(`hosts/<host>.tsmx`, `hosts/groups/<group>.tsmx`), a tsm server's keys, and in text files an enrollment
-token, an enrollment bundle, an `age` secret key or a GitHub token written
-out in full. The deployment kits' build steps run it after the image is
-built; a finding fails the build.
+service identity key, `enrollment.json`), a server's or a group's key
+file (`hosts/<host>.tsmx`, `hosts/groups/<group>.tsmx`), a tsm server's
+keys, and in text files an enrollment token, an enrollment bundle, an
+`age` secret key or a GitHub token written out in full. The deployment
+kits' build steps run it after the image is built; a finding fails the
+build.
 
 ```text
 $ tsm doctor --image ./rootfs
