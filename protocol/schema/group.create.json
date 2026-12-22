@@ -36,6 +36,30 @@
       "description": "Members write to no repository. Default true.",
       "type": "boolean"
     },
+    "store": {
+      "description": "The tsm server machines post their requests to (POST /v1/enroll); this device is an admin of its client.",
+      "type": "object",
+      "required": [
+        "server",
+        "client",
+        "realm",
+        "serverIdentity"
+      ],
+      "properties": {
+        "server": {
+          "type": "string"
+        },
+        "client": {
+          "type": "string"
+        },
+        "realm": {
+          "type": "string"
+        },
+        "serverIdentity": {
+          "$ref": "common.json#/$defs/base64"
+        }
+      }
+    },
     "relays": {
       "description": "The relay servers (`tsm:<url>`) whose mailboxes carry the members' waiting requests, audit and enrollment requests; their instance tokens go into the group key file.",
       "type": "array",

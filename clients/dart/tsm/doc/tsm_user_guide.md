@@ -515,14 +515,17 @@ tsm start [--unlock] [--bootstrap FILE] [--service EXE] [--key-file F]
 **Joining a group at the first start (E3).** On a machine that is not set
 up yet, a token in `TSM_ENROLL_TOKEN` (or in the file
 `TSM_ENROLL_TOKEN_FILE` names) makes `tsm start` set the machine up from
-the group's bundle and send its request to the group's approvers first,
-then start the service, which waits for the group key file:
+the group's bundle and send its request first, by the first way the
+bundle gives: the group's tsm server (`POST /v1/enroll`), its relays'
+mailboxes; for a writable group the service writes it into the control
+location once it runs. Then the service starts and waits for the group
+key file:
 
 ```text
 $ export TSM_ENROLL_TOKEN_FILE=/run/secrets/tsm-token
 $ export TSM_ENROLL_BUNDLE_FILE=/run/secrets/web-api.tsm-bundle
 $ tsm start --unlock
-web-api-node7 asks to join web-api (1 approver mailbox(es)); its words: amber-basin-cedar-delta-ember-fjord-grove-harbor
+web-api-node7 asks to join web-api (its request sent); its words: amber-basin-cedar-delta-ember-fjord-grove-harbor
 started
 …
 unlocked
@@ -1671,7 +1674,7 @@ makes its own keys:
 | --- | --- |
 | E1 | Pairing over SSH: [`tsm pair --server --group <group>`](#tsm-pair), the group chosen on the desktop's Pairing screen. |
 | E2 | Files over SSH: `tsm enroll --request` writes the machine's request, an approver admits it (`tsm groups admit`), the group key file is carried back (`tsm enroll --import`) when the machine cannot read the control location. |
-| E3 | An enrollment token in the deployment: [`tsm start`](#tsm-start) sends the request through the group's relay mailboxes; an approver approves it. Single use, at most a day, only for machines with persistent state. |
+| E3 | An enrollment token in the deployment: [`tsm start`](#tsm-start) sends the request by the first way the group's bundle gives (its tsm server, its relays' mailboxes, a writable group's control location); an approver approves it. Single use, at most a day, only for machines with persistent state. |
 
 Enrolling an isolated machine (E2), step by step:
 
@@ -1701,6 +1704,8 @@ master password; `admit` and `answer` need command-line approvals on.
 tsm groups list
 tsm groups create <group> --vault NAME ... [--control LOCATOR] [--layout L]
                   [--relay tsm:<url> ...] [--writable]
+                  [--store-server https://<host> --store-client C
+                   --store-realm R [--store-identity KEY | --store-words W]]
 tsm groups vaults <group> --vault NAME ...
 tsm groups members <group>
 tsm groups remove <group> <device>
@@ -1717,7 +1722,10 @@ tsm groups admit <request file>
 | `--control` | With `create`: the control location the group key file goes to, `github:<owner>/<repo>[/<path>]` or `file:<folder>` (default: beside the primary; a group's own repository is better). |
 | `--layout` | With `create`: the control location's layout, usually `per_type` (L2). |
 | `--relay` | With `create`: a relay server (`tsm:<url>`) whose mailboxes the members and enrolling machines send through; this device must keep its instance token. Needed for E3. |
-| `--writable` | With `create`: members may write (default read-only). |
+| `--writable` | With `create`: members may write (default read-only); a machine may then also write its request into the control location. |
+| `--store-server` | With `create`: a tsm server machines post their requests to (`https://<host>[:<port>]`); this device must be an admin of its client. |
+| `--store-client`, `--store-realm` | With `--store-server`: the client and realm whose admins take the requests. |
+| `--store-identity`, `--store-words` | With `--store-server`: its identity key in base64, or its words as its owner gave them (without either, read from the server and its words shown to compare). |
 | `--ttl` | With `token`: its life, `90` (minutes), `30m`, `1h`, `1d`; at most a day, default an hour. |
 | `--uses` | With `token`: `1`, the only value (a token enrolls one machine). |
 | `--out` | With `bundle`: the file to write (mode 0600). |

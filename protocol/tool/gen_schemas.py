@@ -2096,6 +2096,24 @@ message('store.audit.ack', 'store', 'd2s', 'D', 'A client admin\'s device holds 
         ['upTo'], **SCOPE, upTo=INT0)
 message('store.audit.acked', 'store', 's2d', 'D', 'The answer to store.audit.ack.', ['upTo'],
         upTo=INT0)
+message('store.enrollments', 'store', 'd2s', 'D', 'A client admin\'s session: the '
+        'enrollment requests machines posted for the client (section 6.27).',
+        ['client', 'realm'], **SCOPE)
+message('store.enrollmentList', 'store', 's2d', 'D', 'The answer to store.enrollments: '
+        'the requests waiting, at most 32.', ['requests'],
+        requests={'type': 'array', 'maxItems': 32, 'items': {
+            'type': 'object', 'required': ['id', 'realm', 'request', 'received'],
+            'properties': {'id': {'type': 'string', 'pattern': '^[0-9a-f]{32}$'},
+                           'realm': ref('storeId'), 'request': ref('enrollRequest'),
+                           'received': ref('timestamp')}}})
+message('store.enroll.answer', 'store', 'd2s', 'D', 'A client admin\'s answer to an '
+        'enrollment request (section 6.27): approved with the group key file\'s locator, '
+        'or refused.', ['client', 'realm', 'id', 'decision'], **SCOPE,
+        id={'type': 'string', 'pattern': '^[0-9a-f]{32}$'},
+        decision={'enum': ['approve', 'refuse']},
+        groupKeys={'description': 'With approve: the group key file\'s locator.', **STR})
+message('store.enroll.answered', 'store', 's2d', 'D', 'The answer to store.enroll.answer.',
+        ['id', 'state'], id=STR, state={'enum': ['approved', 'refused']})
 message('store.subscribed', 'store', 's2d', 'D', 'On GET /v1/store/subscribe: the '
         'subscription is open (section 6.17).',
         ['server', 'client', 'realm', 'mode', 'pingSeconds', 'expires'],
@@ -2471,7 +2489,15 @@ COMMON['enrollBundle'] = {
                    'relays': {'type': 'array', 'items': {
                        'type': 'object', 'required': ['relay', 'token'],
                        'properties': {'relay': STR, 'token': STR}}},
-                   'readToken': STR}}
+                   'readToken': STR,
+                   'store': {'description': '[D] The tsm server a request may be posted '
+                             'to (POST /v1/enroll).', 'type': 'object',
+                             'required': ['server', 'identity', 'client', 'realm'],
+                             'properties': {'server': STR,
+                                            'identity': {'$ref': '#/$defs/base64'},
+                                            'client': STR, 'realm': STR}},
+                   'writable': {'description': '[D] Members may write the control '
+                                'location; a request may be written there.', **BOOL}}}
 COMMON['enrollPolicy'] = {
     'description': 'tsm-enroll-policy-v1: who may join a group without a person (section '
                    '6.27).', 'type': 'object',
@@ -2523,6 +2549,12 @@ message('group.create', 'admin', 'a2s', 'D', 'Create a server group with its key
                  'folder.', **STR}, layout=ref('layout'),
         vaults={'type': 'array', 'items': ref('storeName')},
         readOnly={'description': 'Members write to no repository. Default true.', **BOOL},
+        store={'description': 'The tsm server machines post their requests to '
+               '(POST /v1/enroll); this device is an admin of its client.',
+               'type': 'object',
+               'required': ['server', 'client', 'realm', 'serverIdentity'],
+               'properties': {'server': STR, 'client': STR, 'realm': STR,
+                              'serverIdentity': ref('base64')}},
         relays={'description': 'The relay servers (`tsm:<url>`) whose mailboxes carry the '
                 'members\' waiting requests, audit and enrollment requests; their instance '
                 'tokens go into the group key file.', 'type': 'array', 'items': STR},
@@ -2553,7 +2585,8 @@ message('groupEnrollments', 'admin', 's2a', 'D', 'The answer to group.enrollment
                                               'azure', 'kubernetes']},
                            'covered': BOOL, 'platform': STR, 'created': ref('timestamp'),
                            'received': ref('timestamp'),
-                           'via': {'enum': ['mailbox', 'file', 'answer']},
+                           'via': {'enum': ['mailbox', 'file', 'answer', 'store',
+                                            'control']},
                            'words': STR, 'versions': {'type': 'object'}}}})
 message('group.members', 'admin', 'a2s', 'D', 'A group\'s members (section 6.28).',
         ['id', 'group'], id=ref('id'), group=ref('groupId'))
@@ -2603,7 +2636,8 @@ message('enrollment_needed', 'admin', 's2a', 'D', 'Event: an enrollment request 
         identity={'description': 'What the proof showed (account, role, namespace, ...).',
                   'type': 'object', 'additionalProperties': STR})
 message('enroll.request', 'store', 'd2s', 'D', 'POST /v1/enroll: an enrollment request '
-        '(section 6.27).', ['request'], request=ref('enrollRequest'),
+        '(section 6.27), kept for the client\'s admins.', ['request', 'client', 'realm'],
+        request=ref('enrollRequest'),
         client=ref('storeId'), realm=ref('storeId'))
 message('enroll.accepted', 'store', 's2d', 'D', 'The answer to enroll.request.',
         ['id', 'state'], id=STR, state={'enum': ['waiting', 'approved', 'refused']})

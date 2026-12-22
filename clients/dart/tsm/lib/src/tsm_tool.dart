@@ -20,7 +20,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.72';
+const String tsmVersion = '0.2.73';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -1200,7 +1200,41 @@ final ToolDefinition tsmTool = ToolDefinition(
         ),
         OptionDefinition.flag(
           name: 'writable',
-          description: 'With create: members may write (default read-only).',
+          description:
+              'With create: members may write (default read-only); a machine '
+              'may then also write its request into the control location.',
+        ),
+        OptionDefinition.option(
+          name: 'store-server',
+          description:
+              'With create: a tsm server machines may post their requests '
+              'to (https://<host>[:<port>]); this device must be an admin of '
+              'the client.',
+          valueName: 'address',
+        ),
+        OptionDefinition.option(
+          name: 'store-client',
+          description: 'With --store-server: the client.',
+          valueName: 'client',
+        ),
+        OptionDefinition.option(
+          name: 'store-realm',
+          description: 'With --store-server: the realm.',
+          valueName: 'realm',
+        ),
+        OptionDefinition.option(
+          name: 'store-identity',
+          description:
+              'With --store-server: its identity key in base64 (default: '
+              'read from it and its words compared).',
+          valueName: 'key',
+        ),
+        OptionDefinition.option(
+          name: 'store-words',
+          description:
+              'With --store-server: its words as its owner gave them, '
+              'compared before anything is sent.',
+          valueName: 'words',
         ),
         OptionDefinition.option(
           name: 'ttl',

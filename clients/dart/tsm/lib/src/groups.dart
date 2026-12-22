@@ -91,10 +91,32 @@ Future<int> tsmGroups(TsmContext c, TsmArgs a) async {
           'groups create takes --vault NAME, once a vault',
         );
       }
+      Map<String, Object?>? store;
+      if (a.option('store-server') case final String server) {
+        final client = a.option('store-client');
+        final realm = a.option('store-realm');
+        if (client == null || realm == null) {
+          throw TsmFailure.usage(
+            '--store-server takes --store-client and --store-realm',
+          );
+        }
+        store = {
+          'server': server,
+          'client': client,
+          'realm': realm,
+          'serverIdentity': await tsmServerIdentity(
+            c,
+            'tsm:$server/$client/$realm/enroll',
+            a.option('store-identity')?.trim(),
+            a.option('store-words')?.trim(),
+          ),
+        };
+      }
       return tsmWithAdmin(c, (admin) async {
         final answer = await withPassword(admin, 'group.create', {
           'group': group,
           'vaults': vaults,
+          'store': ?store,
           'control': ?a.option('control'),
           'layout': ?a.option('layout'),
           'relays': a.all('relay'),
@@ -232,7 +254,7 @@ Future<int> tsmGroups(TsmContext c, TsmArgs a) async {
         for (final r in requests.cast<Map>()) {
           c.io.outln(
             '${r['id']}  ${r['group']}  ${r['device']}  proof ${r['proof']}  '
-            '${r['platform']}  ${r['created']}',
+            '${r['platform']}  ${r['created']}  via ${r['via']}',
           );
           c.io.outln('  its words: ${r['words']}');
         }
@@ -479,8 +501,9 @@ Future<int?> tsmEnrollAtStart(TsmContext c, TsmArgs a) async {
       environment: tomSecretsServiceEnvironment(env),
     );
     c.io.outln(
-      '$device asks to join ${bundle['group']} (${enrolled.sent} '
-      'approver mailbox(es)); its words: ${enrolled.words}',
+      '$device asks to join ${bundle['group']} '
+      '(${enrolled.sent > 0 ? 'its request sent' : 'its request goes once '
+                'the service runs'}); its words: ${enrolled.words}',
     );
     return TsmExit.ok;
   } on TomSecretsEnrollModeException catch (e) {

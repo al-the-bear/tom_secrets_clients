@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/store.enroll.answer.json",
+  "title": "store.enroll.answer",
+  "description": "A client admin's answer to an enrollment request (section 6.27): approved with the group key file's locator, or refused. Endpoint: store; direction: d2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "client",
+    "realm",
+    "id",
+    "decision"
+  ],
+  "properties": {
+    "op": {
+      "const": "store.enroll.answer"
+    },
+    "client": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "realm": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "decision": {
+      "enum": [
+        "approve",
+        "refuse"
+      ]
+    },
+    "groupKeys": {
+      "description": "With approve: the group key file's locator.",
+      "type": "string"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "d2s",
+    "phase": "D"
+  }
+}

@@ -1622,16 +1622,30 @@ FRAMES.extend([
       'reason': 'enroll_token', 'message': 'the token was used already'}),
 ])
 
+ENROLL_STORE_ID = '6b0f3e1a9c2d4e5f60718293a4b5c6d7'
+
 STORE_MESSAGES.extend([
     {'op': 'enroll.request',
      'request': {**ENROLL_REQUEST,
                  'proof': {'kind': 'token', 'token': ENROLL_TOKEN_ID,
                            'mac': b64(derive('placeholder mac'))},
-                 'signatures': _signatures('enroll request')}},
-    {'op': 'enroll.accepted', 'id': 'enr-1', 'state': 'waiting'},
-    {'op': 'enroll.status', 'id': 'enr-1'},
-    {'op': 'enroll.state', 'id': 'enr-1', 'state': 'approved',
+                 'signatures': _signatures('enroll request')},
+     'client': 'acme-demo', 'realm': 'main'},
+    {'op': 'enroll.accepted', 'id': ENROLL_STORE_ID, 'state': 'waiting'},
+    {'op': 'enroll.status', 'id': ENROLL_STORE_ID},
+    {'op': 'enroll.state', 'id': ENROLL_STORE_ID, 'state': 'approved',
      'groupKeys': 'github:acme-demo/servers/web-api/hosts/groups/web-api.tsmx'},
+    {'op': 'store.enrollments', 'client': 'acme-demo', 'realm': 'main'},
+    {'op': 'store.enrollmentList', 'requests': [
+        {'id': ENROLL_STORE_ID, 'realm': 'main', 'received': '2026-12-16T11:00:04Z',
+         'request': {**ENROLL_REQUEST,
+                     'proof': {'kind': 'token', 'token': ENROLL_TOKEN_ID,
+                               'mac': b64(derive('placeholder mac'))},
+                     'signatures': _signatures('enroll request')}}]},
+    {'op': 'store.enroll.answer', 'client': 'acme-demo', 'realm': 'main',
+     'id': ENROLL_STORE_ID, 'decision': 'approve',
+     'groupKeys': 'github:acme-demo/servers/web-api/hosts/groups/web-api.tsmx'},
+    {'op': 'store.enroll.answered', 'id': ENROLL_STORE_ID, 'state': 'approved'},
     {'op': 'gateway.auth', 'nonce': b64(derive('gateway nonce')),
      'proof': {'kind': 'kubernetes', 'jwt': 'eyJhbGciOiJSUzI1NiJ9.e30.demo'}},
     {'op': 'gateway.session', 'token': _b64url(derive('gateway session token')),

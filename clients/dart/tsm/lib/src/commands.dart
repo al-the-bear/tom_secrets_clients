@@ -3687,6 +3687,16 @@ String? tsmVaultBackendOf(String locator) {
 /// (`--identity`), else read from the server; its words compared with
 /// [words] or by the user at the terminal. Refused (a usage error, nothing
 /// sent to the service) when they differ or nobody compared them.
+/// **[D]** The identity key (base64) of the tsm server [location] names
+/// (`tsm:<server>/<client>/<realm>/<path>`): [given], or read from it and
+/// its words compared with [words] or shown to be confirmed.
+Future<String> tsmServerIdentity(
+  TsmContext c,
+  String location,
+  String? given,
+  String? words,
+) => _tsmServerIdentity(c, location, given, words);
+
 Future<String> _tsmServerIdentity(
   TsmContext c,
   String location,

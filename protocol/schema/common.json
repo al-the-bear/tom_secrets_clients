@@ -1598,6 +1598,34 @@
         },
         "readToken": {
           "type": "string"
+        },
+        "store": {
+          "description": "[D] The tsm server a request may be posted to (POST /v1/enroll).",
+          "type": "object",
+          "required": [
+            "server",
+            "identity",
+            "client",
+            "realm"
+          ],
+          "properties": {
+            "server": {
+              "type": "string"
+            },
+            "identity": {
+              "$ref": "#/$defs/base64"
+            },
+            "client": {
+              "type": "string"
+            },
+            "realm": {
+              "type": "string"
+            }
+          }
+        },
+        "writable": {
+          "description": "[D] Members may write the control location; a request may be written there.",
+          "type": "boolean"
         }
       }
     },

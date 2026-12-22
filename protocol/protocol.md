@@ -2676,6 +2676,8 @@ reason `session`, and the device authenticates again.
 | `store.heads.put {client, realm, heads[]}` | `store.log {sth, consistency[], inclusion[]}` | hand the server signed heads seen elsewhere (gossip, 6.21); answered with their inclusion where it logged them |
 | `store.audit {client, realm, from?}` | `store.auditRecords {records[], auditHead}` | a client admin's session: the realm's audit after the record `from`, at most 500 records, and its signed head (below) |
 | `store.audit.ack {client, realm, upTo}` | `store.audit.acked {upTo}` | a client admin's device holds the realm's audit up to the record `upTo` |
+| `store.enrollments {client, realm}` | `store.enrollmentList {requests[]}` | **[D]** a client admin's session: the enrollment requests machines posted for the client and that wait (6.27), each `{id, realm, request, received}` |
+| `store.enroll.answer {client, realm, id, decision, groupKeys?}` | `store.enroll.answered {id, state}` | **[D]** a client admin approves a request (with the group key file's locator) or refuses it |
 
 **Blobs.** A blob is a vault file's bytes as the device writes them (the
 KDBX file or its outer `.tsmx` file, 6.6), named by its SHA-256 in lower-case
@@ -3727,40 +3729,72 @@ hex.
 **The enrollment bundle** is what a machine is set up from by E2 or E3:
 the JSON `{format: "tsm-enrollment-bundle", version: 1, group, keyFile,
 approvers [{device, approverKey, slotKey}], relays? [{relay, token}],
-readToken?}`, answered by `group.bundle {group, readToken?}` as
-`enrollBundle {bundle}`. `keyFile` is the group key file's locator,
+readToken?, store? {server, identity, client, realm}, writable?}`,
+answered by `group.bundle {group, readToken?}` as `enrollBundle
+{bundle}`. `keyFile` is the group key file's locator,
 `approvers` the group's approvers' public keys (the machine records them
 as the approvers whose signatures it trusts, so a bundle is a trust
 anchor and travels like a deployment secret), `relays` the relay servers
 whose mailboxes the group uses with their instance tokens, `readToken` a
-GitHub token the members read the key file with. Neither a member key
+GitHub token the members read the key file with. `store` names the group's
+tsm server a request may be posted to, `writable` that members may write
+the control location (so a request may be written there). Neither a member key
 nor a secret of the realm is in it. The machine is set up in server mode
 (6.11) reading `keyFile`, which has no slot for it until it is a member;
 it keeps the request and the bundle's public part in `enrollment.json` in
 its data directory, sends the request again every hour until it is a
 member, and deletes the file once its key file opens.
 
-It travels by the relay mailbox of the group's approvers (6.14): a
-`serverMail` of kind `enroll` whose `request` is the request's JSON, put
-into the mailbox of every approver the bundle names, on every relay it
-names. E2 writes it as a file (`tsm enroll --request > <file>`), which an
-approver imports (`group.enroll.answer` with the file's text as
-`request`). Two more ways are specified: `POST /v1/enroll` on the store
-server (`enroll.request {request}`, answered `enroll.accepted {id,
-state}`, then polled with `enroll.status {id}` for `enroll.state {id,
-state, groupKeys?}`) and the group's control location
-(`enroll/<group>/<device>.json`, 6.14). An approver reads its mailboxes
-and takes a request only when its own signatures verify, it names a
-group the realm's primary keeps and, with a token, the token checks; a
-refused one is audited (`enrollment_refused`) and the approvers get the
-event `enrollment_refused {group, device, reason, message}`. A request
+It travels by the first of three ways the bundle gives that takes it:
+
+1. **The group's tsm server** when the bundle names one (`store {server,
+   identity, client, realm}`; the group was created with `group.create
+   {store}` by a client admin): `POST /v1/enroll` with `enroll.request
+   {request, client, realm}`, after the server proved its pinned identity
+   key, answered `enroll.accepted {id, state}`, `id` the request's id.
+   The server checks only the request's own signatures, the client and
+   the realm, and keeps it sealed for the client's admins (at most 32
+   waiting per client, 32 KiB each, 7 days; 12 enrollment requests and
+   status questions per address a minute). The client admins list it
+   (`store.enrollments`, 6.17) and answer it (`store.enroll.answer`); the
+   machine asks with `POST /v1/enroll/status` (`enroll.status {id}`,
+   answered `enroll.state {id, state, groupKeys?}`, `state` `waiting`,
+   `approved`, `refused` or `expired`) at most once a minute while its key
+   file has no slot for it. Approved, it reads the group key file where
+   `groupKeys` names it (its bootstrap rewritten when that is another
+   place of the same group's file); refused, it sends nothing more;
+   expired, it posts again.
+2. **The relay mailbox** of the group's approvers (6.14): a `serverMail`
+   of kind `enroll` whose `request` is the request's JSON, put into the
+   mailbox of every approver the bundle names, on every relay it names.
+3. **A writable group's control location** (`writable` in the bundle, the
+   group created with `readOnly: false`): the machine's service writes
+   `enroll/<group>/<device>.json` there (the request as `tsm enroll
+   --request` writes it) once it runs, with its own token for the
+   repository.
+
+A way that fails passes to the next; the request goes again by the same
+rule every hour while the machine is no member. E2 writes it as a file
+(`tsm enroll --request > <file>`), which an approver imports
+(`group.enroll.answer` with the file's text as `request`). An approver
+reads its mailboxes, the requests on each group's tsm server and each
+writable group's control location at every sync (and when
+`group.enrollments` asks), and takes a request only when its own
+signatures verify, it names a group the realm's primary keeps (and, from
+the control location, the group and device its path names) and, with a
+token, the token checks; a refused one is audited (`enrollment_refused`),
+answered `refuse` on the server, its file deleted, and the approvers get
+the event `enrollment_refused {group, device, reason, message}`. A request
 taken waits for an approver: the event `enrollment_needed {group,
 request, device, proof, covered, identity?}` (`request` its id, the
 first 32 hex digits of its binding), listed by `group.enrollments
 {group?}` as `groupEnrollments {requests}` (each with the machine's
-identity words); it is answered with `group.enroll.answer`. An approved
-machine appears in the group key file (6.28), which it reads at its next
-fetch, takes the vault versions seen from it, and then serves.
+identity words and the way it came, `via`); it is answered with
+`group.enroll.answer`. An approved machine appears in the group key file
+(6.28), which it reads at its next fetch, takes the vault versions seen
+from it, and then serves; the answer also goes where the request came
+from (the server's `store.enroll.answer`, the control location's file
+deleted).
 
 **E3: the enrollment token.** An approver makes one with
 `group.token.create {group, ttlMinutes}` (default 60, at most 1,440),
@@ -3869,7 +3903,8 @@ alone.
   signer of a server's or a group's key file.
 
 The approver requests: `groups.list` (answered `groups`),
-`group.create {group, control?, layout?, vaults?, readOnly?, relays?}`,
+`group.create {group, control?, layout?, vaults?, readOnly?, relays?,
+store?}`,
 `group.vaults.set {group, vaults}`, `group.members` (answered
 `groupMembers`), `group.member.remove`, `group.policy.set`,
 `group.token.create`, `group.bundle` (answered `enrollBundle`),
@@ -5128,7 +5163,7 @@ are specified and not built yet.
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 307 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 311 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/store.enrollmentList.json",
+  "title": "store.enrollmentList",
+  "description": "The answer to store.enrollments: the requests waiting, at most 32. Endpoint: store; direction: s2d; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "requests"
+  ],
+  "properties": {
+    "op": {
+      "const": "store.enrollmentList"
+    },
+    "requests": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "realm",
+          "request",
+          "received"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "realm": {
+            "$ref": "common.json#/$defs/storeId"
+          },
+          "request": {
+            "$ref": "common.json#/$defs/enrollRequest"
+          },
+          "received": {
+            "$ref": "common.json#/$defs/timestamp"
+          }
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "s2d",
+    "phase": "D"
+  }
+}

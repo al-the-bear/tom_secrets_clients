@@ -68,7 +68,9 @@
             "enum": [
               "mailbox",
               "file",
-              "answer"
+              "answer",
+              "store",
+              "control"
             ]
           },
           "words": {

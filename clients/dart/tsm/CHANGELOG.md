@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.73
+
+- **[D]** `tsm groups create --store-server <address> --store-client C
+  --store-realm R [--store-identity KEY | --store-words W]`: machines post
+  their enrollment requests to that tsm server; `tsm groups requests`
+  names the way each came.
+
 ## 0.2.72
 
 - **[D]** Server groups and enrollment (protocol.md 6.27, 6.28): `tsm
