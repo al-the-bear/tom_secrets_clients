@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.3
+
+- **[D]** Enrollment of workload machines (protocol.md 6.27): the service
+  executable's enrollment mode (`TomSecretsEnrollHandover`,
+  `tomSecretsRunEnrollment`: the token on standard input, never an
+  argument), `TSM_ENROLL_TOKEN`, `TSM_ENROLL_TOKEN_FILE` and
+  `TSM_ENROLL_BUNDLE_FILE`.
+- **[D]** The service is started without an enrollment token or its file in
+  its environment (`tomSecretsServiceEnvironment`).
+- **[D]** The image check (`tomSecretsCheckImageFolder`,
+  `tomSecretsCheckImage`): a set-up data directory, a key file, a tsm
+  server's keys, an enrollment token or bundle, an age secret key or a
+  GitHub token in a folder or container image.
+
 ## 0.3.2
 
 - **[D]** `TomSecretsUsageWatch` names a tsm server realm by its audit id

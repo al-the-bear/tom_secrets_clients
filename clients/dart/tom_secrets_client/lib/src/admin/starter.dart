@@ -135,6 +135,20 @@ Uint8List? _identityOf(Map<Object?, Object?> answer) {
   }
 }
 
+/// **[D]** The environment the service is started with: this process's
+/// with [environment] added, without an enrollment token or its file
+/// (protocol.md 6.27), which `tsm` hands the service on its standard input
+/// only.
+Map<String, String> tomSecretsServiceEnvironment([
+  Map<String, String>? environment,
+]) => {
+  for (final MapEntry(:key, :value) in {
+    ...Platform.environment,
+    ...?environment,
+  }.entries)
+    if (key != 'TSM_ENROLL_TOKEN' && key != 'TSM_ENROLL_TOKEN_FILE') key: value,
+};
+
 /// Starts the service [executable] (with [arguments]) for [bootstrap],
 /// detached; waits up to [timeout] for its answer line.
 Future<TomSecretsStartResult> tomSecretsStartService({
@@ -149,7 +163,10 @@ Future<TomSecretsStartResult> tomSecretsStartService({
     executable,
     arguments,
     mode: ProcessStartMode.detachedWithStdio,
-    environment: environment,
+    // An enrollment token (protocol.md 6.27) never reaches the service's
+    // environment, where every process of the user could read it.
+    environment: tomSecretsServiceEnvironment(environment),
+    includeParentEnvironment: false,
   );
   process.stdin.writeln(
     TomSecretsHandover(
@@ -320,7 +337,8 @@ Future<TomSecretsInAppStart> tomSecretsStartInAppService({
     process = await Process.start(
       executable,
       arguments,
-      environment: environment,
+      environment: tomSecretsServiceEnvironment(environment),
+      includeParentEnvironment: false,
     );
   } on ProcessException catch (e) {
     return TomSecretsInAppFailed('no_service', e.message);
