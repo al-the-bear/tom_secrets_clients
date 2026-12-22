@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.74
+
+- **[D]** `tsm groups member-token <group> <device> [--token-env VAR]
+  [--allow-write] [--clear]`: what a member's own token must be, or the
+  token checked and sealed to that member in the group key file
+  (protocol.md 6.28); `tsm groups members` shows each member's token
+  reach.
+- **[D]** `tsm groups move <group> --control LOCATOR [--layout L]`: the
+  group key file moved, its members following without enrolling again.
+
 ## 0.2.73
 
 - **[D]** `tsm groups create --store-server <address> --store-client C

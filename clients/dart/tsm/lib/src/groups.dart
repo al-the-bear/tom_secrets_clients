@@ -5,7 +5,7 @@
 /// 6.27, 6.28):
 ///
 /// - `tsm groups ...` on an approver: list, create, vaults, members,
-///   remove, token, bundle, requests, answer, admit;
+///   remove, token, bundle, requests, answer, admit, member-token, move;
 /// - `tsm enroll --request` (E2) and `tsm enroll --import` on a machine
 ///   joining a group;
 /// - `tsm start` with an enrollment token (E3);
@@ -51,8 +51,8 @@ Duration tsmTtl(String text) {
 Future<int> tsmGroups(TsmContext c, TsmArgs a) async {
   final action = a.positionalAt(
     0,
-    'list, create, vaults, members, remove, '
-    'token, bundle, requests, answer or admit',
+    'list, create, vaults, members, remove, token, bundle, requests, '
+    'answer, admit, member-token or move',
   );
   Future<Map<String, Object?>> withPassword(
     TomSecretsAdminClient admin,
@@ -158,12 +158,57 @@ Future<int> tsmGroups(TsmContext c, TsmArgs a) async {
         }
         if (members.isEmpty) c.io.outln('$group has no member yet');
         for (final m in members.cast<Map>()) {
+          final token = m['token'] as Map?;
+          final reach = token == null
+              ? ''
+              : '  own token reaching '
+                    '${(token['repositories'] as List? ?? const []).join(', ')}'
+                    '${token['expires'] == null ? '' : ' until ${'${token['expires']}'.substring(0, 10)}'}';
           c.io.outln(
             '${m['device']}  ${m['state']}  added ${m['added']} by '
-            '${m['addedBy']}  identity ${m['identity']}',
+            '${m['addedBy']}  identity ${m['identity']}$reach',
           );
         }
         return TsmExit.ok;
+      });
+    case 'member-token':
+      return _memberToken(c, a, _group(a, 1), a.positionalAt(2, 'the member'));
+    case 'move':
+      final group = _group(a, 1);
+      final to = a.option('control');
+      if (to == null) {
+        throw TsmFailure.usage('groups move takes --control <locator>');
+      }
+      final layout = tsmLayoutOption(a, 'per_type')!;
+      return tsmWithAdmin(c, (admin) async {
+        try {
+          final answer = await withPassword(admin, 'group.control.move', {
+            'group': group,
+            'control': to,
+            'layout': layout,
+          });
+          c.io.outln(
+            '$group\'s key file is written at $to (version '
+            '${answer['version']}); the old one points there.',
+          );
+          c.io.outln(
+            'Its members follow at their next fetch, without enrolling '
+            'again; the old file is deleted once every member reported the '
+            'new place.',
+          );
+          return TsmExit.ok;
+        } on TomSecretsAdminException catch (e) {
+          if (e.details['problem'] != 'token_missing_repository') rethrow;
+          c.io.err.writeln(
+            'tsm: the own tokens of '
+            '${(e.details['members'] as List? ?? const []).join(', ')} do '
+            'not reach '
+            '${(e.details['repositories'] as List? ?? const []).join(', ')}: '
+            'set them again with that repository first (tsm groups '
+            'member-token) (token_missing_repository)',
+          );
+          return TsmExit.of('malformed');
+        }
       });
     case 'remove':
       final group = _group(a, 1);
@@ -340,6 +385,115 @@ Future<Map<String, Object?>> _bundle(TsmContext c, String? path) async {
     throw TsmFailure.usage('$file is no enrollment bundle');
   }
   return json.cast<String, Object?>();
+}
+
+/// `tsm groups member-token <group> <device>` with `[--token-env VAR]`,
+/// `[--allow-write]` or `[--clear]` (protocol.md 6.28): without
+/// `--token-env`,
+/// what the member's own token must be and GitHub's page that creates it;
+/// with it, the token read from that variable (never an argument), checked
+/// by the service and sealed to that member in the group's key file;
+/// `--clear` takes it out again.
+Future<int> _memberToken(
+  TsmContext c,
+  TsmArgs a,
+  String group,
+  String device,
+) async {
+  final tokenEnv = a.option('token-env')?.trim();
+  return tsmWithAdmin(c, (admin) async {
+    if (a.flag('clear')) {
+      final fields = {'group': group, 'device': device, 'clear': true};
+      final answer = admin.claimed
+          ? await admin.request('group.member.token.set', fields)
+          : await admin.requestSealed(
+              'group.member.token.set',
+              fields: fields,
+              sealed: {'password': utf8.encode(await c.password())},
+            );
+      c.io.outln(
+        '$device reads with the vaults\' tokens again (key file version '
+        '${answer['version']}).',
+      );
+      return TsmExit.ok;
+    }
+    final groups = (await admin.request('groups.list'))['groups']! as List;
+    final record = groups.cast<Map>().where((g) => g['group'] == group);
+    if (record.isEmpty) {
+      throw TsmFailure.usage('this device keeps no group $group');
+    }
+    final guide = TomSecretsServerTokenGuide(
+      host: device,
+      repositories: [
+        for (final r
+            in (record.first['tokenRepositories'] as List? ?? const []))
+          '$r',
+      ],
+      readOnly: record.first['readOnly'] != false,
+    );
+    if (tokenEnv == null) {
+      c.io.outln('$device needs a fine-grained GitHub token of its own:');
+      for (final (i, step) in guide.steps.indexed) {
+        c.io.outln('  ${i + 1}. $step');
+      }
+      c.io.outln(
+        'Then: tsm groups member-token $group $device --token-env <VAR>, '
+        'the token in that environment variable.',
+      );
+      return TsmExit.ok;
+    }
+    final token = c.io.environment[tokenEnv]?.trim();
+    if (token == null || token.isEmpty) {
+      throw TsmFailure.usage(
+        'the environment variable $tokenEnv holds no token',
+      );
+    }
+    try {
+      final answer = await admin.requestSealed(
+        'group.member.token.set',
+        fields: {
+          'group': group,
+          'device': device,
+          if (a.flag('allow-write')) 'allowWrite': true,
+        },
+        sealed: {
+          'token': utf8.encode(token),
+          if (!admin.claimed) 'password': utf8.encode(await c.password()),
+        },
+      );
+      final reached = (answer['repositories'] as List? ?? const []).join(', ');
+      final until = answer['expires'] == null
+          ? ''
+          : ', until ${'${answer['expires']}'.substring(0, 10)}';
+      c.io.outln(
+        '${guide.name} is $device\'s own token now (key file version '
+        '${answer['version']}): it reaches $reached, '
+        '${answer['readOnly'] == true ? 'read-only' : 'and can write'}'
+        '$until; sealed to $device alone.',
+      );
+      return TsmExit.ok;
+    } on TomSecretsAdminException catch (e) {
+      if (e.kind != 'malformed' || e.details['reason'] != 'token') rethrow;
+      final named = (e.details['repositories'] as List? ?? const []).join(', ');
+      c.io.err.writeln(switch (e.details['problem']) {
+        'token_missing_repository' =>
+          'tsm: the token does not reach $named: grant it these repositories '
+              '(token_missing_repository)',
+        'token_reaches_primary' =>
+          'tsm: the token reaches the primary vault\'s repository $named: a '
+              'member\'s token never may (token_reaches_primary)',
+        'token_writes' =>
+          'tsm: this token can write, and $group is read-only: give it '
+              'Contents: Read-only, or take it anyway with --allow-write '
+              '(token_writes)',
+        'token_cannot_write' =>
+          'tsm: $group\'s members write, and the token cannot: give it '
+              'Contents: Read and write (token_cannot_write)',
+        _ => 'tsm: ${e.message}',
+      });
+      return TsmExit.of('malformed');
+    }
+  });
 }
 
 /// `tsm enroll --request --group <group> --bundle <file> [--out <file>]`

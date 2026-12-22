@@ -20,7 +20,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.73';
+const String tsmVersion = '0.2.74';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -1170,7 +1170,11 @@ final ToolDefinition tsmTool = ToolDefinition(
           '<device>; groups token <group> [--ttl 1h] (E3); groups bundle '
           '<group> [--out <file>] [--read-token-env VAR]; groups requests '
           '[<group>]; groups answer <group> <id> approve|refuse; groups '
-          'admit <request file> (E2). Changes ask for the master password.',
+          'admit <request file> (E2); groups member-token <group> <device> '
+          '[--token-env VAR] [--allow-write] [--clear] (its own token); '
+          'groups move <group> --control <locator> [--layout L] (its key '
+          'file moved, the members following). Changes ask for the master '
+          'password.',
       options: const [
         _json,
         OptionDefinition.multi(
@@ -1181,13 +1185,14 @@ final ToolDefinition tsmTool = ToolDefinition(
         OptionDefinition.option(
           name: 'control',
           description:
-              'With create: the control location its key file goes to '
-              '(github:<owner>/<repo>[/<path>] or file:<folder>).',
+              'With create and move: the control location its key file '
+              'goes to (github:<owner>/<repo>[/<path>] or file:<folder>).',
           valueName: 'locator',
         ),
         OptionDefinition.option(
           name: 'layout',
-          description: 'With create: per_type (L2, the usual) or another.',
+          description:
+              'With create and move: per_type (L2, the usual) or another.',
           valueName: 'layout',
         ),
         OptionDefinition.multi(
@@ -1260,6 +1265,26 @@ final ToolDefinition tsmTool = ToolDefinition(
               'GitHub token for the control location, put into the bundle.',
           valueName: 'VAR',
         ),
+        OptionDefinition.option(
+          name: 'token-env',
+          description:
+              'With member-token: the environment variable holding the '
+              'member\'s own fine-grained token (never the token on the '
+              'command line); without it, what the token must be.',
+          valueName: 'VAR',
+        ),
+        OptionDefinition.flag(
+          name: 'allow-write',
+          description:
+              'With member-token: take a token that can write for a '
+              'read-only group.',
+        ),
+        OptionDefinition.flag(
+          name: 'clear',
+          description:
+              'With member-token: the member reads with the vaults\' tokens '
+              'again.',
+        ),
       ],
       examples: const [
         'tsm groups create web-api --vault api --control '
@@ -1269,6 +1294,8 @@ final ToolDefinition tsmTool = ToolDefinition(
         'tsm groups bundle web-api --out web-api.tsm-bundle',
         'tsm groups admit web-api-7.tsm-enroll',
         'tsm groups remove web-api web-api-7',
+        'tsm groups member-token web-api web-api-7 --token-env MEMBER_TOKEN',
+        'tsm groups move web-api --control github:example-org/tsm-web-api-2',
       ],
     ),
     _command(

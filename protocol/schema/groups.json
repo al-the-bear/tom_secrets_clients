@@ -44,6 +44,39 @@
           },
           "policy": {
             "type": "string"
+          },
+          "layout": {
+            "$ref": "common.json#/$defs/layout"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "tokenRepositories": {
+            "description": "What a member's own token must reach.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "move": {
+            "description": "A move of its key file in progress.",
+            "type": "object",
+            "required": [
+              "from",
+              "followed"
+            ],
+            "properties": {
+              "from": {
+                "description": "The old key file, a pointer until every member followed.",
+                "type": "string"
+              },
+              "followed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }

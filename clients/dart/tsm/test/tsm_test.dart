@@ -363,6 +363,75 @@ void main() {
     expect(File(demo.bootstrapPath).readAsStringSync(), contains('primary:'));
   });
 
+  test('tsm groups member-token shows what a member\'s own token must be '
+      'and refuses an unknown member; tsm groups move moves the group\'s '
+      'key file (protocol.md 6.28)', () async {
+    await running();
+    final ctl = Directory('${demo.dir}/web-api-ctl')..createSync();
+    var r = await demo.tsm([
+      'groups',
+      'create',
+      'web-api',
+      '--vault',
+      'team',
+      '--control',
+      'file:${ctl.path}',
+      '--layout',
+      'per_type',
+    ], keychain: keychain);
+    expect(r.code, 0, reason: '$r');
+    r = await demo.tsm([
+      'groups',
+      'member-token',
+      'web-api',
+      'web-api-0',
+    ], keychain: keychain);
+    expect(r.code, 0, reason: '$r');
+    expect(r.text, contains('web-api-0 needs a fine-grained GitHub token'));
+    expect(r.text, contains('Token name: tsm-web-api-0'));
+    expect(r.text, contains('Contents: Read-only'));
+    r = await demo.tsm([
+      'groups',
+      'member-token',
+      'web-api',
+      'web-api-0',
+      '--token-env',
+      'TSM_DEMO_NO_SUCH_VARIABLE',
+    ], keychain: keychain);
+    expect(r.code, 2, reason: '$r');
+    demo.environmentOverrides = {'TSM_DEMO_MEMBER_TOKEN': 'demo-member-token'};
+    r = await demo.tsm([
+      'groups',
+      'member-token',
+      'web-api',
+      'web-api-0',
+      '--token-env',
+      'TSM_DEMO_MEMBER_TOKEN',
+    ], keychain: keychain);
+    demo.environmentOverrides = const {};
+    expect(r.code, isNot(0), reason: 'no such member: $r');
+    expect(r.err, contains('web-api-0 is no active member of web-api'));
+
+    // The key file moves; nothing is left at the old place without
+    // members to follow.
+    r = await demo.tsm(['groups', 'move', 'web-api'], keychain: keychain);
+    expect(r.code, 2, reason: 'no --control: $r');
+    final ctl2 = Directory('${demo.dir}/web-api-ctl2')..createSync();
+    r = await demo.tsm([
+      'groups',
+      'move',
+      'web-api',
+      '--control',
+      'file:${ctl2.path}',
+    ], keychain: keychain);
+    expect(r.code, 0, reason: '$r');
+    expect(r.text, contains("web-api's key file is written at file:"));
+    expect(
+      File('${ctl2.path}/hosts/groups/web-api.tsmx').existsSync(),
+      isTrue,
+    );
+  });
+
   test('tsm devices profile sets a security profile (a development one with '
       'the master password, production without); tsm status and tsm '
       'devices name it (protocol.md 6.12)', () async {

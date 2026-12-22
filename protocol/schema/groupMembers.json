@@ -57,6 +57,10 @@
           },
           "versions": {
             "type": "object"
+          },
+          "token": {
+            "description": "Its own token's reach, never the token.",
+            "$ref": "common.json#/$defs/tokenReach"
           }
         }
       }

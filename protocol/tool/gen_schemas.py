@@ -2532,7 +2532,9 @@ MEMBER_ROW = {'type': 'object', 'required': ['device', 'identity', 'state'],
                              'approverKeyId': STR, 'slotKeyId': STR, 'added': ref('timestamp'),
                              'addedBy': STR,
                              'state': {'enum': ['active', 'removed', 'compromised']},
-                             'versions': {'type': 'object'}}}
+                             'versions': {'type': 'object'},
+                             'token': {'description': 'Its own token\'s reach, never the '
+                                       'token.', **ref('tokenReach')}}}
 
 message('groups.list', 'admin', 'a2s', 'D', 'The server groups this device approves for '
         '(section 6.28).', ['id'], id=ref('id'))
@@ -2541,7 +2543,17 @@ message('groups', 'admin', 's2a', 'D', 'The answer to groups.list.', ['id', 'gro
             'type': 'object', 'required': ['group', 'members', 'control'],
             'properties': {'group': ref('groupId'), 'members': INT0, 'control': STR,
                            'vaults': {'type': 'array', 'items': ref('storeName')},
-                           'policy': STR}}})
+                           'policy': STR, 'layout': ref('layout'), 'readOnly': BOOL,
+                           'tokenRepositories': {
+                               'description': 'What a member\'s own token must reach.',
+                               'type': 'array', 'items': STR},
+                           'move': {
+                               'description': 'A move of its key file in progress.',
+                               'type': 'object', 'required': ['from', 'followed'],
+                               'properties': {
+                                   'from': {'description': 'The old key file, a pointer '
+                                            'until every member followed.', **STR},
+                                   'followed': {'type': 'array', 'items': STR}}}}}})
 message('group.create', 'admin', 'a2s', 'D', 'Create a server group with its key file '
         '(section 6.28).', ['id', 'group'], id=ref('id'),
         group=ref('groupId'),
@@ -2596,6 +2608,22 @@ message('groupMembers', 'admin', 's2a', 'D', 'The answer to group.members.',
 message('group.member.remove', 'admin', 'a2s', 'D', 'Remove one member of a group '
         '(section 6.28).', ['id', 'group', 'device'], id=ref('id'), group=ref('groupId'),
         device=STR, password={'description': 'The master password (tsm).', **SEALED})
+message('group.member.token.set', 'admin', 'a2s', 'D', 'Check a member\'s own GitHub '
+        'token and seal it to that member in the group key file (section 6.28).',
+        ['id', 'group', 'device'], id=ref('id'), group=ref('groupId'), device=STR,
+        token={'description': 'The token, sealed under the bundle key; absent with clear.',
+               **SEALED},
+        allowWrite={'description': 'Take a token that can write for a read-only group.',
+                    **BOOL},
+        check={'description': 'Check only, write nothing.', **BOOL},
+        clear={'description': 'Take the member\'s own token out.', **BOOL},
+        password={'description': 'The master password (tsm).', **SEALED})
+message('group.control.move', 'admin', 'a2s', 'D', 'Move a group\'s key file to another '
+        'control location (section 6.28); its members follow the pointer left at the old '
+        'place.', ['id', 'group', 'control', 'layout'], id=ref('id'), group=ref('groupId'),
+        control={'description': 'A github: or file: folder, never the primary\'s.', **STR},
+        layout=ref('layout'),
+        password={'description': 'The master password (tsm).', **SEALED})
 message('group.policy.set', 'admin', 'a2s', 'D', 'Set or remove a group\'s enrollment policy '
         '(section 6.27); the service signs it with this device\'s approver key.',
         ['id', 'group'], id=ref('id'), group=ref('groupId'),

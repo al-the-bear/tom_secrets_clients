@@ -2224,8 +2224,10 @@ writes the key file at the new place first; it writes the old key file once
 more with only `moved {locator}` (and the version raised), which a server
 that reads it takes as a pointer: it checks the new file opens with its slot
 key under the approvers it recorded, writes `bootstrap.yaml` with the new
-`host_keys:` and reads from there; once the server reported the new place
-(`hostState.control` over the approval link, 9.7) the approver deletes the
+`host_keys:` and reads from there, and records the new place in its audit
+(`outcome` `control_followed`, the control location as its reference);
+once the server reported the new place (`hostState.control` over the
+approval link, 9.7) the approver deletes the
 old files: the pointer and the waiting requests, and the audit batches
 there once it took them. Until then its device record names the old key
 file (`controlMovedFrom`) and its audit intake reads both places. The key
@@ -3855,10 +3857,11 @@ alone.
   member's own slot key and the approvers' slot keys, its path bound in.
   Its content is the signed object `tsm-groupkeys-v1` (9.4) `{group,
   version, writer, written, members, vaults, grants, pins, versionsSeen,
-  policy, releaseKeys, tokens, approvers, server, config, signatures}`: as
-  a host's key file (6.10; `server` its read-only setting, relays and
-  read token, 6.14), with `members` (each `{device, identity, approverKeyId,
-  slotKey, slotKeyId, added, addedBy, state, versions}`), the grants of
+  policy, releaseKeys, tokens, approvers, server, config, moved?,
+  signatures}`: as a host's key file (6.10; `server` its read-only
+  setting, relays and read token, 6.14; `moved` a pointer, below), with
+  `members` (each `{device, identity, approverKeyId, slotKey, slotKeyId,
+  added, addedBy, state, versions, token?}`), the grants of
   the group, `pins` (the program pins and signers of 6.31), `versionsSeen`
   (the highest version seen of each vault, 6.8), the enrollment policy,
   the release keys and the tokens' ids. It is signed by an approver; an
@@ -3895,9 +3898,32 @@ alone.
   its grants go, and the file is written again without its slot; a
   compromised member's report offers the guided rotation of the group's
   vaults. A removed member's key file no longer opens (`no_slot`).
-- **A group's control location** is chosen when the group is created
-  and is not moved: a group file has no `moved` pointer (6.14), and
-  `group.create` for a group that exists is refused (`exists`).
+- **A member's own token.** Each member may read with a fine-grained
+  GitHub token of its own, `tsm-<device>` (`group.member.token.set`):
+  checked as a server's is (6.14: it reaches the repositories of the
+  group's vaults and its control location, never the primary's; for a
+  read-only group it cannot write unless `allowWrite`), and kept in its
+  member entry as `token {sealed, set, expires?, readOnly, writes?,
+  repositories?}`: the token itself in `sealed`, an `age` package to that
+  member's slot key alone, its reach in the clear. A member reads with its
+  own token before any other. Once every active member has one, the group
+  file's vault entries carry no token of the primary's list; a member
+  added without one brings them back. The approvers' reminders
+  (`server_token`, key `server-token:<device>`) and a compromised member's
+  report name the member's token.
+- **A group's control location** is chosen when the group is created and
+  moves as a server's does (6.14, `group.control.move`): the file is
+  written at the new place first (one version above the pointer), the
+  group's record names the old file, and the old file becomes the pointer
+  `moved` (no vault, no member token), sealed to every active member and
+  the approvers. Each member follows it at its next fetch without
+  enrolling again (its `bootstrap.yaml` names the new place) and reports
+  the new place with its audit (`control_followed`, 7.7) or over the
+  approval link (`hostState.control`); once every active member did, the
+  approver deletes the pointer. A move is refused while a member's own
+  token does not reach the new control repository
+  (`token_missing_repository`, `details.members`). `group.create` for a
+  group that exists is refused (`exists`).
 - **Who signs a key file.** A member is a device of the realm, but only
   an approver that is no server and no group member is trusted as the
   signer of a server's or a group's key file.
@@ -3909,10 +3935,18 @@ store?}`,
 `groupMembers`), `group.member.remove`, `group.policy.set`,
 `group.token.create`, `group.bundle` (answered `enrollBundle`),
 `group.enrollments` (answered `groupEnrollments`), `group.enroll.answer`,
-`group.releaseKey.set` (6.15's realm member applies). `tsm` sends them
-with the master password where a request changes the group
-(`group.create`, `group.vaults.set`, `group.token.create`,
-`group.member.remove`) and only where command-line approvals are on for
+`group.releaseKey.set` (6.15's realm member applies),
+`group.member.token.set {group, device, token?, allowWrite?, check?,
+clear?}` (the token sealed under the bundle key, 6.4; answered `ok
+{version?, repositories, readOnly, expires?, beyond?}`) and
+`group.control.move {group, control, layout}` (answered `ok {version}`).
+`groups` names per group its `layout`, `readOnly`, the repositories a
+member's own token must reach (`tokenRepositories`) and a move in progress
+(`move {from, followed}`); `groupMembers` a member's own token's reach
+(`token`), never the token. `tsm` sends them with the master password
+where a request changes the group (`group.create`, `group.vaults.set`,
+`group.token.create`, `group.member.remove`, `group.member.token.set`,
+`group.control.move`) and only where command-line approvals are on for
 `group.enroll.answer`.
 
 ### 6.29 Delivery to Kubernetes **[D]**
@@ -4698,7 +4732,7 @@ member below, in this order. An absent optional member is the empty string;
 | **[D]** admin list | `tsm-store-admins-v1` | `server`, `client`, `version`, `admins` (the JSON array), `writer`, `issued` | `store.admins.set`, `store.deviceLists` (6.17) |
 | **[D]** enrollment request | `tsm-enroll-request-v1` | `group`, `device`, `identity`, `approverKey.ed25519`, `approverKey.mlDsa65`, `slotKey`, `platform`, `versions` (canonical JSON), `created`, `nonce` | `enroll.request`, the approvers' mailboxes, `enroll/<group>/` (6.27) |
 | **[D]** enrollment policy | `tsm-enroll-policy-v1` | `id`, `group`, `issuer`, `created`, `expires`, `rules`, `tokens`, `agents` (canonical JSON), `maxMembers` | the group key file (6.27) |
-| **[D]** group key file | `tsm-groupkeys-v1` | `group`, `version`, `writer`, `written`, `members`, `vaults`, `grants`, `pins`, `versionsSeen`, `policy`, `releaseKeys`, `tokens`, `approvers`, `server`, `config` (JSON members as canonical JSON) | `hosts/groups/<group>.tsmx` (6.28) |
+| **[D]** group key file | `tsm-groupkeys-v1` | `group`, `version`, `writer`, `written`, `members`, `vaults`, `grants`, `pins`, `versionsSeen`, `policy`, `releaseKeys`, `tokens`, `approvers`, `server`, `config`, `moved` (JSON members as canonical JSON) | `hosts/groups/<group>.tsmx` (6.28) |
 | **[D]** group members | `tsm-groupmembers-v1` | `group`, `version`, `members`, `approvers` (canonical JSON), `written`, `writer` | `gateway.session`, the group's control location (6.28, 6.30) |
 | **[D]** release | `tsm-release-v1` | `id`, `scope`, `program`, `platform`, `version`, `previousHash`, `hash`, `released`, `releaseKey` | `releases/<group>/`, the group key file (6.31) |
 | **[D]** client-admin request | `tsm-store-request-v1` | `server`, `client`, `device`, `body` (the JSON text), `nonce`, `time` | `store.signed` (6.18) |
@@ -4730,6 +4764,13 @@ member below, in this order. An absent optional member is the empty string;
   member, and refuses a share signed by another key or whose signatures
   fail. A share without `signatures`, or version 1, is unsigned. The
   service never opens a share.
+- **Fields added to a signed object.** A server key file signed before
+  `server` and `moved` were among its signed fields (its signed fields
+  then ended with `config`), and a group key file signed before `moved`
+  was (ending with `config`), are accepted in that older form only while
+  they hold none of the fields added since; a file that holds one is
+  checked in the current form alone, so an added field cannot be slipped
+  into an older signature.
 - **[D]** The **store's objects** (`tsm-store-*`) name in `server` the
   server identity key's fingerprint (64 hex digits), so an object signed for
   one server is refused by another; `version`, `size` and the like are
@@ -5163,7 +5204,7 @@ are specified and not built yet.
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 311 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 313 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for

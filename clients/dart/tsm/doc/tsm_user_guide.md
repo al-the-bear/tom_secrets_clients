@@ -1714,13 +1714,16 @@ tsm groups bundle <group> [--out FILE] [--read-token-env VAR]
 tsm groups requests [<group>]
 tsm groups answer <group> <id> approve|refuse
 tsm groups admit <request file>
+tsm groups member-token <group> <device> [--token-env VAR] [--allow-write]
+                        [--clear]
+tsm groups move <group> --control LOCATOR [--layout L]
 ```
 
 | Option | Meaning |
 | --- | --- |
 | `--vault` | A vault of the primary's list the group serves (repeatable). |
-| `--control` | With `create`: the control location the group key file goes to, `github:<owner>/<repo>[/<path>]` or `file:<folder>` (default: beside the primary; a group's own repository is better). |
-| `--layout` | With `create`: the control location's layout, usually `per_type` (L2). |
+| `--control` | With `create` and `move`: the control location the group key file goes to, `github:<owner>/<repo>[/<path>]` or `file:<folder>` (default for `create`: beside the primary; a group's own repository is better). |
+| `--layout` | With `create` and `move`: the control location's layout, usually `per_type` (L2). |
 | `--relay` | With `create`: a relay server (`tsm:<url>`) whose mailboxes the members and enrolling machines send through; this device must keep its instance token. Needed for E3. |
 | `--writable` | With `create`: members may write (default read-only); a machine may then also write its request into the control location. |
 | `--store-server` | With `create`: a tsm server machines post their requests to (`https://<host>[:<port>]`); this device must be an admin of its client. |
@@ -1730,6 +1733,9 @@ tsm groups admit <request file>
 | `--uses` | With `token`: `1`, the only value (a token enrolls one machine). |
 | `--out` | With `bundle`: the file to write (mode 0600). |
 | `--read-token-env` | With `bundle`: the environment variable holding a read-only GitHub token for the control location, put into the bundle. |
+| `--token-env` | With `member-token`: the environment variable holding the member's own fine-grained token (never the token on the command line); without it, what the token must be. |
+| `--allow-write` | With `member-token`: take a token that can write for a read-only group. |
+| `--clear` | With `member-token`: the member reads with the vaults' tokens again. |
 | `--json` | Print JSON. |
 
 `token` prints the token once (`tsmenroll1.<group>.<id>.<secret>`) with
@@ -1740,6 +1746,24 @@ used, expired or unknown token is refused, audited and alerted. `remove`
 is a device change: the member's slot leaves the group key file at once,
 or once another trusted device approved it. `requests` reads the
 mailboxes and lists the waiting requests with the machines' words.
+
+`member-token` gives one member a fine-grained GitHub token of its own,
+named `tsm-<device>`: without `--token-env` it prints what the token must
+be (the repositories of the group's vaults and control location, never
+the primary's; Contents read-only for a read-only group) and GitHub's
+page that creates it; with it, the service checks the token and seals it
+to that member alone in the group key file. The member reads with it
+from its next fetch; once every member has one, the file carries none of
+the primary list's tokens. `members` shows each member's token reach, the
+key reminders name it, and the report of a compromised member names the
+token to delete on GitHub.
+
+`move` writes the group key file at the new control location and leaves
+a pointer at the old one. Every member follows it at its next fetch,
+without enrolling again, and reports the new place with its audit; the
+pointer is deleted once every member has. A move is refused while a
+member's own token does not reach the new repository: set it again with
+`member-token` first.
 
 ### `tsm enroll`
 

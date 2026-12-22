@@ -2337,7 +2337,7 @@ Future<int> tsmServer(TsmContext c, TsmArgs a) async {
         throw TsmFailure.usage('server make takes --vault NAME, once a vault');
       }
       final control = a.option('control');
-      final layout = _layoutOption(a, control == null ? null : 'per_server');
+      final layout = tsmLayoutOption(a, control == null ? null : 'per_server');
       return _withAdmin(c, (admin) async {
         final fields = {
           'host': host,
@@ -2390,7 +2390,7 @@ Future<int> tsmServer(TsmContext c, TsmArgs a) async {
       if (to == null) {
         throw TsmFailure.usage('server move-control takes --to <locator>');
       }
-      final layout = _layoutOption(a, 'per_server')!;
+      final layout = tsmLayoutOption(a, 'per_server')!;
       return _withAdmin(c, (admin) async {
         final fields = {'host': host, 'control': to, 'layout': layout};
         final answer = admin.claimed
@@ -2562,8 +2562,8 @@ Future<int> _serverToken(TsmContext c, TsmArgs a, String host) async {
   });
 }
 
-/// The layout `--layout` names (protocol.md 6.14), else [fallback].
-String? _layoutOption(TsmArgs a, String? fallback) {
+/// The layout `--layout` names (protocol.md 6.14, 6.28), else [fallback].
+String? tsmLayoutOption(TsmArgs a, String? fallback) {
   final layout = a.option('layout') ?? fallback;
   const layouts = {'per_server', 'per_type', 'separate_control', 'all_servers'};
   if (layout != null && !layouts.contains(layout)) {
