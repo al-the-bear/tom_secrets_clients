@@ -173,10 +173,10 @@ packages:
     dependency: transitive
     description:
       name: tom_crypto
-      sha256: "8b801e969c5319d2cdf8bc05c874e10912e97b4a1ebcdad8419ab0219fa18ba8"
+      sha256: "42e19a75b4583e44ac055e37d5bc83280de6ce1f12d4e3d3e4d4f42f58e2303c"
       url: "https://pub.dev"
     source: hosted
-    version: "1.14.0"
+    version: "1.14.1"
   tom_local_service:
     dependency: transitive
     description:
@@ -191,7 +191,7 @@ packages:
       path: "../../../clients/dart/tom_secrets_client"
       relative: true
     source: path
-    version: "0.3.6"
+    version: "0.3.8"
   typed_data:
     dependency: transitive
     description:

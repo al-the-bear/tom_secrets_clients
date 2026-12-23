@@ -725,10 +725,10 @@ packages:
     dependency: transitive
     description:
       name: tom_core_cloud_credentials
-      sha256: aa59243532c274a88b5ac422d3c5f6b0eeab455f2b444ebb188e2a0d48a7ea7c
+      sha256: "17d30ca62143129bd88cefe80199788bb7724ac0c7ea79531085e8e383a8d230"
       url: "https://pub.dev"
     source: hosted
-    version: "1.4.0"
+    version: "1.5.0"
   tom_core_kernel:
     dependency: transitive
     description:
@@ -781,10 +781,10 @@ packages:
     dependency: transitive
     description:
       name: tom_crypto
-      sha256: "8b801e969c5319d2cdf8bc05c874e10912e97b4a1ebcdad8419ab0219fa18ba8"
+      sha256: "42e19a75b4583e44ac055e37d5bc83280de6ce1f12d4e3d3e4d4f42f58e2303c"
       url: "https://pub.dev"
     source: hosted
-    version: "1.14.0"
+    version: "1.14.1"
   tom_dcli:
     dependency: transitive
     description:
@@ -869,10 +869,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_secrets_client
-      sha256: "9bc2fa3630a6ca001f3648dc174b55993c9b84061c25b5ce4420f38b925f722c"
+      sha256: "4e75e346985503e6c277a6d5faafe8faaa845fba9d2a63fc2cf303e572ad96fe"
       url: "https://pub.dev"
     source: hosted
-    version: "0.3.5"
+    version: "0.3.7"
   tom_secrets_core:
     dependency: "direct dev"
     description:
