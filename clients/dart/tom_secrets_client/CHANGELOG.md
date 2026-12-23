@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.7
+
+- **[D]** `TomSecretsKeyServiceClient.serverId()`: the server's identity
+  fingerprint (`GET /v1/identity`, read once), the server id an AWS
+  identity proof names. The README and the API summary show a program
+  making the proof with `TomAwsIdentityProof` of
+  `tom_core_cloud_credentials` and passing it with `TomSecretsAwsProof`,
+  and that two proofs signed in the same second are the same request.
+
 ## 0.3.6
 
 - **[D]** `package:tom_secrets_client/key_service.dart`: the client of a tsm

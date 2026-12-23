@@ -584,6 +584,40 @@ final again = await keys.unwrap(reference.path, wrapped.ciphertext);
   (a projected token read at each request) or `TomSecretsAwsProof`; the
   tenant trusts the issuer, subject and audience (or the AWS role) and
   grants the operations.
+- **An AWS identity:** a program running under an AWS role (an EC2
+  instance, an ECS task, a Lambda function, an EKS pod) proves it with a
+  signed, unsent `sts:GetCallerIdentity` request made by
+  `TomAwsIdentityProof` of `tom_core_cloud_credentials`. The proof names
+  the server id, the server's identity fingerprint, which `serverId()`
+  reads once from the server; the server sends the request to STS, whose
+  answer names the account and role the tenant's `aws` trust must name.
+  The secret key never leaves the program.
+
+  ```dart
+  import 'package:tom_core_cloud_credentials/tom_core_cloud_credentials.dart';
+  import 'package:tom_secrets_client/key_service.dart';
+
+  final role = TomAwsRoleCredentials(); // the instance's or task's role
+  late final TomSecretsKeyServiceClient keys;
+  keys = TomSecretsKeyServiceClient.of(
+    reference,
+    TomSecretsAwsProof(
+      () async => TomAwsIdentityProof.create(
+        credentials: await role.current(),
+        serverId: await keys.serverId(),
+        region: 'us-east-1', // a region the server accepts
+      ),
+    ),
+  );
+  ```
+
+  A proof is good once, for five minutes: `TomSecretsAwsProof` makes a
+  new one for every request. Two proofs signed in the same second with
+  the same credentials are the same request, so the second is refused as
+  replayed; a program that sends several requests a second waits for the
+  next second or uses another session's credentials. The server accepts
+  the regions its operator lists (`store.awsStsRegions`, default
+  `us-east-1`).
 - **Import:** `importMaterial` fetches the vault's RSA-3072 import key and
   sends a 32-byte AES-256 key wrapped for it (CKM_RSA_AES_KEY_WRAP); the
   key is pending until `confirm`, and discarded after an hour without it.

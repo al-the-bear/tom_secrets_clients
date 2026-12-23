@@ -61,6 +61,7 @@ The client of one tenant's key service on one tsm server.
 | `importMaterial(keyOrVault, material, {requestId})` | Imports a 32-byte AES-256 key wrapped for the vault's import key; answers `(key, expires)`; the key is pending. |
 | `confirm(key, {requestId})` | Enables this principal's pending import. |
 | `discard(key, {requestId})` | Discards this principal's pending import. |
+| `serverId()` | The server's identity fingerprint (`GET /v1/identity`, read once and kept): the server id an AWS identity proof names. |
 | `close()` | Closes its connections. |
 
 A `key` is `<realm>/<vault>/<key>`; `importKey` and `importMaterial` also
@@ -96,7 +97,28 @@ request (a projected service-account token).
 ### TomSecretsAwsProof
 
 `TomSecretsAwsProof(Future<String> Function() proof)`: `TSM-AWS <proof>`,
-an AWS identity proof made fresh for each request.
+an AWS identity proof made fresh for each request: `proof` answers
+`TomAwsIdentityProof.create(credentials:, serverId:, region:)` of
+`tom_core_cloud_credentials`, a signed, unsent `sts:GetCallerIdentity`
+request naming `serverId` (the client's `serverId()`), signed for a region
+the server accepts (`store.awsStsRegions`, default `us-east-1`). Each proof
+is good once, for five minutes; two signed in the same second with the
+same credentials are the same request, and the second is refused as
+replayed.
+
+```dart
+final role = TomAwsRoleCredentials();
+late final TomSecretsKeyServiceClient keys;
+keys = TomSecretsKeyServiceClient.of(
+  reference,
+  TomSecretsAwsProof(
+    () async => TomAwsIdentityProof.create(
+      credentials: await role.current(),
+      serverId: await keys.serverId(),
+    ),
+  ),
+);
+```
 
 ### TomSecretsKeyServiceException
 

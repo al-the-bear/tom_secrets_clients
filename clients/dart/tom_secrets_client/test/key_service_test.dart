@@ -74,6 +74,7 @@ void main() {
     final requests = <({Map<String, Object?> body, HttpHeaders headers})>[];
     late Map<String, Object?> Function(Map<String, Object?> body) answer;
     var status = 200;
+    var identityReads = 0;
     late pc.AsymmetricKeyPair<pc.RSAPublicKey, pc.RSAPrivateKey> importKey;
 
     setUpAll(() {
@@ -95,6 +96,14 @@ void main() {
       status = 200;
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       server.listen((r) async {
+        if (r.uri.path == '/v1/identity') {
+          identityReads++;
+          r.response
+            ..headers.contentType = ContentType.json
+            ..write(jsonEncode({'fingerprint': 'demo-fingerprint'}));
+          await r.response.close();
+          return;
+        }
         final body = (jsonDecode(await utf8.decoder.bind(r).join()) as Map)
             .cast<String, Object?>();
         requests.add((body: body, headers: r.headers));
@@ -296,6 +305,27 @@ void main() {
         ),
       );
     }, timeout: const Timeout(Duration(minutes: 2)));
+
+    test('an AWS proof: made for the server id read from /v1/identity (read '
+        'once), fresh for each request, sent as TSM-AWS', () async {
+      answer = (_) => {'op': 'key.answer', 'state': 'enabled'};
+      identityReads = 0;
+      late TomSecretsKeyServiceClient keys;
+      var made = 0;
+      keys = client(
+        TomSecretsAwsProof(
+          () async => 'proof-${++made}-${await keys.serverId()}',
+        ),
+      );
+      addTearDown(keys.close);
+      await keys.status('main/uam/tenant-key');
+      await keys.status('main/uam/tenant-key');
+      expect(requests.map((r) => r.headers.value('authorization')), [
+        'TSM-AWS proof-1-demo-fingerprint',
+        'TSM-AWS proof-2-demo-fingerprint',
+      ]);
+      expect(identityReads, 1);
+    });
 
     test('a token file is read again for every request', () async {
       answer = (_) => {'op': 'key.answer', 'state': 'enabled'};

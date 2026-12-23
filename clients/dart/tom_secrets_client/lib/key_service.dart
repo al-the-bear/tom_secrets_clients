@@ -443,37 +443,66 @@ final class TomSecretsKeyServiceClient {
   /// Closes its connections.
   void close() => _http.close(force: true);
 
-  Future<Map<String, Object?>> _call(
-    String op,
-    String key,
-    Map<String, Object?> fields,
-    String? requestId,
-  ) async {
-    final authorization = await credential.authorization();
-    final body = utf8.encode(
-      jsonEncode({
-        'op': op,
-        'client': client,
-        'key': key,
-        'requestId': ?requestId,
-        ...fields,
-      }),
-    );
-    final int status;
-    final String text;
+  /// The server's identity fingerprint: the server id an AWS identity proof
+  /// must name (`TomAwsIdentityProof.create(serverId: ...)`), read once from
+  /// `GET /v1/identity` over the TLS connection to [server] and kept.
+  Future<String> serverId() => _serverId ??=
+      () async {
+        final (:status, :text) = await _exchange(
+          'GET',
+          '/v1/identity',
+          const {},
+        );
+        final json = status == 200 ? _jsonOrNull(text) : null;
+        final fingerprint = json is Map ? json['fingerprint'] : null;
+        if (fingerprint is! String || fingerprint.isEmpty) {
+          throw TomSecretsKeyServiceException(
+            status >= 500 || status == 200
+                ? TomSecretsKeyServiceErrorKind.unavailable
+                : TomSecretsKeyServiceErrorKind.protocol,
+            'the server named no identity ($status)',
+            status: status,
+          );
+        }
+        return fingerprint;
+      }().catchError((Object e) {
+        _serverId = null;
+        throw e;
+      });
+
+  Future<String>? _serverId;
+
+  static Object? _jsonOrNull(String text) {
+    try {
+      return jsonDecode(text);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// One HTTP exchange with the server; a failure to reach it is
+  /// `unreachable`.
+  Future<({int status, String text})> _exchange(
+    String method,
+    String path,
+    Map<String, String> headers, [
+    List<int>? body,
+  ]) async {
     try {
       final request = await _http
-          .postUrl(server.resolve('/v1/keys'))
+          .openUrl(method, server.resolve(path))
           .timeout(connectTimeout);
-      request.headers
-        ..set(HttpHeaders.authorizationHeader, authorization)
-        ..set(HttpHeaders.contentTypeHeader, 'application/json')
-        ..set(HttpHeaders.acceptHeader, 'application/json');
-      if (requestId != null) request.headers.set('x-request-id', requestId);
-      request.add(body);
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      for (final MapEntry(:key, :value) in headers.entries) {
+        request.headers.set(key, value);
+      }
+      if (body != null) request.add(body);
       final response = await request.close().timeout(callTimeout);
-      status = response.statusCode;
-      text = await response.transform(utf8.decoder).join().timeout(callTimeout);
+      final text = await response
+          .transform(utf8.decoder)
+          .join()
+          .timeout(callTimeout);
+      return (status: response.statusCode, text: text);
     } on SocketException catch (e) {
       throw TomSecretsKeyServiceException(
         TomSecretsKeyServiceErrorKind.unreachable,
@@ -495,6 +524,29 @@ final class TomSecretsKeyServiceClient {
         'the connection to the key service failed: ${e.message}',
       );
     }
+  }
+
+  Future<Map<String, Object?>> _call(
+    String op,
+    String key,
+    Map<String, Object?> fields,
+    String? requestId,
+  ) async {
+    final authorization = await credential.authorization();
+    final body = utf8.encode(
+      jsonEncode({
+        'op': op,
+        'client': client,
+        'key': key,
+        'requestId': ?requestId,
+        ...fields,
+      }),
+    );
+    final (:status, :text) = await _exchange('POST', '/v1/keys', {
+      HttpHeaders.authorizationHeader: authorization,
+      HttpHeaders.contentTypeHeader: 'application/json',
+      'x-request-id': ?requestId,
+    }, body);
     Object? json;
     try {
       json = jsonDecode(text);
