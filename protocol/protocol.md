@@ -1120,6 +1120,7 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | `vault.mirror {id, store, mirror, password?}` | `vaultMirror {id, store, mirror?{locator, state, version?, reason?, at?}}`, or `error` `malformed` (reason `store`: no vault on a tsm server; `mirror`: no `github:` locator), `not_found` (reason `store`), `denied` (reason `password_needed`, `bad_password`) | **[D]** set the mirror on GitHub of a `tsm:` vault, or remove it (`mirror` null) (6.17): the primary's entry keeps it as `tsm.mirror`, and the version held is pushed at once; answered with the mirror's state; from the manager app, or another admin with the master password |
 | `vault.restoreFromMirror {id, store, location?, serverIdentity?, password?}` | `vaultRestored {id, store, version, revision?, location?, logRestarted}`, or `error` `denied` (reason `not_newer`: the server holds that version or a newer one), `not_found` (reason `store`; reason `mirror`: the vault has no mirror), `malformed` (reason `location`: only one of location and serverIdentity, or no `tsm:` realm, or a vault there already; `serverIdentity`; `shared`), `denied` (reason `rolled_back`: the mirror older than this device has seen), `offline` | **[D]** "Restore the server from the mirror" (6.17): the mirror's newest version written to the vault's server, new or emptied (the realm and the vault made first, as the client's admin), as a new version signed as every write; this device's book of the realm's head log begins again (`logRestarted`). With `location` and `serverIdentity`: onto that realm of another server, the old one and its keys lost; the entry moved in the same save of the primary (`location` answered) |
 | `vault.dropCopy {id, location, password?}` | `ok {id, location}`, or `error` `denied` (reason `not_moved`: no copy a `vault.relocate` left there; `password_needed`, `bad_password`), `offline` / `token_expired` (the old place cannot be reached; the copy stays) | **[D]** remove the copy a `vault.relocate` left at its old place, once the user confirmed; nothing else is deleted this way |
+| `serverRealm.keys {id, server, client, serverIdentity, request, password?}` | `ok {id, keyService}`, or `error` (the server's refusal; `unavailable`, reason `server`) | **[D]** a client-admin request of the tenant key service (6.33): `request` is `{op: key.list | key.create | key.disable | key.enable | key.delete | key.rotate | key.trust.set | key.trust.remove | key.grant.set | key.grant.revoke, ...}`, signed as this device, a client admin; `keyService` the server's `key.done` or `key.listed` |
 | `serverRealm.list {id, server, client, serverIdentity, password?}` | `ok {id, realms}`, or `error` (the server's refusal with its reason; `unavailable`, reason `server`: it cannot be reached; `denied`, reason `service_key_changed`) | **[D]** the client's realms on a tsm server as `store.realms` answers them (6.18, 6.20), asked as this device, a client admin there; the server proves its pinned identity key first |
 | `serverRealm.create {id, server, client, serverIdentity, realm, storage?, repository?, token?, password?}` | `ok {id, realms}`, or `error` `malformed` (reason `token`: the token does not reach or cannot write the repository), `denied` (reason `policy`, `exists`) | **[D]** create a realm on a tsm server: `local` (the default), or `github` in `repository` with its fine-grained `token`, which the server checks with a short-lived branch and keeps sealed (6.20); further vaults are then created there or moved there (`vault.create`, `vault.relocate`) |
 | `serverRealm.adopt {id, server, client, serverIdentity, realm, token, repository?, password?}` | `ok {id, repository, realms, heads}`, or `error` `malformed` (reason `primary`: no repository named and the primary is not on GitHub; `token`), `denied` (reason `exists`, `empty`: no vault the primary knows in the repository, or none there) | **[D]** adopt `repository` (default the repository of this device's `github:` primary) as a `github` realm of the server, nothing copied (6.20): the device lists of the primary and of every further vault in that repository name a new realm key and this device, both approvers; the realm's record (server, client, realm, server key, realm key) goes into the primary's `.tom-secrets/server-realms` |
@@ -4180,6 +4181,108 @@ requests finish for up to 10 seconds (the drain).
   policy changes are audited on the member and on the approver that
   wrote them; K-D and L-D audit the sync, not the reads that follow.
 
+### 6.33 The tenant key service **[D]**
+
+A tsm server's client (a tenant) keeps its own **key-encryption keys** on
+the server, and lets a program of another product use them with a
+**workload identity** the tenant trusts: Tom UAM wraps a tenant's
+token-signing and SAML keys a second time with the tenant's key ("bring
+your own key"). The server holds these keys as a key service does: sealed
+in its secret store (6.16) under a key derived from its identity key (with
+K4, 6.26, wrapped by a KMS), never in a realm's vaults, which it cannot
+read.
+
+**Keys.** A key is an AES-256 key at a path `<realm>/<vault>/<key>` of the
+client (the realm must exist; the vault is a name; a vault's own key is
+`tenant-key`), named outside the server by a key reference
+`tsm-key:https://<server>/<client>/<realm>/<vault>[/<key>]`. It has
+versions, the newest the current one, and a state: `enabled`, `disabled`
+(revoked by the tenant, enabled again by it), `deleted` (a tombstone: its
+material gone, its state kept) or `pending` (imported, waiting for its
+importer's confirmation). A wrapped value is `TK1` (3 bytes), the version
+(4 bytes, big-endian), then AES-256-GCM of the plaintext (nonce, ciphertext,
+tag) with the associated data `tsm-key-v1 <path> ` and the 7 header bytes,
+so `unwrap` finds its version itself and refuses a value of another key or
+path.
+
+**Principals.** `POST /v1/keys` carries one request as JSON, the
+principal's proof in `Authorization` and its request id in `X-Request-Id`
+(or `requestId`):
+
+- `Bearer <OIDC identity token>`: accepted when a trust of the tenant names
+  its `iss` and `sub`, and its signature, `aud` (the trust's audience) and
+  times verify against the issuer's discovery document and key set
+  (tom_core_cloud_credentials' `TomIdentityTokenCheck`). Tom UAM's own
+  issuer, a Kubernetes service account's projected token
+  (`system:serviceaccount:<namespace>:<name>`), a Google Cloud or an Azure
+  identity token are all such tokens;
+- `TSM-AWS <proof>`: an AWS identity proof (a signed `GetCallerIdentity`
+  request naming the server's identity fingerprint, tom_core's
+  `TomAwsIdentityProof`), accepted when a trust names its account and role.
+
+Only the trust is kept (issuer, subject and audience, or account and role),
+never a credential. The trust's id is the principal grants name.
+
+**Grants.** Per key and principal: `encrypt` (`key.wrap`), `decrypt`
+(`key.unwrap`), `read` (`key.version`, `key.status`), `rotate`
+(`key.rotate`) and `import` (`key.importKey`, `key.import`, `key.confirm`,
+`key.discard` at that path). No grant gives deletion, the key material or
+a list of keys. Trusts and grants are written by the client's admin
+devices as signed client-admin requests (6.18), and a revoked grant is
+refused from the next request on.
+
+| Request | Answer | What |
+| --- | --- | --- |
+| `key.wrap {client, key, plaintext, requestId?}` | `key.answer {requestId?, key, version, ciphertext}` | wrap a data key (1 to 4096 bytes) with the current version; not idempotent |
+| `key.unwrap {client, key, ciphertext, requestId?}` | `key.answer {requestId?, key, version, plaintext}` | unwrap with the version that wrapped it, any version not destroyed; idempotent |
+| `key.version {client, key, requestId?}` | `key.answer {key, state, current, versions, created, updated}` | the key's metadata: its state, its current version and every version (`enabled`, or `destroyed` once deleted) |
+| `key.status {client, key, requestId?}` | `key.answer {key, state}` | `enabled`, `disabled`, `deleted` or `pending` |
+| `key.rotate {client, key, requestId?}` | `key.answer {key, version, current}` | a new current version; the older ones stay for unwrap (also a client admin's request) |
+| `key.importKey {client, key, requestId?}` | `key.answer {vault, kid, algorithm, oaepHash, jwk}` | the vault's import key, RSA-3072, made at the first ask |
+| `key.import {client, key, kid, wrapped, requestId?}` | `key.answer {key, state, version, expires}` | an AES-256 key wrapped for the import key `kid` with `CKM_RSA_AES_KEY_WRAP` (RSA-OAEP SHA-256 of a fresh AES-256 key, then AES-KWP, RFC 5649; tom_crypto's `TomRsaAesKeyWrap`); `key` a free path or a vault (its default key); the key is `pending` |
+| `key.confirm {client, key, requestId?}` | `key.answer {key, state}` | the importer enables its pending key |
+| `key.discard {client, key, requestId?}` | `key.answer {key, discarded}` | the importer discards its pending key: the only removal a principal makes |
+| `key.list {client}` | `key.listed {keys, trusts}` | a client admin: every key with its versions and grants, and the trusts |
+| `key.create {client, key, requestId?}` | `key.done {key, state, current, versions}` | a client admin: a new key, enabled |
+| `key.disable {client, key, requestId?}` | `key.done {key, state}` | a client admin: revoke the key |
+| `key.enable {client, key, requestId?}` | `key.done {key, state}` | a client admin: enable a disabled key again |
+| `key.delete {client, key, confirm, requestId?}` | `key.done {key, state}` | a client admin: delete the key, `confirm` naming its path again; its material goes, its tombstone and grants stay |
+| `key.trust.set {client, trust, requestId?}` | `key.done {trust}` | a client admin: trust `{id, kind: oidc, issuer, subject, audience}` or `{id, kind: aws, account, role}` (an issuer is https, http only on loopback) |
+| `key.trust.remove {client, id, requestId?}` | `key.done {removed}` | a client admin: remove a trust and its grants |
+| `key.grant.set {client, key, principal, ops}` | `key.done {key, principal, ops}` | a client admin: grant a trust operations on one key |
+| `key.grant.revoke {client, key, principal}` | `key.done {key, revoked}` | a client admin: revoke a trust's grant on one key |
+
+**Errors.** `error` with its own kind for each case a caller acts on:
+`key_disabled` (403) and `key_deleted` (410) are fatal until the tenant
+acts; `key_pending` (409) a key not confirmed yet; `not_authorized` (403;
+reason `credential`, `trust`, `token`, `grant`, `client`); `invalid_input`
+(400); `not_found` (404); `unavailable` (503, reason `identity` when the
+issuer's key set or STS cannot be asked): retry; `rate_limited` (429, 600
+requests per address and minute). A client tells an unreachable server
+(refused, timed out, no TLS) from all of these.
+
+**Import.** The material travels wrapped for the vault's import key only.
+Opening a key file (raw, PKCS#8, JWK, an encrypted PKCS#8 or PKCS#12) is
+the importer's, before the import. A pending key not confirmed within an
+hour is discarded.
+
+**Audit.** Every request and refusal goes into the realm's audit (6.17)
+with the principal, the key, the version, the caller's request id and its
+address (`key_wrap`, `key_unwrap`, ..., `key_refused` with the kind), and
+every client-admin request (`key_admin_create`, `key_admin_grant_set`,
+...) with the admin device; never key material.
+
+**Load and timing.** A caller asks a few times per tenant every 15 minutes
+(Tom UAM: a status and a test wrap and unwrap, one unwrap per tenant and
+node, a wrap at each re-wrap); answers come from the server's own store in
+milliseconds and are safe to send again. TLS (1.2 or later) ends at the
+server's reverse proxy, as for every endpoint (6.22).
+
+**The test harness.** `tom_secrets_relay keyharness` starts a throwaway
+server with a test tenant, its key and a demo issuer, controls that
+disable, enable, delete and rotate the key, revoke and grant again, and
+cut and restore the service (the relay's operator guide).
+
 ## 7. Approvals and grants
 
 ### 7.1 The identity
@@ -5270,7 +5373,7 @@ are specified and not built yet.
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 315 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 337 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for

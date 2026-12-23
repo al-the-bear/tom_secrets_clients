@@ -99,7 +99,18 @@ COMMON = {
                                    'with, by name (section 7.1).',
                                    'type': 'array', 'items': STR},
                      'unit': {'description': 'Linux: the systemd system unit the process runs '
-                              'in, from its cgroup (section 7.1).', **STR}}},
+                              'in, from its cgroup (section 7.1).', **STR},
+                     'pod': {'description': '[D] The pod the process runs in, as the node\'s '
+                             'kubelet names it (a node service, section 6.29); its exe is a '
+                             'path inside the container.',
+                             'type': 'object', 'additionalProperties': False,
+                             'required': ['cluster', 'namespace', 'serviceAccount', 'pod',
+                                          'podUid', 'container'],
+                             'properties': {'cluster': STR, 'namespace': STR,
+                                            'serviceAccount': STR, 'pod': STR, 'podUid': STR,
+                                            'container': STR, 'image': STR,
+                                            'imageDigest': {'type': 'string',
+                                                            'pattern': '^sha256:[0-9a-f]{64}$'}}}}},
     'keyId': {'description': 'An approver key id (section 9.2): 16 bytes in lower-case hex.',
               'type': 'string', 'pattern': '^[0-9a-f]{32}$'},
     'signature': {'description': 'One item of a signature list (section 9.3); an item of an '
@@ -391,6 +402,8 @@ message('ok', 'admin', 's2a', 'A', 'An admin request succeeded; the members its 
                   'old copy stays when kept (section 6.4).', 'type': 'string'},
         keptSource={'description': '[D] vault.relocate: whether the old copy was kept for '
                     'vault.dropCopy (section 6.4).', **BOOL},
+        keyService={'description': '[D] serverRealm.keys: the server\'s answer (key.done or '
+                    'key.listed, section 6.33).', 'type': 'object'},
         realms={'description': '[D] serverRealm.list, serverRealm.create, serverRealm.adopt: the client\'s '
                 'realms on the server (section 6.20).',
                 'type': 'array', 'items': ref('realmRow')},
@@ -915,6 +928,15 @@ REALM_PASSWORD = dict(password={'description': 'The master password, from an adm
 message('serverRealm.list', 'admin', 'a2s', 'D', 'The client\'s realms on a tsm server, as this '
         'device, a client admin (section 6.20).', ['id', 'server', 'client', 'serverIdentity'],
         id=ref('id'), **REALM_SERVER, **REALM_PASSWORD)
+message('serverRealm.keys', 'admin', 'a2s', 'D', 'A tenant key service request on a tsm server '
+        '(key.list, key.create, key.disable, key.enable, key.delete, key.rotate, '
+        'key.trust.set, key.trust.remove, key.grant.set, key.grant.revoke), signed as this '
+        'device, a client admin (section 6.33).',
+        ['id', 'server', 'client', 'serverIdentity', 'request'], id=ref('id'), **REALM_SERVER,
+        request={'description': 'The client-admin request, {op: key.*, ...}.',
+                 'type': 'object', 'required': ['op'],
+                 'properties': {'op': {'type': 'string', 'pattern': '^key\\.'}}},
+        **REALM_PASSWORD)
 message('serverRealm.create', 'admin', 'a2s', 'D', 'Create a realm on a tsm server: local, or '
         'github in a repository with its fine-grained token, which the server checks '
         '(section 6.20).', ['id', 'server', 'client', 'serverIdentity', 'realm'],
@@ -1315,6 +1337,10 @@ message('approve', 'admin', 'a2s', 'A', 'The answer to an approval prompt.',
         withParent={'description': '[B] Name the client with its parent (exe-from).', **BOOL},
         unit={'description': 'A lasting grant holds only in the systemd unit the client '
               'runs in (section 7.3).', **BOOL},
+        image={'description': '[D] For a client in a pod: a lasting grant holds only for '
+               'the image digest it runs (default true; section 7.3).', **BOOL},
+        program={'description': '[D] For a client in a pod: a lasting grant holds only for '
+                 'the program measured (default false; section 7.3).', **BOOL},
         pick={'description': '[B] The entryId picked at a helper\'s pick prompt.', **STR},
         store={'description': '[C] The vault a new passkey is kept in, picked at a '
                'passkeyCreate prompt that names no home (section 5.8).', **STR})
@@ -1343,7 +1369,11 @@ message('grants.add', 'admin', 'a2s', 'A', 'Add a grant (a pre-approval for anot
         grant={'description': 'The grant without id, created, approver and signatures, '
                'which the service fills in and signs.',
                'type': 'object', 'required': ['host', 'subject', 'secret', 'decision'],
-               'properties': {'host': STR, 'subject': STR,
+               'properties': {'host': STR,
+                              'subject': {'description': 'As a grant\'s (section 7.3), a pod\'s '
+                                          'service account included: k8s <cluster>/<namespace>/'
+                                          '<serviceAccount>[ image <digest>][ exe <path>].',
+                                          **STR},
                               'secret': {'description': 'As a grant\'s; a reference is made '
                                          'canonical.', **STR},
                               'decision': {'enum': ['allow', 'never', 'confirm']},
@@ -1416,6 +1446,10 @@ message('approvals.watch.answer', 'admin', 'a2s', 'A',
         secret={'enum': ['ref', 'store', 'all']}, folder=STR, pin=ref('pin'),
         unit={'description': 'A lasting grant holds only in the systemd unit the program '
               'runs in (section 7.3).', **BOOL},
+        image={'description': '[D] For a client in a pod: a lasting grant holds only for '
+               'the image digest it runs (default true; section 7.3).', **BOOL},
+        program={'description': '[D] For a client in a pod: a lasting grant holds only for '
+                 'the program measured (default false; section 7.3).', **BOOL},
         forGroup={'description': '[D] A lasting grant holds for every member of the '
                   'host\'s server group (section 6.28), written into the group key file; '
                   'pinned by the program\'s hash.', **BOOL})
@@ -2709,6 +2743,92 @@ message('enroll.request', 'store', 'd2s', 'D', 'POST /v1/enroll: an enrollment r
         '(section 6.27), kept for the client\'s admins.', ['request', 'client', 'realm'],
         request=ref('enrollRequest'),
         client=ref('storeId'), realm=ref('storeId'))
+# ---- [D] the tenant key service (section 6.33) -----------------------------
+KEY_PATH = {'description': '<realm>/<vault>/<key> (key.importKey and key.import also take '
+            '<realm>/<vault> for the vault\'s default key).', 'type': 'string',
+            'pattern': '^[a-z0-9][a-z0-9._-]{0,63}/[a-z0-9][a-z0-9._-]{0,63}(/[a-z0-9][a-z0-9._-]{0,63})?$'}
+KEY_REQUEST_ID = {'description': 'The caller\'s request id, recorded in the realm\'s audit '
+                  '(also as X-Request-Id).', 'type': 'string', 'minLength': 1, 'maxLength': 128}
+KEY_FIELDS = dict(client=ref('storeId'), key=KEY_PATH, requestId=KEY_REQUEST_ID)
+message('key.wrap', 'store', 'd2s', 'D', 'POST /v1/keys: wrap a data key with the key\'s current '
+        'version (grant encrypt; not idempotent).', ['client', 'key', 'plaintext'],
+        **KEY_FIELDS, plaintext={'description': '1 to 4096 bytes.', **ref('base64')})
+message('key.unwrap', 'store', 'd2s', 'D', 'POST /v1/keys: unwrap with the version that '
+        'wrapped it (grant decrypt; idempotent).', ['client', 'key', 'ciphertext'],
+        **KEY_FIELDS, ciphertext=ref('base64'))
+for _op, _what in [('key.version', 'the key\'s metadata (grant read)'),
+                   ('key.status', 'the key\'s state (grant read)'),
+                   ('key.importKey', 'the vault\'s RSA import key (grant import)'),
+                   ('key.confirm', 'enable this principal\'s pending import (grant import)'),
+                   ('key.discard', 'discard this principal\'s pending import (grant import)')]:
+    message(_op, 'store', 'd2s', 'D', f'POST /v1/keys: {_what}.', ['client', 'key'], **KEY_FIELDS)
+message('key.rotate', 'store', 'd2s', 'D', 'POST /v1/keys (grant rotate), or a client admin\'s '
+        'signed request: a new current version, the older ones kept for unwrap.',
+        ['client', 'key'], **KEY_FIELDS)
+message('key.import', 'store', 'd2s', 'D', 'POST /v1/keys: an AES-256 key wrapped for the vault\'s '
+        'import key (CKM_RSA_AES_KEY_WRAP, OAEP SHA-256), pending until confirmed (grant '
+        'import).', ['client', 'key', 'kid', 'wrapped'], **KEY_FIELDS, kid=STR,
+        wrapped=ref('base64'))
+KEY_VERSION = {'type': 'object', 'required': ['version', 'state'],
+               'properties': {'version': {'type': 'integer', 'minimum': 1},
+                              'created': ref('timestamp'),
+                              'state': {'enum': ['enabled', 'destroyed']}}}
+KEY_STATE = {'enum': ['enabled', 'disabled', 'deleted', 'pending']}
+message('key.answer', 'store', 's2d', 'D', 'The answer to a key service request: the members '
+        'its operation names (section 6.33).', [], requestId=KEY_REQUEST_ID, key=STR,
+        version={'type': 'integer', 'minimum': 1}, ciphertext=ref('base64'),
+        plaintext=ref('base64'), state=KEY_STATE, current={'type': 'integer', 'minimum': 1},
+        versions={'type': 'array', 'items': KEY_VERSION}, created=ref('timestamp'),
+        updated=ref('timestamp'), vault=STR, kid=STR,
+        algorithm={'const': 'CKM_RSA_AES_KEY_WRAP'}, oaepHash={'const': 'sha256'},
+        jwk={'type': 'object', 'required': ['kty', 'n', 'e'],
+             'properties': {'kty': {'const': 'RSA'}, 'kid': STR, 'alg': STR, 'use': STR,
+                            'n': STR, 'e': STR}},
+        expires=ref('timestamp'), discarded={'const': True})
+KEY_TRUST = {'type': 'object', 'required': ['id', 'kind'],
+             'properties': {'id': {'type': 'string', 'pattern': '^[a-z0-9][a-z0-9._-]{0,63}$'},
+                            'kind': {'enum': ['oidc', 'aws']}, 'issuer': STR, 'subject': STR,
+                            'audience': STR, 'account': STR, 'role': STR}}
+KEY_OPS = {'type': 'array', 'minItems': 1, 'uniqueItems': True,
+           'items': {'enum': ['encrypt', 'decrypt', 'read', 'rotate', 'import']}}
+message('key.list', 'store', 'd2s', 'D', 'A client admin\'s signed request: the keys, their '
+        'grants and the trusts (section 6.33).', ['client'], client=ref('storeId'))
+for _op, _what in [('key.create', 'a new AES-256 key at the path, enabled'),
+                   ('key.disable', 'revoke the key: refused key_disabled until enabled'),
+                   ('key.enable', 'enable a disabled key again')]:
+    message(_op, 'store', 'd2s', 'D', f'A client admin\'s signed request: {_what}.',
+            ['client', 'key'], **KEY_FIELDS)
+message('key.delete', 'store', 'd2s', 'D', 'A client admin\'s signed request: delete the key, '
+        'confirmed by naming its path again; a tombstone stays (state deleted).',
+        ['client', 'key', 'confirm'], **KEY_FIELDS, confirm=STR)
+message('key.trust.set', 'store', 'd2s', 'D', 'A client admin\'s signed request: trust a '
+        'workload identity (an OIDC issuer, subject and audience, or an AWS account and role).',
+        ['client', 'trust'], client=ref('storeId'), trust=KEY_TRUST, requestId=KEY_REQUEST_ID)
+message('key.trust.remove', 'store', 'd2s', 'D', 'A client admin\'s signed request: remove a '
+        'trust and its grants.', ['client', 'id'], client=ref('storeId'), id=STR,
+        requestId=KEY_REQUEST_ID)
+message('key.grant.set', 'store', 'd2s', 'D', 'A client admin\'s signed request: grant a trust '
+        'operations on one key.', ['client', 'key', 'principal', 'ops'], **KEY_FIELDS,
+        principal=STR, ops=KEY_OPS)
+message('key.grant.revoke', 'store', 'd2s', 'D', 'A client admin\'s signed request: revoke a '
+        'trust\'s grant on one key, at once.', ['client', 'key', 'principal'], **KEY_FIELDS,
+        principal=STR)
+message('key.done', 'store', 's2d', 'D', 'The answer to a client admin\'s key request: what it '
+        'changed.', [], key=STR, state=KEY_STATE, version={'type': 'integer', 'minimum': 1},
+        current={'type': 'integer', 'minimum': 1}, versions={'type': 'array', 'items': KEY_VERSION},
+        created=ref('timestamp'), updated=ref('timestamp'), principal=STR, ops=KEY_OPS,
+        revoked=STR, trust=KEY_TRUST, removed=STR)
+message('key.listed', 'store', 's2d', 'D', 'The answer to key.list.', ['keys', 'trusts'],
+        keys={'type': 'array', 'items': {'type': 'object', 'required': ['key', 'state'],
+                                         'properties': {'key': STR, 'state': KEY_STATE,
+                                                        'current': {'type': 'integer'},
+                                                        'versions': {'type': 'array',
+                                                                     'items': KEY_VERSION},
+                                                        'created': ref('timestamp'),
+                                                        'updated': ref('timestamp'),
+                                                        'grants': {'type': 'object',
+                                                                   'additionalProperties': KEY_OPS}}}},
+        trusts={'type': 'array', 'items': KEY_TRUST})
 message('enroll.accepted', 'store', 's2d', 'D', 'The answer to enroll.request.',
         ['id', 'state'], id=STR, state={'enum': ['waiting', 'approved', 'refused']})
 message('enroll.status', 'store', 'd2s', 'D', 'Ask after an enrollment request.',

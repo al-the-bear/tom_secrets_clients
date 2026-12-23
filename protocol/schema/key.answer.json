@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/key.answer.json",
+  "title": "key.answer",
+  "description": "The answer to a key service request: the members its operation names (section 6.33). Endpoint: store; direction: s2d; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op"
+  ],
+  "properties": {
+    "op": {
+      "const": "key.answer"
+    },
+    "requestId": {
+      "description": "The caller's request id, recorded in the realm's audit (also as X-Request-Id).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "key": {
+      "type": "string"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "ciphertext": {
+      "$ref": "common.json#/$defs/base64"
+    },
+    "plaintext": {
+      "$ref": "common.json#/$defs/base64"
+    },
+    "state": {
+      "enum": [
+        "enabled",
+        "disabled",
+        "deleted",
+        "pending"
+      ]
+    },
+    "current": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "versions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "version",
+          "state"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "created": {
+            "$ref": "common.json#/$defs/timestamp"
+          },
+          "state": {
+            "enum": [
+              "enabled",
+              "destroyed"
+            ]
+          }
+        }
+      }
+    },
+    "created": {
+      "$ref": "common.json#/$defs/timestamp"
+    },
+    "updated": {
+      "$ref": "common.json#/$defs/timestamp"
+    },
+    "vault": {
+      "type": "string"
+    },
+    "kid": {
+      "type": "string"
+    },
+    "algorithm": {
+      "const": "CKM_RSA_AES_KEY_WRAP"
+    },
+    "oaepHash": {
+      "const": "sha256"
+    },
+    "jwk": {
+      "type": "object",
+      "required": [
+        "kty",
+        "n",
+        "e"
+      ],
+      "properties": {
+        "kty": {
+          "const": "RSA"
+        },
+        "kid": {
+          "type": "string"
+        },
+        "alg": {
+          "type": "string"
+        },
+        "use": {
+          "type": "string"
+        },
+        "n": {
+          "type": "string"
+        },
+        "e": {
+          "type": "string"
+        }
+      }
+    },
+    "expires": {
+      "$ref": "common.json#/$defs/timestamp"
+    },
+    "discarded": {
+      "const": true
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "s2d",
+    "phase": "D"
+  }
+}

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.6
+
+- **[D]** `package:tom_secrets_client/key_service.dart`: the client of a tsm
+  server's tenant key service (protocol.md 6.33):
+  `TomSecretsKeyServiceClient` (`wrap`, `unwrap`, `version`, `status`,
+  `rotate`, `importKey`, `importMaterial`, `confirm`, `discard`), key
+  references `TomSecretsKeyReference` (`tsm-key:https://...`), workload
+  identity credentials (`TomSecretsOidcToken`, `TomSecretsOidcTokenFile`,
+  `TomSecretsAwsProof`), and `TomSecretsKeyServiceException` with its
+  kinds (disabled and deleted fatal; unavailable, rate limited and
+  unreachable retryable). The import wraps with tom_crypto's
+  `TomRsaAesKeyWrap`; new dependencies `tom_crypto`, `pointycastle`.
+
 ## 0.3.5
 
 - **[D]** A node service (K-A, protocol.md 3.3, 6.29): with

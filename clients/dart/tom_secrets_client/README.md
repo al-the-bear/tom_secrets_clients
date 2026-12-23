@@ -559,6 +559,41 @@ this machine's own token for that repository, and `relayApi` for GitHub
 Enterprise Server; a relay server (`tsm:<url>`) and a magic-wormhole server
 (`wormhole:ws(s)://…`) need none.
 
+### The tenant key service
+
+`package:tom_secrets_client/key_service.dart` is the client of a tsm
+server's tenant key service (protocol.md 6.33): a tenant's own AES-256
+key-encryption keys, used by a program that proves a workload identity the
+tenant trusts. Tom UAM wraps its tenants' signing keys with it.
+
+```dart
+import 'package:tom_secrets_client/key_service.dart';
+
+final reference = TomSecretsKeyReference.parse(
+  'tsm-key:https://tsm.example.org/acme/main/uam/tenant-key',
+);
+final keys = TomSecretsKeyServiceClient.of(
+  reference,
+  TomSecretsOidcTokenFile('/var/run/secrets/tokens/tsm-key-service'),
+);
+final wrapped = await keys.wrap(reference.path, dataKey, requestId: 'r-1');
+final again = await keys.unwrap(reference.path, wrapped.ciphertext);
+```
+
+- **Identity:** `TomSecretsOidcToken` (a callback), `TomSecretsOidcTokenFile`
+  (a projected token read at each request) or `TomSecretsAwsProof`; the
+  tenant trusts the issuer, subject and audience (or the AWS role) and
+  grants the operations.
+- **Import:** `importMaterial` fetches the vault's RSA-3072 import key and
+  sends a 32-byte AES-256 key wrapped for it (CKM_RSA_AES_KEY_WRAP); the
+  key is pending until `confirm`, and discarded after an hour without it.
+  Opening a key file (PKCS#8, JWK, PKCS#12) is the caller's.
+- **Errors:** `TomSecretsKeyServiceException.isFatal` (the key is disabled
+  or deleted), `isRetryable` (unavailable, rate limited, or the server
+  could not be reached at all: `unreachable`).
+
+The API summary: [doc/api/api_summary_key_service.md](doc/api/api_summary_key_service.md).
+
 ## Configuration
 
 | Variable | Used for |

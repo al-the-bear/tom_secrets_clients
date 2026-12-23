@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/key.done.json",
+  "title": "key.done",
+  "description": "The answer to a client admin's key request: what it changed. Endpoint: store; direction: s2d; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op"
+  ],
+  "properties": {
+    "op": {
+      "const": "key.done"
+    },
+    "key": {
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "enabled",
+        "disabled",
+        "deleted",
+        "pending"
+      ]
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "current": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "versions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "version",
+          "state"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "created": {
+            "$ref": "common.json#/$defs/timestamp"
+          },
+          "state": {
+            "enum": [
+              "enabled",
+              "destroyed"
+            ]
+          }
+        }
+      }
+    },
+    "created": {
+      "$ref": "common.json#/$defs/timestamp"
+    },
+    "updated": {
+      "$ref": "common.json#/$defs/timestamp"
+    },
+    "principal": {
+      "type": "string"
+    },
+    "ops": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "encrypt",
+          "decrypt",
+          "read",
+          "rotate",
+          "import"
+        ]
+      }
+    },
+    "revoked": {
+      "type": "string"
+    },
+    "trust": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+        },
+        "kind": {
+          "enum": [
+            "oidc",
+            "aws"
+          ]
+        },
+        "issuer": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "audience": {
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        }
+      }
+    },
+    "removed": {
+      "type": "string"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "s2d",
+    "phase": "D"
+  }
+}

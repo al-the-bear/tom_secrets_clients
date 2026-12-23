@@ -1316,6 +1316,47 @@ The alerts of this approver's hosts through the admin endpoint.
 
 ---
 
+#### TomSecretsStoreUsageAnalyzer
+
+**[D]** The unusual use of a tsm server realm's vaults, from the realm's
+audit (protocol.md 6.17): revoked devices trying again, vaults a device
+never fetched, fetch volume and refusal bursts.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `TomSecretsStoreUsageAnalyzer({rules, decisions})` | constructor | The analyzer, with the rules' volume limit and refusals. |
+| `seqOf(realm)` | method | The last `seq` of that realm's audit taken. |
+| `add(...)` | method | Records of a realm's audit; answers the alerts they raise (a `baseline` raises none). |
+| `flush(now)` | method | Closes the new-vault groups older than a minute; answers their alerts. |
+| `decide(alert, decision)` | method | Records the user's decision about an alert. |
+
+### Enrollment mode
+
+**[D]** `tsm start`'s enrollment of a workload machine (protocol.md 6.27):
+the service executable's enrollment mode, started with the handover on
+its standard input.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `TomSecretsEnrollHandover({dataDirectory, bundle, device, platform, send})` | class | What the enrollment mode is handed; `toLine()` its JSON line. |
+| `TomSecretsEnrollModeException(code, message)` | class | The enrollment mode refused (`code`, `message`). |
+| `TomSecretsEnrolled` | typedef | `({String identity, String words, int sent, ...})`: what it answered. |
+| `tomSecretsRunEnrollment({executable, handover, token, proof, ...})` | function | Runs the enrollment mode; the token or proof go on its standard input only. |
+| `tomSecretsEnrollmentFile` | constant | `enrollment.json`, the request kept in the data directory. |
+| `tomSecretsEnrollTokenVariable`, `tomSecretsEnrollTokenFileVariable` | constants | `TSM_ENROLL_TOKEN`, `TSM_ENROLL_TOKEN_FILE`. |
+| `tomSecretsEnrollProofVariable`, `tomSecretsEnrollProofKinds` | constants | `TSM_ENROLL_PROOF` and its kinds (`aws-sts`, `aws-iid`, `gcp`, `azure`, `kubernetes`). |
+| `tomSecretsEnrollBundleFileVariable` | constant | `TSM_ENROLL_BUNDLE_FILE`. |
+
+### Image check
+
+**[D]** `tsm doctor --image`: secrets baked into a container image.
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `TomSecretsImageFinding` | typedef | `({String path, String kind, String fix})`. |
+| `tomSecretsCheckImageFolder(root, {display})` | function | The findings in a folder (an unpacked image). |
+| `tomSecretsCheckImage(image, {scratch, docker})` | function | The findings in an image, exported with Docker into `scratch`. |
+
 ### Server token guide
 
 `lib/src/admin/server_token_guide.dart`: what a server machine's own GitHub token must be (protocol.md 6.14), for the app's dialog and `tsm server token`.
@@ -1528,6 +1569,11 @@ Why an endpoint is not trusted (`details.reason` of `service_untrusted`).
 | `tomSecretsWindowsWriteRights` | `const int` | The access rights that change a file or folder or what is in it |
 | `tomSecretsWindowsServiceName` | `String tomSecretsWindowsServiceName(String userSid)` | `TomSecrets-<user SID>`: the Windows service of a user's system install |
 | `tomSecretsWindowsServiceSid` | `String tomSecretsWindowsServiceSid(String serviceName)` | The SID of `NT SERVICE\<name>`: `S-1-5-80-` and the SHA-1 of the upper-cased name in UTF-16LE as five little-endian 32-bit numbers |
+| `tomSecretsNodeService` | `bool tomSecretsNodeService(Map<String, String> environment)` | **[D]** Whether `TSM_NODE_SERVICE=1` names a Kubernetes node service (protocol.md 3.3, 6.29) |
+| `tomSecretsCheckNodeFiles` | `void tomSecretsCheckNodeFiles(TomSecretsEndpoints endpoints, TomSecretsClientInspector inspector)` | **[D]** A node service's folder and socket are root's (the folder not writable by others); else `not_running` or `service_untrusted` |
+| `tomSecretsCheckNodePeer` | `void tomSecretsCheckNodePeer(Socket socket, TomSecretsClientInspector inspector)` | **[D]** A node service's process runs as root; else `service_untrusted` (`peer_user`) |
+| `tomSecretsServiceEnvironment` | `Map<String, String> tomSecretsServiceEnvironment([Map<String, String>? environment])` | **[D]** The environment the service is started with, without an enrollment token or its file |
+| `tomSecretsWindowsAlso` | `Set<String> tomSecretsWindowsAlso()` | The accounts a directory of this user's may grant beside the user and SYSTEM (its system-installed service's) |
 | `tomSecretsPeerIsOwn` | `bool tomSecretsPeerIsOwn(Object? peer, Object? own)` | Whether a peer runs as this user, or on Windows as the account of this user's system-installed service (protocol.md 3.3) |
 | `tomSecretsBlockOf` | `List<String>? tomSecretsBlockOf(String text)` | The lines between the marks of a text's block, or null when it has none |
 | `tomSecretsWithBlock` | `String tomSecretsWithBlock(String text, List<String>? block, {bool atTop = false})` | The text with its block's lines replaced (marks added), or the block removed when `block` is null; a new block at the top or the end, every other line kept |

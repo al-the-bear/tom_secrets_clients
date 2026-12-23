@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/key.grant.revoke.json",
+  "title": "key.grant.revoke",
+  "description": "A client admin's signed request: revoke a trust's grant on one key, at once. Endpoint: store; direction: d2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "client",
+    "key",
+    "principal"
+  ],
+  "properties": {
+    "op": {
+      "const": "key.grant.revoke"
+    },
+    "client": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "key": {
+      "description": "<realm>/<vault>/<key> (key.importKey and key.import also take <realm>/<vault> for the vault's default key).",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}/[a-z0-9][a-z0-9._-]{0,63}(/[a-z0-9][a-z0-9._-]{0,63})?$"
+    },
+    "requestId": {
+      "description": "The caller's request id, recorded in the realm's audit (also as X-Request-Id).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "principal": {
+      "type": "string"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "d2s",
+    "phase": "D"
+  }
+}

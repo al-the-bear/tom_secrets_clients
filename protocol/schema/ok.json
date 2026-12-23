@@ -43,6 +43,10 @@
       "description": "[D] vault.relocate: whether the old copy was kept for vault.dropCopy (section 6.4).",
       "type": "boolean"
     },
+    "keyService": {
+      "description": "[D] serverRealm.keys: the server's answer (key.done or key.listed, section 6.33).",
+      "type": "object"
+    },
     "realms": {
       "description": "[D] serverRealm.list, serverRealm.create, serverRealm.adopt: the client's realms on the server (section 6.20).",
       "type": "array",

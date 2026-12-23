@@ -51,6 +51,7 @@ What a server's start measured beyond `tomSecretsHardenProcess`.
 | Member | Description |
 | --- | --- |
 | `TomSecretsServerHardening({memoryLocked, memlockLimit, memoryLockSupported, unencryptedSwap, ptraceScope})` | The measurements. |
+| `TomSecretsServerHardening.of(measured)` | tsm's view of what `tom_local_service` measured. |
 | `memoryLocked` | Whether the memory is locked (Linux). |
 | `memlockLimit` | The memory-lock limit in bytes; null: unlimited. |
 | `memoryLockSupported` | Whether this OS locks memory at all (Linux only). |
@@ -60,12 +61,12 @@ What a server's start measured beyond `tomSecretsHardenProcess`.
 
 ## Functions
 
-| Function | Description |
-| --- | --- |
-| `Map<String, bool> tomSecretsHardenProcess()` | Applies this OS's measures to the running process; answers what each achieved. |
-| `List<TomSecretsHardeningGap> tomSecretsHardeningGaps(Map<String, bool> hardening, {required String os, int? ptraceScope})` | The protections a production server requires that `hardening` lacks: core dumps off, no attaching. |
-| `TomSecretsServerHardening tomSecretsHardenServer()` | Locks the memory where allowed, reads the ptrace scope, checks swap. |
-| `List<String> tomSecretsUnencryptedSwapIn(String text, {required bool Function(String area, String type) encrypted})` | The swap areas of a `/proc/swaps` text not encrypted (zram always is). |
-| `bool tomSecretsAllowPeerQuery(String userSid, String serviceSid)` | Windows system install: lets the user query who the service's process runs as, nothing more. |
-| `bool tomSecretsEnableDebugPrivilege()` | Windows system install: enables SeDebugPrivilege in the service's token. |
-| `void tomSecretsOwnerOnly(List<String> paths)` | Makes socket files the user's alone (0600). |
+| Function | Signature | Description |
+| --- | --- | --- |
+| `tomSecretsHardenProcess` | `Map<String, bool> tomSecretsHardenProcess()` | Applies this OS's measures to the running process; answers what each achieved. |
+| `tomSecretsHardeningGaps` | `List<TomSecretsHardeningGap> tomSecretsHardeningGaps(Map<String, bool> hardening, {required String os, int? ptraceScope})` | The protections a production server requires that `hardening` lacks: core dumps off, no attaching. |
+| `tomSecretsHardenServer` | `TomSecretsServerHardening tomSecretsHardenServer()` | Locks the memory where allowed, reads the ptrace scope, checks swap. |
+| `tomSecretsUnencryptedSwapIn` | `List<String> tomSecretsUnencryptedSwapIn(String text, {required bool Function(String area, String type) encrypted})` | The swap areas of a `/proc/swaps` text not encrypted (zram always is). |
+| `tomSecretsAllowPeerQuery` | `bool tomSecretsAllowPeerQuery(String userSid, String serviceSid)` | Windows system install: lets the user query who the service's process runs as, nothing more. |
+| `tomSecretsEnableDebugPrivilege` | `bool tomSecretsEnableDebugPrivilege()` | Windows system install: enables SeDebugPrivilege in the service's token. |
+| `tomSecretsOwnerOnly` | `void tomSecretsOwnerOnly(List<String> paths)` | Makes socket files the user's alone (0600). |

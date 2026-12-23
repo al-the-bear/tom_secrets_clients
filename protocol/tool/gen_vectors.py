@@ -382,6 +382,12 @@ FRAMES = [
     ('serverRealm.list', 'admin', {'op': 'serverRealm.list', 'id': 47,
                                    'server': 'https://tsm.example.org', 'client': 'acme',
                                    'serverIdentity': b64(derive('store identity public', 1984))}),
+    ('serverRealm.keys', 'admin', {'op': 'serverRealm.keys', 'id': 4701,
+                                   'server': 'https://tsm.example.org', 'client': 'acme',
+                                   'serverIdentity': b64(derive('store identity public', 1984)),
+                                   'request': {'op': 'key.grant.set', 'key': 'main/uam/tenant-key',
+                                               'principal': 'uam',
+                                               'ops': ['decrypt', 'encrypt', 'read']}}),
     ('serverRealm.create', 'admin', {'op': 'serverRealm.create', 'id': 48,
                                      'server': 'https://tsm.example.org', 'client': 'acme',
                                      'serverIdentity': b64(derive('store identity public', 1984)),
@@ -1657,6 +1663,42 @@ FRAMES.extend([
 ])
 
 ENROLL_STORE_ID = '6b0f3e1a9c2d4e5f60718293a4b5c6d7'
+
+# [D] The tenant key service (section 6.33).
+_KEY = {'client': 'acme-demo', 'key': 'main/uam/tenant-key', 'requestId': 'uam-7f3a'}
+_KEY_VERSIONS = [{'version': 1, 'created': '2026-12-01T10:00:00Z', 'state': 'enabled'},
+                 {'version': 2, 'created': '2026-12-20T10:00:00Z', 'state': 'enabled'}]
+_TRUST = {'id': 'uam', 'kind': 'oidc', 'issuer': 'https://uam.example.org',
+          'subject': 'tom-uam', 'audience': 'tsm-key-service'}
+STORE_MESSAGES.extend([
+    {'op': 'key.wrap', **_KEY, 'plaintext': b64(derive('data key'))},
+    {'op': 'key.unwrap', **_KEY, 'ciphertext': b64(derive('wrapped data key', 67))},
+    {'op': 'key.version', **_KEY},
+    {'op': 'key.status', **_KEY},
+    {'op': 'key.rotate', **_KEY},
+    {'op': 'key.importKey', 'client': 'acme-demo', 'key': 'main/uam'},
+    {'op': 'key.import', 'client': 'acme-demo', 'key': 'main/uam', 'kid': '3f2a9c1be04d7a55',
+     'wrapped': b64(derive('rsa aes key wrap', 424))},
+    {'op': 'key.confirm', **_KEY},
+    {'op': 'key.discard', **_KEY},
+    {'op': 'key.answer', 'requestId': 'uam-7f3a', 'key': 'main/uam/tenant-key',
+     'version': 2, 'ciphertext': b64(derive('wrapped data key', 67))},
+    {'op': 'key.list', 'client': 'acme-demo'},
+    {'op': 'key.create', **_KEY},
+    {'op': 'key.disable', **_KEY},
+    {'op': 'key.enable', **_KEY},
+    {'op': 'key.delete', **_KEY, 'confirm': 'main/uam/tenant-key'},
+    {'op': 'key.trust.set', 'client': 'acme-demo', 'trust': _TRUST},
+    {'op': 'key.trust.remove', 'client': 'acme-demo', 'id': 'uam'},
+    {'op': 'key.grant.set', **_KEY, 'principal': 'uam', 'ops': ['decrypt', 'encrypt', 'read']},
+    {'op': 'key.grant.revoke', **_KEY, 'principal': 'uam'},
+    {'op': 'key.done', 'key': 'main/uam/tenant-key', 'state': 'disabled'},
+    {'op': 'key.listed', 'keys': [{'key': 'main/uam/tenant-key', 'state': 'enabled',
+                                    'current': 2, 'versions': _KEY_VERSIONS,
+                                    'created': '2026-12-01T10:00:00Z',
+                                    'grants': {'uam': ['decrypt', 'encrypt', 'read']}}],
+     'trusts': [_TRUST]},
+])
 
 STORE_MESSAGES.extend([
     {'op': 'enroll.request',

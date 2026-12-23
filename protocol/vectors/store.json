@@ -1076,6 +1076,177 @@
    "file": "jUyZXPCd1TZR8YYYvsN3I97HlNNvZdOTvHWOqsFdtmLR+kCR/l1AdwM6GQE249rEQpxmLCwQM6TFRgCHTRTOQHTBGQWgIme6NzVdpXcJ7Ml5jUPpfnRFrxSu61p4GsJeBLjTWIBlw/8VTerVwZlNF2jhIkFURS76pcuNJdnMl8L7HZhewpRNj22U2lOJ+58IR0yqU1cYudOTR3Z/SDCANodJW4Tnz9iy6kPalCJLI8whl5sJUkc4E3QRQxsDe6WdCExnKwnSgJjy1iDYXVJYzlBqqi6BDLtFWbt+TqTXpNLo0IxsJYVLAW4RPoIzRn3+QPVMx1ABJD+vbQdtSYSaaX7NDW3SuH4KpUejfloj4h7PqqftlP0f5rfyJRQYjjaqxMrOPS3rmaw64KG3ncacee++T0fE8TVt0pX2rb+2mUcOiOQXTjfEnMED4eCdEcN5IiSK/4/xbOmmZVCl0tZ1dpIcQpPpNpdjCRnsQnmkljLY1NRkrwS0oFfIFx8LmzsdOi2EO159UERcZZXua472dIoBmDp8vQOjPL/gFTl0N6tYFfL00JhoZdIYaekc+caF/SRaNBHSTj3pJwsXt/G/8bvVG1xdDQ3Tddtq4MAsgWYJNNCWeHuzyZy+0deC1MEGWIAKnfFNJp0y6wbvbLzPeg5+BjyZaPFuFJlHHdgzs+O1seLuykCITDc5jEUWv/eAuO0qAyOx4TV4pVuuj5UI1WloKip6083FnIMz+MreXvpA2DW+CvY1BchfStyUEuG2rfBNm67BrGYnogrwTR/xNLpBYQs8QpTLTQNIC4pHTI8Zlc0IAGSinohQhgYJatTWSgDsnh3x0ZRDUfPml6v389op8IQKaUL15RRIyiYOrWQapmeeBgiFM+sDo+hBiUoxZmdlY7TKuKMjKmW8Mf8vuaYC+izUMLCe1edFVg=="
   },
   {
+   "op": "key.wrap",
+   "client": "acme-demo",
+   "key": "main/uam/tenant-key",
+   "requestId": "uam-7f3a",
+   "plaintext": "oUZM84/hi0hK+g3pNAiqULa91P4EX4kJnvMVX3Sdom0="
+  },
+  {
+   "op": "key.unwrap",
+   "client": "acme-demo",
+   "key": "main/uam/tenant-key",
+   "requestId": "uam-7f3a",
+   "ciphertext": "QuLFQpYRuAsQTPhxHr91t6HP9Uj6AiYNKpwL4QCdr7jQWTkAEXtZA6WVjtMI/oJqU0NfPwbTqBPLZ8ULC11QlZDZUQ=="
+  },
+  {
+   "op": "key.version",
+   "client": "acme-demo",
+   "key": "main/uam/tenant-key",
+   "requestId": "uam-7f3a"
+  },
+  {
+   "op": "key.status",
+   "client": "acme-demo",
+   "key": "main/uam/tenant-key",
+   "requestId": "uam-7f3a"
+  },
+  {
+   "op": "key.rotate",
+   "client": "acme-demo",
+   "key": "main/uam/tenant-key",
+   "requestId": "uam-7f3a"
+  },
+  {
+   "op": "key.importKey",
+   "client": "acme-demo",
+   "key": "main/uam"
+  },
+  {
+   "op": "key.import",
+   "client": "acme-demo",
+   "key": "main/uam",
+   "kid": "3f2a9c1be04d7a55",
+   "wrapped": "t8PovBpPDd2Bhn0hIRxSAEVwwUwPz4cPUoLEes9+1F+qq869gVbna7hrbZFqgaqMESlS7sOwNGk57DziatuzpFI071qPw1lsiNCOEQ7JfT+9iuGFRlXW7JBewt55LwWuhH4xpV4xL3gl30Cvsdu6P0kSwQyYXYwp88nCFd6Q16RtdPK9MaERAs1Ol5oJFgz7iK9B0RDPxxvLcAvQPlXKC8s8rdTN9Tb1qiS6W2REipSlI3dlGTvKEu26SnvLvFpexrsAqWYvWrrnIX/L005vq3UlVHpxiQc+7SpaqbhKbIXBeFqGHyXOhdC0J3vfN+L4AE3DjjE1ER5B3DgZ02KsJ/zsr0IRF5+tbKL0l6P2OeT1IWPZ8heyQZWuDNjp4EIKCO5iI67KWQF548KzfKmvxz2FFgJGfJ7vp9ymzFe7YgnLjJnc+m/Gcb9pJA5P5bsTRo/obgsFXMY02Uz4qPmaFfhkqNVu3j5Tzq/CowpXD5CgDmG4h70QDPF/9mPpH+gKEndoc/2XKX74ztUQzaN7QL1hrTRIYUXZ3MIVb4Zbz7RLY39fufKm3A=="
+  },
+  {
+   "op": "key.confirm",
+   "client": "acme-demo",
+   "key": "main/uam/tenant-key",
+   "requestId": "uam-7f3a"
+  },
+  {
+   "op": "key.discard",
+   "client": "acme-demo",
+   "key": "main/uam/tenant-key",
+   "requestId": "uam-7f3a"
+  },
+  {
+   "op": "key.answer",
+   "requestId": "uam-7f3a",
+   "key": "main/uam/tenant-key",
+   "version": 2,
+   "ciphertext": "QuLFQpYRuAsQTPhxHr91t6HP9Uj6AiYNKpwL4QCdr7jQWTkAEXtZA6WVjtMI/oJqU0NfPwbTqBPLZ8ULC11QlZDZUQ=="
+  },
+  {
+   "op": "key.list",
+   "client": "acme-demo"
+  },
+  {
+   "op": "key.create",
+   "client": "acme-demo",
+   "key": "main/uam/tenant-key",
+   "requestId": "uam-7f3a"
+  },
+  {
+   "op": "key.disable",
+   "client": "acme-demo",
+   "key": "main/uam/tenant-key",
+   "requestId": "uam-7f3a"
+  },
+  {
+   "op": "key.enable",
+   "client": "acme-demo",
+   "key": "main/uam/tenant-key",
+   "requestId": "uam-7f3a"
+  },
+  {
+   "op": "key.delete",
+   "client": "acme-demo",
+   "key": "main/uam/tenant-key",
+   "requestId": "uam-7f3a",
+   "confirm": "main/uam/tenant-key"
+  },
+  {
+   "op": "key.trust.set",
+   "client": "acme-demo",
+   "trust": {
+    "id": "uam",
+    "kind": "oidc",
+    "issuer": "https://uam.example.org",
+    "subject": "tom-uam",
+    "audience": "tsm-key-service"
+   }
+  },
+  {
+   "op": "key.trust.remove",
+   "client": "acme-demo",
+   "id": "uam"
+  },
+  {
+   "op": "key.grant.set",
+   "client": "acme-demo",
+   "key": "main/uam/tenant-key",
+   "requestId": "uam-7f3a",
+   "principal": "uam",
+   "ops": [
+    "decrypt",
+    "encrypt",
+    "read"
+   ]
+  },
+  {
+   "op": "key.grant.revoke",
+   "client": "acme-demo",
+   "key": "main/uam/tenant-key",
+   "requestId": "uam-7f3a",
+   "principal": "uam"
+  },
+  {
+   "op": "key.done",
+   "key": "main/uam/tenant-key",
+   "state": "disabled"
+  },
+  {
+   "op": "key.listed",
+   "keys": [
+    {
+     "key": "main/uam/tenant-key",
+     "state": "enabled",
+     "current": 2,
+     "versions": [
+      {
+       "version": 1,
+       "created": "2026-12-01T10:00:00Z",
+       "state": "enabled"
+      },
+      {
+       "version": 2,
+       "created": "2026-12-20T10:00:00Z",
+       "state": "enabled"
+      }
+     ],
+     "created": "2026-12-01T10:00:00Z",
+     "grants": {
+      "uam": [
+       "decrypt",
+       "encrypt",
+       "read"
+      ]
+     }
+    }
+   ],
+   "trusts": [
+    {
+     "id": "uam",
+     "kind": "oidc",
+     "issuer": "https://uam.example.org",
+     "subject": "tom-uam",
+     "audience": "tsm-key-service"
+    }
+   ]
+  },
+  {
    "op": "enroll.request",
    "request": {
     "format": "tsm-enrollment-request",

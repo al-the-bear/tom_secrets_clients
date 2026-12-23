@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/key.list.json",
+  "title": "key.list",
+  "description": "A client admin's signed request: the keys, their grants and the trusts (section 6.33). Endpoint: store; direction: d2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "client"
+  ],
+  "properties": {
+    "op": {
+      "const": "key.list"
+    },
+    "client": {
+      "$ref": "common.json#/$defs/storeId"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "d2s",
+    "phase": "D"
+  }
+}
