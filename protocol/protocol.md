@@ -1120,7 +1120,7 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | `vault.mirror {id, store, mirror, password?}` | `vaultMirror {id, store, mirror?{locator, state, version?, reason?, at?}}`, or `error` `malformed` (reason `store`: no vault on a tsm server; `mirror`: no `github:` locator), `not_found` (reason `store`), `denied` (reason `password_needed`, `bad_password`) | **[D]** set the mirror on GitHub of a `tsm:` vault, or remove it (`mirror` null) (6.17): the primary's entry keeps it as `tsm.mirror`, and the version held is pushed at once; answered with the mirror's state; from the manager app, or another admin with the master password |
 | `vault.restoreFromMirror {id, store, location?, serverIdentity?, password?}` | `vaultRestored {id, store, version, revision?, location?, logRestarted}`, or `error` `denied` (reason `not_newer`: the server holds that version or a newer one), `not_found` (reason `store`; reason `mirror`: the vault has no mirror), `malformed` (reason `location`: only one of location and serverIdentity, or no `tsm:` realm, or a vault there already; `serverIdentity`; `shared`), `denied` (reason `rolled_back`: the mirror older than this device has seen), `offline` | **[D]** "Restore the server from the mirror" (6.17): the mirror's newest version written to the vault's server, new or emptied (the realm and the vault made first, as the client's admin), as a new version signed as every write; this device's book of the realm's head log begins again (`logRestarted`). With `location` and `serverIdentity`: onto that realm of another server, the old one and its keys lost; the entry moved in the same save of the primary (`location` answered) |
 | `vault.dropCopy {id, location, password?}` | `ok {id, location}`, or `error` `denied` (reason `not_moved`: no copy a `vault.relocate` left there; `password_needed`, `bad_password`), `offline` / `token_expired` (the old place cannot be reached; the copy stays) | **[D]** remove the copy a `vault.relocate` left at its old place, once the user confirmed; nothing else is deleted this way |
-| `serverRealm.keys {id, server, client, serverIdentity, request, password?}` | `ok {id, keyService}`, or `error` (the server's refusal; `unavailable`, reason `server`) | **[D]** a client-admin request of the tenant key service (6.33): `request` is `{op: key.list | key.create | key.disable | key.enable | key.delete | key.rotate | key.trust.set | key.trust.remove | key.grant.set | key.grant.revoke, ...}`, signed as this device, a client admin; `keyService` the server's `key.done` or `key.listed` |
+| `serverRealm.keys {id, server, client, serverIdentity, request, password?}` | `ok {id, keyService}`, or `error` (the server's refusal; `unavailable`, reason `server`) | **[D]** a client-admin request of the tenant key service (6.33): `request` is `{op, ...}` with `op` one of `key.list`, `key.create`, `key.disable`, `key.enable`, `key.delete`, `key.rotate`, `key.trust.set`, `key.trust.remove`, `key.grant.set`, `key.grant.revoke`, signed as this device, a client admin; `keyService` the server's `key.done` or `key.listed` |
 | `serverRealm.list {id, server, client, serverIdentity, password?}` | `ok {id, realms}`, or `error` (the server's refusal with its reason; `unavailable`, reason `server`: it cannot be reached; `denied`, reason `service_key_changed`) | **[D]** the client's realms on a tsm server as `store.realms` answers them (6.18, 6.20), asked as this device, a client admin there; the server proves its pinned identity key first |
 | `serverRealm.create {id, server, client, serverIdentity, realm, storage?, repository?, token?, password?}` | `ok {id, realms}`, or `error` `malformed` (reason `token`: the token does not reach or cannot write the repository), `denied` (reason `policy`, `exists`) | **[D]** create a realm on a tsm server: `local` (the default), or `github` in `repository` with its fine-grained `token`, which the server checks with a short-lived branch and keeps sealed (6.20); further vaults are then created there or moved there (`vault.create`, `vault.relocate`) |
 | `serverRealm.adopt {id, server, client, serverIdentity, realm, token, repository?, password?}` | `ok {id, repository, realms, heads}`, or `error` `malformed` (reason `primary`: no repository named and the primary is not on GitHub; `token`), `denied` (reason `exists`, `empty`: no vault the primary knows in the repository, or none there) | **[D]** adopt `repository` (default the repository of this device's `github:` primary) as a `github` realm of the server, nothing copied (6.20): the device lists of the primary and of every further vault in that repository name a new realm key and this device, both approvers; the realm's record (server, client, realm, server key, realm key) goes into the primary's `.tom-secrets/server-realms` |
@@ -3945,7 +3945,7 @@ alone.
 - **A member's grants.** An answer in the approval watch (7.5) with
   `forGroup: true` writes a lasting grant for `group:<group>` into the
   group key file, pinned by the program's hash; the prompt offers "for
-  every member of <group>". A member's own lasting grants are written
+  every member of `<group>`". A member's own lasting grants are written
   for it alone, into the group key file too.
 - **Removing a member** is a device change (`device.change` revoke, 6.13,
   or `group.member.remove`): it is marked `removed` (or `compromised`),
@@ -4018,8 +4018,8 @@ each fits.
   the node's authenticated port, read as `nodes/proxy` `get`) gives the
   namespace, the service account, the pod's name and the container's
   image digest (`identity.pod`, 7.1). A grant's subject is `k8s
-  <cluster>/<namespace>/<serviceAccount>`, optionally with ` image
-  <digest>` and ` exe <path>` (7.3); a Sigstore signer of the image
+  <cluster>/<namespace>/<serviceAccount>`, optionally followed by
+  `image <digest>` and `exe <path>` (7.3); a Sigstore signer of the image
   (`signer <identity>`, 6.31) is not built. A pod whose service account
   no grant names is refused when it connects and at every request
   (`denied`, reason `pod`), without a prompt; a pod the kubelet does not
@@ -4201,7 +4201,8 @@ versions, the newest the current one, and a state: `enabled`, `disabled`
 material gone, its state kept) or `pending` (imported, waiting for its
 importer's confirmation). A wrapped value is `TK1` (3 bytes), the version
 (4 bytes, big-endian), then AES-256-GCM of the plaintext (nonce, ciphertext,
-tag) with the associated data `tsm-key-v1 <path> ` and the 7 header bytes,
+tag) with the associated data `tsm-key-v1`, a space, the path, a space and
+the 7 header bytes,
 so `unwrap` finds its version itself and refuses a value of another key or
 path.
 
@@ -4436,7 +4437,7 @@ request is decided only by value grants and an ssh-agent request only by agent
 grants (`ssh-key …`, 7.6); a service that does not know a subject or secret
 form never matches it. A service accepts a grant only when its signatures
 verify against an approver key it recorded at pairing (section 9), and applies
-it until its `expires`. An `allow` or `confirm` grant naming a `unit` holds only while the program runs in that unit: the same program outside it, or in another unit, is answered `error` `denied`, reason `unit`, and audited (`denied:unit`), without a prompt; the app preselects "Only when started by `<unit>`" for a program a unit started (`approve` `unit`), which the user may untick, and a pre-approval names it with `grants.add` (decision 82). **[D]** A `k8s` grant is never pinned to a file (`pin` `off`): its ` image <digest>` pins the pod's image, which the app's "Only for this image" (`approve` `image`, default true) writes and "Only for this program in the pod" (`approve` `program`) narrows to the program; a pod of a service account some grant names, whose request only a grant pinned to another image covers, is answered `denied`, reason `image`, and audited (`denied:image`), without a prompt. Root can move a process into the unit's cgroup; a process of the user cannot, since cgroup v2 asks for write access to the common ancestor's `cgroup.procs`, which is root's. A grant of its own host that was used and ends within
+it until its `expires`. An `allow` or `confirm` grant naming a `unit` holds only while the program runs in that unit: the same program outside it, or in another unit, is answered `error` `denied`, reason `unit`, and audited (`denied:unit`), without a prompt; the app preselects "Only when started by `<unit>`" for a program a unit started (`approve` `unit`), which the user may untick, and a pre-approval names it with `grants.add` (decision 82). **[D]** A `k8s` grant is never pinned to a file (`pin` `off`): its `image <digest>` part pins the pod's image, which the app's "Only for this image" (`approve` `image`, default true) writes and "Only for this program in the pod" (`approve` `program`) narrows to the program; a pod of a service account some grant names, whose request only a grant pinned to another image covers, is answered `denied`, reason `image`, and audited (`denied:image`), without a prompt. Root can move a process into the unit's cgroup; a process of the user cannot, since cgroup v2 asks for write access to the common ancestor's `cgroup.procs`, which is root's. A grant of its own host that was used and ends within
 30 days is signed again by the host's own key for another 365 days (with
 `lastUsed` written); a revoked grant never is. The revocations a device has
 seen hold on it for good (6.8).

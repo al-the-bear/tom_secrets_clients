@@ -3809,6 +3809,165 @@ String tsmMirrorNote(Map mirror) {
 String _because(Map mirror) =>
     mirror['reason'] == null ? '' : ' (${mirror['reason']})';
 
+/// **[D]** `tsm tenant-keys` (protocol.md 6.33): the tenant key service of
+/// a client of a tsm server, as this device, a client admin: `list`,
+/// `create`, `disable`, `enable`, `rotate` and `delete --yes` of a key path,
+/// `trust` (an OIDC issuer, subject and audience, or an AWS account and
+/// role) and `untrust`, `grant` and `revoke` of a key path and principal,
+/// and `audit`: the key service's records of the realms' audits this device
+/// keeps.
+Future<int> tsmTenantKeys(TsmContext c, TsmArgs a) async {
+  final action = a.positionalAt(
+    0,
+    'list, create, disable, enable, delete, rotate, trust, untrust, grant, '
+    'revoke or audit',
+  );
+  String need(String option) =>
+      a.option(option)?.trim() ??
+      (throw TsmFailure.usage('tenant-keys $action takes --$option'));
+  if (action == 'audit') {
+    return _withAdmin(c, (admin) async {
+      final stores =
+          ((await admin.request('audit.stores'))['stores'] as List? ?? const [])
+              .cast<Map>();
+      final records = <Map>[];
+      for (final store in stores) {
+        final audit = '${store['audit']}';
+        final answer = await admin.request('audit.store.query', {
+          'audit': audit,
+        });
+        for (final r in (answer['records'] as List? ?? const []).cast<Map>()) {
+          if ('${r['event']}'.startsWith('key_')) {
+            records.add({...r, 'audit': audit});
+          }
+        }
+      }
+      if (a.flag('json')) {
+        _json(c, records);
+      } else if (records.isEmpty) {
+        c.io.outln(
+          'no key service records (the realms whose audit this '
+          'device keeps)',
+        );
+      } else {
+        for (final r in records) {
+          c.io.outln(
+            '${r['at'] ?? ''}  ${r['event']}  ${r['key'] ?? r['trust'] ?? ''}'
+            '${r['principal'] == null ? '' : '  ${r['principal']}'}'
+            '${r['device'] == null ? '' : '  ${r['device']}'}'
+            '${r['requestId'] == null ? '' : '  request ${r['requestId']}'}'
+            '${r['kind'] == null ? '' : '  ${r['kind']}'}',
+          );
+        }
+      }
+      return TsmExit.ok;
+    });
+  }
+  final address = need('server');
+  final client = need('client');
+  String path() => a.positionalAt(1, 'the key path <realm>/<vault>/<key>');
+  final Map<String, Object?> request = switch (action) {
+    'list' => {'op': 'key.list'},
+    'create' ||
+    'disable' ||
+    'enable' ||
+    'rotate' => {'op': 'key.$action', 'key': path()},
+    'delete' =>
+      a.flag('yes')
+          ? {'op': 'key.delete', 'key': path(), 'confirm': path()}
+          : throw TsmFailure.usage(
+              'tenant-keys delete removes the key material for good: confirm '
+              'with --yes',
+            ),
+    'trust' => {
+      'op': 'key.trust.set',
+      'trust': a.option('issuer') != null
+          ? {
+              'id': a.positionalAt(1, 'the trust id'),
+              'kind': 'oidc',
+              'issuer': need('issuer'),
+              'subject': need('subject'),
+              'audience': need('audience'),
+            }
+          : {
+              'id': a.positionalAt(1, 'the trust id'),
+              'kind': 'aws',
+              'account': need('account'),
+              'role': need('role'),
+            },
+    },
+    'untrust' => {
+      'op': 'key.trust.remove',
+      'id': a.positionalAt(1, 'the trust id'),
+    },
+    'grant' => {
+      'op': 'key.grant.set',
+      'key': path(),
+      'principal': a.positionalAt(2, 'the principal (a trust id)'),
+      'ops': a
+          .positionalAt(3, 'the operations, e.g. encrypt,decrypt,read')
+          .split(',')
+          .map((o) => o.trim())
+          .where((o) => o.isNotEmpty)
+          .toList(),
+    },
+    'revoke' => {
+      'op': 'key.grant.revoke',
+      'key': path(),
+      'principal': a.positionalAt(2, 'the principal (a trust id)'),
+    },
+    _ => throw TsmFailure.usage(
+      'tenant-keys takes list, create, disable, '
+      'enable, delete, rotate, trust, untrust, grant, revoke or audit',
+    ),
+  };
+  // The request is complete before the server's words are compared.
+  final identity = await _tsmServerIdentity(
+    c,
+    'tsm:$address/$client/realms/realm.kdbx',
+    a.option('identity')?.trim(),
+    a.option('words')?.trim(),
+  );
+  return _withAdmin(c, (admin) async {
+    final answer = await _Proven(c, admin).request('serverRealm.keys', {
+      'server': address,
+      'client': client,
+      'serverIdentity': identity,
+      'request': request,
+    });
+    final result = (answer['keyService'] as Map?) ?? const {};
+    if (a.flag('json')) {
+      _json(c, result);
+    } else if (action == 'list') {
+      for (final k in (result['keys'] as List? ?? const []).cast<Map>()) {
+        final grants = ((k['grants'] as Map?) ?? const {}).entries
+            .map((g) => '${g.key}: ${(g.value as List).join(',')}')
+            .join('; ');
+        c.io.outln(
+          '${k['key']}  ${k['state']}  version ${k['current']}'
+          '${grants.isEmpty ? '' : '  ($grants)'}',
+        );
+      }
+      for (final t in (result['trusts'] as List? ?? const []).cast<Map>()) {
+        c.io.outln(
+          'trust ${t['id']}: ${t['kind'] == 'oidc' ? '${t['issuer']} ${t['subject']} (audience ${t['audience']})' : '${t['account']} ${t['role']}'}',
+        );
+      }
+    } else {
+      c.io.outln(
+        result.entries
+            .where((e) => e.key != 'op')
+            .map(
+              (e) =>
+                  '${e.key}: ${e.value is List ? (e.value as List).join(',') : e.value}',
+            )
+            .join('  '),
+      );
+    }
+    return TsmExit.ok;
+  });
+}
+
 /// **[D]** `tsm realms list|create|adopt|use-server|server-only|migrate`:
 /// realms on a tsm server, a direct-access realm's repository adopted with
 /// parallel access, switched to server-only, and moved between storage

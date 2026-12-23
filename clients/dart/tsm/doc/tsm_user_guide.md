@@ -2811,6 +2811,60 @@ reason `server` (the server cannot be reached) or `migrating`.
 
 ## Integrations and the helpers
 
+### `tsm tenant-keys`
+
+The tenant key service of a client of a tsm server (protocol.md 6.33): the
+client's own AES-256 key-encryption keys, which a program of another
+product (Tom UAM) uses with a workload identity you trust. You act as a
+client admin device; the command asks for the master password where the
+service was not claimed.
+
+```text
+tsm tenant-keys list --server <url> --client <client> [--words <words>] [--json]
+tsm tenant-keys create|disable|enable|rotate <realm>/<vault>/<key> --server <url> --client <client>
+tsm tenant-keys delete <realm>/<vault>/<key> --yes --server <url> --client <client>
+tsm tenant-keys trust <id> --issuer <https url> --subject <sub> --audience <aud> --server <url> --client <client>
+tsm tenant-keys trust <id> --account <aws account> --role <role arn> --server <url> --client <client>
+tsm tenant-keys untrust <id> --server <url> --client <client>
+tsm tenant-keys grant <realm>/<vault>/<key> <principal> <ops> --server <url> --client <client>
+tsm tenant-keys revoke <realm>/<vault>/<key> <principal> --server <url> --client <client>
+tsm tenant-keys audit [--json]
+```
+
+- **Trust** a workload identity: an OIDC issuer with the subject and
+  audience its tokens must carry (Tom UAM's issuer, a Kubernetes service
+  account's projected tokens, Google Cloud or Azure identity tokens), or an
+  AWS account and role. The trust's id is the principal grants name; only
+  the trust is kept, never a credential.
+- **Grant** a principal operations on one key, comma-separated: `encrypt`,
+  `decrypt`, `read` (version and status), `rotate`, and `import` (it may
+  bring a key to that path, wrapped for the vault's import key; the key
+  is pending until it confirms, and discarded after an hour). No grant
+  gives deletion, the key material or a list of keys. `revoke` takes
+  effect at the next request.
+- **Revoke the key** with `disable`: the program is refused with
+  `key_disabled`, fatal until you `enable` it again. `delete --yes`
+  removes the key material for good and leaves a tombstone (state
+  `deleted`). `rotate` makes a new current version; the older ones stay
+  for unwrap, and the program sees the rotation in the key's version.
+- **`audit`** lists the key service's records of the realms' audits this
+  device keeps (a realm it serves vaults from): every use and refusal with
+  the principal, the key, the version and the program's request id, every
+  change you made with the device. The manager app's Clients › Audit log
+  shows them too ("server vaults").
+
+| Option | Meaning |
+| --- | --- |
+| `--server`, `--client` | The tsm server and the client (the tenant). |
+| `--identity`, `--words` | The server's identity key (through a tunnel) and its words, compared before anything is sent. |
+| `--issuer`, `--subject`, `--audience` | `trust`: the OIDC issuer (https) and the subject and audience its tokens must carry. |
+| `--account`, `--role` | `trust`: an AWS account and role ARN instead. |
+| `--yes` | `delete`: the key material goes for good. |
+| `--json` | The server's answer (or `audit`'s records) as JSON. |
+
+The server's words are compared once before anything is sent, as for
+`tsm realms`.
+
 ### `tsm integrations`
 
 Shows, installs or removes this user's developer-tool integrations, each a

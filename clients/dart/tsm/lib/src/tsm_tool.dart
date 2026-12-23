@@ -20,7 +20,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.76';
+const String tsmVersion = '0.2.77';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -989,6 +989,69 @@ final ToolDefinition tsmTool = ToolDefinition(
       ],
     ),
     _command(
+      'tenant-keys',
+      'The tenant key service of a client of a tsm server, as its client '
+          'admin: tenant-keys list, create|disable|enable|rotate <path>, '
+          'delete <path> --yes, trust <id> --issuer --subject --audience '
+          '(or --account --role), untrust <id>, grant <path> <principal> '
+          '<ops>, revoke <path> <principal>, audit (asks for the master '
+          'password).',
+      options: const [
+        _json,
+        OptionDefinition.option(
+          name: 'server',
+          description: 'The tsm server, https://<host>[:<port>].',
+        ),
+        OptionDefinition.option(name: 'client', description: 'The client.'),
+        OptionDefinition.option(
+          name: 'identity',
+          description:
+              "The server's identity key (base64); needed through a tunnel.",
+        ),
+        OptionDefinition.option(
+          name: 'words',
+          description:
+              "The server's words as its owner gave them, compared before "
+              'anything is sent.',
+        ),
+        OptionDefinition.option(
+          name: 'issuer',
+          description: 'trust: the OIDC issuer (https).',
+        ),
+        OptionDefinition.option(
+          name: 'subject',
+          description: 'trust: the token subject (sub) accepted.',
+        ),
+        OptionDefinition.option(
+          name: 'audience',
+          description: 'trust: the token audience (aud) accepted.',
+        ),
+        OptionDefinition.option(
+          name: 'account',
+          description: 'trust: the AWS account (instead of an issuer).',
+        ),
+        OptionDefinition.option(
+          name: 'role',
+          description: 'trust: the AWS role ARN.',
+        ),
+        OptionDefinition.flag(
+          name: 'yes',
+          description: 'delete: delete the key material for good.',
+        ),
+      ],
+      examples: const [
+        'tsm tenant-keys trust uam --server https://tsm.example.org --client '
+            'acme --issuer https://uam.example.org --subject tom-uam '
+            '--audience tsm-key-service',
+        'tsm tenant-keys grant main/uam/tenant-key uam '
+            'encrypt,decrypt,read,import --server https://tsm.example.org '
+            '--client acme',
+        'tsm tenant-keys disable main/uam/tenant-key --server '
+            'https://tsm.example.org --client acme',
+        'tsm tenant-keys audit',
+      ],
+    ),
+    _command(
       'vaults',
       'The vaults the service serves with their backend: vaults [list]; '
           'vaults move <store> <locator> moves a further vault to another '
@@ -1518,6 +1581,7 @@ const Map<String, _Command> _commands = {
   'settings': tsmSettings,
   'vaults': tsmVaults,
   'realms': tsmRealms,
+  'tenant-keys': tsmTenantKeys,
   'remote': tsmRemote,
   'server': tsmServer,
   'doctor': tsmDoctor,

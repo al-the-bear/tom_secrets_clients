@@ -965,6 +965,46 @@ void main() {
     );
   });
 
+  test('tsm tenant-keys: usage refused before anything is sent; a delete '
+      'needs --yes; the server\'s words compared first; audit reads the '
+      'key records this device keeps', () async {
+    await running();
+    var r = await demo.tsm(['tenant-keys', 'list'], keychain: keychain);
+    expect(r.code, TsmExit.usage, reason: '$r');
+    expect(r.err, contains('--server'));
+    final key = base64.encode(List<int>.generate(64, (i) => i));
+    final server = [
+      '--server',
+      'https://tsm.example.org',
+      '--client',
+      'acme',
+      '--identity',
+      key,
+    ];
+    r = await demo.tsm([
+      'tenant-keys',
+      'delete',
+      'main/uam/tenant-key',
+      ...server,
+    ], keychain: keychain);
+    expect(r.code, TsmExit.usage, reason: '$r');
+    expect(r.err, contains('--yes'));
+    r = await demo.tsm([
+      'tenant-keys',
+      'list',
+      ...server,
+      '--words',
+      'not-the-words',
+    ], keychain: keychain);
+    expect(r.code, TsmExit.usage, reason: '$r');
+    r = await demo.tsm(['tenant-keys', 'trust', 'uam', ...server]);
+    expect(r.code, TsmExit.usage, reason: '$r');
+    expect(demo.passwordPrompts, 0, reason: 'nothing sent');
+    r = await demo.tsm(['tenant-keys', 'audit'], keychain: keychain);
+    expect(r.code, 0, reason: '$r');
+    expect(r.text, contains('no key service records'));
+  });
+
   group('reading', () {
     test('get prints the value as it is, no line break unless -n', () async {
       await running();

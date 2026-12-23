@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.77
+
+- **[D]** `tsm tenant-keys` (protocol.md 6.33): a tsm server client's
+  tenant key service as its client admin: `list`, `create`, `disable`,
+  `enable`, `rotate`, `delete --yes` of a key, `trust` an OIDC issuer,
+  subject and audience (or an AWS account and role) and `untrust`, `grant`
+  and `revoke` operations on a key, and `audit` (the key records of the
+  realms' audits this device keeps, with the callers' request ids).
+
 ## 0.2.76
 
 - **[D]** In a pod of a Kubernetes node service (K-A, protocol.md 6.29):
