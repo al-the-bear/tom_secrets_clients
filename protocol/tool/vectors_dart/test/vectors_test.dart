@@ -10,6 +10,7 @@ import 'package:tsm_protocol_vectors/approval_link.dart';
 import 'package:tom_pqc/tom_pqc.dart';
 import 'package:tsm_protocol_vectors/generate.dart';
 import 'package:tsm_protocol_vectors/invitation_kem.dart';
+import 'package:tsm_protocol_vectors/serverless.dart';
 import 'package:tsm_protocol_vectors/signed_objects.dart';
 
 Map<String, Object?> _load(String name) =>
@@ -42,6 +43,12 @@ void main() {
         );
       },
     );
+    test('serverless.json is what the generator writes', () async {
+      expect(
+        _load('serverless.json'),
+        jsonDecode(jsonEncode(await serverlessVectors())),
+      );
+    });
   });
 
   group('signed objects', () {

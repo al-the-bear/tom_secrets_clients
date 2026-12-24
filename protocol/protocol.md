@@ -3849,7 +3849,7 @@ service makes a fresh proof every time it sends the request again.
 
 | `kind` | Evidence | Made from | Verified by | Shows | Binding |
 | --- | --- | --- | --- | --- | --- |
-| `aws-sts` | `request`: a SigV4-signed `sts:GetCallerIdentity` POST with the header `X-Tom-Server-Id: <binding>` among its signed headers | the machine's credentials (`AWS_ACCESS_KEY_ID`, IRSA's web identity, the container's or instance's role), signed for `TSM_ENROLL_AWS_REGION` (default `us-east-1`) | sending it to the STS endpoint of a region the rule names (`regions`, default `us-east-1`; no other host), once, within 5 minutes of its signing | `account`, `arn`, `role` (the assumed role's IAM ARN), `userId` | the signed header |
+| `aws-sts` | `request`: a SigV4-signed `sts:GetCallerIdentity` POST with the header `X-Tom-Server-Id: <binding>` among its signed headers, and `X-Tom-Nonce` (16 random bytes, base64url) so that two proofs signed in one second differ | the machine's credentials (`AWS_ACCESS_KEY_ID`, IRSA's web identity, the container's or instance's role), signed for `TSM_ENROLL_AWS_REGION` (default `us-east-1`) | sending it to the STS endpoint of a region the rule names (`regions`, default `us-east-1`; no other host), once, within 5 minutes of its signing | `account`, `arn`, `role` (the assumed role's IAM ARN), `userId` | the signed header |
 | `aws-iid` | `pkcs7`: the instance identity document's PKCS#7 signature (the document inside) | the instance metadata service (IMDSv2) | the AWS certificates the rule names (`certificates`) | `account`, `instanceId`, `region` | none: each instance enrolls once, within 10 minutes of the document's `pendingTime`, and never while it is a member |
 | `gcp` | `jwt`: the instance or workload identity token, audience `tsm-enroll:<binding>`, format full | the metadata server (`GCE_METADATA_HOST`) | Google's certificates; `aud`, `iss`, `exp` | `project`, `serviceAccount` (its e-mail), `instance`, `zone` | the audience |
 | `azure` | `jwt`: the managed identity token for `api://tsm-enroll` | the managed identity endpoint (`AZURE_CLIENT_ID` for a user-assigned one) | Entra ID's keys, the tenants the rules name; `aud`, `iss`, `exp` | `tenant`, `principal` (the object id), `subscription`, `resourceGroup`, `resourceId` | none: each token once, within its lifetime |
@@ -4198,6 +4198,15 @@ each fits.
 
 `vectors/workloads.json` pins a bundle's and sealed state's header, what
 a reader takes from them, and headers that are refused.
+`vectors/serverless.json` is what a function's library in any language is
+checked against: a composite ML-DSA-65 + Ed25519 signature and the ones
+that must not verify, an approver's member statement, `gateway.session`
+answers with the outcome a function's check reaches (accepted, or refused
+for its reason: `format`, `group`, `member`, `signature`, `tls`,
+`expired`), an `aws-sts` proof as SigV4 writes it for fixed inputs, and a
+bundle of each KMS provider with the fake KMS's answer for its wrapped key
+(Azure: the frame the vault answers), the values it holds, a changed copy
+and the time after its expiry.
 
 ### 6.31 Updates without pairing again **[D]**
 
@@ -5514,6 +5523,10 @@ are specified and not built yet.
   exchange from [`vectors/invitation_kem.json`](vectors/invitation_kem.json),
   the channel and session keys and confirmations, the messages in order,
   and a wrong code.
+- **[D]** [`vectors/serverless.json`](vectors/serverless.json): what a
+  function's library checks and opens (6.30): the composite signature, the
+  member statement, gateway sessions accepted and refused, an `aws-sts`
+  proof, and a KMS-sealed bundle of each provider with its fake KMS.
 - **[D]** [`vectors/store.json`](vectors/store.json): one example of every
   store, tunnel and owner message (6.17, 6.18, 6.22, 6.26), valid against
   its schema.

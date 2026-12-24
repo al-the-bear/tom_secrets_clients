@@ -21,7 +21,8 @@ import 'package:crypto/crypto.dart' as crypto;
 import 'package:test/test.dart';
 import 'package:tom_core_kernel/tom_core_kernel.dart'
     show TomServerIdentitySigningKey;
-import 'package:tom_core_pqc/tom_core_pqc.dart' show TomPqcServerIdentity;
+import 'package:tom_core_pqc/tom_core_pqc.dart'
+    show TomPqcServerIdentity, TomPqcServerIdentityCrypto;
 import 'package:tom_secrets_age/tom_secrets_age.dart';
 import 'package:tom_secrets_client/admin.dart'
     show tomSecretsIdentityFingerprint;
@@ -335,4 +336,55 @@ void main() {
       throwsA(isA<TomSecretsGatewayException>()),
     );
   });
+
+  // The function libraries' vectors (serverless.json, tool/vectors_dart):
+  // every session there is accepted or refused by the check here with the
+  // outcome the vector names, as the Go, TypeScript, Python and Java
+  // libraries must.
+  final serverless =
+      jsonDecode(
+            File(
+              '../../../protocol/vectors/serverless.json',
+            ).readAsStringSync(),
+          )
+          as Map<String, Object?>;
+  final gatewayVectors = serverless['gateway']! as Map<String, Object?>;
+  for (final c
+      in (gatewayVectors['sessions']! as List).cast<Map<String, Object?>>()) {
+    test('the serverless vector "${c['name']}": ${c['outcome']}', () async {
+      final approverKey = TomSecretsApproverPublicKey.fromJson(
+        (serverless['approver']! as Map).cast<String, Object?>(),
+      );
+      Future<TomSecretsGatewaySession> check() => tomSecretsCheckGatewaySession(
+        (c['answer']! as Map).cast<String, Object?>(),
+        nonce: base64.decode(gatewayVectors['nonce']! as String),
+        group: gatewayVectors['group']! as String,
+        approvers: [approverKey],
+        tls: gatewayVectors['tls']! as String,
+        fingerprint: tomSecretsIdentityFingerprint,
+        verifyIdentity: (key, message, signature, context) =>
+            const TomPqcServerIdentityCrypto().verify(
+              publicKey: key,
+              message: message,
+              signature: signature,
+              context: context,
+            ),
+        now: DateTime.parse(gatewayVectors['now']! as String),
+      );
+      if (c['outcome'] == 'ok') {
+        expect((await check()).member, 'web-api-gw1');
+      } else {
+        await expectLater(
+          check(),
+          throwsA(
+            isA<TomSecretsGatewaySessionException>().having(
+              (e) => e.reason,
+              'reason',
+              c['outcome'],
+            ),
+          ),
+        );
+      }
+    });
+  }
 }

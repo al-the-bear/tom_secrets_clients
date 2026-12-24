@@ -3,8 +3,10 @@
 
 /// Writes protocol/vectors/signatures.json and link_handshake.json (section 9
 /// of protocol.md), bundles.json (the OS unlock's key bundle, 6.4) and
-/// invitation_kem.json (an invitation's ML-KEM exchange, 6.19), or with
-/// `--check` compares them with a fresh generation.
+/// invitation_kem.json (an invitation's ML-KEM exchange, 6.19) and
+/// serverless.json (the gateway session and KMS-sealed bundles of 6.30 for
+/// function libraries), or with `--check` compares them with a fresh
+/// generation.
 ///
 ///     cd protocol/tool/vectors_dart
 ///     dart run bin/gen_vectors.dart [--check]
@@ -18,6 +20,7 @@ import 'dart:io';
 
 import 'package:tsm_protocol_vectors/generate.dart';
 import 'package:tsm_protocol_vectors/invitation_kem.dart';
+import 'package:tsm_protocol_vectors/serverless.dart';
 import 'package:tsm_protocol_vectors/unlock_bundles.dart';
 
 Future<void> main(List<String> args) async {
@@ -36,6 +39,7 @@ Future<void> main(List<String> args) async {
     'link_handshake.json': await linkVectors(signatures),
     'bundles.json': await bundleVectors(),
     'invitation_kem.json': invitationKemVectors(),
+    'serverless.json': await serverlessVectors(),
   };
   var differ = 0;
   for (final MapEntry(key: name, value: data) in files.entries) {
