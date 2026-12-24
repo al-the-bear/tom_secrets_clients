@@ -24,7 +24,7 @@ importer that generates or recovers a tenant key into it
 
 ```yaml
 dependencies:
-  tom_secrets_provider: ^0.3.0
+  tom_secrets_provider: ^0.3.1
 ```
 
 Dart SDK `^3.10.0`.
@@ -58,7 +58,7 @@ there is no KDBX code in this package.
 | --- | --- |
 | `TomLocalSecretsProvider` | The `TomSecretsProvider` over the secrets service: `fetch` sends `get` for the reference's field with the configured dimensions, waits for an unlock or an approval when asked, and answers the value with the entry's version (its last modification and the store revision) as the payload version, so a rotated secret reaches a watcher on refresh. `fromConfiguration` builds one from `secrets.local`. `close` closes the connection; the next `fetch` opens a new one. |
 | `TomTsmKeyEncryptionKey` (`tenant_keys.dart`) | The key-encryption-key kind `tsm`: a tenant's key in the tenant key service (protocol.md 6.33) wraps and unwraps its data key, reached with the installation's workload identity; a disabled, deleted or ungranted key reads as revoked, a service that cannot serve or answer as unreachable. `register` once at start. |
-| `TomTsmKeyImporter` (`tenant_keys.dart`) | A `TomKeyImporter` into a tenant's vault through the service's wrapped import, so `TomTenantKeyGeneration.generate` and `recoverInto` put an AES-256 tenant key there; confirmed at once by default. |
+| `TomTsmKeyImporter` (`tenant_keys.dart`) | A `TomKeyImporter` into a tenant's vault through the service's wrapped import, so `TomTenantKeyGeneration.generate`, `recoverInto` and `importFile` (the AES key of a PKCS #12 secret bag, a JWK `oct` or 32 raw bytes) put an AES-256 tenant key there; confirmed at once by default. |
 
 ## The reference
 
@@ -229,7 +229,7 @@ No message or parameter carries a secret value.
 
 ## Status
 
-Version **0.3.0**. `dart test` runs the provider against an in-process
+Version **0.3.1**. `dart test` runs the provider against an in-process
 stand-in for the secrets service (a Unix socket, or on Windows a localhost
 port with the client token), the example, and the tenant keys against an
 in-process stand-in for the tenant key service.

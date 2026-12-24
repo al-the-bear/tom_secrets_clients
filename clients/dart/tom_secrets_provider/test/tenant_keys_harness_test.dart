@@ -164,13 +164,14 @@ void main() async {
   }, skip: skip);
 
   test('TSM-T4: the importer refuses a key file\'s private key before '
-      'sending, and an import the tenant granted nobody is refused by the '
-      'service', () async {
+      'sending; the AES key of a PKCS #12 secret bag, a JWK and raw bytes '
+      'reach the service; an import the tenant granted nobody is refused by '
+      'it', () async {
     // The CLI harness grants `import` on its own key's path only, where a
     // key exists: an import at a new path is refused by the service. The
-    // whole import (generated and recovered keys, confirmed, then wrapping
-    // a tenant's data key) is run against the in-process harness, which can
-    // grant it (doc/tenant_keys.md).
+    // whole import (generated, recovered and uploaded keys, confirmed, then
+    // wrapping a tenant's data key) is run against the in-process harness,
+    // which can grant it (doc/tenant_keys.md).
     final reference = TomSecretsKeyReference.parse(keyReference);
     final importer = TomTsmKeyImporter.of(reference, _identity);
     await expectLater(
@@ -197,6 +198,32 @@ void main() async {
             'key',
             'secrets.key_import.unsupported_key',
           ),
+        ),
+        reason: name,
+      );
+    }
+    // The AES key of an uploaded file passes the importer's check and is
+    // sent: only the missing grant refuses it.
+    for (final (name, passphrase) in [
+      ('aes256_secret.p12', 'tenant key passphrase'),
+      ('aes256_secret.jwk.json', null),
+      ('aes256_secret.key', null),
+    ]) {
+      await expectLater(
+        TomTenantKeyGeneration.importFile(
+          importer,
+          'uploaded',
+          File('test/fixtures/key_files/$name').readAsBytesSync(),
+          passphrase == null ? null : TomProtectedValue.of(passphrase),
+        ),
+        throwsA(
+          isA<TomSecretsException>()
+              .having((e) => e.key, 'key', 'secrets.key_import.failed')
+              .having(
+                (e) => e.parameters?['reason'],
+                'reason',
+                'not_authorized',
+              ),
         ),
         reason: name,
       );

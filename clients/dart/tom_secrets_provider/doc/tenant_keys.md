@@ -137,10 +137,12 @@ final generated = await TomTenantKeyGeneration.generate(importer, 'tenant-2027')
 ```
 
 - **What it imports:** the service holds AES-256 keys only. A generated key
-  (`generate`) and one recovered from its shares (`recoverInto`) are AES-256.
-  Every other type is refused before anything is sent,
-  `secrets.key_import.unsupported_key`. So is the private key an encrypted
-  PKCS #8 or PKCS #12 file holds (`importFile`).
+  (`generate`), one recovered from its shares (`recoverInto`), and the AES key
+  of an uploaded file (`importFile`) are AES-256. The uploaded file is a PKCS
+  #12 file holding one secret key (as Java's `keytool -genseckey` writes it,
+  with its passphrase), a JSON Web Key `oct`, or 32 raw bytes. Every other type
+  is refused before anything is sent, `secrets.key_import.unsupported_key`. So
+  is the RSA or EC private key an encrypted PKCS #8 or PKCS #12 file holds.
 - **How it is sent:** the material is wrapped for the vault's RSA-3072 import
   key with CKM_RSA_AES_KEY_WRAP and only the wrapped form is sent. The client
   gets the material in a copy the importer zeroes once the import has
@@ -179,8 +181,12 @@ final generated = await TomTenantKeyGeneration.generate(importer, 'tenant-2027')
     reported;
   - a cut service is reported unreachable, a revoked grant revoked;
   - a rotation re-wraps;
-  - the importer refuses key files and an import nobody was granted.
+  - the importer refuses private-key files before sending; the AES key of a
+    PKCS #12 secret bag, a JWK and raw bytes reach the service, which refuses
+    an import nobody was granted.
 - The CLI harness grants `import` only on its own key's path. The whole import
-  (generated and recovered keys imported, confirmed, then wrapping a tenant's
-  data key, and the key disabled and reported revoked) was run against the
-  relay's in-process harness, which can grant it.
+  was run against the relay's in-process harness, which can grant it:
+  - generated and recovered keys, and the AES keys of the three uploaded file
+    forms, imported and confirmed;
+  - a tenant's data key wrapped under them;
+  - the key disabled and reported revoked.

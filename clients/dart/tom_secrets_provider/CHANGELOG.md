@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.1
+
+- `TomTsmKeyImporter` takes an uploaded tenant key: with
+  `tom_core_secrets_providers` 1.7.0, `TomTenantKeyGeneration.importFile`
+  imports the AES key of a PKCS #12 secret bag (Java's keystore), a JSON Web
+  Key `oct` or 32 raw bytes into the Tom Secrets Manager. A private-key file
+  is still refused, the service holding AES-256 keys only.
+- Depends on `tom_core_secrets_providers` ^1.7.0 and `tom_crypto` ^1.15.0.
+
 ## 0.3.0
 
 - **A tenant's own key in the Tom Secrets Manager** (`tenant_keys.dart`, new
