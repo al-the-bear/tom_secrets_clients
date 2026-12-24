@@ -722,7 +722,7 @@ packages:
     source: hosted
     version: "2.78.0"
   tom_core_cloud_credentials:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: tom_core_cloud_credentials
       sha256: fa1a56eaf310377d786fa5d815ea9f8d0810a52abe342b7820b7eff71caf3f9d
@@ -897,6 +897,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.6.3"
+  tom_secrets_provider:
+    dependency: "direct main"
+    description:
+      name: tom_secrets_provider
+      sha256: b27ffb08cddcdefb3fcfdbe9787eba2390bbba28c5abfe00fb4272d81b4ca836
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.4.0"
   tom_secrets_service:
     dependency: "direct dev"
     description:
