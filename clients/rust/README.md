@@ -181,7 +181,7 @@ malformed one fails without a round trip, and so do a field named twice
 | `read_port_file(text)` | The port of a Windows port file. |
 | `json` | The strict JSON reader and the compact writer the crate uses. |
 | `frames` | Frame encoding and the frame reader. |
-| `trust` | The checks of who answers: `Inspector`, `SystemInspector`. |
+| `trust` | The checks of who answers (a node service's too): `Inspector`, `SystemInspector`. |
 | `DEFAULT_FIELD`, `MAX_REFERENCE_BYTES`, `MAX_GET_MANY` | `Password`, 1024, 256. |
 | `PROTOCOL_VERSION`, `CLIENT_FEATURES`, `CLIENT_VERSION` | The protocol version spoken (1), the features `hello` offers, and this crate's version. |
 
@@ -256,6 +256,16 @@ anything, `hello` included, it checks that what answers is the user's own:
    user too: its SID, `S-1-5-80-...`, is derived from the service's name
    (`trust::windows_service_sid`, with the crate's own SHA-1).
 
+**A Kubernetes node service** (`TSM_NODE_SERVICE=1`, exactly `1`, with
+`TSM_RUNTIME_DIR` naming the folder the pod mounts, usually `/run/tsm`):
+the checks are made against root instead of the user. The folder is a
+directory of root's that group and others cannot write
+(`mode & 0o022 == 0`), `client.sock` a socket of root's (any mode: a pod's
+program runs as any user), and the process answering runs as root
+(`SO_PEERCRED`, whose uid is read even when the service runs in the node's
+PID namespace and names no pid; `getpeereid` on macOS). The variable is
+read from `ClientOptions::environment`; it is ignored on Windows.
+
 The calls are declared in the crate (`extern "C"`, on Windows
 `extern "system"` into `iphlpapi`, `kernel32` and `advapi32`); there is no
 `libc` dependency. A missing directory or socket is `NotRunning`. A check
@@ -272,7 +282,9 @@ sent
 
 `ClientOptions::inspector` replaces the measuring (`trust::Inspector`); a
 test passes recorded facts. The checks themselves are
-`trust::check_client_files` and `trust::check_client_peer`.
+`trust::check_client_files` and `trust::check_client_peer`, for a node
+service `trust::node_service`, `trust::check_node_files` and
+`trust::check_node_peer` (measured with `Inspector::node_peer_user`).
 
 ## Further documentation
 
@@ -293,7 +305,7 @@ cargo test --all-features
 
 ## Status
 
-Version 0.2.1, protocol version 1 with the features `binary` and `getFile`.
+Version 0.3.0, protocol version 1 with the features `binary` and `getFile`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames) and
 against a small service on a local socket, the tokio client included; the

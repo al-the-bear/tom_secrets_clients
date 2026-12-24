@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+- A Kubernetes node service (`TSM_NODE_SERVICE=1`, protocol.md 3.3): the
+  runtime directory and `client.sock` are root's (the directory writable
+  by root alone, the socket any mode) and the process answering runs as
+  root, its uid read even across PID namespaces (`SO_PEERCRED` with pid 0
+  on Linux). `NodeInspector` with `NodePeerUser`, which `SystemInspector`
+  implements; an `Inspector` without it is asked `PeerUser`. Ignored on
+  Windows. `ClientVersion` 0.3.0.
+
 ## 0.2.1
 
 - Who answers on Windows: the account `NT SERVICE\TomSecrets-<user SID>`

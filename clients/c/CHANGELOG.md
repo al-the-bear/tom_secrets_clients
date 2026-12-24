@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+- A Kubernetes node service (`TSM_NODE_SERVICE=1`, protocol section 3.3):
+  the runtime directory and `client.sock` are root's (the directory
+  writable by root alone, the socket any mode) and the process answering
+  runs as root, its uid read even across PID namespaces (Linux
+  `SO_PEERCRED` naming no pid). Read with `getenv` when connecting;
+  ignored on Windows.
+
 ## 0.3.2
 
 - The connection to the service stays with the program that opened it:

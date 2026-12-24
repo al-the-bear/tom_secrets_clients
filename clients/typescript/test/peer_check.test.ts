@@ -21,14 +21,19 @@ import { SecretsClient, SecretsError, systemClientInspector, type ClientInspecto
 import {
   checkClientFiles,
   checkClientPeer,
+  checkNodeFiles,
+  checkNodePeer,
   csvFields,
   linuxPeerFromSs,
   macosPeerFromLsof,
   peerNotHeld,
+  peerOutOfSight,
   judgeFile,
   lsofHolders,
   lsofPeerAddress,
   netstatOwner,
+  nodeService,
+  nodeUser,
   parseSs,
   peerIsOwn,
   procStatusUid,
@@ -185,6 +190,11 @@ test('checkClientPeer: a peer not yet accepted is read again (Linux ss)', async 
   assert.equal(linuxPeerFromSs(ssOutput, '48212', status(1000)), 1000);
   assert.equal(linuxPeerFromSs(ssOutput, '48212', () => undefined), undefined);
   assert.equal(linuxPeerFromSs(ssOutput, '99999', status(1000)), undefined);
+  // The other end in no row: another network namespace's.
+  const unseen = before.split('\n').filter((l) => !l.includes('client.sock')).join('\n');
+  assert.equal(linuxPeerFromSs(unseen, '48212', status(1000)), peerOutOfSight);
+  const hidden = readingsOf([() => peerOutOfSight], 1000);
+  await assert.rejects(checkClientPeer(new net.Socket(), hidden.inspector, hidden.wait), untrusted('peer_user'));
   const r = readingsOf([
     () => linuxPeerFromSs(before, '48212', status(1000)),
     () => linuxPeerFromSs(before, '48212', status(1000)),
@@ -225,6 +235,138 @@ test('checkClientPeer: a holder that never appears is refused after the bound', 
   // ms when the readings take none).
   assert.ok(took >= 20 && took < 400, `took ${took} ms`);
   assert.ok(ticks > 5, `the event loop ran ${ticks} ticks`);
+});
+
+// ── A node service (K-A) ───────────────────────────────────────────────────
+
+test('a node service is root\'s: a folder only root writes, a socket of root\'s', () => {
+  const node: Record<string, FileFacts | 'unreadable'> = {
+    '/r': { owner: 0, mode: 0o755, type: 'directory' },
+    '/r/client.sock': { owner: 0, mode: 0o666, type: 'socket' },
+  };
+  checkNodeFiles('/r', '/r/client.sock', factsInspector(node));
+  // The user's own folder is not a node service's.
+  assert.throws(
+    () => checkNodeFiles('/r', '/r/client.sock', factsInspector({
+      '/r': { owner: 501, mode: 0o700, type: 'directory' },
+      '/r/client.sock': { owner: 501, mode: 0o600, type: 'socket' },
+    })),
+    untrusted('owner'),
+  );
+  const cases: [string, FileFacts | 'unreadable', string][] = [
+    ['/r', { owner: 1000, mode: 0o700, type: 'directory' }, 'owner'],
+    ['/r', { owner: 0, mode: 0o775, type: 'directory' }, 'mode'],
+    ['/r', { owner: 0, mode: 0o757, type: 'directory' }, 'mode'],
+    ['/r', { owner: 0, mode: 0o777, type: 'link' }, 'owner'],
+    ['/r', 'unreadable', 'owner'],
+    ['/r/client.sock', { owner: 1000, mode: 0o666, type: 'socket' }, 'owner'],
+    ['/r/client.sock', { owner: 0, mode: 0o666, type: 'file' }, 'owner'],
+  ];
+  for (const [path, facts, reason] of cases) {
+    assert.throws(
+      () => checkNodeFiles('/r', '/r/client.sock', factsInspector({ ...node, [path]: facts })),
+      untrusted(reason),
+      `${path} ${JSON.stringify(facts)}`,
+    );
+  }
+  assert.throws(
+    () => checkNodeFiles('/r', '/r/client.sock', factsInspector({ '/r': node['/r']! })),
+    (e: unknown) => e instanceof SecretsError && e.kind === 'not_running',
+  );
+  assert.ok(nodeService({ TSM_NODE_SERVICE: '1' }));
+  assert.ok(!nodeService({ TSM_NODE_SERVICE: 'yes' }));
+  assert.ok(!nodeService({ TSM_NODE_SERVICE: '' }));
+  assert.ok(!nodeService({}));
+});
+
+test('a node service answers as root; a peer out of sight passes (Node.js only)', async () => {
+  const socket = new net.Socket();
+  const fast = { now: () => 0, sleep: async () => undefined, budgetMs: 0 };
+  await checkNodePeer(socket, factsInspector({}, 0), fast);
+  await assert.rejects(
+    checkNodePeer(socket, factsInspector({}, 1000), fast),
+    (e: unknown) => untrusted('peer_user')(e) && (e as Error).message.includes('not as root'),
+  );
+  // A node service in the node's namespaces: the tools in the pod do not
+  // see its end, and check 1 stands for it.
+  await checkNodePeer(socket, { ...factsInspector({}), peerUser: () => peerOutOfSight }, fast);
+  await checkNodePeer(socket, { ...factsInspector({}), peerUser: () => undefined }, fast);
+  await checkNodePeer(socket, { ...factsInspector({}), peerUser: () => { throw new Error('demo'); } }, fast);
+  // nodePeerUser, when the inspector has it, is read instead of peerUser.
+  await checkNodePeer(socket, { ...factsInspector({}, 1000), nodePeerUser: () => 0 }, fast);
+  await assert.rejects(
+    checkNodePeer(socket, { ...factsInspector({}, 0), nodePeerUser: () => 1000 }, fast),
+    untrusted('peer_user'),
+  );
+  // Right after connect the service has not accepted yet: no holder, then
+  // the holder, of another user, is read again and refused.
+  const late = readingsOf([() => peerNotHeld, () => 65534], 0);
+  await assert.rejects(checkNodePeer(socket, late.inspector, late.wait), untrusted('peer_user'));
+  assert.equal(late.taken(), 2);
+  // Seen but never held within the budget: refused once it is spent.
+  const unheld = readingsOf([() => peerNotHeld], 0);
+  await assert.rejects(
+    checkNodePeer(socket, unheld.inspector, unheld.wait),
+    (e: unknown) => untrusted('peer_user')(e) && (e as Error).message.includes('no process holds'),
+  );
+  assert.ok(unheld.slept.reduce((a, b) => a + b, 0) <= 1000);
+  assert.ok(unheld.taken() > 1);
+  // Out of sight (a pod): passes at once, without reading again.
+  const pod = readingsOf([() => peerOutOfSight], 0);
+  await checkNodePeer(socket, pod.inspector, pod.wait);
+  assert.equal(pod.taken(), 1);
+  // The user's own check still refuses a process not found.
+  const notFound = readingsOf([() => peerNotHeld], 501);
+  await assert.rejects(checkClientPeer(socket, notFound.inspector, notFound.wait), untrusted('peer_user'));
+  // Holders: one found that is not root's is never passed over.
+  assert.equal(nodeUser([0, 0]), 0);
+  assert.equal(nodeUser([0, 1000]), 1000);
+  assert.equal(nodeUser([undefined, 1000]), 1000);
+  assert.equal(nodeUser([undefined, 0]), 0);
+  assert.equal(nodeUser([undefined]), undefined);
+  assert.equal(nodeUser([]), undefined);
+  socket.destroy();
+});
+
+test('a node service: the client checks root\'s files and process, nothing else is sent first', { skip: process.platform === 'win32' }, async () => {
+  const dir = scratch();
+  chmodSync(dir, 0o700);
+  const service = await serve(dir);
+  const asRoot = (f: FileFacts | undefined): FileFacts | undefined => (f === undefined ? undefined : { ...f, owner: 0 });
+  try {
+    // The user's own folder is no node service's.
+    await assert.rejects(
+      new SecretsClient({ environment: { TSM_RUNTIME_DIR: dir, TSM_NODE_SERVICE: '1' } }).open(),
+      untrusted('owner'),
+    );
+    // Root's files (as measured), a process out of sight: accepted.
+    const client = new SecretsClient({
+      environment: { TSM_RUNTIME_DIR: dir, TSM_NODE_SERVICE: '1' },
+      inspector: {
+        ...systemClientInspector,
+        lstat: (p) => asRoot(systemClientInspector.lstat(p)),
+        nodePeerUser: () => peerOutOfSight,
+      },
+    });
+    await client.open();
+    assert.equal(service.received[0]!['op'], 'hello');
+    client.close();
+    // Root's files, a process of another user found: refused before hello.
+    const before = service.received.length;
+    const refused = new SecretsClient({
+      environment: { TSM_RUNTIME_DIR: dir, TSM_NODE_SERVICE: '1' },
+      inspector: {
+        ...systemClientInspector,
+        lstat: (p) => asRoot(systemClientInspector.lstat(p)),
+        nodePeerUser: () => 1000,
+      },
+    });
+    await assert.rejects(refused.open(), untrusted('peer_user'));
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(service.received.length, before);
+  } finally {
+    await service.close();
+  }
 });
 
 test('service_untrusted is never read from the wire', () => {

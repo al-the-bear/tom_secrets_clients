@@ -25,6 +25,7 @@ Future<void> main() async {
     final result = await _runCase(
       request['runtimeDir']! as String,
       (request['action']! as Map).cast<String, Object?>(),
+      (request['environment'] as Map? ?? const {}).cast<String, String>(),
     );
     stdout.writeln(_canonical({'case': request['case'], 'result': result}));
     await stdout.flush();
@@ -34,13 +35,18 @@ Future<void> main() async {
 Future<Map<String, Object?>> _runCase(
   String runtimeDir,
   Map<String, Object?> action,
+  Map<String, String> environment,
 ) async {
   final options = (action['client'] as Map? ?? const {})
       .cast<String, Object?>();
   final client = TomSecretsClient(
     clientName: 'conformance-runner',
     clientToken: options['clientToken'] as String?,
-    environment: {...Platform.environment, 'TSM_RUNTIME_DIR': runtimeDir},
+    environment: {
+      ...Platform.environment,
+      'TSM_RUNTIME_DIR': runtimeDir,
+      ...environment,
+    },
     connectTimeout: const Duration(seconds: 5),
   );
   try {

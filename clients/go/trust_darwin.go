@@ -45,3 +45,7 @@ func peerUser(conn net.Conn) (string, error) {
 	}
 	return strconv.FormatUint(uint64(uid), 10), nil
 }
+
+// nodePeerUser: LOCAL_PEERCRED names the user whatever the peer's PID
+// namespace, so it is peerUser's.
+func nodePeerUser(conn net.Conn) (string, error) { return peerUser(conn) }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0
+
+- A Kubernetes node service (`TSM_NODE_SERVICE=1`, protocol section 3.3):
+  the runtime directory and `client.sock` are root's (the directory
+  writable by root alone, the socket any mode) and the process answering
+  runs as root, its uid read even across PID namespaces.
+  `trust.node_service`, `trust.check_node_files`, `trust.check_node_peer`,
+  `Inspector.node_peer_user`. Ignored on Windows.
+
 ## 0.2.1
 
 - Who answers on Windows: the account `NT SERVICE\TomSecrets-<user SID>`

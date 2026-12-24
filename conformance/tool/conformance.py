@@ -252,8 +252,15 @@ def is_root() -> bool:
 
 def missing_requirements(case: dict) -> list[str]:
     """What this host lacks for [case]: `root` (Linux, run as root, so a
-    second user is available)."""
-    return [r for r in case.get('requires', []) if r == 'root' and not is_root()]
+    second user is available), `nonroot` (not run as root: the user's own
+    files are no root's)."""
+    lacks = []
+    for r in case.get('requires', []):
+        if r == 'root' and not is_root():
+            lacks.append(r)
+        elif r == 'nonroot' and PLATFORM != 'windows' and os.geteuid() == 0:
+            lacks.append(r)
+    return lacks
 
 
 def remove_runtime(rt: pathlib.Path):
@@ -296,7 +303,9 @@ def tamper(rt: pathlib.Path, steps: list[dict]):
 
 
 def run_case(runner, lines: Lines, case: dict, index: int, validate) -> list[str]:
-    runtime = f'ztmp/rt/{index}'
+    # One folder per driver and case: drivers of several runners may run at
+    # once.
+    runtime = f'ztmp/rt/{os.getpid()}-{index}'
     rt = ROOT / runtime
     remove_runtime(rt)
     rt.mkdir(parents=True)
@@ -336,8 +345,13 @@ def run_case(runner, lines: Lines, case: dict, index: int, validate) -> list[str
         tamper(rt, case['tamper'])
     problems = []
     try:
-        runner.stdin.write(json.dumps({'case': case['name'], 'runtimeDir': runtime,
-                                       'action': case['action']}) + '\n')
+        request = {'case': case['name'], 'runtimeDir': runtime, 'action': case['action']}
+        if case.get('environment'):
+            # Variables the library reads for this case only (the node
+            # service's TSM_NODE_SERVICE, protocol.md 3.3), beside
+            # TSM_RUNTIME_DIR.
+            request['environment'] = case['environment']
+        runner.stdin.write(json.dumps(request) + '\n')
         runner.stdin.flush()
         line = lines.next(60)
     except (BrokenPipeError, OSError) as e:
@@ -569,7 +583,12 @@ DEFAULT_MUTATIONS = [
     # directory left as it should be, so the client connects.
     ('trust', r'("name": "the runtime directory is open to others"(?:.*\n)+?\s*"reason": )"mode"',
      r'\1"owner"'),
-    ('trust', r'"mode": "755"', '"mode": "700"'),
+    ('trust', r'("name": "the runtime directory is open to others"(?:.*\n)+?\s*"mode": )"755"',
+     r'\1"700"'),
+    # A node service (TSM_NODE_SERVICE=1): the variable unset, a library
+    # checks the user's own endpoint and connects.
+    ('trust', r'("name": "a node service: the user\'s own endpoint is no root\'s"(?:.*\n)+?\s*"TSM_NODE_SERVICE": )"1"',
+     r'\1"0"'),
 ]
 
 

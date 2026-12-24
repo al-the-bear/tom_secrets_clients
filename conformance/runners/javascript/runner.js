@@ -25,17 +25,19 @@ async function main() {
   for await (const line of lines) {
     if (line.trim() === '') continue;
     const request = JSON.parse(line);
-    const result = await runCase(request.runtimeDir, request.action);
+    const result = await runCase(request.runtimeDir, request.action, request.environment || {});
     process.stdout.write(`${canonical({ case: request.case, result })}\n`);
   }
 }
 
-async function runCase(runtimeDir, action) {
+// One case: `environment` (the request line's, names to values) is laid
+// over the process's and TSM_RUNTIME_DIR, and wins.
+async function runCase(runtimeDir, action, environment) {
   const options = action.client || {};
   const client = new SecretsClient({
     clientName: 'conformance-runner',
     clientToken: options.clientToken ?? undefined,
-    environment: { ...process.env, TSM_RUNTIME_DIR: runtimeDir },
+    environment: { ...process.env, TSM_RUNTIME_DIR: runtimeDir, ...environment },
     connectTimeoutMs: 5000,
   });
   try {

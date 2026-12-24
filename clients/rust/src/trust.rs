@@ -13,6 +13,12 @@
 //!    of the other end of the TCP connection, `GetExtendedTcpTable`, and
 //!    its token's user SID). A peer that cannot be measured fails.
 //!
+//! A Kubernetes node service (`TSM_NODE_SERVICE=1`, [`node_service`];
+//! ignored on Windows) is checked against root instead: the directory is
+//! root's and writable by root alone, `client.sock` is root's (any mode),
+//! and the process answering runs as root, measured also across PID
+//! namespaces ([`check_node_files`], [`check_node_peer`]).
+//!
 //! A failure is [`Error::ServiceUntrusted`] with `details.reason` `owner`,
 //! `mode` or `peer_user`. The measuring is an [`Inspector`]: the
 //! [`SystemInspector`] by default, another one in tests
@@ -135,6 +141,15 @@ pub trait Inspector: fmt::Debug + Send + Sync {
     /// The OS user of the process at the other end of `peer`, or None when
     /// it cannot be measured.
     fn peer_user(&self, peer: Peer<'_>) -> Option<User>;
+
+    /// The numeric user of the node service answering on `peer` (a Unix
+    /// domain socket), also when it runs in another PID namespace: a pod's
+    /// program asking its node service, which runs in the node's. Linux's
+    /// `SO_PEERCRED` then names no pid (0) but still the user. None when it
+    /// cannot be measured. The default measures this OS.
+    fn node_peer_user(&self, peer: Peer<'_>) -> Option<u32> {
+        sys::node_peer_user(peer)
+    }
 }
 
 /// The inspector of this OS: `lstat` through `std::fs::symlink_metadata`,
@@ -207,6 +222,100 @@ pub fn check_client_peer(own: Option<&User>, peer: Option<&User>) -> crate::Resu
             None,
         )),
     }
+}
+
+/// Whether `environment` names a node service (`TSM_NODE_SERVICE=1`,
+/// exactly `1`): the service a Kubernetes node runs for its pods, in the
+/// folder `TSM_RUNTIME_DIR` names. Its folder and socket are root's, and it
+/// runs as root. The client ignores it on Windows.
+pub fn node_service(environment: &std::collections::HashMap<String, String>) -> bool {
+    environment.get("TSM_NODE_SERVICE").map(String::as_str) == Some("1")
+}
+
+/// Check 1 for a node service, before a client connects: the runtime
+/// directory is a directory of root's that only root writes, and
+/// `client.sock` a socket of root's (any mode). `NotRunning` when either
+/// does not exist, `ServiceUntrusted` (`owner`, `mode`) otherwise.
+pub fn check_node_files(endpoints: &Endpoints, inspector: &dyn Inspector) -> crate::Result<()> {
+    let socket = endpoints.client_socket.as_deref().unwrap_or("");
+    for (what, path, kind) in [
+        (
+            "runtime directory",
+            endpoints.directory.as_str(),
+            FileKind::Directory,
+        ),
+        ("client socket", socket, FileKind::Socket),
+    ] {
+        let facts = match inspector.lstat(path) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                return Err(Error::not_running(&format!("no {what} {path}")));
+            }
+            facts => facts.ok(),
+        };
+        if let Some((reason, message)) = judge_node_file(what, facts, kind) {
+            return Err(untrusted(reason, &message, Some(path)));
+        }
+    }
+    Ok(())
+}
+
+/// Check 2 for a node service, once connected and before `hello`: the
+/// process answering (`peer`, as [`Inspector::node_peer_user`] measured it)
+/// runs as root. `ServiceUntrusted` (`peer_user`) when it does not or cannot
+/// be read.
+pub fn check_node_peer(peer: Option<u32>) -> crate::Result<()> {
+    match peer {
+        Some(0) => Ok(()),
+        None => Err(untrusted(
+            UntrustedReason::PeerUser,
+            "the user of the process answering cannot be read",
+            None,
+        )),
+        Some(uid) => Err(untrusted(
+            UntrustedReason::PeerUser,
+            &format!("the process answering runs as user {uid}, not as root"),
+            None,
+        )),
+    }
+}
+
+/// Why `file` (the `what`) is not a node service's, or None when it is: a
+/// `kind` itself, root's, and (a directory) writable by root alone; a socket
+/// may be open to every user.
+fn judge_node_file(
+    what: &str,
+    file: Option<FileFacts>,
+    kind: FileKind,
+) -> Option<(UntrustedReason, String)> {
+    let Some(file) = file else {
+        return Some((UntrustedReason::Owner, format!("the {what} cannot be read")));
+    };
+    if file.kind != kind {
+        return Some((
+            UntrustedReason::Owner,
+            format!(
+                "the {what} is no {} ({})",
+                kind.as_str(),
+                file.kind.as_str()
+            ),
+        ));
+    }
+    if file.owner != 0 {
+        return Some((
+            UntrustedReason::Owner,
+            format!("the {what} belongs to user {}, not to root", file.owner),
+        ));
+    }
+    if kind == FileKind::Directory && file.mode & 0o022 != 0 {
+        return Some((
+            UntrustedReason::Mode,
+            format!(
+                "the {what} is writable by others (mode {:o})",
+                file.mode & 0o777
+            ),
+        ));
+    }
+    None
 }
 
 /// The name of the Windows service a system install makes for the user
@@ -390,8 +499,30 @@ mod sys {
         }
     }
 
+    pub(super) fn node_peer_user(peer: Peer<'_>) -> Option<u32> {
+        match peer {
+            Peer::Unix(s) => peer_uid_any_namespace(s.as_raw_fd()),
+            Peer::Tcp(_) => None,
+        }
+    }
+
+    /// The peer's user, only when it names a pid (the same PID namespace).
     #[cfg(any(target_os = "linux", target_os = "android"))]
     fn peer_uid(fd: c_int) -> Option<u32> {
+        let (pid, uid) = peer_cred(fd)?;
+        (pid > 0).then_some(uid)
+    }
+
+    /// The peer's user, also from another PID namespace, where the kernel
+    /// names no pid (0) but still the user.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    fn peer_uid_any_namespace(fd: c_int) -> Option<u32> {
+        peer_cred(fd).map(|(_, uid)| uid)
+    }
+
+    /// `SO_PEERCRED`: the peer's pid and user.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    fn peer_cred(fd: c_int) -> Option<(i32, u32)> {
         use std::os::raw::c_void;
         // struct ucred {pid_t pid; uid_t uid; gid_t gid;}
         #[repr(C)]
@@ -429,10 +560,10 @@ mod sys {
                 &mut length,
             )
         };
-        if result != 0 || length as usize != std::mem::size_of::<Ucred>() || cred.pid <= 0 {
+        if result != 0 || length as usize != std::mem::size_of::<Ucred>() {
             return None;
         }
-        Some(cred.uid)
+        Some((cred.pid, cred.uid))
     }
 
     #[cfg(any(
@@ -452,6 +583,12 @@ mod sys {
         // SAFETY: `uid` and `gid` are valid for writes of a u32 each.
         let result = unsafe { getpeereid(fd, &mut uid, &mut gid) };
         (result == 0).then_some(uid)
+    }
+
+    /// `getpeereid` names the user whatever namespace the peer runs in.
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    fn peer_uid_any_namespace(fd: c_int) -> Option<u32> {
+        peer_uid(fd)
     }
 
     #[cfg(not(any(
@@ -525,6 +662,11 @@ mod sys {
             io::ErrorKind::Unsupported,
             "no Unix files on Windows",
         ))
+    }
+
+    pub(super) fn node_peer_user(_peer: Peer<'_>) -> Option<u32> {
+        // Windows has no node service.
+        None
     }
 
     pub(super) fn own_user() -> Option<User> {
@@ -647,6 +789,10 @@ mod sys {
     pub(super) fn peer_user(_peer: Peer<'_>) -> Option<User> {
         None
     }
+
+    pub(super) fn node_peer_user(_peer: Peer<'_>) -> Option<u32> {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -758,6 +904,66 @@ mod tests {
     }
 
     #[test]
+    fn a_node_service_is_roots() {
+        // K-A (protocol.md 3.3): a folder of root's only root writes, a
+        // socket of root's (any mode), root answering.
+        let endpoints = crate::discover("linux", &Default::default(), || 501).unwrap();
+        let dir = facts(0, 0o755, FileKind::Directory);
+        let sock = facts(0, 0o666, FileKind::Socket);
+        let check =
+            |directory, socket| check_node_files(&endpoints, &Recorded { directory, socket });
+        assert!(check(Ok(dir), Ok(sock)).is_ok());
+        assert!(check_node_peer(Some(0)).is_ok());
+        let env = |v: Option<&str>| {
+            v.map(|v| ("TSM_NODE_SERVICE".to_owned(), v.to_owned()))
+                .into_iter()
+                .collect()
+        };
+        assert!(node_service(&env(Some("1"))));
+        assert!(!node_service(&env(Some("yes"))));
+        assert!(!node_service(&env(Some(" 1"))));
+        assert!(!node_service(&env(None)));
+        let denied = || Err(io::Error::from(io::ErrorKind::PermissionDenied));
+        let missing = || Err(io::Error::from(io::ErrorKind::NotFound));
+        let e = check(missing(), Ok(sock)).unwrap_err();
+        assert_eq!(reason(&e), ("not_running", None));
+        let e = check(Ok(dir), missing()).unwrap_err();
+        assert_eq!(reason(&e), ("not_running", None));
+        let directories: [(io::Result<FileFacts>, &str); 5] = [
+            (Ok(facts(1000, 0o700, FileKind::Directory)), "owner"),
+            (Ok(facts(0, 0o775, FileKind::Directory)), "mode"),
+            (Ok(facts(0, 0o757, FileKind::Directory)), "mode"),
+            (Ok(facts(0, 0o777, FileKind::Link)), "owner"),
+            (denied(), "owner"),
+        ];
+        for (directory, want) in directories {
+            let shown = format!("{directory:?}");
+            let e = check(directory, Ok(sock)).unwrap_err();
+            assert_eq!(reason(&e), ("service_untrusted", Some(want)), "{shown}");
+        }
+        let sockets = [
+            (facts(1000, 0o666, FileKind::Socket), "owner"),
+            (facts(0, 0o666, FileKind::File), "owner"),
+        ];
+        for (socket, want) in sockets {
+            let e = check(Ok(dir), Ok(socket)).unwrap_err();
+            assert_eq!(reason(&e), ("service_untrusted", Some(want)), "{socket:?}");
+        }
+        let e = check(Ok(facts(1000, 0o700, FileKind::Directory)), Ok(sock)).unwrap_err();
+        assert!(e.to_string().contains("belongs to user 1000, not to root"));
+        let e = check(Ok(facts(0, 0o775, FileKind::Directory)), Ok(sock)).unwrap_err();
+        assert!(e.to_string().contains("writable by others (mode 775)"));
+        for peer in [Some(1000), None] {
+            let e = check_node_peer(peer).unwrap_err();
+            assert_eq!(reason(&e), ("service_untrusted", Some("peer_user")));
+        }
+        assert!(check_node_peer(Some(1000))
+            .unwrap_err()
+            .to_string()
+            .contains("runs as user 1000, not as root"));
+    }
+
+    #[test]
     fn checking_recorded_peers() {
         let me = User::Uid(501);
         assert!(check_client_peer(Some(&me), Some(&User::Uid(501))).is_ok());
@@ -865,6 +1071,8 @@ mod tests {
         assert!(own.is_some());
         assert_eq!(SystemInspector.peer_user(Peer::Unix(&client)), own);
         assert_eq!(SystemInspector.peer_user(Peer::Unix(&served)), own);
+        let node = SystemInspector.node_peer_user(Peer::Unix(&client));
+        assert_eq!(node.map(User::Uid), own);
         let facts = SystemInspector.lstat(path.to_str().unwrap()).unwrap();
         assert_eq!(facts.kind, FileKind::Socket);
         assert_eq!(Some(User::Uid(facts.owner)), own);

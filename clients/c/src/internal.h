@@ -213,6 +213,28 @@ tsm_error_kind tsm_check_client_files(const char *directory, const char *socket_
  * TSM_ERR_SERVICE_UNTRUSTED (peer_user). */
 tsm_error_kind tsm_check_client_peer(tsm_socket s, int service_port);
 
+/* A node service (protocol.md 3.3, "A node service"): whether getenv_fn
+ * names one, TSM_NODE_SERVICE exactly "1". The caller ignores it on
+ * Windows. */
+int tsm_node_service(tsm_getenv_fn getenv_fn, void *context);
+/* Why the file (the what, facts NULL when unreadable) is not a node
+ * service's: "owner" or "mode" with the sentence in why; NULL when it is a
+ * type itself, belongs to root and (a directory) group and others cannot
+ * write it. A socket may have any mode. */
+const char *tsm_judge_node_file(const char *what, const tsm_file_facts *facts, int type, char *why, size_t why_size);
+/* Why the process answering (peer: its uid, -1 when unreadable) is not a
+ * node service: "peer_user" with the sentence in why; NULL when it is
+ * root. */
+const char *tsm_judge_node_peer(long long peer, char *why, size_t why_size);
+/* Check 1 for a node service, before connecting (Linux, macOS): the runtime
+ * directory and client.sock are root's. TSM_OK, TSM_ERR_NOT_RUNNING or
+ * TSM_ERR_SERVICE_UNTRUSTED (owner, mode). */
+tsm_error_kind tsm_check_node_files(const char *directory, const char *socket_path);
+/* Check 2 for a node service, once connected: the process answering on s
+ * runs as root, its uid read also from another PID namespace. TSM_OK or
+ * TSM_ERR_SERVICE_UNTRUSTED (peer_user). */
+tsm_error_kind tsm_check_node_peer(tsm_socket s);
+
 /* A row of the Windows TCP table, ports in host order. */
 typedef struct tsm_tcp_row {
     int local_port;

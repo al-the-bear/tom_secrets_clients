@@ -41,7 +41,16 @@ fn main() {
             .and_then(Json::as_object)
             .cloned()
             .unwrap_or_default();
-        let result = run_case(runtime_dir, &action);
+        let extra: Vec<(String, String)> = request
+            .get("environment")
+            .and_then(Json::as_object)
+            .map(|e| {
+                e.iter()
+                    .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let result = run_case(runtime_dir, &extra, &action);
         let mut out = Object::new();
         out.insert(
             "case".into(),
@@ -53,9 +62,11 @@ fn main() {
     }
 }
 
-fn run_case(runtime_dir: &str, action: &Object) -> Object {
+fn run_case(runtime_dir: &str, extra: &[(String, String)], action: &Object) -> Object {
     let mut environment: HashMap<String, String> = std::env::vars().collect();
     environment.insert("TSM_RUNTIME_DIR".into(), runtime_dir.into());
+    // The case's own variables (`environment`) come last and win.
+    environment.extend(extra.iter().cloned());
     let token = action
         .get("client")
         .and_then(|c| c.get("clientToken"))

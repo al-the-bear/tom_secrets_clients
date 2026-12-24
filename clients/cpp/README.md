@@ -32,7 +32,7 @@ or fetch a release by its tag (CMake 3.18 or later):
 include(FetchContent)
 FetchContent_Declare(tsm_cpp
   GIT_REPOSITORY https://github.com/al-the-bear/tom_secrets_clients.git
-  GIT_TAG clients/cpp/v0.2.2
+  GIT_TAG clients/cpp/v0.3.0
   SOURCE_SUBDIR clients/cpp)
 FetchContent_MakeAvailable(tsm_cpp)
 target_link_libraries(my_program PRIVATE tsm::cpp)
@@ -186,7 +186,11 @@ the runtime directory and `client.sock` with `lstat` (a directory and a
 socket themselves, the user's, mode 0700 and 0600), and once connected the
 user of the process answering (`SO_PEERCRED` on Linux, `getpeereid` on
 macOS; on Windows the owner of the service's end of the TCP connection and
-its token's user SID). A check that fails throws a `tsm::Error` of kind
+its token's user SID). With `TSM_NODE_SERVICE=1` (a Kubernetes node
+service; ignored on Windows) it inherits the C client's node check: the
+runtime directory and `client.sock` are root's (the directory writable by
+root alone, the socket any mode) and the process answering runs as root.
+A check that fails throws a `tsm::Error` of kind
 `ServiceUntrusted`, `reason()` `owner`, `mode` or `peer_user`, and a
 `what()` that says what is wrong and that nothing was sent:
 
@@ -227,8 +231,8 @@ one of them is compiled as C++20 to check the designated-initializer call.
 
 ## Status
 
-Version 0.2.2, over the C client in this repository (0.3.2; the release
-tag `clients/cpp/v0.2.2` pairs with `clients/c/v0.3.2`) (protocol version
+Version 0.3.0, over the C client in this repository (0.4.0; the release
+tag `clients/cpp/v0.3.0` pairs with `clients/c/v0.4.0`) (protocol version
 1, features `binary` and `getFile`); it checks who answers before it sends
 anything. The tests check the reference vectors through
 `tsm::Reference`, the error mapping, and the client against a small service

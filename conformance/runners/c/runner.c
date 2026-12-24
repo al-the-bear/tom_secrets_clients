@@ -5,8 +5,10 @@
  * The conformance runner of the C client (clients/c).
  *
  * It reads one case per line on standard input,
- *   {"case": name, "runtimeDir": dir, "action": {...}}
- * runs its action with the library against the service in runtimeDir, and
+ *   {"case": name, "runtimeDir": dir, "action": {...},
+ *    "environment": {name: value}}
+ * runs its action with the library against the service in runtimeDir (the
+ * variables of environment set for that case only), and
  * writes one canonical result line per case on standard output,
  *   {"case": name, "result": {...}}
  * (keys sorted, compact). conformance/README.md defines the actions and the
@@ -463,12 +465,71 @@ static char *read_line(void) {
     return (char *)b.data;
 }
 
+/* Sets name to value in this process's environment; value NULL removes
+ * it. */
+static void put_env(const char *name, const char *value) {
+#ifdef _WIN32
+    _putenv_s(name, value ? value : "");
+#else
+    if (value) {
+        setenv(name, value, 1);
+    } else {
+        unsetenv(name);
+    }
+#endif
+}
+
+/* A case's environment (its "environment" member), set before the case and
+ * restored after it: the variables and the values they had (NULL: unset).
+ * Cases run one after another, so no other thread reads it meanwhile. */
+typedef struct saved_env {
+    size_t count;
+    char **names;
+    char **old;
+} saved_env;
+
+static void set_environment(const tsm_json *environment, saved_env *saved) {
+    size_t i;
+    memset(saved, 0, sizeof *saved);
+    if (!environment || environment->type != TSM_J_OBJECT || environment->count == 0) {
+        return;
+    }
+    saved->names = (char **)calloc(environment->count, sizeof *saved->names);
+    saved->old = (char **)calloc(environment->count, sizeof *saved->old);
+    if (!saved->names || !saved->old) {
+        fprintf(stderr, "runner: out of memory\n");
+        exit(2);
+    }
+    for (i = 0; i < environment->count; i++) {
+        const char *name = environment->keys[i];
+        const char *old = getenv(name);
+        const tsm_json *value = environment->items[i];
+        saved->names[saved->count] = tsm_strdup(name);
+        saved->old[saved->count] = old ? tsm_strdup(old) : NULL;
+        saved->count++;
+        put_env(name, value && value->type == TSM_J_STRING ? value->string : NULL);
+    }
+}
+
+static void restore_environment(saved_env *saved) {
+    size_t i;
+    for (i = saved->count; i-- > 0;) {
+        put_env(saved->names[i], saved->old[i]);
+        free(saved->names[i]);
+        free(saved->old[i]);
+    }
+    free(saved->names);
+    free(saved->old);
+    memset(saved, 0, sizeof *saved);
+}
+
 int main(void) {
     char *line;
     while ((line = read_line()) != NULL) {
         tsm_json *request, *action, *answer, *client_options;
         tsm_client_options options = TSM_CLIENT_OPTIONS_INIT;
         tsm_client *c;
+        saved_env saved;
         char why[256], *text;
         if (strspn(line, " \t\r") == strlen(line)) {
             free(line);
@@ -486,6 +547,7 @@ int main(void) {
         options.runtime_dir = tsm_json_get_str(request, "runtimeDir");
         options.connect_timeout_ms = 5000;
         options.client_token = client_options ? tsm_json_get_str(client_options, "clientToken") : NULL;
+        set_environment(tsm_json_get(request, "environment"), &saved);
         if (tsm_client_new(&c, &options) != TSM_OK) {
             fprintf(stderr, "runner: no client\n");
             return 2;
@@ -494,6 +556,7 @@ int main(void) {
         set(answer, "case", tsm_json_clone(tsm_json_get(request, "case")));
         set(answer, "result", run(c, action));
         tsm_client_free(c);
+        restore_environment(&saved);
         text = tsm_json_write(answer, NULL);
         printf("%s\n", text);
         fflush(stdout);

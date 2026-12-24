@@ -52,7 +52,7 @@ public final class SecretsClient implements AutoCloseable {
     /** The most references one {@code getMany} carries. */
     public static final int MAX_GET_MANY = 256;
     /** This library's version, sent in {@code hello}. */
-    public static final String CLIENT_VERSION = "0.2.1";
+    public static final String CLIENT_VERSION = "0.3.0";
     /** The optional features (section 8) this library takes: binary frames and {@code getFile}. */
     public static final List<String> CLIENT_FEATURES = List.of("binary", "getFile");
 
@@ -321,6 +321,9 @@ public final class SecretsClient implements AutoCloseable {
     private Connection connectOnce() throws SecretsException {
         Discovery.Endpoints location = Discovery.discover(operatingSystem, environment, Discovery::processUid)
                 .orElseThrow(() -> SecretsException.notRunning("no runtime directory can be named"));
+        // A node service (K-A): root's folder, socket and process; the
+        // variable is ignored on Windows.
+        boolean node = !"windows".equals(operatingSystem) && PeerCheck.nodeService(environment);
         String token = null;
         SocketChannel channel;
         try {
@@ -338,8 +341,13 @@ public final class SecretsClient implements AutoCloseable {
                 channel = SocketChannel.open(new InetSocketAddress("127.0.0.1", port.getAsInt()));
             } else {
                 // Who answers (protocol.md 3.3): the directory and the socket
-                // are this user's alone, before anything is opened.
-                PeerCheck.checkFiles(location, inspector);
+                // are this user's alone (root's for a node service), before
+                // anything is opened.
+                if (node) {
+                    PeerCheck.checkNodeFiles(location, inspector);
+                } else {
+                    PeerCheck.checkFiles(location, inspector);
+                }
                 channel = SocketChannel.open(StandardProtocolFamily.UNIX);
                 try {
                     channel.connect(UnixDomainSocketAddress.of(location.clientSocket()));
@@ -351,8 +359,13 @@ public final class SecretsClient implements AutoCloseable {
         } catch (IOException e) {
             throw SecretsException.notRunning("the connection was refused");
         }
-        // ... and the process answering runs as this user, before hello.
-        PeerCheck.checkPeer(channel, inspector);
+        // ... and the process answering runs as this user (root for a node
+        // service), before hello.
+        if (node) {
+            PeerCheck.checkNodePeer(channel, inspector);
+        } else {
+            PeerCheck.checkPeer(channel, inspector);
+        }
         Connection c = new Connection(channel);
         Map<String, Object> client = new TreeMap<>();
         client.put("name", clientName);

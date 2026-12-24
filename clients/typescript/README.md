@@ -309,6 +309,24 @@ without iproute2's `ss`) cannot measure the peer, and every connection
 fails with `peer_user`. A `service_untrusted` is never read from the service: one
 that sends it is `internal`.
 
+**A Kubernetes node service** (`TSM_NODE_SERVICE=1`, exactly `1`, with
+`TSM_RUNTIME_DIR` naming the folder the pod mounts, usually `/run/tsm`):
+the checks are made against root instead of the user. The folder is a
+directory of root's that group and others cannot write, `client.sock` a
+socket of root's (any mode: a pod's program runs as any user), and the
+process answering runs as root, read with the same tools among root's
+processes. A process found that is not root's is refused (`peer_user`).
+Unlike the clients that read `SO_PEERCRED`, the Node.js client cannot see
+the node service from a pod at all: its end of the connection is in the
+node's namespaces, and `ss` in the pod does not list it (nor does `lsof`
+list root's processes to a user who is not root, on macOS). A peer out of
+sight, or tools that cannot be run, the Node.js client accepts on the
+strength of the files: only root can bind a socket in a folder only root
+writes. A peer it sees but no process holds is read again as for the
+user's own service (right after `connect` the service has not taken the
+connection yet) and refused once about 0.6 s are spent. Ignored on
+Windows.
+
 On Windows the account `NT SERVICE\TomSecrets-<user SID>` of a system
 install (`tsm install --system`) answers for the user too: the client reads
 its own SID with `whoami /user` and compares the name after the backslash
@@ -334,7 +352,7 @@ npm run build   # dist/
 
 ## Status
 
-Version 0.2.1, protocol version 1 with the features `binary` and `getFile`.
+Version 0.3.0, protocol version 1 with the features `binary` and `getFile`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames) and
 against a scripted service on a local socket (values, `getFile` with its

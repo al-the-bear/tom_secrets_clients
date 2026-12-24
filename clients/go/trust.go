@@ -6,7 +6,9 @@ package tsm
 // Who answers a client (protocol.md 3.3): before the library sends anything,
 // hello included, it checks that the runtime directory and client.sock are
 // its user's alone (Linux, macOS) and that the process answering runs as
-// its user. The measuring is the [Inspector]'s, per OS in trust_<os>.go.
+// its user; for a Kubernetes node service (TSM_NODE_SERVICE=1, Linux and
+// macOS) that both are root's instead. The measuring is the [Inspector]'s,
+// per OS in trust_<os>.go.
 
 import (
 	"crypto/sha1"
@@ -26,6 +28,7 @@ const (
 	// user, is no directory or socket (a link included), or cannot be read.
 	ReasonOwner = "owner"
 	// ReasonMode: the runtime directory or client.sock is open to group or
+	// others; a node service's runtime directory is writable by group or
 	// others.
 	ReasonMode = "mode"
 	// ReasonPeerUser: the process answering runs as another user, or its
@@ -66,6 +69,19 @@ type Inspector interface {
 	PeerUser(conn net.Conn) (string, error)
 }
 
+// NodeInspector is an [Inspector] that also measures the user of a node
+// service (TSM_NODE_SERVICE=1) answering on a Unix domain socket, also when
+// it runs in another PID namespace: a pod's program asking its node's
+// service, which runs in the node's. Linux's SO_PEERCRED then names no pid
+// (0) but still the user. [SystemInspector] is one; an inspector that is
+// not is asked [Inspector.PeerUser] instead.
+type NodeInspector interface {
+	Inspector
+	// NodePeerUser is the numeric user id, in decimal, of the process at
+	// the other end of conn, from any PID namespace.
+	NodePeerUser(conn net.Conn) (string, error)
+}
+
 // WithInspector replaces what the client measures of the endpoint before
 // it sends anything (protocol.md 3.3). Default: [SystemInspector]. For
 // tests.
@@ -83,6 +99,9 @@ type systemInspector struct{}
 func (systemInspector) Lstat(path string) (FileFacts, error)   { return lstatFacts(path) }
 func (systemInspector) OwnUser() (string, error)               { return ownUser() }
 func (systemInspector) PeerUser(conn net.Conn) (string, error) { return peerUser(conn) }
+func (systemInspector) NodePeerUser(conn net.Conn) (string, error) {
+	return nodePeerUser(conn)
+}
 
 // errUnmeasured is what an OS without the measurement answers.
 var errUnmeasured = errors.New("not measured on this OS")
@@ -169,6 +188,74 @@ func checkClientPeer(conn net.Conn, inspector Inspector) *Error {
 	case !peerIsOwn(peer, own):
 		return untrusted(ReasonPeerUser, fmt.Sprintf("the process answering runs as user %s, not as this user (%s)",
 			peer, own), "")
+	}
+	return nil
+}
+
+// The node service (protocol.md 3.3, "A node service")
+
+// nodeService is whether environment names a node service
+// (TSM_NODE_SERVICE=1, exactly "1"): the service a Kubernetes node runs for
+// its pods, in the folder TSM_RUNTIME_DIR names. Its folder and socket are
+// root's, and it runs as root. The caller ignores it on Windows.
+func nodeService(environment map[string]string) bool {
+	return environment["TSM_NODE_SERVICE"] == "1"
+}
+
+// judgeNodeFile is why the what at path (facts, or err reading them) is not
+// a node service's, or nil when it is: a fileType itself, root's, and (a
+// directory) writable by root alone; a socket may be open to every user.
+func judgeNodeFile(what, path string, facts FileFacts, err error, want string) *Error {
+	switch {
+	case err != nil:
+		return untrusted(ReasonOwner, "the "+what+" cannot be read", path)
+	case facts.Type != want:
+		return untrusted(ReasonOwner, fmt.Sprintf("the %s is no %s (%s)", what, want, facts.Type), path)
+	case facts.Owner != "0":
+		return untrusted(ReasonOwner, fmt.Sprintf("the %s belongs to user %s, not to root",
+			what, facts.Owner), path)
+	case want == FileTypeDirectory && facts.Mode.Perm()&0o022 != 0:
+		return untrusted(ReasonMode, fmt.Sprintf("the %s is writable by others (mode %03o)",
+			what, uint32(facts.Mode.Perm())), path)
+	}
+	return nil
+}
+
+// checkNodeFiles is check 1 for a node service: the runtime directory is a
+// directory of root's that only root writes, and client.sock a socket of
+// root's. not_running when either is missing.
+func checkNodeFiles(location Endpoints, inspector Inspector) *Error {
+	for _, f := range []struct{ what, path, want string }{
+		{"runtime directory", location.Directory, FileTypeDirectory},
+		{"client socket", location.ClientSocket, FileTypeSocket},
+	} {
+		facts, err := inspector.Lstat(f.path)
+		if errors.Is(err, fs.ErrNotExist) {
+			return notRunning("no " + f.what + " " + f.path)
+		}
+		if e := judgeNodeFile(f.what, f.path, facts, err, f.want); e != nil {
+			return e
+		}
+	}
+	return nil
+}
+
+// checkNodePeer is check 2 for a node service: the process answering on
+// conn runs as root.
+func checkNodePeer(conn net.Conn, inspector Inspector) *Error {
+	var peer string
+	var err error
+	if node, ok := inspector.(NodeInspector); ok {
+		peer, err = node.NodePeerUser(conn)
+	} else {
+		peer, err = inspector.PeerUser(conn)
+	}
+	switch {
+	case err != nil || peer == "":
+		return untrusted(ReasonPeerUser, "the user of the process answering cannot be read", "")
+	case peer != "0":
+		return untrusted(ReasonPeerUser, fmt.Sprintf("the process answering runs as user %s, not as root",
+			peer), "")
 	}
 	return nil
 }

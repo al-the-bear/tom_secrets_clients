@@ -52,18 +52,18 @@ def main():
         if not line.strip():
             continue
         request = json.loads(line)
-        result = run_case(request["runtimeDir"], request["action"])
+        result = run_case(request["runtimeDir"], request["action"], request.get("environment") or {})
         sys.stdout.write(canonical({"case": request["case"], "result": result}) + "\n")
         sys.stdout.flush()
 
 
-def run_case(runtime_dir, action):
+def run_case(runtime_dir, action, environment):
     options = action.get("client") or {}
     token = options.get("clientToken")
     client = tsm.Client(
         client_name="conformance-runner",
         client_token=token if isinstance(token, str) else None,
-        environment={**os.environ, "TSM_RUNTIME_DIR": runtime_dir},
+        environment={**os.environ, "TSM_RUNTIME_DIR": runtime_dir, **environment},
         connect_timeout=5.0,
     )
     try:

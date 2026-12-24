@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Over the C client 0.4.0: a Kubernetes node service
+  (`TSM_NODE_SERVICE=1`) is checked against root, its runtime directory,
+  `client.sock` and the process answering. Ignored on Windows.
+
 ## 0.2.2
 
 - Over the C client 0.3.2: the connection is closed on exec (Linux,

@@ -156,6 +156,24 @@ def peer_user(sock: Any) -> Optional[User]:
     return None
 
 
+def peer_user_any_namespace(sock: Any) -> Optional[int]:
+    """The numeric user of the process at the other end of the Unix domain
+    socket ``sock`` (Linux, macOS), also when it runs in another PID
+    namespace: a pod's program asking its node service, which runs in the
+    node's. Linux's ``SO_PEERCRED`` then names no pid (0) but still the
+    user. None elsewhere or when it cannot be read."""
+    try:
+        if sys.platform == "darwin":
+            raw = sock.getsockopt(_SOL_LOCAL, _LOCAL_PEERCRED, _XUCRED_SIZE)
+            return struct.unpack_from("=I", raw, 4)[0] if len(raw) >= 8 else None
+        if sys.platform.startswith("linux"):
+            raw = sock.getsockopt(socket.SOL_SOCKET, _SO_PEERCRED, 12)
+            return struct.unpack("=iII", raw[:12])[1] if len(raw) >= 12 else None
+    except Exception:  # anything that cannot be measured fails the check
+        return None
+    return None
+
+
 class Inspector:
     """What a client measures of the endpoint it is about to use. Subclass
     it to replace a measurement (tests); this class measures this OS."""
@@ -175,6 +193,11 @@ class Inspector:
     def peer_user(self, sock: Any) -> Optional[User]:
         """The OS user of the process at the other end of ``sock``."""
         return peer_user(sock)
+
+    def node_peer_user(self, sock: Any) -> Optional[int]:
+        """The OS user of the node service answering on ``sock``, also from
+        another PID namespace (:func:`peer_user_any_namespace`)."""
+        return peer_user_any_namespace(sock)
 
 
 #: The inspector of this OS, the clients' default.
@@ -196,6 +219,68 @@ def check_client_files(endpoints: Endpoints, inspector: Inspector) -> None:
         why = judge_file(what, inspector.lstat(path), expected, own)
         if why is not None:
             raise untrusted(why[0], why[1], path)
+
+
+# --------------------------------------------------------------------------
+# The node service (K-A, protocol.md 3.3, 6.29)
+# --------------------------------------------------------------------------
+
+
+def node_service(environment: Any) -> bool:
+    """Whether ``environment`` names a node service (``TSM_NODE_SERVICE=1``):
+    the service a Kubernetes node runs for its pods, in the folder
+    ``TSM_RUNTIME_DIR`` names. Its folder and socket are root's, and it runs
+    as root. Ignored on Windows."""
+    return environment.get("TSM_NODE_SERVICE") == "1"
+
+
+def judge_node_file(
+    what: str, facts: Optional[FileFacts], expected_type: str
+) -> Optional[Tuple[str, str]]:
+    """Why the ``what`` is not a node service's, as ``(reason, message)``,
+    or None when it is: an ``expected_type`` itself, root's, and (a
+    directory) writable by root alone; a socket may be open to every user."""
+    if facts is None:
+        return REASON_OWNER, f"the {what} cannot be read"
+    if facts.type != expected_type:
+        return REASON_OWNER, f"the {what} is no {expected_type} ({facts.type})"
+    if facts.owner != 0:
+        return REASON_OWNER, f"the {what} belongs to user {facts.owner}, not to root"
+    if expected_type == "directory" and facts.mode & 0o022:
+        return (
+            REASON_MODE,
+            f"the {what} is writable by others (mode {facts.mode & 0o777:o})",
+        )
+    return None
+
+
+def check_node_files(endpoints: Endpoints, inspector: Inspector) -> None:
+    """Check 1 for a node service: the runtime directory is a directory of
+    root's that only root writes, and ``client.sock`` a socket of root's.
+    Raises ``not_running`` when either is missing, ``service_untrusted``
+    otherwise."""
+    for what, path, expected in (
+        ("runtime directory", endpoints.directory, "directory"),
+        ("client socket", endpoints.client_socket or "", "socket"),
+    ):
+        if not inspector.exists(path):
+            raise not_running(f"no {what} {path}")
+        why = judge_node_file(what, inspector.lstat(path), expected)
+        if why is not None:
+            raise untrusted(why[0], why[1], path)
+
+
+def check_node_peer(sock: Any, inspector: Inspector) -> None:
+    """Check 2 for a node service: the process answering runs as root."""
+    peer = inspector.node_peer_user(sock)
+    if peer == 0:
+        return
+    raise untrusted(
+        REASON_PEER_USER,
+        "the user of the process answering cannot be read"
+        if peer is None
+        else f"the process answering runs as user {peer}, not as root",
+    )
 
 
 def windows_service_name(user_sid: str) -> str:

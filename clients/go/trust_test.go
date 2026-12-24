@@ -124,6 +124,102 @@ func TestCheckClientPeerRecorded(t *testing.T) {
 	}
 }
 
+// recordedNodeInspector also answers the node peer user.
+type recordedNodeInspector struct {
+	recordedInspector
+	nodePeer    string
+	nodePeerErr error
+}
+
+func (r recordedNodeInspector) NodePeerUser(net.Conn) (string, error) {
+	return r.nodePeer, r.nodePeerErr
+}
+
+// A node service (protocol.md 3.3): a folder of root's only root writes, a
+// socket of root's (any mode), root answering.
+func TestNodeServiceIsRoots(t *testing.T) {
+	location := Endpoints{Directory: "/run/tsm", ClientSocket: "/run/tsm/client.sock"}
+	dir := FileFacts{Owner: "0", Mode: 0o755, Type: FileTypeDirectory}
+	sock := FileFacts{Owner: "0", Mode: 0o666, Type: FileTypeSocket}
+	cases := []struct {
+		name      string
+		dir, sock *FileFacts
+		kind      ErrorKind
+		reason    string
+	}{
+		{"root's", &dir, &sock, "", ""},
+		{"no directory", nil, nil, KindNotRunning, ""},
+		{"no socket", &dir, nil, KindNotRunning, ""},
+		{"a directory of another user", &FileFacts{"1000", 0o700, FileTypeDirectory}, &sock, KindServiceUntrusted, ReasonOwner},
+		{"a directory its group writes", &FileFacts{"0", 0o775, FileTypeDirectory}, &sock, KindServiceUntrusted, ReasonMode},
+		{"a directory others write", &FileFacts{"0", 0o757, FileTypeDirectory}, &sock, KindServiceUntrusted, ReasonMode},
+		{"a link", &FileFacts{"0", 0o777, FileTypeLink}, &sock, KindServiceUntrusted, ReasonOwner},
+		{"unreadable", &FileFacts{Type: "unreadable"}, &sock, KindServiceUntrusted, ReasonOwner},
+		{"a socket of another user", &dir, &FileFacts{"1000", 0o666, FileTypeSocket}, KindServiceUntrusted, ReasonOwner},
+		{"a socket that is a file", &dir, &FileFacts{"0", 0o666, FileTypeFile}, KindServiceUntrusted, ReasonOwner},
+	}
+	for _, c := range cases {
+		files := map[string]FileFacts{}
+		if c.dir != nil {
+			files[location.Directory] = *c.dir
+		}
+		if c.sock != nil {
+			files[location.ClientSocket] = *c.sock
+		}
+		e := checkNodeFiles(location, recordedInspector{files: files, own: "1000"})
+		if c.kind == "" {
+			if e != nil {
+				t.Errorf("%s: %v", c.name, e)
+			}
+			continue
+		}
+		if e == nil || e.Kind != c.kind || e.Reason() != c.reason {
+			t.Errorf("%s: want %s (%s), got %v", c.name, c.kind, c.reason, e)
+		}
+	}
+
+	failed := errors.New("unmeasured")
+	peers := []struct {
+		name      string
+		inspector Inspector
+		ok        bool
+	}{
+		{"root", recordedNodeInspector{nodePeer: "0"}, true},
+		{"another user", recordedNodeInspector{nodePeer: "1000"}, false},
+		{"not measured", recordedNodeInspector{nodePeerErr: failed}, false},
+		{"no user", recordedNodeInspector{}, false},
+		// The node measurement is asked, not the own-user one.
+		{"root, not the own peer", recordedNodeInspector{
+			recordedInspector: recordedInspector{peer: "1000"}, nodePeer: "0"}, true},
+		// An inspector without it is asked PeerUser.
+		{"a plain inspector, root", recordedInspector{peer: "0"}, true},
+		{"a plain inspector, another user", recordedInspector{peer: "1000"}, false},
+	}
+	for _, c := range peers {
+		e := checkNodePeer(nil, c.inspector)
+		if c.ok != (e == nil) {
+			t.Errorf("%s: %v", c.name, e)
+		}
+		if e != nil {
+			wantUntrusted(t, e, ReasonPeerUser)
+		}
+	}
+
+	for _, c := range []struct {
+		environment map[string]string
+		want        bool
+	}{
+		{map[string]string{"TSM_NODE_SERVICE": "1"}, true},
+		{map[string]string{"TSM_NODE_SERVICE": "yes"}, false},
+		{map[string]string{"TSM_NODE_SERVICE": ""}, false},
+		{map[string]string{}, false},
+	} {
+		if got := nodeService(c.environment); got != c.want {
+			t.Errorf("nodeService(%v) = %v", c.environment, got)
+		}
+	}
+}
+
 func TestWindowsServiceSID(t *testing.T) {
 	// Recorded on a Windows 11 host with `sc.exe showsid <name>`.
 	for name, want := range map[string]string{
@@ -324,6 +420,40 @@ func TestRealPeerUser(t *testing.T) {
 		t.Fatalf("own %q", own)
 	}
 	if err := checkClientPeer(conn, SystemInspector()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// With TSM_NODE_SERVICE=1 the client checks against root: a service of this
+// user is refused before anything is sent, one measured as root's is used.
+func TestRealNodeService(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("TSM_NODE_SERVICE is ignored on Windows")
+	}
+	s := newFakeService(t)
+	node := WithEnvironment(map[string]string{"TSM_RUNTIME_DIR": s.dir, "TSM_NODE_SERVICE": "1"})
+	err := s.client(node).Open(context.Background())
+	if os.Getuid() != 0 {
+		wantUntrusted(t, err, ReasonOwner)
+	}
+	sock := filepath.Join(s.dir, "client.sock")
+	roots := recordedNodeInspector{
+		recordedInspector: recordedInspector{files: map[string]FileFacts{
+			s.dir: {"0", 0o755, FileTypeDirectory},
+			sock:  {"0", 0o666, FileTypeSocket},
+		}},
+		nodePeer: "1000",
+	}
+	err = s.client(node, WithInspector(roots)).Open(context.Background())
+	wantUntrusted(t, err, ReasonPeerUser)
+	s.mu.Lock()
+	hellos := len(s.hellos)
+	s.mu.Unlock()
+	if hellos != 0 {
+		t.Fatalf("%d hellos", hellos)
+	}
+	roots.nodePeer = "0"
+	if err := s.client(node, WithInspector(roots)).Open(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }

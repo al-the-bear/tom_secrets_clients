@@ -7,7 +7,9 @@
  * own (lstat, a link not followed); once connected, the process answering
  * runs as the user (SO_PEERCRED on Linux, getpeereid on macOS; on Windows
  * the owner of the other end of the TCP connection, GetExtendedTcpTable,
- * and its token's user SID).
+ * and its token's user SID). A node service (TSM_NODE_SERVICE=1, Linux and
+ * macOS) is root's instead: its runtime directory and client.sock belong to
+ * root, and it runs as root.
  */
 #ifdef __linux__
 /* struct ucred and SO_PEERCRED. */
@@ -76,6 +78,43 @@ const char *tsm_judge_file(const char *what, const tsm_file_facts *facts, int ty
         return "mode";
     }
     return NULL;
+}
+
+int tsm_node_service(tsm_getenv_fn getenv_fn, void *context) {
+    const char *v = getenv_fn ? getenv_fn("TSM_NODE_SERVICE", context) : NULL;
+    return v && strcmp(v, "1") == 0;
+}
+
+const char *tsm_judge_node_file(const char *what, const tsm_file_facts *facts, int type, char *why, size_t why_size) {
+    if (!facts) {
+        snprintf(why, why_size, "the %s cannot be read", what);
+        return "owner";
+    }
+    if (facts->type != type) {
+        snprintf(why, why_size, "the %s is no %s (a %s)", what, type_name(type), type_name(facts->type));
+        return "owner";
+    }
+    if (facts->owner != 0) {
+        snprintf(why, why_size, "the %s belongs to user %lld, not to root", what, facts->owner);
+        return "owner";
+    }
+    if (type == TSM_FILE_DIRECTORY && (facts->mode & 022u)) {
+        snprintf(why, why_size, "the %s is writable by others (mode %o)", what, facts->mode & 0777u);
+        return "mode";
+    }
+    return NULL;
+}
+
+const char *tsm_judge_node_peer(long long peer, char *why, size_t why_size) {
+    if (peer == 0) {
+        return NULL;
+    }
+    if (peer < 0) {
+        snprintf(why, why_size, "the user of the process answering cannot be read");
+    } else {
+        snprintf(why, why_size, "the process answering runs as user %lld, not as root", peer);
+    }
+    return "peer_user";
 }
 
 tsm_error_kind tsm_untrusted(const char *reason, const char *why, const char *path) {
@@ -175,6 +214,18 @@ tsm_error_kind tsm_check_client_files(const char *directory, const char *socket_
     (void)directory;
     (void)socket_path;
     return TSM_OK;
+}
+
+tsm_error_kind tsm_check_node_files(const char *directory, const char *socket_path) {
+    /* TSM_NODE_SERVICE is ignored on Windows. */
+    (void)directory;
+    (void)socket_path;
+    return TSM_OK;
+}
+
+tsm_error_kind tsm_check_node_peer(tsm_socket s) {
+    (void)s;
+    return tsm_untrusted("peer_user", "a node service is no Windows service", NULL);
 }
 
 /* The user SID of process's token (malloc'd), or NULL. */
@@ -315,11 +366,13 @@ int tsm_lstat(const char *path, tsm_file_facts *out) {
     return 0;
 }
 
-tsm_error_kind tsm_check_client_files(const char *directory, const char *socket_path) {
+/* Check 1 of 3.3 over the runtime directory and client.sock: this user's
+ * (node 0) or root's (node 1). */
+static tsm_error_kind check_files(const char *directory, const char *socket_path, int node) {
     static const char *const what[2] = {"runtime directory", "client socket"};
     static const int types[2] = {TSM_FILE_DIRECTORY, TSM_FILE_SOCKET};
     const char *paths[2];
-    long long own = tsm_process_uid();
+    long long own = node ? 0 : tsm_process_uid();
     int i;
     paths[0] = directory;
     paths[1] = socket_path;
@@ -336,7 +389,8 @@ tsm_error_kind tsm_check_client_files(const char *directory, const char *socket_
             }
             return tsm_not_running(why);
         }
-        reason = tsm_judge_file(what[i], found == 0 ? &facts : NULL, types[i], own, why, sizeof why);
+        reason = node ? tsm_judge_node_file(what[i], found == 0 ? &facts : NULL, types[i], why, sizeof why)
+                      : tsm_judge_file(what[i], found == 0 ? &facts : NULL, types[i], own, why, sizeof why);
         if (reason) {
             return tsm_untrusted(reason, why, paths[i]);
         }
@@ -344,7 +398,17 @@ tsm_error_kind tsm_check_client_files(const char *directory, const char *socket_
     return TSM_OK;
 }
 
-/* The uid of the process at the other end of s, or -1. */
+tsm_error_kind tsm_check_client_files(const char *directory, const char *socket_path) {
+    return check_files(directory, socket_path, 0);
+}
+
+tsm_error_kind tsm_check_node_files(const char *directory, const char *socket_path) {
+    return check_files(directory, socket_path, 1);
+}
+
+/* The uid of the process at the other end of s, or -1. On Linux the uid of
+ * SO_PEERCRED is taken whatever its pid: a node service runs in the node's
+ * PID namespace, where a pod's client sees pid 0 but a valid uid. */
 static long long peer_uid(tsm_socket s) {
 #if defined(__linux__)
     struct ucred cred;
@@ -380,6 +444,12 @@ tsm_error_kind tsm_check_client_peer(tsm_socket s, int service_port) {
         snprintf(why, sizeof why, "the process answering runs as user %lld, not as this user (%lld)", peer, own);
     }
     return tsm_untrusted("peer_user", why, NULL);
+}
+
+tsm_error_kind tsm_check_node_peer(tsm_socket s) {
+    char why[160];
+    const char *reason = tsm_judge_node_peer(peer_uid(s), why, sizeof why);
+    return reason ? tsm_untrusted(reason, why, NULL) : TSM_OK;
 }
 
 long long tsm_socket_peer_uid(tsm_socket s) { return peer_uid(s); }

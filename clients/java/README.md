@@ -28,7 +28,7 @@ dependencies, its strict JSON included, and logs nothing.
 <dependency>
   <groupId>net.kyaw.tom</groupId>
   <artifactId>tom-secrets-client</artifactId>
-  <version>0.2.1</version>
+  <version>0.3.0</version>
 </dependency>
 ```
 
@@ -238,6 +238,14 @@ answers is its user's own service (protocol.md 3.3):
   account `NT SERVICE\TomSecrets-<user SID>` of a system install answers
   for the user too: the own SID is read with `whoami /user`, and the name
   after the backslash is compared without case.
+- **A Kubernetes node service** (`TSM_NODE_SERVICE=1`, exactly `1`, with
+  `TSM_RUNTIME_DIR` naming the folder the pod mounts, usually `/run/tsm`):
+  the checks are made against root instead of the user. The folder is a
+  directory of root's that group and others cannot write, `client.sock` a
+  socket of root's (any mode: a pod's program runs as any user), and the
+  process answering runs as root (`SO_PEERCRED`, whose user the kernel
+  names even when the service runs in the node's PID namespace and no pid
+  is seen; uid 0, or the name `root`). Ignored on Windows.
 
 - Java 16 has no foreign-function call, so on Windows the client runs the
   OS's own tools (from `System32`, no shell, 10 s each). Each connection
@@ -291,7 +299,7 @@ mvn -Prelease deploy              # signed and uploaded (server id central)
 
 ## Status
 
-Version 0.2.1, protocol version 1 with the features `binary` and `getFile`.
+Version 0.3.0, protocol version 1 with the features `binary` and `getFile`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames) and
 against a small service on a local socket; the conformance suite runs it

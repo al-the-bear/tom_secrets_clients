@@ -164,7 +164,7 @@ malformed one fails without a round trip, and so do a field named twice
 
 | Export | What it is |
 | --- | --- |
-| `trust` | The checks of who answers: `check_client_files`, `check_client_peer`, `Inspector`, `parse_tcp_owner`. |
+| `trust` | The checks of who answers: `check_client_files`, `check_client_peer`, the node service's `check_node_files` and `check_node_peer`, `Inspector`, `parse_tcp_owner`. |
 | `discover(operating_system, environment, uid)` | The runtime directory and endpoint files the client looks for (`Endpoints`, or `NoRuntimeDirectory`). |
 | `DEFAULT_FIELD`, `MAX_GET_MANY` | `Password`, 256. |
 | `PROTOCOL_VERSION`, `CLIENT_FEATURES`, `__version__` | The protocol version spoken (1), the features `hello` offers, and this library's version. |
@@ -241,6 +241,14 @@ On Windows the account `NT SERVICE\TomSecrets-<user SID>` of a system
 install (`tsm install --system`) answers for the user too: its SID,
 `S-1-5-80-...`, is derived from the service's name (`windows_service_sid`).
 
+**A Kubernetes node service** (`TSM_NODE_SERVICE=1`, with `TSM_RUNTIME_DIR`
+naming the folder the pod mounts, usually `/run/tsm`): the checks are made
+against root instead of the user. The folder is a directory of root's that
+group and others cannot write, `client.sock` a socket of root's (any mode:
+a pod's program runs as any user), and the process answering runs as root
+(`SO_PEERCRED`, whose uid is read even when the service runs in the node's
+PID namespace and names no pid). Ignored on Windows.
+
 A runtime directory or `client.sock` that does not exist is `NOT_RUNNING`.
 A check that fails ends the connection before a byte is sent and raises
 `SERVICE_UNTRUSTED`, whose `reason` says why:
@@ -279,7 +287,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests
 
 ## Status
 
-Version 0.2.1, protocol version 1 with the features `binary` and `getFile`.
+Version 0.3.0, protocol version 1 with the features `binary` and `getFile`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames) and
 against a small service on a local socket, a fork included, and the checks

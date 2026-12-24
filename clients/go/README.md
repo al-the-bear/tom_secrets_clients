@@ -240,11 +240,20 @@ On Windows the account `NT SERVICE\TomSecrets-<user SID>` of a system
 install (`tsm install --system`) answers for the user too: its SID,
 `S-1-5-80-...`, is derived from the service's name with SHA-1.
 
+**A Kubernetes node service** (`TSM_NODE_SERVICE=1`, exactly `1`, with
+`TSM_RUNTIME_DIR` naming the folder the pod mounts, usually `/run/tsm`): the
+checks are made against root instead of the user. The folder is a directory
+of root's that group and others cannot write, `client.sock` a socket of
+root's (any mode: a pod's program runs as any user), and the process
+answering runs as root (`SO_PEERCRED`, whose uid is read even when the
+service runs in the node's PID namespace and names no pid; `LOCAL_PEERCRED`
+on macOS). Ignored on Windows.
+
 The standard library does all of it; a peer that cannot be measured fails
 the check. A failure closes the connection and is an `*Error` of kind
 `KindServiceUntrusted`, `Reason()` `ReasonOwner` (`owner`: another owner,
 no directory or socket, a link, or unreadable), `ReasonMode` (`mode`: open
-to group or others) or `ReasonPeerUser` (`peer_user`); its message, wrapped
+to group or others; a node service's directory writable by them) or `ReasonPeerUser` (`peer_user`); its message, wrapped
 here:
 
 ```text
@@ -256,7 +265,9 @@ sent
 On a shared host without `XDG_RUNTIME_DIR`, another user who made
 `/tmp/tsm-<uid>` first cannot hand the program a value of his choosing. A
 missing directory or socket is `KindNotRunning`. `WithInspector` replaces
-the measuring (`Inspector`: `Lstat`, `OwnUser`, `PeerUser`), for tests.
+the measuring (`Inspector`: `Lstat`, `OwnUser`, `PeerUser`; a
+`NodeInspector` adds `NodePeerUser`, else a node service's peer is asked
+`PeerUser`), for tests.
 
 ## Further documentation
 
@@ -277,7 +288,7 @@ go test -race ./...
 
 ## Status
 
-Version 0.2.1, protocol version 1 with the features `binary` and `getFile`.
+Version 0.3.0, protocol version 1 with the features `binary` and `getFile`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames), the
 checks of who answers against recorded facts and real endpoints of the OS,

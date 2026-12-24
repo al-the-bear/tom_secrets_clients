@@ -524,6 +524,11 @@ class Client:
         if not isinstance(location, discovery.Endpoints):
             raise not_running("no runtime directory can be named")
         token: Optional[str] = None
+        # A node service (K-A): root's folder, socket and process; the
+        # variable means nothing on Windows.
+        node = self._operating_system != "windows" and trust.node_service(
+            self._environment
+        )
         try:
             if self._operating_system == "windows":
                 text = _read_text(location.client_port_file or "")
@@ -536,8 +541,12 @@ class Client:
                 token = discovery.strip_line_end(raw)
                 opening = asyncio.open_connection("127.0.0.1", port)
             else:
-                # Check 1 of 3.3: the files, before connecting.
-                trust.check_client_files(location, self._inspector)
+                # Check 1 of 3.3: the files, before connecting; a node
+                # service's are root's.
+                if node:
+                    trust.check_node_files(location, self._inspector)
+                else:
+                    trust.check_client_files(location, self._inspector)
                 opening = asyncio.open_unix_connection(location.client_socket or "")
             reader, writer = await asyncio.wait_for(opening, self.connect_timeout)
         except asyncio.TimeoutError:
@@ -545,10 +554,14 @@ class Client:
         except OSError:
             raise not_running("the connection was refused") from None
         try:
-            # Check 2 of 3.3: the user of the process answering, before hello.
-            trust.check_client_peer(
-                writer.get_extra_info("socket"), self._inspector
-            )
+            # Check 2 of 3.3: the user of the process answering, before hello
+            # (root for a node service).
+            if node:
+                trust.check_node_peer(writer.get_extra_info("socket"), self._inspector)
+            else:
+                trust.check_client_peer(
+                    writer.get_extra_info("socket"), self._inspector
+                )
         except BaseException:
             writer.close()
             raise

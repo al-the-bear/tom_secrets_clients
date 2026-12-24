@@ -31,7 +31,9 @@ import java.util.concurrent.TimeoutException;
  * Who answers a client (protocol.md 3.3): before it sends anything, {@code
  * hello} included, the client checks that the runtime directory and {@code
  * client.sock} are its user's alone (Linux, macOS) and that the process
- * answering runs as its user (every OS).
+ * answering runs as its user (every OS). A Kubernetes node service ({@code
+ * TSM_NODE_SERVICE=1}, Linux and macOS) is checked against root instead:
+ * {@link #checkNodeFiles}, {@link #checkNodePeer}.
  *
  * <p>The measuring is an {@link Inspector}, the system's by default; a test
  * replaces it.
@@ -73,6 +75,18 @@ final class PeerCheck {
          */
         default String ownSid() {
             return null;
+        }
+
+        /**
+         * The OS user of the node service answering on {@code channel}, also
+         * when it runs in another PID namespace (a pod's program asking its
+         * node's service): read from the kernel's credentials of the socket
+         * ({@code SO_PEERCRED}, {@code LOCAL_PEERCRED}), which name its user
+         * where no pid is seen. The uid ({@link Integer}) or the user's name;
+         * null when it cannot be measured. Default: {@link #peerUser}.
+         */
+        default Object nodePeerUser(SocketChannel channel) {
+            return peerUser(channel);
         }
     }
 
@@ -156,6 +170,95 @@ final class PeerCheck {
         throw SecretsException.untrusted("peer_user", peer == null
                 ? "the user of the process answering cannot be read"
                 : "the process answering runs as user " + peer + ", not as this user (" + own + ")", null);
+    }
+
+    // ── The node service (K-A, protocol.md 3.3, 6.29) ──────────────────────
+
+    /**
+     * Whether {@code environment} names a node service ({@code
+     * TSM_NODE_SERVICE=1}, exactly "1"): the service a Kubernetes node runs
+     * for its pods, in the folder {@code TSM_RUNTIME_DIR} names. Its folder
+     * and socket are root's, and it runs as root. Ignored on Windows.
+     */
+    static boolean nodeService(Map<String, String> environment) {
+        return "1".equals(environment.get("TSM_NODE_SERVICE"));
+    }
+
+    /**
+     * Why {@code file} (the {@code what}) is not a node service's, or null
+     * when it is: a {@code type} itself, root's, and (a directory) writable
+     * by root alone; a socket may be open to every user.
+     */
+    static SecretsException judgeNodeFile(String what, FileFacts file, String type, String path) {
+        if (file == null) {
+            return SecretsException.untrusted("owner", "the " + what + " cannot be read", path);
+        }
+        if (!type.equals(file.type())) {
+            return SecretsException.untrusted("owner", "the " + what + " is no " + type + " (" + file.type() + ")", path);
+        }
+        if (file.owner() != 0) {
+            return SecretsException.untrusted("owner",
+                    "the " + what + " belongs to user " + file.owner() + ", not to root", path);
+        }
+        if ("directory".equals(type) && (file.mode() & 022) != 0) {
+            return SecretsException.untrusted("mode",
+                    "the " + what + " is writable by others (mode " + Integer.toOctalString(file.mode() & 0777) + ")",
+                    path);
+        }
+        return null;
+    }
+
+    /**
+     * Check 1 for a node service, before connecting: the runtime directory
+     * is a directory of root's that only root writes, and {@code
+     * client.sock} a socket of root's. {@code not_running} when either is
+     * missing, {@code service_untrusted} otherwise.
+     */
+    static void checkNodeFiles(Discovery.Endpoints endpoints, Inspector inspector) throws SecretsException {
+        String[][] files = {
+            {"runtime directory", endpoints.directory(), "directory"},
+            {"client socket", endpoints.clientSocket(), "socket"},
+        };
+        for (String[] f : files) {
+            if (!inspector.exists(f[1])) {
+                throw SecretsException.notRunning("no " + f[0] + " " + f[1]);
+            }
+            SecretsException why = judgeNodeFile(f[0], inspector.lstat(f[1]), f[2], f[1]);
+            if (why != null) {
+                throw why;
+            }
+        }
+    }
+
+    /** Whether {@code user} is root: uid 0, or (no uid read) the name {@code root}. */
+    static boolean isRoot(Object user) {
+        return Integer.valueOf(0).equals(user) || "root".equals(user);
+    }
+
+    /**
+     * Check 2 for a node service, once connected and before {@code hello}:
+     * the process answering on {@code channel} runs as root ({@link
+     * Inspector#nodePeerUser}). On failure the channel is closed and {@code
+     * service_untrusted} ({@code peer_user}) thrown.
+     */
+    static void checkNodePeer(SocketChannel channel, Inspector inspector) throws SecretsException {
+        Object peer;
+        try {
+            peer = inspector.nodePeerUser(channel);
+        } catch (RuntimeException e) {
+            peer = null;
+        }
+        if (isRoot(peer)) {
+            return;
+        }
+        try {
+            channel.close();
+        } catch (IOException e) {
+            // closed already
+        }
+        throw SecretsException.untrusted("peer_user", peer == null
+                ? "the user of the process answering cannot be read"
+                : "the process answering runs as user " + peer + ", not as root", null);
     }
 
     /** Whether two users are one: uids equal, Windows names equal without case. */
@@ -459,6 +562,17 @@ final class PeerCheck {
         public Object peerUser(SocketChannel channel) {
             try {
                 return windows ? windowsPeer(channel) : unixPeer(channel);
+            } catch (IOException | RuntimeException e) {
+                return null;
+            }
+        }
+
+        @Override
+        public Object nodePeerUser(SocketChannel channel) {
+            // The kernel's credentials of the socket name the user also
+            // when the service runs in the node's PID namespace (no pid).
+            try {
+                return windows ? null : unixPeer(channel);
             } catch (IOException | RuntimeException e) {
                 return null;
             }

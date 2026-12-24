@@ -41,7 +41,7 @@ or fetch a release by its tag (CMake 3.18 or later):
 include(FetchContent)
 FetchContent_Declare(tsm
   GIT_REPOSITORY https://github.com/al-the-bear/tom_secrets_clients.git
-  GIT_TAG clients/c/v0.3.2
+  GIT_TAG clients/c/v0.4.0
   SOURCE_SUBDIR clients/c)
 FetchContent_MakeAvailable(tsm)
 target_link_libraries(my_program PRIVATE tsm::tsm)
@@ -284,6 +284,17 @@ user's own (protocol.md 3.3):
   with the library's own SHA-1. A peer that cannot be measured fails the
   check. Windows has no file checks.
 
+**A Kubernetes node service** (`TSM_NODE_SERVICE=1`, exactly `1`, with
+`TSM_RUNTIME_DIR` naming the folder the pod mounts, usually `/run/tsm`):
+the checks are made against root instead of the user. The runtime
+directory is a directory itself that belongs to root and that group and
+others cannot write (mode `& 022` is 0), `client.sock` a socket itself
+that belongs to root (any mode: a pod's program runs as any user), and the
+process answering runs as root. On Linux the uid of `SO_PEERCRED` is taken
+even when it names no pid (0): the node service runs in the node's PID
+namespace, not the pod's. The library reads the variable with `getenv`
+when it connects. Ignored on Windows.
+
 A check that fails closes the connection and returns
 `TSM_ERR_SERVICE_UNTRUSTED`; `tsm_last_error` gives the `reason` (`owner`:
 another owner, a link or no directory or socket, or unreadable; `mode`:
@@ -326,7 +337,7 @@ deep in the file system, with a build folder below it, can exceed that
 
 ## Status
 
-Version 0.3.2, protocol version 1 with the features `binary`, `getFile`
+Version 0.4.0, protocol version 1 with the features `binary`, `getFile`
 and `passkey`; it checks who answers before it sends anything.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames), the

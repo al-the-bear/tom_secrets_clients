@@ -22,7 +22,10 @@ use crate::frames::{
 use crate::json::{Object, Value as Json};
 use crate::reference::Reference;
 use crate::sha256::{hex, sha256};
-use crate::trust::{check_client_files, check_client_peer, Inspector, Peer, SystemInspector};
+use crate::trust::{
+    check_client_files, check_client_peer, check_node_files, check_node_peer, node_service,
+    Inspector, Peer, SystemInspector,
+};
 use crate::value::{wipe, File, Progress, Value};
 
 /// The protocol version this library speaks.
@@ -570,6 +573,9 @@ impl Client {
         let location = discover(&o.operating_system, &o.environment, discovery::process_uid)
             .ok_or_else(|| Error::not_running("no runtime directory can be named"))?;
         let mut token = None;
+        // A node service (K-A): root's folder, socket and process; the
+        // variable means nothing on Windows.
+        let node = o.operating_system != "windows" && node_service(&o.environment);
         let stream = if o.operating_system == "windows" {
             let read =
                 |path: &Option<String>| std::fs::read_to_string(path.as_deref().unwrap_or("")).ok();
@@ -587,21 +593,32 @@ impl Client {
             )
         } else {
             // Who answers (protocol.md 3.3): the directory and the socket
-            // are this user's alone, before anything is opened.
-            check_client_files(&location, o.inspector.as_ref())?;
+            // are this user's alone (root's for a node service), before
+            // anything is opened.
+            if node {
+                check_node_files(&location, o.inspector.as_ref())?;
+            } else {
+                check_client_files(&location, o.inspector.as_ref())?;
+            }
             unix_stream(
                 &location.client_socket.unwrap_or_default(),
                 &location.directory,
             )?
         };
-        // ... and the process answering runs as this user, before `hello`.
+        // ... and the process answering runs as this user (root for a node
+        // service), before `hello`.
         let peer = match &stream {
             #[cfg(unix)]
             Stream::Unix(s) => Peer::Unix(s),
             Stream::Tcp(s) => Peer::Tcp(s),
         };
-        let measured = o.inspector.peer_user(peer);
-        if let Err(e) = check_client_peer(o.inspector.own_user().as_ref(), measured.as_ref()) {
+        let checked = if node {
+            check_node_peer(o.inspector.node_peer_user(peer))
+        } else {
+            let measured = o.inspector.peer_user(peer);
+            check_client_peer(o.inspector.own_user().as_ref(), measured.as_ref())
+        };
+        if let Err(e) = checked {
             stream.shutdown();
             return Err(e);
         }

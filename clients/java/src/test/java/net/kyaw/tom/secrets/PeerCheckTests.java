@@ -25,7 +25,7 @@ final class PeerCheckTests {
     static final String SOCK = DIR + "/client.sock";
 
     /** Measures nothing: answers what the test recorded. */
-    static final class Recorded implements PeerCheck.Inspector {
+    static class Recorded implements PeerCheck.Inspector {
         final Map<String, PeerCheck.FileFacts> files;
         final Object own;
         final Object peer;
@@ -163,6 +163,35 @@ final class PeerCheckTests {
             equal(files(dir(1000, 0700), null, 1000), "not_running", "no socket");
             equal(files(dir(1000, 0755), null, 1000), "mode", "the directory is judged first");
         });
+        test("trust: a node service is root's", () -> {
+            // K-A (protocol.md 3.3): a folder of root's only root writes, a
+            // socket of root's (any mode), root answering.
+            equal(nodeFiles(dir(0, 0755), sock(0, 0666)), "ok", "root's");
+            equal(nodeFiles(dir(0, 0700), sock(0, 0600)), "ok", "root's alone");
+            check(PeerCheck.nodeService(Map.of("TSM_NODE_SERVICE", "1")), "TSM_NODE_SERVICE=1");
+            check(!PeerCheck.nodeService(Map.of("TSM_NODE_SERVICE", "yes")), "TSM_NODE_SERVICE=yes");
+            check(!PeerCheck.nodeService(Map.of("TSM_NODE_SERVICE", "")), "TSM_NODE_SERVICE empty");
+            check(!PeerCheck.nodeService(Map.of()), "no TSM_NODE_SERVICE");
+            equal(nodeFiles(dir(1000, 0700), sock(0, 0666)), "owner", "directory of 1000");
+            equal(nodeFiles(dir(0, 0775), sock(0, 0666)), "mode", "directory 0775");
+            equal(nodeFiles(dir(0, 0757), sock(0, 0666)), "mode", "directory 0757");
+            equal(nodeFiles(new PeerCheck.FileFacts(0, 0777, "link"), sock(0, 0666)), "owner", "a link");
+            Map<String, PeerCheck.FileFacts> unreadable = new java.util.HashMap<>();
+            unreadable.put(DIR, null);
+            unreadable.put(SOCK, sock(0, 0666));
+            equal(raises(SecretsException.class,
+                    () -> PeerCheck.checkNodeFiles(ENDPOINTS, new Recorded(unreadable, 1000, null))).reason(),
+                    "owner", "unreadable");
+            equal(nodeFiles(dir(0, 0755), sock(1000, 0666)), "owner", "socket of 1000");
+            equal(nodeFiles(dir(0, 0755), new PeerCheck.FileFacts(0, 0666, "file")), "owner", "no socket");
+            equal(nodeFiles(null, sock(0, 0666)), "not_running", "no directory");
+            equal(nodeFiles(dir(0, 0755), null), "not_running", "no socket");
+            nodePeer(0, true);
+            nodePeer("root", true);
+            nodePeer(1000, false);
+            nodePeer("demo", false);
+            nodePeer(null, false);
+        });
         test("trust: file types of st_mode", () -> {
             equal(PeerCheck.typeOf(0040700), "directory", "directory");
             equal(PeerCheck.typeOf(0140600), "socket", "socket");
@@ -247,6 +276,50 @@ final class PeerCheckTests {
             check(PeerCheck.sameUser(PeerCheck.whoamiUser("desktop-demo\\demo user\r\n"),
                     PeerCheck.tasklistUser(TASKLIST_DE, 4242)), "whoami and tasklist agree");
         });
+    }
+
+    /** The reason checkNodeFiles gives for the recorded files, "ok", or the kind's name. */
+    static String nodeFiles(PeerCheck.FileFacts directory, PeerCheck.FileFacts socket) {
+        Map<String, PeerCheck.FileFacts> f = new java.util.HashMap<>();
+        if (directory != null) {
+            f.put(DIR, directory);
+        }
+        if (socket != null) {
+            f.put(SOCK, socket);
+        }
+        try {
+            // The own user is not asked: a node service is root's.
+            PeerCheck.checkNodeFiles(ENDPOINTS, new Recorded(f, 1000, null));
+            return "ok";
+        } catch (SecretsException e) {
+            if (e.kind() == SecretsException.Kind.SERVICE_UNTRUSTED) {
+                check(e.getMessage().endsWith("nothing was sent"), e.getMessage());
+                return e.reason();
+            }
+            return e.kind().wireName();
+        }
+    }
+
+    /** checkNodePeer with the node peer {@code measured} recorded (the own user 1000). */
+    static void nodePeer(Object measured, boolean trusted) throws Exception {
+        SocketChannel channel = SocketChannel.open();
+        try {
+            PeerCheck.checkNodePeer(channel, new Recorded(Map.of(), 1000, 1000) {
+                @Override
+                public Object nodePeerUser(SocketChannel c) {
+                    return measured;
+                }
+            });
+            check(trusted, "trusted node peer " + measured);
+            check(channel.isOpen(), "kept open");
+        } catch (SecretsException e) {
+            check(!trusted, "refused node peer " + measured + ": " + e);
+            equal(e.kind(), SecretsException.Kind.SERVICE_UNTRUSTED, "kind");
+            equal(e.reason(), "peer_user", "reason");
+            check(!channel.isOpen(), "closed");
+        } finally {
+            channel.close();
+        }
     }
 
     static void peer(Object own, Object peer, boolean trusted) throws Exception {
@@ -347,6 +420,64 @@ final class PeerCheckTests {
                 equal(PeerCheck.SYSTEM.lstat(s.dir.resolve("client.sock").toString()),
                         new PeerCheck.FileFacts((Integer) own, 0600, "socket"), "socket facts");
                 equal(PeerCheck.SYSTEM.lstat(s.dir.resolve("missing").toString()), null, "missing");
+            }
+        });
+        test("trust: a node service's folder of this user is refused before hello", () -> {
+            try (AllTests.FakeService s = new AllTests.FakeService();
+                    SecretsClient c = new SecretsClient(ClientOptions.builder()
+                            .environment(Map.of("TSM_RUNTIME_DIR", s.dir.toString(), "TSM_NODE_SERVICE", "1"))
+                            .build())) {
+                SecretsException e = raises(SecretsException.class, () -> c.get("db.main"));
+                equal(e.kind(), SecretsException.Kind.SERVICE_UNTRUSTED, "kind");
+                equal(e.reason(), "owner", "reason");
+                check(e.getMessage().contains("not to root"), e.getMessage());
+                equal(s.connections(), 0, "connections");
+                equal(s.hellos.size(), 0, "hellos");
+            }
+        });
+        test("trust: a node service answering as this user is refused before hello", () -> {
+            try (AllTests.FakeService s = new AllTests.FakeService()) {
+                // Root's files, recorded; the peer measured: this user, no root.
+                PeerCheck.Inspector rootFiles = new PeerCheck.Inspector() {
+                    @Override
+                    public boolean exists(String path) {
+                        return PeerCheck.SYSTEM.exists(path);
+                    }
+
+                    @Override
+                    public PeerCheck.FileFacts lstat(String path) {
+                        PeerCheck.FileFacts f = PeerCheck.SYSTEM.lstat(path);
+                        return f == null ? null : new PeerCheck.FileFacts(0, f.mode(), f.type());
+                    }
+
+                    @Override
+                    public Object ownUser() {
+                        return PeerCheck.SYSTEM.ownUser();
+                    }
+
+                    @Override
+                    public Object peerUser(SocketChannel channel) {
+                        return PeerCheck.SYSTEM.peerUser(channel);
+                    }
+
+                    @Override
+                    public Object nodePeerUser(SocketChannel channel) {
+                        return PeerCheck.SYSTEM.nodePeerUser(channel);
+                    }
+                };
+                Object own = PeerCheck.SYSTEM.ownUser();
+                try (SocketChannel ch = SocketChannel.open(StandardProtocolFamily.UNIX)) {
+                    ch.connect(UnixDomainSocketAddress.of(s.dir.resolve("client.sock")));
+                    equal(PeerCheck.SYSTEM.nodePeerUser(ch), own, "node peer measured");
+                }
+                try (SecretsClient c = new SecretsClient(s.options().inspector(rootFiles)
+                        .environment(Map.of("TSM_RUNTIME_DIR", s.dir.toString(), "TSM_NODE_SERVICE", "1")).build())) {
+                    SecretsException e = raises(SecretsException.class, () -> c.get("db.main"));
+                    equal(e.kind(), SecretsException.Kind.SERVICE_UNTRUSTED, "kind");
+                    equal(e.reason(), "peer_user", "reason");
+                }
+                AllTests.FakeService.sleep(100);
+                equal(s.hellos.size(), 0, "hellos");
             }
         });
         test("trust: a peer of another user is refused before hello", () -> {

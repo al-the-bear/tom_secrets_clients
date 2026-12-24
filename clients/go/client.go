@@ -25,7 +25,7 @@ const (
 	// MaxGetMany is the most references one GetMany carries.
 	MaxGetMany = 256
 	// ClientVersion is this library's version, sent in hello.
-	ClientVersion = "0.2.1"
+	ClientVersion = "0.3.0"
 )
 
 // ClientFeatures are the optional features (section 8) this library takes:
@@ -74,8 +74,8 @@ func WithClientName(name string) Option { return func(o *clientOptions) { o.name
 // sent with every connection.
 func WithClientToken(token string) Option { return func(o *clientOptions) { o.token = token } }
 
-// WithEnvironment is where TSM_RUNTIME_DIR and the OS variables are read
-// from. Default: the process's environment.
+// WithEnvironment is where TSM_RUNTIME_DIR, TSM_NODE_SERVICE and the OS
+// variables are read from. Default: the process's environment.
 func WithEnvironment(environment map[string]string) Option {
 	return func(o *clientOptions) { o.environment = environment }
 }
@@ -481,6 +481,9 @@ func (c *Client) connect(ctx context.Context) (*connection, error) {
 	var netConn net.Conn
 	var err error
 	token := ""
+	// A node service (protocol.md 3.3): root's folder, socket and process;
+	// TSM_NODE_SERVICE is ignored on Windows.
+	node := o.operatingSystem != "windows" && nodeService(o.environment)
 	if o.operatingSystem == "windows" {
 		text, read := readText(location.ClientPortFile)
 		port, valid := ReadPortFile(text)
@@ -495,8 +498,13 @@ func (c *Client) connect(ctx context.Context) (*connection, error) {
 		netConn, err = dialer.DialContext(dialCtx, "tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 	} else {
 		// Who answers (protocol.md 3.3): the directory and the socket are
-		// this user's alone, before anything is opened.
-		if e := checkClientFiles(location, o.inspector); e != nil {
+		// this user's alone, before anything is opened; a node service's
+		// are root's.
+		check := checkClientFiles
+		if node {
+			check = checkNodeFiles
+		}
+		if e := check(location, o.inspector); e != nil {
 			return nil, e
 		}
 		netConn, err = dialer.DialContext(dialCtx, "unix", location.ClientSocket)
@@ -510,8 +518,13 @@ func (c *Client) connect(ctx context.Context) (*connection, error) {
 		}
 		return nil, notRunning("the connection was refused")
 	}
-	// ... and the process answering runs as this user, before hello.
-	if e := checkClientPeer(netConn, o.inspector); e != nil {
+	// ... and the process answering runs as this user (root for a node
+	// service), before hello.
+	checkPeer := checkClientPeer
+	if node {
+		checkPeer = checkNodePeer
+	}
+	if e := checkPeer(netConn, o.inspector); e != nil {
 		netConn.Close()
 		return nil, e
 	}

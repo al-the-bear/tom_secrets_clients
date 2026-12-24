@@ -19,7 +19,9 @@ A library is released only when its runner passes every table.
 - who answers (protocol.md 3.3): a runtime directory or `client.sock` that
   is open to others, a link, no socket or another user's, and a service
   answering as another user, each refused as `service_untrusted` before
-  anything is sent;
+  anything is sent; with `TSM_NODE_SERVICE=1` (a Kubernetes node service)
+  root's endpoint accepted, and one of another user, a directory group or
+  others may write and a service not answering as root refused;
 - `get`, `getMany` and `getFile`: the frames the library sends, the values,
   `progress` while it waits for an unlock or an approval, client tokens,
   rate limits, every error kind;
@@ -82,14 +84,16 @@ one runtime directory per case in
 
 For each case the driver:
 
-1. makes a fresh runtime directory `ztmp/rt/<n>`, relative to `conformance/`
+1. makes a fresh runtime directory `ztmp/rt/<driver pid>-<n>`, relative to
+   `conformance/` (so the drivers of several runners may run at once)
    (a Unix socket path may not be much longer than 100 bytes), the user's
    alone (mode 0700, as the service makes it), and starts the fake service
    in it with the case's `script` (unless `noService`), waiting for its
    `ready` line; the fake service runs under the umask 077, so its socket is
    the user's alone too; then it applies the case's `tamper` steps;
 2. writes the case to the runner's standard input as one line,
-   `{"case": name, "runtimeDir": "ztmp/rt/<n>", "action": {...}}`;
+   `{"case": name, "runtimeDir": "ztmp/rt/<pid>-<n>", "action": {...}}`,
+   with `"environment": {...}` when the case names one;
 3. reads the runner's result line, `{"case": name, "result": {...}}`;
 4. closes the fake service's standard input; it writes every frame it
    received to its record file and exits;
@@ -114,7 +118,8 @@ A table is `{"note": "...", "cases": [case...]}`. A case:
 | `noService` | `true`: no service runs (`not_running`, or a local action) |
 | `platforms` | only on these (`linux`, `macos`, `windows`), e.g. the Windows token |
 | `transport` | `unix` or `tcp` for the fake service; default `tcp` on Windows, else `unix` |
-| `requires` | `["root"]`: only where the driver runs as root on Linux, which has a second user (nobody); elsewhere skipped |
+| `requires` | `["root"]`: only where the driver runs as root on Linux, which has a second user (nobody); `["nonroot"]`: only where it does not run as root (the user's own files are no root's); elsewhere skipped |
+| `environment` | variables the runner gives the library for this case beside `TSM_RUNTIME_DIR`, e.g. `{"TSM_NODE_SERVICE": "1"}` (a node service, protocol.md 3.3) |
 | `serviceUser` | `other`: the fake service runs as nobody (root only), writing its record beside the runtime directory |
 | `tamper` | steps on the runtime directory once the fake service is ready: `{chmod: {path, mode}}` (an octal string), `{chown: {path, user}}` (`other` or `self`; root only), `{link: true}` (the directory moved to `<n>-real`, a link left in its place), `{write: {path, text}}`, `{remove: path}`; a `path` is relative to the directory, `.` the directory itself |
 | `action` | what the runner does (below) |

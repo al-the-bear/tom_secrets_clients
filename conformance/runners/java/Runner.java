@@ -33,12 +33,14 @@ import net.kyaw.tom.secrets.SecretsException;
  * The conformance runner of the Java client (net.kyaw.tom:tom-secrets-client).
  *
  * <p>It reads one case per line on standard input, {@code {"case": name,
- * "runtimeDir": dir, "action": {...}}}, runs its action with the library
- * against the service in {@code runtimeDir}, and writes one canonical result
- * line per case on standard output, {@code {"case": name, "result": {...}}}
- * (keys sorted, compact). conformance/README.md defines the actions and the
- * result shapes every runner writes. {@code concurrent} actions run on
- * threads, overlapping on the client's one connection.
+ * "runtimeDir": dir, "environment": {...}, "action": {...}}} (the optional
+ * {@code environment} over {@code TSM_RUNTIME_DIR} and the process's), runs
+ * its action with the library against the service in {@code runtimeDir},
+ * and writes one canonical result line per case on standard output, {@code
+ * {"case": name, "result": {...}}} (keys sorted, compact).
+ * conformance/README.md defines the actions and the result shapes every
+ * runner writes. {@code concurrent} actions run on threads, overlapping on
+ * the client's one connection.
  *
  * <p>runner.json compiles it with the library's sources ({@code javac
  * --source-path ../clients/java/src/main/java}), so it uses the library as it
@@ -58,7 +60,7 @@ public final class Runner {
             }
             Map<String, Object> request = (Map<String, Object>) Json.parse(line);
             Map<String, Object> result = runCase((String) request.get("runtimeDir"),
-                    (Map<String, Object>) request.get("action"));
+                    strings(request.get("environment")), (Map<String, Object>) request.get("action"));
             Map<String, Object> answer = new TreeMap<>();
             answer.put("case", request.get("case"));
             answer.put("result", result);
@@ -67,9 +69,12 @@ public final class Runner {
     }
 
     @SuppressWarnings("unchecked")
-    static Map<String, Object> runCase(String runtimeDir, Map<String, Object> action) throws Exception {
+    static Map<String, Object> runCase(String runtimeDir, Map<String, String> extra, Map<String, Object> action)
+            throws Exception {
         Map<String, String> environment = new HashMap<>(System.getenv());
         environment.put("TSM_RUNTIME_DIR", runtimeDir);
+        // The case's own variables (e.g. TSM_NODE_SERVICE), over the rest.
+        environment.putAll(extra);
         ClientOptions.Builder options = ClientOptions.builder()
                 .clientName("conformance-runner")
                 .environment(environment)

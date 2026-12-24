@@ -31,3 +31,22 @@ func peerUser(conn net.Conn) (string, error) {
 	}
 	return strconv.FormatUint(uint64(uid), 10), nil
 }
+
+// nodePeerUser reads the uid of SO_PEERCRED also when its pid is 0: a node
+// service runs in the node's PID namespace, so a pod's client sees no pid,
+// but the uid is still the service's.
+func nodePeerUser(conn net.Conn) (string, error) {
+	var uid uint32
+	err := rawControl(conn, func(fd int) error {
+		cred, err := syscall.GetsockoptUcred(fd, syscall.SOL_SOCKET, syscall.SO_PEERCRED)
+		if err != nil {
+			return err
+		}
+		uid = cred.Uid
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return strconv.FormatUint(uint64(uid), 10), nil
+}

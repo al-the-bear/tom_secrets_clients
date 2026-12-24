@@ -448,6 +448,68 @@ static void test_algorithms(void) {
           "kinds from the wire");
 }
 
+/* A recorded environment for tsm_node_service: context is the value of
+ * TSM_NODE_SERVICE (NULL: not set). */
+static const char *recorded_getenv(const char *name, void *context) {
+    return strcmp(name, "TSM_NODE_SERVICE") == 0 ? (const char *)context : NULL;
+}
+
+/* A node service (protocol.md 3.3, "A node service"), on recorded facts:
+ * root's directory that only root writes, root's socket of any mode, root
+ * answering; and the variable that names one. */
+static void test_node_service_facts(void) {
+    static const tsm_file_facts root_dir = {0, 0755, TSM_FILE_DIRECTORY};
+    static const tsm_file_facts root_sock = {0, 0666, TSM_FILE_SOCKET};
+    tsm_file_facts f;
+    char why[200];
+    const char *reason;
+
+    CHECK(tsm_judge_node_file("runtime directory", &root_dir, TSM_FILE_DIRECTORY, why, sizeof why) == NULL,
+          "node: root's directory 0755");
+    CHECK(tsm_judge_node_file("client socket", &root_sock, TSM_FILE_SOCKET, why, sizeof why) == NULL,
+          "node: root's socket 0666");
+    f = root_dir;
+    f.owner = 1000;
+    f.mode = 0700;
+    reason = tsm_judge_node_file("runtime directory", &f, TSM_FILE_DIRECTORY, why, sizeof why);
+    CHECK(reason && !strcmp(reason, "owner") && strstr(why, "user 1000, not to root"), "node: directory of 1000: %s",
+          why);
+    f = root_dir;
+    f.mode = 0775;
+    reason = tsm_judge_node_file("runtime directory", &f, TSM_FILE_DIRECTORY, why, sizeof why);
+    CHECK(reason && !strcmp(reason, "mode") && strstr(why, "mode 775"), "node: directory 0775: %s", why);
+    f.mode = 0757;
+    reason = tsm_judge_node_file("runtime directory", &f, TSM_FILE_DIRECTORY, why, sizeof why);
+    CHECK(reason && !strcmp(reason, "mode"), "node: directory 0757");
+    f = root_dir;
+    f.type = TSM_FILE_LINK;
+    f.mode = 0777;
+    reason = tsm_judge_node_file("runtime directory", &f, TSM_FILE_DIRECTORY, why, sizeof why);
+    CHECK(reason && !strcmp(reason, "owner") && strstr(why, "link"), "node: a link: %s", why);
+    reason = tsm_judge_node_file("runtime directory", NULL, TSM_FILE_DIRECTORY, why, sizeof why);
+    CHECK(reason && !strcmp(reason, "owner") && strstr(why, "cannot be read"), "node: unreadable");
+    f = root_sock;
+    f.owner = 1000;
+    reason = tsm_judge_node_file("client socket", &f, TSM_FILE_SOCKET, why, sizeof why);
+    CHECK(reason && !strcmp(reason, "owner"), "node: socket of 1000");
+    f = root_sock;
+    f.type = TSM_FILE_REGULAR;
+    reason = tsm_judge_node_file("client socket", &f, TSM_FILE_SOCKET, why, sizeof why);
+    CHECK(reason && !strcmp(reason, "owner") && strstr(why, "no socket"), "node: a file for the socket: %s", why);
+
+    CHECK(tsm_judge_node_peer(0, why, sizeof why) == NULL, "node: root answers");
+    reason = tsm_judge_node_peer(1000, why, sizeof why);
+    CHECK(reason && !strcmp(reason, "peer_user") && strstr(why, "user 1000, not as root"), "node: 1000 answers: %s",
+          why);
+    reason = tsm_judge_node_peer(-1, why, sizeof why);
+    CHECK(reason && !strcmp(reason, "peer_user") && strstr(why, "cannot be read"), "node: unreadable peer");
+
+    CHECK(tsm_node_service(recorded_getenv, (void *)"1"), "TSM_NODE_SERVICE=1");
+    CHECK(!tsm_node_service(recorded_getenv, (void *)"yes") && !tsm_node_service(recorded_getenv, (void *)"") &&
+              !tsm_node_service(recorded_getenv, (void *)"1 ") && !tsm_node_service(recorded_getenv, NULL),
+          "TSM_NODE_SERVICE other than 1, or not set");
+}
+
 /* Who answers (protocol.md 3.3), on recorded facts: the judgement of the
  * runtime directory and client.sock, the Windows TCP row of the service's
  * end of a connection, and the error. */
@@ -499,6 +561,8 @@ static void test_trust_facts(void) {
     CHECK(reason && !strcmp(reason, "owner") && strstr(why, "no socket"), "a file for the socket: %s", why);
     f.type = TSM_FILE_SOCKET;
     CHECK(tsm_judge_file("client socket", &f, TSM_FILE_SOCKET, 501, why, sizeof why) == NULL, "own socket 0600");
+
+    test_node_service_facts();
 
     CHECK(tsm_tcp_owner(rows, 3, 49000, 50123) == 200, "the service's row");
     CHECK(tsm_tcp_owner(rows, 3, 49000, 50124) == -1, "no row");
@@ -1164,6 +1228,19 @@ static void test_trust(void) {
     unlink(link);
     hellos = service_count(s, &connections);
     CHECK(hellos == 1 && connections == 1, "nothing more sent: %d hellos, %d connections", hellos, connections);
+
+    /* A node service: this user's own endpoint is no root's (when the test
+     * does not run as root), refused before connecting. */
+    if (getuid() != 0) {
+        o.runtime_dir = s->dir;
+        setenv("TSM_NODE_SERVICE", "1", 1);
+        CHECK(tsm_connect(&c, &o) == TSM_ERR_SERVICE_UNTRUSTED && c == NULL && !strcmp(e->reason, "owner") &&
+                  strstr(e->message, "not to root"),
+              "node service, own endpoint: %s", e->message);
+        unsetenv("TSM_NODE_SERVICE");
+        hellos = service_count(s, &connections);
+        CHECK(hellos == 1 && connections == 1, "node: nothing sent: %d hellos, %d connections", hellos, connections);
+    }
 
     /* The peer of a connection to the socket this test serves is this
      * user. */

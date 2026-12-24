@@ -4,9 +4,11 @@
 // The conformance runner of the C++ client (clients/cpp, tsm/tsm.hpp).
 //
 // It reads one case per line on standard input,
-//   {"case": name, "runtimeDir": dir, "action": {...}}
-// runs its action with the C++ library against the service in runtimeDir,
-// and writes one canonical result line per case on standard output,
+//   {"case": name, "runtimeDir": dir, "action": {...},
+//    "environment": {name: value}}
+// runs its action with the C++ library against the service in runtimeDir
+// (the variables of environment set for that case only), and writes one
+// canonical result line per case on standard output,
 //   {"case": name, "result": {...}}
 // (keys sorted, compact). conformance/README.md defines the actions and the
 // result shapes every runner writes. concurrent actions run on threads,
@@ -52,6 +54,45 @@ std::optional<std::string> opt_str(const tsm_json *m, const char *key) {
     const char *s = tsm_json_get_str(m, key);
     return s ? std::optional<std::string>(s) : std::nullopt;
 }
+
+// Sets name to value in this process's environment; nullopt removes it.
+void put_env(const std::string &name, const std::optional<std::string> &value) {
+#ifdef _WIN32
+    _putenv_s(name.c_str(), value ? value->c_str() : "");
+#else
+    if (value) {
+        setenv(name.c_str(), value->c_str(), 1);
+    } else {
+        unsetenv(name.c_str());
+    }
+#endif
+}
+
+// A case's environment (its "environment" member), set for the case and
+// restored when it ends. Cases run one after another, so no other thread
+// reads it meanwhile.
+class CaseEnvironment {
+public:
+    explicit CaseEnvironment(const tsm_json *environment) {
+        if (!environment || environment->type != TSM_J_OBJECT) return;
+        for (size_t i = 0; i < environment->count; i++) {
+            std::string name = environment->keys[i];
+            const char *old = std::getenv(name.c_str());
+            saved_.emplace_back(name, old ? std::optional<std::string>(old) : std::nullopt);
+            const tsm_json *value = environment->items[i];
+            put_env(name, value && value->type == TSM_J_STRING ? std::optional<std::string>(value->string)
+                                                                : std::nullopt);
+        }
+    }
+    ~CaseEnvironment() {
+        for (auto it = saved_.rbegin(); it != saved_.rend(); ++it) put_env(it->first, it->second);
+    }
+    CaseEnvironment(const CaseEnvironment &) = delete;
+    CaseEnvironment &operator=(const CaseEnvironment &) = delete;
+
+private:
+    std::vector<std::pair<std::string, std::optional<std::string>>> saved_;
+};
 
 bool flag(const tsm_json *m, const char *key) {
     const tsm_json *v = tsm_json_get(m, key);
@@ -367,6 +408,7 @@ int main() {
         Json answer = obj();
         set(answer, "case", tsm_json_clone(tsm_json_get(request, "case")));
         {
+            CaseEnvironment environment(tsm_json_get(request, "environment"));
             tsm::Client c(options);
             set(answer, "result", run(c, action));
         }

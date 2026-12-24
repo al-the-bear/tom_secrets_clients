@@ -275,7 +275,16 @@ the library then checks the same two things against root instead of its
 own user: the folder is a directory of root's that group and others cannot
 write, `client.sock` a socket of root's (open to every user: a pod's
 program runs as any user), and the process answering runs as root. Root on
-a node is trusted with everything on it anyway.
+a node is trusted with everything on it anyway. The process answering is
+read from the kernel's credentials of the connection (`SO_PEERCRED`, whose
+user is given even when its pid is not: the node service runs in the node's
+PID namespace, not the pod's). A library that reads no such credential
+(Node.js, which asks the OS's tools for the process) cannot see the node
+service's end of the connection from a pod at all (it lies in the node's
+namespaces); it then takes check 1 alone, since only root can bind a socket
+in a folder only root writes, and refuses a peer it does see that is not
+root's or that no process holds. The variable is ignored on
+Windows.
 
 A library reaches these the way its language allows: the runtime's own
 call, a foreign-function call into the OS, or, where the language has

@@ -1,5 +1,5 @@
 {
- "note": "Who answers a client (protocol.md 3.3): the runtime directory and client.sock are the user's own, checked before the client connects, and the process answering runs as the user, checked before hello. Every refusal is service_untrusted, and nothing is sent. The cases that need a second user run as root on Linux (requires root); port 135, the RPC endpoint mapper of every Windows, is a port of another user's process.",
+ "note": "Who answers a client (protocol.md 3.3): the runtime directory and client.sock are the user's own, checked before the client connects, and the process answering runs as the user, checked before hello. Every refusal is service_untrusted, and nothing is sent. The cases that need a second user run as root on Linux (requires root); port 135, the RPC endpoint mapper of every Windows, is a port of another user's process. A node service (TSM_NODE_SERVICE=1, K-A): the runtime directory and client.sock are root's (the directory writable by root alone, the socket any mode) and the process answering runs as root; the variable is ignored on Windows.",
  "cases": [
   {
    "name": "the runtime directory is open to others",
@@ -310,6 +310,358 @@
       "reason": "peer_user"
      }
     }
+   }
+  },
+  {
+   "name": "a node service: the user's own endpoint is no root's",
+   "platforms": [
+    "linux",
+    "macos"
+   ],
+   "requires": [
+    "nonroot"
+   ],
+   "environment": {
+    "TSM_NODE_SERVICE": "1"
+   },
+   "script": {},
+   "action": {
+    "do": "connect"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "service_untrusted",
+      "reason": "owner"
+     }
+    },
+    "notSent": [
+     "hello"
+    ],
+    "connections": 0
+   }
+  },
+  {
+   "name": "a node service: root's endpoint, open to every user, is accepted",
+   "platforms": [
+    "linux"
+   ],
+   "requires": [
+    "root"
+   ],
+   "environment": {
+    "TSM_NODE_SERVICE": "1"
+   },
+   "script": {},
+   "tamper": [
+    {
+     "chmod": {
+      "path": ".",
+      "mode": "755"
+     }
+    },
+    {
+     "chmod": {
+      "path": "client.sock",
+      "mode": "666"
+     }
+    }
+   ],
+   "action": {
+    "do": "connect"
+   },
+   "expect": {
+    "result": {
+     "welcome": {
+      "host": "conformance-host",
+      "platform": "linux",
+      "features": []
+     }
+    },
+    "sent": [
+     {
+      "op": "hello",
+      "protocol": 1,
+      "client": {
+       "name": "conformance-runner",
+       "version": "$any",
+       "language": "$any"
+      },
+      "clientToken": "$absent"
+     }
+    ],
+    "connections": 1
+   }
+  },
+  {
+   "name": "a node service: a directory its group may write",
+   "platforms": [
+    "linux"
+   ],
+   "requires": [
+    "root"
+   ],
+   "environment": {
+    "TSM_NODE_SERVICE": "1"
+   },
+   "script": {},
+   "tamper": [
+    {
+     "chmod": {
+      "path": ".",
+      "mode": "775"
+     }
+    },
+    {
+     "chmod": {
+      "path": "client.sock",
+      "mode": "666"
+     }
+    }
+   ],
+   "action": {
+    "do": "connect"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "service_untrusted",
+      "reason": "mode"
+     }
+    },
+    "notSent": [
+     "hello"
+    ],
+    "connections": 0
+   }
+  },
+  {
+   "name": "a node service: a directory others may write",
+   "platforms": [
+    "linux"
+   ],
+   "requires": [
+    "root"
+   ],
+   "environment": {
+    "TSM_NODE_SERVICE": "1"
+   },
+   "script": {},
+   "tamper": [
+    {
+     "chmod": {
+      "path": ".",
+      "mode": "757"
+     }
+    },
+    {
+     "chmod": {
+      "path": "client.sock",
+      "mode": "666"
+     }
+    }
+   ],
+   "action": {
+    "do": "connect"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "service_untrusted",
+      "reason": "mode"
+     }
+    },
+    "notSent": [
+     "hello"
+    ],
+    "connections": 0
+   }
+  },
+  {
+   "name": "a node service: the directory belongs to another user",
+   "platforms": [
+    "linux"
+   ],
+   "requires": [
+    "root"
+   ],
+   "environment": {
+    "TSM_NODE_SERVICE": "1"
+   },
+   "script": {},
+   "tamper": [
+    {
+     "chmod": {
+      "path": ".",
+      "mode": "755"
+     }
+    },
+    {
+     "chmod": {
+      "path": "client.sock",
+      "mode": "666"
+     }
+    },
+    {
+     "chown": {
+      "path": ".",
+      "user": "other"
+     }
+    }
+   ],
+   "action": {
+    "do": "connect"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "service_untrusted",
+      "reason": "owner"
+     }
+    },
+    "notSent": [
+     "hello"
+    ],
+    "connections": 0
+   }
+  },
+  {
+   "name": "a node service: client.sock belongs to another user",
+   "platforms": [
+    "linux"
+   ],
+   "requires": [
+    "root"
+   ],
+   "environment": {
+    "TSM_NODE_SERVICE": "1"
+   },
+   "script": {},
+   "tamper": [
+    {
+     "chmod": {
+      "path": ".",
+      "mode": "755"
+     }
+    },
+    {
+     "chmod": {
+      "path": "client.sock",
+      "mode": "666"
+     }
+    },
+    {
+     "chown": {
+      "path": "client.sock",
+      "user": "other"
+     }
+    }
+   ],
+   "action": {
+    "do": "connect"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "service_untrusted",
+      "reason": "owner"
+     }
+    },
+    "notSent": [
+     "hello"
+    ],
+    "connections": 0
+   }
+  },
+  {
+   "name": "a node service: the process answering is no root's",
+   "platforms": [
+    "linux"
+   ],
+   "requires": [
+    "root"
+   ],
+   "serviceUser": "other",
+   "environment": {
+    "TSM_NODE_SERVICE": "1"
+   },
+   "script": {},
+   "tamper": [
+    {
+     "chown": {
+      "path": ".",
+      "user": "self"
+     }
+    },
+    {
+     "chown": {
+      "path": "client.sock",
+      "user": "self"
+     }
+    },
+    {
+     "chmod": {
+      "path": ".",
+      "mode": "755"
+     }
+    },
+    {
+     "chmod": {
+      "path": "client.sock",
+      "mode": "666"
+     }
+    }
+   ],
+   "action": {
+    "do": "get",
+    "ref": "db.main"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "service_untrusted",
+      "reason": "peer_user"
+     }
+    },
+    "notSent": [
+     "hello",
+     "get"
+    ]
+   }
+  },
+  {
+   "name": "TSM_NODE_SERVICE is ignored on Windows",
+   "platforms": [
+    "windows"
+   ],
+   "environment": {
+    "TSM_NODE_SERVICE": "1"
+   },
+   "script": {},
+   "action": {
+    "do": "connect"
+   },
+   "expect": {
+    "result": {
+     "welcome": {
+      "host": "conformance-host",
+      "platform": "linux",
+      "features": []
+     }
+    },
+    "sent": [
+     {
+      "op": "hello",
+      "protocol": 1,
+      "client": {
+       "name": "conformance-runner",
+       "version": "$any",
+       "language": "$any"
+      },
+      "clientToken": "$absent"
+     }
+    ],
+    "connections": 1
    }
   }
  ]

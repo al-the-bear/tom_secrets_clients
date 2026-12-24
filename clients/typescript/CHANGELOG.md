@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+- A Kubernetes node service (`TSM_NODE_SERVICE=1`, protocol.md 3.3): the
+  runtime directory and `client.sock` are root's (the directory writable
+  by root alone, the socket any mode) and the process answering runs as
+  root, read with `lsof` or `ss` among root's processes. A process found
+  that is not root's is refused, and so is one seen but never held; a peer
+  out of sight (a pod's view of the node's namespaces) is accepted on the
+  strength of the files. `nodeService`, `checkNodeFiles`, `checkNodePeer`,
+  `nodeUser`, `peerOutOfSight`, `ClientInspector.nodePeerUser`. Ignored on
+  Windows.
+
 ## 0.2.1
 
 - Who answers on Windows: the account `NT SERVICE\TomSecrets-<user SID>`

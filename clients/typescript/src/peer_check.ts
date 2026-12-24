@@ -49,11 +49,21 @@ export interface Untrusted {
 export const peerNotHeld: unique symbol = Symbol('peerNotHeld');
 
 /**
+ * A reading of the peer that this process cannot see at all: on Linux its
+ * socket is in no list of this network namespace (a node service answering
+ * a pod from the node's namespace), on macOS a process of root's that a
+ * user who is not root cannot list. Only a node service's check passes it
+ * ([checkNodePeer]); the user's own check reads it as [peerNotHeld].
+ */
+export const peerOutOfSight: unique symbol = Symbol('peerOutOfSight');
+
+/**
  * One reading of the peer's user: a uid on Linux and macOS, `DOMAIN\user`
  * on Windows; [peerNotHeld] when no process holds the other end (yet);
- * undefined when it cannot be measured.
+ * [peerOutOfSight] when the other end cannot be seen at all; undefined
+ * when it cannot be measured.
  */
-export type PeerReading = number | string | typeof peerNotHeld | undefined;
+export type PeerReading = number | string | typeof peerNotHeld | typeof peerOutOfSight | undefined;
 
 /**
  * What a client measures of the endpoint it is about to use (protocol.md
@@ -77,6 +87,12 @@ export interface ClientInspector {
    * while no process holds it, undefined when it cannot be measured.
    */
   peerUser(socket: net.Socket): PeerReading;
+  /**
+   * The OS user of the node service answering on [socket] (a node service,
+   * [nodeService]): read as [peerUser] reads it, but among root's
+   * processes. Default [peerUser].
+   */
+  nodePeerUser?(socket: net.Socket): PeerReading;
 }
 
 /**
@@ -205,6 +221,7 @@ export async function checkClientPeer(
     try {
       own = inspector.ownUser();
       peer = inspector.peerUser(socket);
+      if (peer === peerOutOfSight) peer = peerNotHeld;
     } catch {
       peer = undefined;
     }
@@ -221,6 +238,109 @@ export async function checkClientPeer(
         : peer === peerNotHeld
           ? 'no process of this user holds the other end of the connection'
           : `the process answering runs as user ${String(peer)}, not as this user (${String(own)})`,
+  });
+}
+
+// ── The node service (K-A, protocol.md 3.3, 6.29) ──────────────────────────
+
+/**
+ * Whether [environment] names a node service (`TSM_NODE_SERVICE=1`,
+ * exactly `1`): the service a Kubernetes node runs for its pods, in the
+ * folder `TSM_RUNTIME_DIR` names. Its folder and socket are root's, and it
+ * runs as root. Ignored on Windows (the client does not ask there).
+ */
+export function nodeService(environment: Readonly<Record<string, string | undefined>>): boolean {
+  return environment['TSM_NODE_SERVICE'] === '1';
+}
+
+/**
+ * Why [file] (the [what]) is not a node service's, or undefined when it
+ * is: a [type] itself, root's, and (a directory) writable by root alone; a
+ * socket may be open to every user.
+ */
+export function judgeNodeFile(what: string, file: FileFacts | undefined, type: FileType): Untrusted | undefined {
+  if (file === undefined) return { reason: 'owner', message: `the ${what} cannot be read` };
+  if (file.type !== type) {
+    return { reason: 'owner', message: `the ${what} is no ${type} (${file.type})` };
+  }
+  if (file.owner !== 0) {
+    return { reason: 'owner', message: `the ${what} belongs to user ${file.owner}, not to root` };
+  }
+  if (type === 'directory' && (file.mode & 0o022) !== 0) {
+    return {
+      reason: 'mode',
+      message: `the ${what} is writable by others (mode ${(file.mode & 0o777).toString(8)})`,
+    };
+  }
+  return undefined;
+}
+
+/**
+ * Check 1 for a node service, before connecting: the runtime [directory]
+ * is a directory of root's that only root writes, and [socket] a socket of
+ * root's. Throws `not_running` when either is missing, `service_untrusted`
+ * otherwise.
+ */
+export function checkNodeFiles(directory: string, socket: string, inspector: ClientInspector): void {
+  const files: readonly [string, string, FileType][] = [
+    ['runtime directory', directory, 'directory'],
+    ['client socket', socket, 'socket'],
+  ];
+  for (const [what, path, type] of files) {
+    if (!inspector.exists(path)) {
+      throw new SecretsError('not_running', `the secrets service is not running: no ${what} ${path}`);
+    }
+    const why = judgeNodeFile(what, inspector.lstat(path), type);
+    if (why !== undefined) throw untrustedError(why, path);
+  }
+}
+
+/**
+ * Check 2 for a node service, once connected and before `hello`: the
+ * process answering on [socket] runs as root. A process found that is not
+ * root's is refused (`service_untrusted`, `peer_user`).
+ *
+ * Node.js only: a peer this process cannot see is accepted. In a
+ * Kubernetes pod the node service runs in the node's namespaces, and
+ * `ss` in the pod does not list its end of the connection at all
+ * ([peerOutOfSight]; the clients that read `SO_PEERCRED` still get its
+ * user there); on macOS `lsof` run by a user who is not root does not
+ * list root's processes. The check then rests on check 1
+ * ([checkNodeFiles]): only root can bind a socket in a folder that only
+ * root writes. A reading that cannot be taken (no tools) passes too. A
+ * peer seen but held by no process ([peerNotHeld]) is taken again as
+ * [checkClientPeer] does, since right after `connect` the service has not
+ * `accept`ed yet; still unheld once [PeerWait.budgetMs] is spent, it is
+ * refused. A process found must be root's.
+ */
+export async function checkNodePeer(
+  socket: net.Socket,
+  inspector: ClientInspector,
+  wait: PeerWait = {},
+): Promise<void> {
+  const budget = wait.budgetMs ?? 1000;
+  const sleep = wait.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const now = wait.now ?? Date.now;
+  const start = now();
+  let delay = wait.firstDelayMs ?? 20;
+  let peer: PeerReading;
+  for (;;) {
+    try {
+      peer = inspector.nodePeerUser !== undefined ? inspector.nodePeerUser(socket) : inspector.peerUser(socket);
+    } catch {
+      peer = undefined;
+    }
+    if (peer !== peerNotHeld || now() - start + delay > budget) break;
+    await sleep(delay);
+    delay *= 2;
+  }
+  if (peer === undefined || peer === peerOutOfSight || peer === 0) return;
+  throw untrustedError({
+    reason: 'peer_user',
+    message:
+      peer === peerNotHeld
+        ? 'no process holds the other end of the connection'
+        : `the process answering runs as user ${String(peer)}, not as root`,
   });
 }
 
@@ -311,11 +431,26 @@ export function lsofHolders(output: string, address: string): { pid: number; uid
   return holders;
 }
 
+/** How the uids of the processes holding a peer are read as one user. */
+export type UserOfHolders = (uids: readonly (number | undefined)[]) => number | undefined;
+
 /** The one uid of [uids], or undefined when there is none, one is unknown or they differ. */
-function oneUser(uids: readonly (number | undefined)[]): number | undefined {
+export const oneUser: UserOfHolders = (uids) => {
   if (uids.length === 0 || uids.some((u) => u === undefined)) return undefined;
   return uids.every((u) => u === uids[0]) ? uids[0] : undefined;
-}
+};
+
+/**
+ * The holders' user as a node service's check reads it: the first known
+ * uid that is not root's when there is one (a holder found and not root
+ * is never passed over), else root (0) when some holder is root's, else
+ * undefined.
+ */
+export const nodeUser: UserOfHolders = (uids) => {
+  const other = uids.find((u) => u !== undefined && u !== 0);
+  if (other !== undefined) return other;
+  return uids.includes(0) ? 0 : undefined;
+};
 
 /** One Unix socket of `ss -xpn`: its inode, its peer's inode and the processes holding it. */
 export interface SsSocket {
@@ -478,28 +613,34 @@ export function macosPeerFromLsof(
   all: string | undefined,
   fd: number,
   uid: number,
+  user: UserOfHolders = oneUser,
 ): PeerReading {
   const address = own === undefined ? undefined : lsofPeerAddress(own, fd);
   if (address === undefined || all === undefined) return undefined;
   const holders = lsofHolders(all, address);
   if (holders.length === 0) return peerNotHeld;
-  return oneUser(holders.map((h) => h.uid ?? uid));
+  return user(holders.map((h) => h.uid ?? uid));
 }
 
 /**
  * macOS: the uid of the processes holding the other end of [socket], read
  * with `lsof`: this process's descriptor names the peer's address, and
- * some process of the user's own holds a socket of that address.
+ * some process of the user [among] (default the user's own) holds a socket
+ * of that address.
  */
-export function macosPeerUser(socket: net.Socket, run: CommandRunner = runCommand): PeerReading {
+export function macosPeerUser(
+  socket: net.Socket,
+  run: CommandRunner = runCommand,
+  among: number | undefined = process.getuid?.(),
+  user: UserOfHolders = oneUser,
+): PeerReading {
   const fd = socketFd(socket);
-  const uid = process.getuid?.();
-  if (fd === undefined || uid === undefined) return undefined;
+  if (fd === undefined || among === undefined) return undefined;
   const lsof = '/usr/sbin/lsof';
   const own = run(lsof, ['-n', '-a', '-U', '-p', String(process.pid), '-F', 'fdn']);
   if (own === undefined) return undefined;
-  const all = run(lsof, ['-n', '-a', '-U', '-u', String(uid), '-F', 'pufd']);
-  return macosPeerFromLsof(own, all, fd, uid);
+  const all = run(lsof, ['-n', '-a', '-U', '-u', String(among), '-F', 'pufd']);
+  return macosPeerFromLsof(own, all, fd, among, user);
 }
 
 /**
@@ -511,32 +652,36 @@ export function linuxPeerUser(
   socket: net.Socket,
   run: CommandRunner = runCommand,
   readFile: (path: string) => string | undefined = readOrUndefined,
+  user: UserOfHolders = oneUser,
 ): PeerReading {
   const fd = socketFd(socket);
   if (fd === undefined) return undefined;
   const inode = fstatSync(fd, { bigint: true }).ino.toString();
   const ss = firstExisting(['/usr/sbin/ss', '/sbin/ss', '/usr/bin/ss', '/bin/ss']);
   const output = run(ss, ['-x', '-p', '-n']);
-  return output === undefined ? undefined : linuxPeerFromSs(output, inode, readFile);
+  return output === undefined ? undefined : linuxPeerFromSs(output, inode, readFile, user);
 }
 
 /**
  * Linux, from `ss -xpn`'s [output]: the uid of the processes holding the
  * other end of the socket [inode] (`/proc/<pid>/status` read with
- * [readFile]); [peerNotHeld] when no process holds it, undefined when it
+ * [readFile]); [peerNotHeld] when no process holds it, [peerOutOfSight]
+ * when it is in no row (another network namespace's), undefined when it
  * cannot be read.
  */
 export function linuxPeerFromSs(
   output: string,
   inode: string,
   readFile: (path: string) => string | undefined,
+  user: UserOfHolders = oneUser,
 ): PeerReading {
   const sockets = parseSs(output);
   const mine = sockets.find((s) => s.inode === inode);
   if (mine === undefined) return undefined;
   const peer = sockets.find((s) => s.inode === mine.peer);
-  if (peer === undefined || peer.pids.length === 0) return peerNotHeld;
-  return oneUser(
+  if (peer === undefined) return peerOutOfSight;
+  if (peer.pids.length === 0) return peerNotHeld;
+  return user(
     peer.pids.map((pid) => {
       const status = readFile(`/proc/${pid}/status`);
       return status === undefined ? undefined : procStatusUid(status);
@@ -640,6 +785,19 @@ export const systemClientInspector: ClientInspector = Object.freeze({
         return windowsPeerUser(socket);
       case 'linux':
         return linuxPeerUser(socket);
+      default:
+        return undefined;
+    }
+  },
+  nodePeerUser(socket: net.Socket): PeerReading {
+    switch (process.platform) {
+      case 'darwin': {
+        // lsof run by a user who is not root lists none of root's processes.
+        const reading = macosPeerUser(socket, runCommand, 0, nodeUser);
+        return reading === peerNotHeld && process.getuid?.() !== 0 ? peerOutOfSight : reading;
+      }
+      case 'linux':
+        return linuxPeerUser(socket, runCommand, readOrUndefined, nodeUser);
       default:
         return undefined;
     }

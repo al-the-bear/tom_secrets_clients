@@ -33,7 +33,9 @@ export {
 } from './discovery';
 export { SecretsError, errorKindFromWire, type SecretsErrorKind } from './errors';
 export {
+  nodeService,
   peerNotHeld,
+  peerOutOfSight,
   systemClientInspector,
   type ClientInspector,
   type PeerReading,

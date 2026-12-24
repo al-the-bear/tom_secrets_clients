@@ -9,3 +9,6 @@ import "net"
 
 // peerUser: this OS's peer credentials are not read, so the check fails.
 func peerUser(net.Conn) (string, error) { return "", errUnmeasured }
+
+// nodePeerUser: not read on this OS either, so the check fails.
+func nodePeerUser(net.Conn) (string, error) { return "", errUnmeasured }

@@ -592,17 +592,21 @@ static tsm_error_kind connect_once(tsm_client *client, connection **out) {
             return rc;
         }
     } else {
+        /* A node service (3.3): root's directory, socket and process. */
+        int node = tsm_node_service(process_getenv, client);
         /* Who answers (3.3): the runtime directory and client.sock are this
-         * user's alone, before connecting ... */
-        rc = tsm_check_client_files(location.directory, location.client_socket);
+         * user's alone (root's for a node service), before connecting ... */
+        rc = node ? tsm_check_node_files(location.directory, location.client_socket)
+                  : tsm_check_client_files(location.directory, location.client_socket);
         if (rc != TSM_OK) {
             return rc;
         }
         if (tsm_socket_connect_unix(location.client_socket, &sock) != 0) {
             return tsm_not_running("the connection was refused");
         }
-        /* ... and the process answering runs as this user, before hello. */
-        rc = tsm_check_client_peer(sock, 0);
+        /* ... and the process answering runs as this user (root), before
+         * hello. */
+        rc = node ? tsm_check_node_peer(sock) : tsm_check_client_peer(sock, 0);
         if (rc != TSM_OK) {
             tsm_socket_close(sock);
             return rc;

@@ -88,3 +88,7 @@ func extendedTCPTable() ([]byte, error) {
 	}
 	return nil, errors.New("the TCP table keeps growing")
 }
+
+// nodePeerUser: Windows has no node service (TSM_NODE_SERVICE is ignored
+// there), so it is never asked.
+func nodePeerUser(net.Conn) (string, error) { return "", errUnmeasured }

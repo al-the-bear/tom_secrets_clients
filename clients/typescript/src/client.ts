@@ -25,7 +25,15 @@ import {
   maxRequestPayload,
   type Message,
 } from './frames';
-import { checkClientFiles, checkClientPeer, systemClientInspector, type ClientInspector } from './peer_check';
+import {
+  checkClientFiles,
+  checkClientPeer,
+  checkNodeFiles,
+  checkNodePeer,
+  nodeService,
+  systemClientInspector,
+  type ClientInspector,
+} from './peer_check';
 import { SecretReference } from './reference';
 import {
   type Progress,
@@ -74,7 +82,9 @@ export interface ClientOptions {
   clientToken?: string;
   /**
    * The environment the service is looked for with (default the process's;
-   * `TSM_RUNTIME_DIR` names the directory for containers and tests).
+   * `TSM_RUNTIME_DIR` names the directory for containers and tests,
+   * `TSM_NODE_SERVICE=1` a Kubernetes node service, whose folder, socket
+   * and process are root's).
    */
   environment?: Readonly<Record<string, string | undefined>>;
   /** `linux`, `macos` or `windows` (default this process's). */
@@ -328,6 +338,9 @@ export class SecretsClient {
     }
     let socket: net.Socket;
     let token: string | undefined;
+    // A node service (K-A): root's folder, socket and process; the
+    // environment names it. Ignored on Windows.
+    const node = this.#operatingSystem !== 'windows' && nodeService(this.#environment);
     if (this.#operatingSystem === 'windows') {
       const port = readText(location.clientPortFile!);
       const number = port === undefined ? undefined : readPortFile(port);
@@ -337,18 +350,22 @@ export class SecretsClient {
       token = stripLineEnd(raw);
       socket = await this.#open({ host: '127.0.0.1', port: number });
     } else {
-      // Who answers (3.3), before anything is sent: the files first.
+      // Who answers (3.3), before anything is sent: the files first (root's
+      // for a node service).
       const file = location.clientSocket!;
-      checkClientFiles(location.directory, file, this.#inspector);
+      if (node) checkNodeFiles(location.directory, file, this.#inspector);
+      else checkClientFiles(location.directory, file, this.#inspector);
       socket = await this.#open({ path: file });
     }
-    // Who answers: the user of the process answering. The check may wait
+    // Who answers: the user of the process answering (root for a node
+    // service, see checkNodePeer). The check may wait
     // for the service to take the connection; an error meanwhile is the
     // check's to see, not an unhandled event.
     const ignore = (): void => undefined;
     socket.on('error', ignore);
     try {
-      await checkClientPeer(socket, this.#inspector);
+      if (node) await checkNodePeer(socket, this.#inspector);
+      else await checkClientPeer(socket, this.#inspector);
       if (socket.destroyed || socket.readyState !== 'open') {
         throw notRunning('the connection to the service dropped');
       }

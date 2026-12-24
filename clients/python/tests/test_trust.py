@@ -44,6 +44,9 @@ class Recorded(trust.Inspector):
     def peer_user(self, sock):
         return self.peer
 
+    def node_peer_user(self, sock):
+        return self.peer
+
 
 def _good():
     return {
@@ -109,6 +112,42 @@ class Judgement(unittest.TestCase):
             with self.subTest(own=own, peer=peer):
                 self.assertUntrusted(
                     lambda: trust.check_client_peer(None, Recorded({}, own, peer)),
+                    "peer_user",
+                )
+
+    def test_a_node_service_is_roots(self):
+        # K-A (protocol.md 3.3): a folder of root's only root writes, a
+        # socket of root's (any mode), root answering.
+        node = {
+            _DIR: trust.FileFacts(0, 0o755, "directory"),
+            _SOCK: trust.FileFacts(0, 0o666, "socket"),
+        }
+        trust.check_node_files(_ENDPOINTS, Recorded(node))
+        trust.check_node_peer(None, Recorded({}, peer=0))
+        self.assertTrue(trust.node_service({"TSM_NODE_SERVICE": "1"}))
+        self.assertFalse(trust.node_service({"TSM_NODE_SERVICE": "yes"}))
+        self.assertFalse(trust.node_service({}))
+        cases = [
+            (_DIR, trust.FileFacts(1000, 0o700, "directory"), "owner"),
+            (_DIR, trust.FileFacts(0, 0o775, "directory"), "mode"),
+            (_DIR, trust.FileFacts(0, 0o757, "directory"), "mode"),
+            (_DIR, trust.FileFacts(0, 0o777, "link"), "owner"),
+            (_DIR, None, "owner"),
+            (_SOCK, trust.FileFacts(1000, 0o666, "socket"), "owner"),
+            (_SOCK, trust.FileFacts(0, 0o666, "file"), "owner"),
+        ]
+        for path, facts, reason in cases:
+            with self.subTest(path=path, facts=facts):
+                files = dict(node)
+                files[path] = facts
+                self.assertUntrusted(
+                    lambda: trust.check_node_files(_ENDPOINTS, Recorded(files)),
+                    reason,
+                )
+        for peer in (1000, None):
+            with self.subTest(peer=peer):
+                self.assertUntrusted(
+                    lambda: trust.check_node_peer(None, Recorded({}, peer=peer)),
                     "peer_user",
                 )
 

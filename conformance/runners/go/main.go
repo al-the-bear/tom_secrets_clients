@@ -6,8 +6,10 @@
 //
 // It reads one case per line on standard input,
 //
-//	{"case": name, "runtimeDir": dir, "action": {...}}
+//	{"case": name, "runtimeDir": dir, "environment": {...}, "action": {...}}
 //
+// (environment optional: variables merged over the process's environment
+// and TSM_RUNTIME_DIR, e.g. TSM_NODE_SERVICE),
 // runs its action with the library against the service in runtimeDir, and
 // writes one canonical result line per case on standard output,
 //
@@ -56,13 +58,14 @@ func main() {
 			fmt.Fprintln(os.Stderr, "runner: bad case line:", err)
 			os.Exit(2)
 		}
-		result := runCase(request["runtimeDir"].(string), request["action"].(object))
+		extra, _ := request["environment"].(object)
+		result := runCase(request["runtimeDir"].(string), extra, request["action"].(object))
 		out.WriteString(canonical(object{"case": request["case"], "result": result}) + "\n")
 		out.Flush()
 	}
 }
 
-func runCase(runtimeDir string, action object) object {
+func runCase(runtimeDir string, extra object, action object) object {
 	environment := map[string]string{}
 	for _, kv := range os.Environ() {
 		if i := strings.IndexByte(kv, '='); i > 0 {
@@ -70,6 +73,11 @@ func runCase(runtimeDir string, action object) object {
 		}
 	}
 	environment["TSM_RUNTIME_DIR"] = runtimeDir
+	for name, value := range extra {
+		if text, ok := value.(string); ok {
+			environment[name] = text
+		}
+	}
 	options := []tsm.Option{
 		tsm.WithClientName("conformance-runner"),
 		tsm.WithEnvironment(environment),
