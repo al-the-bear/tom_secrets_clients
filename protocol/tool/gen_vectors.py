@@ -1809,7 +1809,7 @@ def workloads() -> dict:
                 'bytes; the binding a platform proof carries; an enrollment policy, a group '
                 'member statement and a release statement with their signed bytes; and the '
                 'headers of a KMS-sealed bundle and of sealed state, with their AAD and '
-                'encryption context, and headers that are refused. Signatures, the KMS '
+                'the data key id their KMS wrapping is bound to, and headers that are refused. Signatures, the KMS '
                 'wrapping and the AES-256-GCM sealing are not computed here.',
         'token': {'text': ENROLL_TOKEN, 'parsed': token, 'proofKey': key.hex(),
                   'refused': refused_tokens},

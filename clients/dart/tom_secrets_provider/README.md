@@ -17,6 +17,14 @@ data key with a key the tenant holds in its Tom Secrets Manager, and an
 importer that generates or recovers a tenant key into it
 ([doc/tenant_keys.md](doc/tenant_keys.md)).
 
+A third, `package:tom_secrets_provider/bundle.dart`, opens the KMS-sealed
+deploy bundles `tsm bundle` writes for serverless functions (protocol.md 6.30,
+L-C): `TomSecretsBundle.open` unwraps the bundle's data key with one call to
+the AWS KMS, Google Cloud KMS or Azure Key Vault key its header names, with
+the function's own cloud identity, and `TomBundleSecretsProvider` reads
+`secret:bundle:<reference>[#<field>]` from it in a Tom server's configuration
+([Deploy bundles](#deploy-bundles)).
+
 > **Attribution.** The Tom Secrets Manager is developed by Peter Nicolai Alexis
 > Kyaw. This package is BSD-3-Clause licensed and published on pub.dev.
 
@@ -24,7 +32,7 @@ importer that generates or recovers a tenant key into it
 
 ```yaml
 dependencies:
-  tom_secrets_provider: ^0.3.1
+  tom_secrets_provider: ^0.4.0
 ```
 
 Dart SDK `^3.10.0`.
@@ -58,6 +66,9 @@ there is no KDBX code in this package.
 | --- | --- |
 | `TomLocalSecretsProvider` | The `TomSecretsProvider` over the secrets service: `fetch` sends `get` for the reference's field with the configured dimensions, waits for an unlock or an approval when asked, and answers the value with the entry's version (its last modification and the store revision) as the payload version, so a rotated secret reaches a watcher on refresh. `fromConfiguration` builds one from `secrets.local`. `close` closes the connection; the next `fetch` opens a new one. |
 | `TomTsmKeyEncryptionKey` (`tenant_keys.dart`) | The key-encryption-key kind `tsm`: a tenant's key in the tenant key service (protocol.md 6.33) wraps and unwraps its data key, reached with the installation's workload identity; a disabled, deleted or ungranted key reads as revoked, a service that cannot serve or answer as unreachable. `register` once at start. |
+| `TomSecretsBundle` (`bundle.dart`) | `open` / `openFile`: a `.tsmb` bundle's values with their versions, its data key unwrapped by the KMS key its header names (one call, the function's cloud identity; `kek` to pass another key-encryption key); an expired bundle refused (`expired`), a refused unwrap `kms`, a changed bundle `sealed`. `seal`: what `tsm bundle` writes. |
+| `TomSecretsKmsKey` (`bundle.dart`) | `aws:<key>`, `gcp:<key name>`, `azure:<key URL>` read, and the tom_core key-encryption key it names, reached with an environment's identity (a Lambda function's role keys, the role, the metadata server, workload or managed identity), an endpoint override for a VPC endpoint or an emulator. |
+| `TomBundleSecretsProvider` (`bundle.dart`) | The `TomSecretsProvider` `bundle`: `secret:bundle:<reference>[#<field>]` from the deployed bundle (`TSM_BUNDLE`, default `secrets.tsmb`), opened once at the first fetch. |
 | `TomTsmKeyImporter` (`tenant_keys.dart`) | A `TomKeyImporter` into a tenant's vault through the service's wrapped import, so `TomTenantKeyGeneration.generate`, `recoverInto` and `importFile` (the AES key of a PKCS #12 secret bag, a JWK `oct` or 32 raw bytes) put an AES-256 tenant key there; confirmed at once by default. |
 
 ## The reference
@@ -195,9 +206,37 @@ value a reference had and reports the reference as failed.
 
 No message or parameter carries a secret value.
 
+## Deploy bundles
+
+A serverless function that should not reach the secrets service at all gets
+its secrets in a bundle sealed at deploy time. A CI job seals it with `tsm
+bundle` (its grant, or command-line approvals, decide what it may read):
+
+```bash
+tsm bundle --refs function.refs --kms aws:arn:aws:kms:eu-central-1:111122223333:key/web-api \
+  --subject aws:111122223333:web-api --expires 30d --out secrets.tsmb
+```
+
+The function opens it at cold start with its own role, which the KMS key's
+policy lets decrypt:
+
+```dart
+import 'package:tom_secrets_provider/bundle.dart';
+
+final bundle = await TomSecretsBundle.openFile('secrets.tsmb');
+final token = bundle.value('team/Api/Token').text;
+```
+
+The values are those of the deploy: a rotated secret reaches the function with
+the next bundle and deploy, and a bundle past its `expires` is refused, so a
+function that is not redeployed stops rather than running on an old value.
+The format and the KMS binding are protocol.md 6.30; the serverless guide
+(`tom_secrets_manager/doc/serverless.md`) compares bundles with syncing to the
+cloud's secret store.
+
 ## Limits
 
-- **One machine.** The provider reads the service of the machine the server
+- **One machine.** `TomLocalSecretsProvider` reads the service of the machine the server
   runs on; a server elsewhere uses a cloud store.
 - **Text only.** A binary value is refused (`secrets.local.binary_not_text`).
 - **One request per field.** Each reference is fetched on its own, because the
@@ -224,14 +263,16 @@ No message or parameter carries a secret value.
 | `tom_secrets_client` | runtime | the secrets service's client protocol: finding the service, `get`, the frames; and the tenant key service's client (`key_service.dart`); BSD-3, it reaches no KDBX |
 | `tom_core_secrets_providers` | runtime | `tenant_keys.dart`: the `TomKeyImporter` interface the importer implements, `TomImportedKey`, `TomImportKeyType`, and `TomTenantKeyGeneration`, which calls it |
 | `tom_crypto` | runtime | `TomProtectedValue`, the key material an import is handed |
+| `cryptography`, `tom_core_cloud_credentials` | runtime | `bundle.dart`: AES-256-GCM of the sealed values, and the cloud identities the KMS is reached with; the KMS keys themselves are `tom_core_secrets_providers`' |
 | `tom_core_server`, `dart_jsonwebtoken` | dev | the tenant key scenario: `TomTenantKeyEncryption` over the `tsm` kind, a tenant's signing key used |
 | `test`, `lints` | dev | the suites |
 
 ## Status
 
-Version **0.3.1**. `dart test` runs the provider against an in-process
+Version **0.4.0**. `dart test` runs the provider against an in-process
 stand-in for the secrets service (a Unix socket, or on Windows a localhost
-port with the client token), the example, and the tenant keys against an
-in-process stand-in for the tenant key service.
+port with the client token), the example, the tenant keys against an
+in-process stand-in for the tenant key service, and bundles sealed and opened
+against a fake of each KMS's REST API.
 `tool/run_key_harness_tests.sh` runs the tenant keys against the relay's key
 harness (`tom_secrets_relay keyharness`).

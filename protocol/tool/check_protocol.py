@@ -357,7 +357,7 @@ def main() -> int:
         got = tp.parse_sealed_header(bytes.fromhex(work[name]['headerHex']) + bytes(48))
         check(got['header'] == work[name]['parsed']['header'] and
               got['aadHex'] == work[name]['parsed']['aadHex'] and
-              got['encryptionContext'] == work[name]['parsed']['encryptionContext'],
+              got['dataKeyId'] == work[name]['parsed']['dataKeyId'],
               f'workloads.json: {name} header')
     for case in work['refusedHeaders']:
         try:

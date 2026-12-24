@@ -4131,17 +4131,32 @@ each fits.
   for a cold function, from its first request to a value, is under 30 ms
   inside the VPC (one TLS handshake and one platform verification).
 - **L-C, a sealed bundle at deploy.** At deploy time a program with a
-  grant (a CI job's `tsm bundle seal`) reads the values and writes a
-  **bundle**: a header line, the canonical JSON `{created, expires,
+  grant (a CI job's `tsm bundle`, with command-line approvals or a grant
+  for its identity) reads the values and writes a **bundle**
+  (`secrets.tsmb`): a header line, the canonical JSON `{created, expires,
   format: "tsm-bundle", id, kms {provider, key}, nonce, version: 1,
-  wrappedKey}` and a line feed, then AES-256-GCM of the plaintext under a
-  32-byte data key, with the header line as associated data. The data key
-  is wrapped by the cloud KMS key the header names, with the encryption
-  context `{"tsm-bundle": id}`, and the KMS key's policy lets only the
-  function's role decrypt. The plaintext is `{values: [{ref, value,
-  version}], subject, created}`. At start the function unwraps the key
-  (one KMS call) and decrypts. The values are fixed at deploy: a rotation
-  needs a new deploy, and an expired bundle is refused.
+  wrappedKey}` and a line feed, then AES-256-GCM (ciphertext, then the
+  16-byte tag) of the plaintext under a 32-byte data key, with the header
+  line as associated data. The data key is wrapped by the cloud KMS key the
+  header names, bound to the data key's id `tsm-bundle:<id>` as tom_core's
+  key-encryption keys bind it: AWS KMS `Encrypt` / `Decrypt` with the
+  encryption context `{"tom-data-key": "tsm-bundle:<id>"}`, Google Cloud
+  KMS `encrypt` / `decrypt` with it as the additional authenticated data,
+  Azure Key Vault `wrapkey` / `unwrapkey` of the frame `len(id) || id ||
+  key`, zero-padded to a multiple of eight bytes. The KMS key's policy lets
+  only the function's role decrypt (an AWS key policy may condition on
+  `kms:EncryptionContext:tom-data-key`). `id` is 16 random bytes in
+  unpadded base64url, `nonce` 12 bytes in base64, the times
+  `YYYY-MM-DDTHH:MM:SSZ`, `expires` at most a year after `created`. The
+  plaintext is the canonical JSON `{created, subject, values: [{ref, value,
+  version[, encoding: "base64"]}]}`: `created` the header's, `subject` the
+  function it was sealed for, `ref` a reference as it was asked for with
+  its field after a `#` (`team/Db/Main#UserName`), `version` the entry's
+  last modification and the store file's revision, `encoding` only for a
+  binary value (`value` then its base64). At start the function unwraps the
+  key (one KMS call) and decrypts (`TomSecretsBundle.open`). The values are
+  fixed at deploy: a rotation needs a new bundle and a redeploy, and an
+  expired bundle is refused.
 - **L-D, sync to the cloud's secret store.** A group member writes chosen
   values to AWS Secrets Manager, Google Secret Manager or Azure Key Vault,
   where the function reads them with its role. The cloud account's
@@ -4164,8 +4179,8 @@ keeps it:
   at shutdown the service writes its data directory as sealed state, a
   header line `{created, format: "tsm-sealed-state", id, kms {provider,
   key}, member, nonce, stateVersion, version: 1, wrappedKey}` and the
-  AES-256-GCM sealed archive, the key wrapped by the cloud KMS with the
-  encryption context `{"tsm-sealed-state": member}`, the KMS key usable
+  AES-256-GCM sealed archive, the key wrapped by the cloud KMS bound to
+  `tsm-sealed-state:<member>` as a bundle's key is bound, the KMS key usable
   only by the instance role; the next instance unwraps it at start.
 - **Cattle**: members that keep no state and enroll again by policy at
   every start (E4); their old record is removed when the new one joins.

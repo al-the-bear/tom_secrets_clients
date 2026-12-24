@@ -3,8 +3,9 @@ description: >-
   The Tom Secrets Manager as a secrets provider for Tom servers: configuration
   values written as secret:local:<reference>#<field> are read from the local
   secrets service. A server that wants it adds this package and registers the
-  provider. License: BSD-3-Clause.
-version: 0.3.1
+  provider; bundle.dart opens the KMS-sealed deploy bundles tsm bundle
+  writes. License: BSD-3-Clause.
+version: 0.4.0
 homepage: https://enterprise-flutter.dev
 repository: https://github.com/al-the-bear/tom_secrets_clients
 
@@ -25,6 +26,11 @@ dependencies:
   tom_core_secrets_providers: ^1.7.0
   # TomProtectedValue: the key material an import is handed.
   tom_crypto: ^1.15.0
+  # Bundles (bundle.dart): AES-256-GCM of the sealed values, and the cloud
+  # identities the KMS is reached with (a function's role, the metadata
+  # server, workload or managed identity).
+  cryptography: ^2.9.0
+  tom_core_cloud_credentials: ^1.5.0
 
 dev_dependencies:
   lints: ^6.0.0

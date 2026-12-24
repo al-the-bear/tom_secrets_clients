@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0
+
+- **KMS-sealed deploy bundles** (`bundle.dart`, new library; protocol.md
+  6.30, L-C): `TomSecretsBundle.seal` / `open` / `openFile` write and read a
+  `.tsmb` bundle (the canonical header line, AES-256-GCM of the values under a
+  data key wrapped by an AWS KMS, Google Cloud KMS or Azure Key Vault key,
+  bound to `tsm-bundle:<id>`); an expired bundle is refused.
+  `TomSecretsKmsKey` reads `aws:` / `gcp:` / `azure:` keys and reaches them
+  with the function's cloud identity. `TomBundleSecretsProvider` serves
+  `secret:bundle:<reference>[#<field>]` from the deployed bundle.
+- Depends on `cryptography` ^2.9.0 and `tom_core_cloud_credentials` ^1.5.0.
+
 ## 0.3.1
 
 - `TomTsmKeyImporter` takes an uploaded tenant key: with

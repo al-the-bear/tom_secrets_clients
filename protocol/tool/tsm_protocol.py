@@ -841,5 +841,6 @@ def parse_sealed_header(data: bytes) -> dict:
     if len(data) < end + 1 + 16:
         raise BadSealedHeader('no ciphertext')
     return {'header': header, 'aadHex': line.hex(), 'cipherOffset': end + 1,
-            'encryptionContext': {header['format']: header['member'] if
-                                  header['format'] == 'tsm-sealed-state' else header['id']}}
+            'dataKeyId': header['format'] + ':' + (header['member'] if
+                                                   header['format'] == 'tsm-sealed-state'
+                                                   else header['id'])}
