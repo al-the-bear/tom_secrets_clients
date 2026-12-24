@@ -1,0 +1,5 @@
+# The jars this module links, each with its version and SHA-256 (from
+# Maven Central): tom_secrets_build compiles and tests against the jars Maven
+# fetches and checks them against this lock (the version the pom names, the
+# hash, a permissive licence file inside, no jar pulled in unpinned).
+org.bouncycastle:bcprov-jdk18on:1.87 12d2d3dd82a9ec15e92ec7c7943ee64f6097c6dc12c07e984f1693b77565b9aa
