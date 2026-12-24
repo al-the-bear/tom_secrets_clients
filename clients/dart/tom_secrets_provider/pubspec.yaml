@@ -9,6 +9,10 @@ version: 0.5.0
 homepage: https://enterprise-flutter.dev
 repository: https://github.com/al-the-bear/tom_secrets_clients
 
+# A throwaway self-signed key of the gateway client's test (no secret).
+false_secrets:
+  - /test/fixtures/gateway_demo_key.pem
+
 environment:
   sdk: ^3.10.0
 
