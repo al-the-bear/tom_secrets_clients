@@ -4065,9 +4065,22 @@ each fits.
   mount and calls `Mount` again at each rotation. The values are then
   files in the pod.
 - **K-C, a sidecar per pod.** Each pod runs its own service in server
-  mode beside the application (an `emptyDir` socket), enrolled by E4 with
-  the pod's service-account token. Strongest separation, highest cost:
-  one member per pod, one enrollment per start.
+  mode beside the application, a native sidecar (an init container with
+  `restartPolicy: Always`, ready before the application), enrolled by E4
+  with the pod's service-account token: one member per pod, its state in
+  the pod's memory; a member whose audit stops for the policy's
+  `staleAfter` is removed. With `TSM_KUBERNETES_SIDECAR=1` the service
+  names its pod from the downward API (`TSM_POD_NAME`,
+  `TSM_POD_NAMESPACE`, `TSM_POD_UID`, `TSM_POD_SERVICE_ACCOUNT`) and binds
+  the pods' endpoint in an `emptyDir` only its pod mounts (a folder of
+  root's, 0755, the socket 0666); every peer is that pod, whatever user it
+  runs as (identity kind `pod`, `container` `(pod)`, no program, no image
+  digest), so the same `k8s` grants decide and a grant limited to a
+  program or pinned to an image never names it. The sidecar runs as root
+  without capabilities and the application as another user, which checks
+  the endpoint as a node service's (`TSM_NODE_SERVICE=1`, 3.3).
+  Strongest separation between pods, highest cost: one member and one
+  enrollment per pod.
 - **K-D, sync into Kubernetes Secrets.** A controller (a group member)
   writes chosen values into `Secret` objects. **Warning:** every reader
   of those Secrets (RBAC `get secrets`, etcd backups, anyone who can

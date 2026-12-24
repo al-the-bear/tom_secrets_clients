@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.79
+
+- `tsm status --ready`: exit 0 only when the service is unlocked and, in
+  server mode, its key file is current (it serves); else exit 4 with why
+  (`tsmNotReady`). The node service's and the sidecar's probes use it, so a
+  machine still enrolling is not ready.
+
 ## 0.2.78
 
 - **[D]** In a pod, `tsm get` with `TSM_NODE_SERVICE=1` reaches the node

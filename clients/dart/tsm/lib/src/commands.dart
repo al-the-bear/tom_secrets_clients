@@ -1395,6 +1395,20 @@ String _rolledBackNote(Object? store, Object? rollback) {
 String _rewrittenNote(Object? store) =>
     'its branch was rewritten: tsm resolve $store --keep | --take-remote';
 
+/// Why a service whose `status` is [report] does not serve yet, or null
+/// when it does: locked, or in server mode (protocol.md 6.11) its key file
+/// not current (a machine still enrolling, or one its key file refuses).
+String? tsmNotReady(Map<String, Object?> report) {
+  if (report['locked'] != false) return 'locked';
+  if (report['mode'] != 'server') return null;
+  final keys = report['hostKeys'];
+  final state = keys is Map ? keys['state'] : null;
+  if (state == 'current') return null;
+  final reason = keys is Map ? keys['reason'] : null;
+  return 'its key file is ${state ?? 'not read'}'
+      '${reason == null ? '' : ' ($reason)'}';
+}
+
 /// `tsm status [--json]`: the service, each store with its state, source
 /// and the age of its copy (and why it is on its copy), and the keys due a
 /// reminder.
@@ -1415,6 +1429,15 @@ Future<int> tsmStatus(TsmContext c, TsmArgs a) async {
   }
   return _withAdmin(c, (admin) async {
     final report = await admin.request('status');
+    if (a.flag('ready')) {
+      final why = tsmNotReady(report);
+      if (why == null) {
+        c.io.outln('ready');
+        return TsmExit.ok;
+      }
+      c.io.err.writeln('tsm: not ready: $why');
+      return TsmExit.of('locked');
+    }
     if (a.flag('device-key')) {
       final key = report['slotKey'];
       if (key is! String) {

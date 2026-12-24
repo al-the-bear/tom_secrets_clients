@@ -39,6 +39,7 @@ import 'package:tom_secrets_tsm/tom_secrets_tsm.dart'
         TsmExit,
         tsmHostKeysLine,
         tsmMigrationLossText,
+        tsmNotReady,
         tsmOsKeychainStore,
         tsmPairingAddress,
         tsmReadRuntimeAdminKey,
@@ -49,6 +50,31 @@ import 'package:tom_secrets_tsm/tom_secrets_tsm.dart'
 import 'support/demo.dart';
 
 void main() {
+  test('ready: unlocked, and in server mode its key file current', () {
+    expect(tsmNotReady({'locked': true}), 'locked');
+    expect(tsmNotReady({'locked': false}), isNull);
+    expect(
+      tsmNotReady({
+        'locked': false,
+        'mode': 'server',
+        'hostKeys': {'state': 'refused', 'reason': 'no_slot'},
+      }),
+      'its key file is refused (no_slot)',
+    );
+    expect(
+      tsmNotReady({'locked': false, 'mode': 'server'}),
+      'its key file is not read',
+    );
+    expect(
+      tsmNotReady({
+        'locked': false,
+        'mode': 'server',
+        'hostKeys': {'state': 'current'},
+      }),
+      isNull,
+    );
+  });
+
   late Demo demo;
   late TomSecretsService service;
   late TomInMemorySecretStore keychain;
@@ -1481,9 +1507,17 @@ void main() {
       ], keychain: keychain);
       expect(whole.code, 0);
       expect(whole.text, '${json['slotKey']}\n');
+      // A probe's answer by the exit code.
+      final ready = await demo.tsm(['status', '--ready'], keychain: keychain);
+      expect((ready.code, ready.text), (0, 'ready\n'));
       r = await demo.tsm(['lock'], keychain: keychain);
       expect(r.text, 'locked\n');
       expect(service.isLocked, isTrue);
+      final notReady = await demo.tsm([
+        'status',
+        '--ready',
+      ], keychain: keychain);
+      expect(notReady.code, 4);
       final start = service.startedAt;
       expect(await keychain.read(tomSecretsAdminKeyHandle(start)), isNotNull);
       r = await demo.tsm(['stop'], keychain: keychain);

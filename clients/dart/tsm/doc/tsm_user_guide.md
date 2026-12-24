@@ -792,12 +792,14 @@ keys due a reminder.
 ```text
 tsm status [--json]
 tsm status --device-key
+tsm status --ready
 ```
 
 | Option | Meaning |
 | --- | --- |
 | `--json` | Print JSON instead of lines. |
 | `--device-key` | Print only this device's key, whole (see below). |
+| `--ready` | Print nothing but `ready` and exit 0 when the service serves: unlocked and, in server mode, its key file current; else exit 4 and say why on standard error. For a container's readiness or startup probe. |
 
 <!-- transcript status -->
 ```text

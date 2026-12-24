@@ -20,7 +20,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.78';
+const String tsmVersion = '0.2.79';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -702,9 +702,17 @@ final ToolDefinition tsmTool = ToolDefinition(
       'status',
       'The service, its stores with their state and the age of their copy, '
           'and the keys due a reminder; --device-key prints this device\'s '
-          'key alone, for another device\'s Pairing screen.',
+          'key alone, for another device\'s Pairing screen; --ready answers '
+          'by its exit code whether it serves (a probe).',
       options: const [
         _json,
+        OptionDefinition.flag(
+          name: 'ready',
+          description:
+              'Exit 0 only when the service is unlocked and, in server '
+              'mode, its key file is current (it can serve); else exit 4 '
+              'with why. For readiness and startup probes.',
+        ),
         OptionDefinition.flag(
           name: 'device-key',
           description:
