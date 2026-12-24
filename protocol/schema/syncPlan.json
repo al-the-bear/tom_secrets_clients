@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/syncPlan.json",
+  "title": "syncPlan",
+  "description": "The answer to sync.plan. Endpoint: admin; direction: s2a; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "cluster",
+    "secrets",
+    "refused"
+  ],
+  "properties": {
+    "op": {
+      "const": "syncPlan"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "cluster": {
+      "type": "string"
+    },
+    "secrets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "name",
+          "reference",
+          "version"
+        ],
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "version": {
+            "description": "The entry's last modification.",
+            "type": "string"
+          },
+          "unchanged": {
+            "description": "The cluster holds this version: no data.",
+            "type": "boolean"
+          },
+          "data": {
+            "description": "Secret key to its value (utf8 or base64).",
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": [
+                "value",
+                "encoding"
+              ],
+              "properties": {
+                "value": {
+                  "type": "string"
+                },
+                "encoding": {
+                  "enum": [
+                    "utf8",
+                    "base64"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "refused": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "reference",
+          "reason"
+        ],
+        "properties": {
+          "reference": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "production",
+              "invalid",
+              "duplicate"
+            ]
+          },
+          "target": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "D"
+  }
+}

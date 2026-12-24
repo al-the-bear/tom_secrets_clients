@@ -1202,7 +1202,7 @@ Only where command-line approvals are switched on.
 
 ```text
 tsm allow <host> <subject> <reference|'store NAME'|all> [--never]
-          [--pin hash|off] [--unit NAME.service]
+          [--pin hash|off] [--unit NAME.service] [--expires 30d|TIME]
 ```
 
 | Option | Meaning |
@@ -1210,6 +1210,7 @@ tsm allow <host> <subject> <reference|'store NAME'|all> [--never]
 | `--never` | A never grant: refused without asking. |
 | `--pin` | `hash` binds the grant to the program file as it is now; `off` does not. |
 | `--unit` | Linux: the grant holds only while the program runs in this systemd system unit; started outside it, the program is refused (`denied`, reason `unit`). |
+| `--expires` | When the grant ends: a number of days (`30d`) or an ISO 8601 time, within a year (default a year). |
 
 - The host is the machine the grant holds on (`group:<group>` for every
   member of a server group); the subject is the program, as `exe <path>`,
@@ -1217,7 +1218,10 @@ tsm allow <host> <subject> <reference|'store NAME'|all> [--never]
   `folder <path> [interpreter]`, or a Kubernetes pod's service account as
   `"k8s <cluster>/<namespace>/<serviceAccount>"`, optionally with
   `image sha256:<digest>` after it (a node service serves a pod only once such a
-  grant names its service account).
+  grant names its service account), or a sync exception as
+  `"k8s-sync <cluster>/<namespace>"` (one reference, with `--expires`): a sync
+  controller writes that production secret into that namespace
+  ([`tsm sync`](#tsm-sync)).
 - The secret is a reference in canonical form ([`tsm ref`](#tsm-ref)
   prints it), `'store <name>'` (one argument: quote it) or `all`.
 
@@ -1385,6 +1389,51 @@ $ tsm --password-stdin devices compromised laptop --report laptop.md
 ...
 report written to laptop.md
 ```
+
+### `tsm sync`
+
+The sync controller (K-D): in a Kubernetes pod beside the service (a group
+member in server mode), it writes the values whose entries ask for it into
+Kubernetes Secrets. The service decides what is written (`sync.plan`); `tsm`
+writes it with the pod's service account.
+
+```text
+tsm sync --to kubernetes --namespace NS [--namespace NS ...] [--cluster C]
+         [--interval SECONDS] [--once]
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--to` | The target: `kubernetes`. |
+| `--namespace` | A namespace whose Secrets it writes (repeatable). |
+| `--cluster` | The cluster's name in the sync exceptions (default `TSM_KUBERNETES_CLUSTER`). |
+| `--interval` | Seconds between passes (default 60, at least 5). |
+| `--once` | One pass; exit 1 when a Secret could not be written. |
+
+- An entry asks with `tsm.sync.kubernetes` (`<namespace>/<name>`) and
+  optionally `tsm.sync.kubernetes.keys` (`key=Field,...`, default
+  `value=Password`).
+- An entry outside a development vault (a production secret) is refused
+  unless the approvers signed a sync exception for it and the namespace
+  ([`tsm allow`](#tsm-allow) with `"k8s-sync <cluster>/<namespace>"`).
+- Each Secret is labelled `app.kubernetes.io/managed-by:
+  tom-secrets-manager` and annotated with the reference and version; a
+  labelled Secret no entry asks for any more is removed; a Secret of that
+  name it did not write is never touched.
+- A service not serving yet (still enrolling) is waited for; a failed pass
+  is printed and tried at the next one.
+
+A pass looks like this (an example; it runs only in a cluster):
+
+```text
+$ tsm sync --to kubernetes --namespace web --cluster prod-eu --once
+sync: wrote 1, unchanged 0, removed 0, failed 0, refused 1
+  wrote web/api-token
+  refused team/Db/Main (production) -> web/db
+```
+
+**Warning:** a synced value is then protected by etcd, its backups and the
+namespace's `get secrets` RBAC; tsm's audit ends at the write.
 
 ### `tsm audit`
 

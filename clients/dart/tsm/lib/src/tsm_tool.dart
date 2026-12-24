@@ -20,7 +20,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.79';
+const String tsmVersion = '0.2.80';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -893,9 +893,17 @@ final ToolDefinition tsmTool = ToolDefinition(
       'allow',
       'Pre-approve: allow <host> <subject> <ref|all> (where command-line '
           'approvals are on); a pod\'s subject is '
-          '"k8s <cluster>/<namespace>/<serviceAccount>[ image <digest>]".',
+          '"k8s <cluster>/<namespace>/<serviceAccount>[ image <digest>]", a '
+          'sync exception\'s "k8s-sync <cluster>/<namespace>" with one '
+          'reference and --expires.',
       options: const [
         OptionDefinition.flag(name: 'never', description: 'A never grant.'),
+        OptionDefinition.option(
+          name: 'expires',
+          description:
+              'When it ends: an ISO 8601 time or a number of days (7d), '
+              'within a year (default a year).',
+        ),
         OptionDefinition.option(
           name: 'pin',
           description: 'The pin: hash (the file as it is now) or off.',
@@ -906,6 +914,39 @@ final ToolDefinition tsmTool = ToolDefinition(
               'Only when the program runs in this systemd unit (Linux, '
               'name.service).',
         ),
+      ],
+    ),
+    _command(
+      'sync',
+      'The sync controller (K-D): writes the Secrets the service plans '
+          '(entries with tsm.sync.kubernetes; a production secret only '
+          'under the approvers\' k8s-sync exception) into the namespaces, '
+          'labelled app.kubernetes.io/managed-by: tom-secrets-manager, and '
+          'removes those no entry asks for any more; in a Kubernetes pod.',
+      options: const [
+        OptionDefinition.option(
+          name: 'to',
+          description: 'The target: kubernetes.',
+        ),
+        OptionDefinition.multi(
+          name: 'namespace',
+          description: 'A namespace synced (repeatable).',
+          valueName: 'ns',
+        ),
+        OptionDefinition.option(
+          name: 'cluster',
+          description:
+              'The cluster\'s name in the exceptions (default '
+              'TSM_KUBERNETES_CLUSTER).',
+        ),
+        OptionDefinition.option(
+          name: 'interval',
+          description: 'Seconds between passes (default 60, at least 5).',
+        ),
+        OptionDefinition.flag(name: 'once', description: 'One pass.'),
+      ],
+      examples: const [
+        'tsm sync --to kubernetes --namespace apps --cluster prod-eu',
       ],
     ),
     _command(
@@ -1585,6 +1626,7 @@ const Map<String, _Command> _commands = {
   'grants': tsmGrants,
   'devices': tsmDevices,
   'allow': tsmAllow,
+  'sync': tsmSync,
   'audit': tsmAudit,
   'settings': tsmSettings,
   'vaults': tsmVaults,

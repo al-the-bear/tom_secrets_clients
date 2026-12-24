@@ -30,7 +30,7 @@
           "type": "string"
         },
         "subject": {
-          "description": "As a grant's (section 7.3), a pod's service account included: k8s <cluster>/<namespace>/<serviceAccount>[ image <digest>][ exe <path>].",
+          "description": "As a grant's (section 7.3), a pod's service account included: k8s <cluster>/<namespace>/<serviceAccount>[ image <digest>][ exe <path>]; [D] a sync exception k8s-sync <cluster>/<namespace> (section 6.29: one reference, allow).",
           "type": "string"
         },
         "secret": {
@@ -51,6 +51,10 @@
           "description": "A systemd unit, name.service: the grant holds only inside it (section 7.3).",
           "type": "string",
           "pattern": "^[^/\\s]+[.]service$"
+        },
+        "expires": {
+          "description": "[D] When it ends, after now and within a year (default a year; a sync exception's shorter end).",
+          "$ref": "common.json#/$defs/timestamp"
         }
       }
     },

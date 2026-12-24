@@ -3,7 +3,7 @@ description: >-
   tsm, the Tom Secrets Manager on the command line: reads secrets from the
   local secrets service (get, run) and starts, unlocks and administers it.
   License: BSD-3-Clause.
-version: 0.2.79
+version: 0.2.80
 homepage: https://enterprise-flutter.dev
 repository: https://github.com/al-the-bear/tom_secrets_clients
 
@@ -24,6 +24,10 @@ dependencies:
   tom_build_base: ^2.66.0
   # The OS keychain the admin key is kept in between invocations (DP-22).
   tom_core_storage: ^0.1.8
+  # tsm sync --to kubernetes (K-D): the cluster's Secrets through tom_core's
+  # Kubernetes secrets provider.
+  tom_core_secrets_providers: ^1.7.0
+  tom_core_secrets: ^1.2.0
 
 dev_dependencies:
   http: ^1.2.0

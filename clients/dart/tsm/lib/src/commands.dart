@@ -15,6 +15,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:tom_core_secrets_providers/kubernetes.dart'
+    show TomKubernetesSecretsProvider;
 import 'package:tom_secrets_client/admin.dart';
 import 'package:tom_secrets_client/tom_secrets_client.dart';
 
@@ -26,6 +28,7 @@ import 'tsm_tool.dart' show tsmVersion;
 import 'tsm_context.dart';
 import 'tsm_io.dart' show tsmFromSource;
 import 'approval_watch.dart';
+import 'kubernetes_sync.dart';
 import 'groups.dart';
 import 'usage_alerts.dart';
 
@@ -2077,6 +2080,7 @@ Future<int> tsmAllow(TsmContext c, TsmArgs a) async {
   final host = a.positionalAt(0, 'the host');
   final subject = a.positionalAt(1, 'the subject');
   final ref = a.positionalAt(2, 'the reference (or all)');
+  final expires = tsmExpiresOption(a.option('expires'), c.io.clock());
   return _withAdmin(c, (admin) async {
     await admin.request('grants.add', {
       'grant': {
@@ -2086,10 +2090,107 @@ Future<int> tsmAllow(TsmContext c, TsmArgs a) async {
         'decision': a.flag('never') ? 'never' : 'allow',
         'pin': ?a.option('pin'),
         'unit': ?a.option('unit'),
+        'expires': ?expires?.toIso8601String(),
       },
     });
     c.io.outln('granted');
     return TsmExit.ok;
+  });
+}
+
+/// An `--expires` value: an ISO 8601 time, or `<n>d` days from [now]; null
+/// when [text] is null.
+DateTime? tsmExpiresOption(String? text, DateTime now) {
+  if (text == null) return null;
+  final days = RegExp(r'^(\d+)d$').firstMatch(text.trim());
+  if (days != null) {
+    return now.toUtc().add(Duration(days: int.parse(days.group(1)!)));
+  }
+  final at = DateTime.tryParse(text);
+  if (at == null) {
+    throw TsmFailure.usage('--expires is a time (ISO 8601) or days (7d)');
+  }
+  return at.toUtc();
+}
+
+/// `tsm sync --to kubernetes --namespace NS [--namespace NS ...]
+/// [--cluster C] [--interval S] [--once]` (K-D, protocol.md 6.29): the sync
+/// controller, a group member in server mode in a Kubernetes pod. Every
+/// [interval] (default 60 s) it asks the service which Secrets to write
+/// (`sync.plan`; the service's guard: only entries asking for it, a
+/// production secret only under the approvers' exception) and writes them
+/// through tom_core's Kubernetes provider with the pod's service account,
+/// labelled and annotated, removing the labelled Secrets no entry asks for
+/// any more ([TsmKubernetesSync]). A service not serving yet is waited for;
+/// a failed pass is printed and tried again (`--once`: one pass, exit 1 on
+/// a failure).
+Future<int> tsmSync(TsmContext c, TsmArgs a) async {
+  if (a.option('to') != 'kubernetes') {
+    throw TsmFailure.usage('tsm sync --to kubernetes: the one target');
+  }
+  final namespaces = a.all('namespace');
+  if (namespaces.isEmpty) {
+    throw TsmFailure.usage('tsm sync names its namespaces: --namespace NS');
+  }
+  final cluster =
+      a.option('cluster') ?? c.io.environment['TSM_KUBERNETES_CLUSTER'];
+  if (cluster == null || cluster.isEmpty) {
+    throw TsmFailure.usage(
+      'tsm sync names its cluster: --cluster C or TSM_KUBERNETES_CLUSTER',
+    );
+  }
+  final interval = int.tryParse(a.option('interval') ?? '60');
+  if (interval == null || interval < 5) {
+    throw TsmFailure.usage('--interval is a number of seconds, at least 5');
+  }
+  final once = a.flag('once');
+  final sync = TsmKubernetesSync(
+    provider: TomKubernetesSecretsProvider.inCluster(
+      environment: c.io.environment,
+      writer: tsmSyncManagedBy,
+    ),
+    namespaces: namespaces,
+  );
+  return _withAdmin(c, (admin) async {
+    while (true) {
+      final why = tsmNotReady(await admin.request('status'));
+      if (why != null) {
+        c.io.outln('sync: waiting: $why');
+        if (once) return TsmExit.of('locked');
+      } else {
+        try {
+          final pass = await sync.pass(
+            (have) => admin.request('sync.plan', {
+              'to': 'kubernetes',
+              'cluster': cluster,
+              'namespaces': namespaces,
+              'have': have,
+            }),
+          );
+          c.io.outln('sync: ${pass.summary}');
+          for (final w in pass.written) {
+            c.io.outln('  wrote $w');
+          }
+          for (final r in pass.removed) {
+            c.io.outln('  removed $r');
+          }
+          for (final f in pass.failed) {
+            c.io.outln('  failed $f');
+          }
+          for (final r in pass.refused) {
+            c.io.outln(
+              '  refused ${r['reference']} (${r['reason']})'
+              '${r['target'] == null ? '' : ' -> ${r['target']}'}',
+            );
+          }
+          if (once) return pass.failed.isEmpty ? TsmExit.ok : 1;
+        } on Object catch (e) {
+          c.io.outln('sync: the pass failed: $e');
+          if (once) return 1;
+        }
+      }
+      await Future<void>.delayed(Duration(seconds: interval));
+    }
   });
 }
 

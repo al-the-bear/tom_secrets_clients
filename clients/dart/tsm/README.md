@@ -210,7 +210,8 @@ The user's other programs cannot read the key or the service's memory.
 | `approve-code <code> --host H [--decision once\|always\|never] [--secret ref\|store\|all]` | On a trusted device: prints the token for an approval code shown on host `H` (defaults `once`, `ref`). |
 | `grants [list] [--host H] [--json]` | The grants of the allow list. |
 | `grants revoke <host> <grantId>` | Revokes a grant. |
-| `allow <host> <subject> <ref\|all> [--never] [--pin P]` | Pre-approves: a grant for `<host>`; `--never` makes it a never grant, `--pin` sets its pin (`hash` or `off`). |
+| `allow <host> <subject> <ref\|all> [--never] [--pin P] [--expires E]` | Pre-approves: a grant for `<host>`; `--never` makes it a never grant, `--pin` sets its pin (`hash` or `off`), `--expires` its end (`30d` or a time); a sync exception's subject is `k8s-sync <cluster>/<namespace>`. |
+| `sync --to kubernetes --namespace NS [--cluster C] [--interval S] [--once]` | The sync controller (K-D) in a Kubernetes pod: writes the Secrets the service plans (entries with `tsm.sync.kubernetes`; a production secret only under the approvers' exception), labelled, and removes those no entry asks for any more. |
 
 `approve-code` and `allow` run only on a device whose manager app has
 switched command-line approvals on.

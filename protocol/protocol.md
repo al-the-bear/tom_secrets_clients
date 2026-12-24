@@ -1180,7 +1180,8 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | **[C]** `device.compromised {id, device, rotate?, mark?, password}` | `deviceCompromised {id, report, markdown}`, or `error` `denied` (reason `password_needed`, `bad_password`, `cli_approvals_off`), `not_found` (no paired device), `malformed` (reason `device_change`: this device itself, `rotate` or `mark` no boolean), `locked` | "This device was compromised" (6.13): revokes `device` at once with its grants, approval links and waiting requests, reports what it served and what it could reach, and starts the rotations (`rotate`, `mark`, both true by default); `password` (the master password, sealed under the bundle key, 6.4) always, typed again whatever the connection proved; the revocation waits for another trusted device as `device.change` does (`report.state` `pending`, the rest as `device_compromised`); the manager app, or `tsm` where command-line approvals are on |
 | `server.switch {id, password?}` | `ok {id, hostKeys}`, then the service stops; or `error` `denied` (reason `server_mode` with `serverMode` `primary_mode`, `not_server`, `bootstrap`, `host_keys`, `identity_store`; reason `password_needed`, `bad_password`) | on a server that unlocked the primary and that an approver made a server: switch to server mode (6.11). The manager app, or `tsm` with `password` sealed under the bundle key (6.4) |
 | `grants.list {id, host?, filter?}` | `grantList {id, grants[]}`, or `error` `malformed` (reason `filter`) | the allow list of one host, or of every host, the grants `filter` selects (7.3, Grant maintenance); each grant with `kind` and, for this host's pinned grants used before, `pinHolds` |
-| `grants.add {id, grant{host, subject, secret, decision, pin?, unit?}}` | `ok` | add a grant, for another host a pre-approval; **[D]** a pod's service account as `k8s <cluster>/<namespace>/<serviceAccount>[ image <digest>][ exe <path>[ sha256:<hex>]]` (7.3), the pre-approval a node service needs before it serves the pod; `unit` a systemd unit (`<name>.service`) it holds in (7.3); the service fills in `id`, `created` and `approver` and signs it |
+| `grants.add {id, grant{host, subject, secret, decision, pin?, unit?, expires?}}` | `ok`, or `error` `malformed` (reason `grant`, `expires`, `pin`, `unit`) | add a grant, for another host a pre-approval; **[D]** a pod's service account as `k8s <cluster>/<namespace>/<serviceAccount>[ image <digest>][ exe <path>[ sha256:<hex>]]` (7.3), the pre-approval a node service needs before it serves the pod; **[D]** a sync exception as `k8s-sync <cluster>/<namespace>` (6.29), one reference (never `all` or a store) and `allow`; `unit` a systemd unit (`<name>.service`) it holds in (7.3); `expires` when it ends, after now and within a year (default a year); the service fills in `id`, `created` and `approver` and signs it |
+| `sync.plan {id, to, cluster, namespaces, have?}` | `syncPlan {id, cluster, secrets, refused}`, or `error` `malformed` (reason `sync`), `locked` | **[D]** K-D (6.29): the Secrets a sync controller writes into `namespaces` (`to` `kubernetes`): every served entry whose `tsm.sync.kubernetes` names a Secret there; one outside a development vault only under a sync exception for its reference and namespace (else `refused` reason `production`); `have` the labelled Secrets the cluster holds (`<namespace>/<name>` to its version): one at its version comes `unchanged`, without `data`; written ones audited `synced`, a refusal `denied:<reason>` once; answered in server mode too (the controller is a group member) |
 | `grants.revoke {id, host, grantId}` | `ok` | revoke a grant of any host |
 | `grants.revokeMany {id, grants[{host, grantId}]}` | `grantsRevoked {id, revoked[{host, grantId, delivered}]}` | revoke the grants named in one write of the primary (7.3, Grant maintenance); `delivered` when the host took it at once |
 | `grants.update {id, grants[{host, grantId}], decision?, expires?}` | `grantsUpdated {id, updated[{host, grantId, delivered}], refused[{host, grantId, reason}]}`, or `error` `malformed` | sign the grants named again: `decision` `confirm` turns an `allow` grant into one confirmed at each use, `expires` (after now, within 365 days) renews or shortens it; refused: `never` (a never grant with `decision`), `not_approver` (a host this device does not approve for), `not_found` |
@@ -4081,11 +4082,26 @@ each fits.
   the endpoint as a node service's (`TSM_NODE_SERVICE=1`, 3.3).
   Strongest separation between pods, highest cost: one member and one
   enrollment per pod.
-- **K-D, sync into Kubernetes Secrets.** A controller (a group member)
-  writes chosen values into `Secret` objects. **Warning:** every reader
-  of those Secrets (RBAC `get secrets`, etcd backups, anyone who can
-  create a pod in the namespace) reads them, and tsm's audit ends at the
-  write. Only for programs that cannot read anything else.
+- **K-D, sync into Kubernetes Secrets.** A controller (a group member in
+  server mode, `tsm sync --to kubernetes --namespace <ns>` beside the
+  service in one pod) writes chosen values into `Secret` objects. Nothing
+  is synced unless the entry asks: its field `tsm.sync.kubernetes` names
+  the Secret (`<namespace>/<name>`), `tsm.sync.kubernetes.keys` its keys
+  (`key=Field,...`, default `value=Password`). The service decides
+  (`sync.plan`): an entry outside a `development` vault (a production
+  secret) only under a sync exception the approvers signed, a grant
+  `k8s-sync <cluster>/<namespace>` naming that one reference, `allow`,
+  with an expiry; without one it is refused (`production`), audited
+  `denied:production`. `tsm` writes through tom_core's Kubernetes secrets
+  provider with the controller's service account: each Secret labelled
+  `app.kubernetes.io/managed-by: tom-secrets-manager`, annotated
+  `tom-secrets-manager/reference` and `tom-secrets-manager/version` (the
+  entry's last modification); a labelled Secret no entry asks for any
+  more is removed; a Secret of that name it did not write is never
+  touched. A written value is audited `synced`, and tsm's audit ends
+  there. **Warning:** every reader of those Secrets (RBAC `get secrets`,
+  etcd and its backups, anyone who can create a pod in the namespace)
+  reads them. Only for programs that cannot read anything else.
 
 ### 6.30 Delivery to serverless functions **[D]**
 
@@ -5417,7 +5433,7 @@ are specified and not built yet.
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 337 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 339 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for

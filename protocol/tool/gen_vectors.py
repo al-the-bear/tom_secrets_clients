@@ -243,6 +243,18 @@ FRAMES = [
     ('approvals.watch.answer', 'admin',
      {'op': 'approvals.watch.answer', 'id': 42, 'host': 'bigbeast',
       'approvalId': 'a-17', 'decision': 'always', 'secret': 'ref', 'pin': 'hash'}),
+    ('sync.plan', 'admin',
+     {'op': 'sync.plan', 'id': 43, 'to': 'kubernetes', 'cluster': 'prod-eu',
+      'namespaces': ['apps'], 'have': {'apps/db': '2026-12-20T09:00:00.000Z'}}),
+    ('syncPlan', 'admin',
+     {'op': 'syncPlan', 'id': 43, 'cluster': 'prod-eu', 'secrets': [
+         {'namespace': 'apps', 'name': 'api-token', 'reference': 'team/Api/Token',
+          'version': '2026-12-24T10:00:00.000Z',
+          'data': {'value': {'value': 'demo-api-token', 'encoding': 'utf8'}}},
+         {'namespace': 'apps', 'name': 'db', 'reference': 'dev/Db/Main',
+          'version': '2026-12-20T09:00:00.000Z', 'unchanged': True}],
+      'refused': [{'reference': 'team/Db/Main', 'reason': 'production',
+                   'target': 'apps/db-prod'}]}),
     ('keys', 'admin', {'op': 'keys', 'id': 32}),
     ('keyList', 'admin',
      {'op': 'keyList', 'id': 32, 'keys': [

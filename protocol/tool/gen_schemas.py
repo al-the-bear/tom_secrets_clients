@@ -1374,7 +1374,9 @@ message('grants.add', 'admin', 'a2s', 'A', 'Add a grant (a pre-approval for anot
                'properties': {'host': STR,
                               'subject': {'description': 'As a grant\'s (section 7.3), a pod\'s '
                                           'service account included: k8s <cluster>/<namespace>/'
-                                          '<serviceAccount>[ image <digest>][ exe <path>].',
+                                          '<serviceAccount>[ image <digest>][ exe <path>]; [D] a '
+                                          'sync exception k8s-sync <cluster>/<namespace> '
+                                          '(section 6.29: one reference, allow).',
                                           **STR},
                               'secret': {'description': 'As a grant\'s; a reference is made '
                                          'canonical.', **STR},
@@ -1383,7 +1385,42 @@ message('grants.add', 'admin', 'a2s', 'A', 'Add a grant (a pre-approval for anot
                               'unit': {'description': 'A systemd unit, name.service: the '
                                        'grant holds only inside it (section 7.3).',
                                        'type': 'string',
-                                       'pattern': '^[^/\\s]+[.]service$'}}})
+                                       'pattern': '^[^/\\s]+[.]service$'},
+                              'expires': {'description': '[D] When it ends, after now and '
+                                          'within a year (default a year; a sync exception\'s '
+                                          'shorter end).', **ref('timestamp')}}})
+message('sync.plan', 'admin', 'a2s', 'D',
+        'K-D (section 6.29): the Secrets a sync controller writes into the namespaces, '
+        'decided by the service (entries with tsm.sync.kubernetes; a production secret only '
+        'under a sync exception).',
+        ['id', 'to', 'cluster', 'namespaces'], id=ref('id'),
+        to={'const': 'kubernetes'},
+        cluster={'description': 'The cluster\'s name in the sync exceptions.',
+                 'type': 'string', 'pattern': '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'},
+        namespaces={'type': 'array', 'minItems': 1, 'items': {
+            'type': 'string', 'pattern': '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'}},
+        have={'description': 'The labelled Secrets the cluster holds, <namespace>/<name> to '
+              'the version annotation: those at their version come without values.',
+              'type': 'object', 'additionalProperties': STR})
+message('syncPlan', 'admin', 's2a', 'D', 'The answer to sync.plan.',
+        ['id', 'cluster', 'secrets', 'refused'], id=ref('id'), cluster=STR,
+        secrets={'type': 'array', 'items': {
+            'type': 'object', 'required': ['namespace', 'name', 'reference', 'version'],
+            'properties': {
+                'namespace': STR, 'name': STR, 'reference': STR,
+                'version': {'description': 'The entry\'s last modification.', **STR},
+                'unchanged': {'description': 'The cluster holds this version: no data.',
+                              **BOOL},
+                'data': {'description': 'Secret key to its value (utf8 or base64).',
+                         'type': 'object', 'additionalProperties': {
+                             'type': 'object', 'required': ['value', 'encoding'],
+                             'properties': {'value': STR,
+                                            'encoding': {'enum': ['utf8', 'base64']}}}}}}},
+        refused={'type': 'array', 'items': {
+            'type': 'object', 'required': ['reference', 'reason'],
+            'properties': {'reference': STR,
+                           'reason': {'enum': ['production', 'invalid', 'duplicate']},
+                           'target': STR, 'message': STR}}})
 message('grants.revoke', 'admin', 'a2s', 'A', 'Revoke a grant of any host.',
         ['id', 'host', 'grantId'], id=ref('id'), host=STR, grantId=STR)
 message('grants.revokeMany', 'admin', 'a2s', 'C',

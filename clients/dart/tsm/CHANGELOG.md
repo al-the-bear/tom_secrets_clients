@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.80
+
+- `tsm sync --to kubernetes --namespace NS` (K-D, protocol.md 6.29): the
+  sync controller beside the service in a Kubernetes pod. Each pass reads
+  the Secrets it labelled, asks the service's plan (`sync.plan`), writes
+  the changed ones through tom_core's Kubernetes secrets provider (labelled
+  `app.kubernetes.io/managed-by: tom-secrets-manager`, annotated with the
+  reference and version) and removes those no entry asks for any more; a
+  Secret of that name it did not write is never touched
+  (`TsmKubernetesSync`).
+- `tsm allow --expires` (`30d` or a time): a grant's end, for a sync
+  exception (`k8s-sync <cluster>/<namespace>`).
+
 ## 0.2.79
 
 - `tsm status --ready`: exit 0 only when the service is unlocked and, in
