@@ -25,6 +25,11 @@ the function's own cloud identity, and `TomBundleSecretsProvider` reads
 `secret:bundle:<reference>[#<field>]` from it in a Tom server's configuration
 ([Deploy bundles](#deploy-bundles)).
 
+A fourth, `package:tom_secrets_provider/gateway.dart`, is a function's client
+of a network gateway (protocol.md 6.30, L-B): `TomSecretsGatewayClient` opens
+a session with the function's platform identity and reads values over HTTPS
+([The network gateway](#the-network-gateway)).
+
 > **Attribution.** The Tom Secrets Manager is developed by Peter Nicolai Alexis
 > Kyaw. This package is BSD-3-Clause licensed and published on pub.dev.
 
@@ -32,7 +37,7 @@ the function's own cloud identity, and `TomBundleSecretsProvider` reads
 
 ```yaml
 dependencies:
-  tom_secrets_provider: ^0.4.0
+  tom_secrets_provider: ^0.5.0
 ```
 
 Dart SDK `^3.10.0`.
@@ -69,6 +74,8 @@ there is no KDBX code in this package.
 | `TomSecretsBundle` (`bundle.dart`) | `open` / `openFile`: a `.tsmb` bundle's values with their versions, its data key unwrapped by the KMS key its header names (one call, the function's cloud identity; `kek` to pass another key-encryption key); an expired bundle refused (`expired`), a refused unwrap `kms`, a changed bundle `sealed`. `seal`: what `tsm bundle` writes. |
 | `TomSecretsKmsKey` (`bundle.dart`) | `aws:<key>`, `gcp:<key name>`, `azure:<key URL>` read, and the tom_core key-encryption key it names, reached with an environment's identity (a Lambda function's role keys, the role, the metadata server, workload or managed identity), an endpoint override for a VPC endpoint or an emulator. |
 | `TomBundleSecretsProvider` (`bundle.dart`) | The `TomSecretsProvider` `bundle`: `secret:bundle:<reference>[#<field>]` from the deployed bundle (`TSM_BUNDLE`, default `secrets.tsmb`), opened once at the first fetch. |
+| `TomSecretsGatewayClient` (`gateway.dart`) | A function's client of a network gateway: `openSession` (the platform proof for the session's binding; the session taken only when a trusted approver signed the member statement naming the member and the member signed the connection's certificate), `get` and `getMany` (kept per process with their versions; `refresh`, `wait`), `fromEnvironment` (`TSM_GATEWAY`, `TSM_GATEWAY_GROUP`, `TSM_GROUP_APPROVERS`). Failures are `TomSecretsGatewayException` with the protocol's kind, or `session` with the check's reason. |
+| `TomSecretsGatewayProofs` (`gateway.dart`) | `fromEnvironment`: the platform proof a function makes (`TSM_GATEWAY_PROOF` `aws-sts`, `gcp`, `azure`, `kubernetes`, else guessed from the environment). |
 | `TomTsmKeyImporter` (`tenant_keys.dart`) | A `TomKeyImporter` into a tenant's vault through the service's wrapped import, so `TomTenantKeyGeneration.generate`, `recoverInto` and `importFile` (the AES key of a PKCS #12 secret bag, a JWK `oct` or 32 raw bytes) put an AES-256 tenant key there; confirmed at once by default. |
 
 ## The reference
@@ -234,6 +241,34 @@ The format and the KMS binding are protocol.md 6.30; the serverless guide
 (`tom_secrets_manager/doc/serverless.md`) compares bundles with syncing to the
 cloud's secret store.
 
+## The network gateway
+
+A function in a VPC asks a gateway (a group member in server mode with
+`TSM_GATEWAY_LISTEN`) at cold start. It trusts the group's approver keys,
+which are public and go into its configuration:
+
+```bash
+TSM_GATEWAY=https://gateway.internal:8443
+TSM_GATEWAY_GROUP=web-api
+TSM_GROUP_APPROVERS='[{"device":"mbp","approverKey":{"ed25519":"…","mlDsa65":"…"}}]'
+```
+
+```dart
+import 'package:tom_secrets_provider/gateway.dart';
+
+final gateway = TomSecretsGatewayClient.fromEnvironment();
+final token = (await gateway.get('team/Api/Token')).text;
+```
+
+The gateway checks the function's platform identity once per session (15
+minutes) and serves it as its grants (`gateway <subject>`, e.g.
+`gateway aws:111122223333:web-api`) allow; without one the call is
+`denied` (`approval_needed`), or waits for an approval with `wait: true`. The
+client takes the session only when an approver it trusts signed the member
+statement naming the gateway and the gateway signed the TLS certificate the
+connection shows, so a man in the middle gets no token. The approver keys
+are in `tsm groups bundle <group>`'s output (`approvers`).
+
 ## Limits
 
 - **One machine.** `TomLocalSecretsProvider` reads the service of the machine the server
@@ -263,16 +298,19 @@ cloud's secret store.
 | `tom_secrets_client` | runtime | the secrets service's client protocol: finding the service, `get`, the frames; and the tenant key service's client (`key_service.dart`); BSD-3, it reaches no KDBX |
 | `tom_core_secrets_providers` | runtime | `tenant_keys.dart`: the `TomKeyImporter` interface the importer implements, `TomImportedKey`, `TomImportKeyType`, and `TomTenantKeyGeneration`, which calls it |
 | `tom_crypto` | runtime | `TomProtectedValue`, the key material an import is handed |
+| `tom_secrets_age`, `tom_core_pqc`, `crypto`, `http` | runtime | `gateway.dart`: the session's format and check, the member's composite identity signature, the certificate's hash, the metadata servers |
 | `cryptography`, `tom_core_cloud_credentials` | runtime | `bundle.dart`: AES-256-GCM of the sealed values, and the cloud identities the KMS is reached with; the KMS keys themselves are `tom_core_secrets_providers`' |
 | `tom_core_server`, `dart_jsonwebtoken` | dev | the tenant key scenario: `TomTenantKeyEncryption` over the `tsm` kind, a tenant's signing key used |
 | `test`, `lints` | dev | the suites |
 
 ## Status
 
-Version **0.4.0**. `dart test` runs the provider against an in-process
+Version **0.5.0**. `dart test` runs the provider against an in-process
 stand-in for the secrets service (a Unix socket, or on Windows a localhost
 port with the client token), the example, the tenant keys against an
-in-process stand-in for the tenant key service, and bundles sealed and opened
-against a fake of each KMS's REST API.
+in-process stand-in for the tenant key service, bundles sealed and opened
+against a fake of each KMS's REST API, and the gateway client against a fake
+gateway on loopback (a throwaway demo certificate, a real identity key and
+approver signature).
 `tool/run_key_harness_tests.sh` runs the tenant keys against the relay's key
 harness (`tom_secrets_relay keyharness`).

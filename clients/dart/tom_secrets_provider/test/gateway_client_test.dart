@@ -1,0 +1,338 @@
+// Copyright (c) 2026 Peter Nicolai Alexis Kyaw
+// SPDX-License-Identifier: BSD-3-Clause
+
+/// **[D]** L-B, the function's client of the network gateway (protocol.md
+/// 6.30) against a fake gateway on loopback: HTTPS with a throwaway
+/// self-signed demo certificate (`test/fixtures/gateway_demo_*.pem`), a real
+/// composite identity key and a real approver signature on the member
+/// statement. A session is opened with the function's proof and taken; a
+/// value is read and kept with its version, read again only on refresh; a
+/// `getMany` answers values and errors in place; a statement no trusted
+/// approver signed, a session signed for another certificate and a removed
+/// member are refused by the client; a session the gateway forgot is
+/// opened again. Demo keys only.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart' as crypto;
+import 'package:test/test.dart';
+import 'package:tom_core_kernel/tom_core_kernel.dart'
+    show TomServerIdentitySigningKey;
+import 'package:tom_core_pqc/tom_core_pqc.dart' show TomPqcServerIdentity;
+import 'package:tom_secrets_age/tom_secrets_age.dart';
+import 'package:tom_secrets_client/admin.dart'
+    show tomSecretsIdentityFingerprint;
+import 'package:tom_secrets_provider/gateway.dart';
+
+/// A fake gateway: it takes any proof of kind `kubernetes`, answers sessions
+/// as [mode] says, and serves `team/Api/Token` and `team/Db/Main#UserName`.
+final class _FakeGateway {
+  _FakeGateway._(this.server, this.identity, this.statementBy, this.tls);
+
+  static Future<_FakeGateway> start({
+    required TomServerIdentitySigningKey identity,
+    required TomSecretsApproverKey statementBy,
+  }) async {
+    final cert = File('test/fixtures/gateway_demo_cert.pem').readAsStringSync();
+    final key = File('test/fixtures/gateway_demo_key.pem').readAsStringSync();
+    final context = SecurityContext()
+      ..useCertificateChainBytes(utf8.encode(cert))
+      ..usePrivateKeyBytes(utf8.encode(key));
+    final server = await HttpServer.bindSecure(
+      InternetAddress.loopbackIPv4,
+      0,
+      context,
+    );
+    final der = base64.decode(
+      RegExp(
+        r'-----BEGIN CERTIFICATE-----([\s\S]*?)-----END CERTIFICATE-----',
+      ).firstMatch(cert)!.group(1)!.replaceAll(RegExp(r'\s'), ''),
+    );
+    final gateway = _FakeGateway._(
+      server,
+      identity,
+      statementBy,
+      crypto.sha256.convert(der).toString(),
+    );
+    server.listen(gateway._handle);
+    return gateway;
+  }
+
+  final HttpServer server;
+  final TomServerIdentitySigningKey identity;
+  final TomSecretsApproverKey statementBy;
+  final String tls;
+  String memberState = 'active';
+  bool signOtherTls = false;
+  final Set<String> tokens = {};
+  int sessions = 0;
+  int clientCalls = 0;
+  final List<Map<String, Object?>> proofs = [];
+
+  Uri get url => Uri.parse('https://127.0.0.1:${server.port}');
+
+  Future<void> _handle(HttpRequest request) async {
+    final body =
+        jsonDecode(await utf8.decodeStream(request)) as Map<String, Object?>;
+    Object answer;
+    if (request.uri.path == '/v1/session') {
+      sessions++;
+      proofs.add((body['proof']! as Map).cast());
+      final nonce = base64.decode(body['nonce']! as String);
+      final token = 'token-$sessions';
+      tokens.add(token);
+      const subject = 'k8s:demo/fn/web-api';
+      final signedTls = signOtherTls
+          ? crypto.sha256.convert([1, 2, 3]).toString()
+          : tls;
+      answer = {
+        'op': 'gateway.session',
+        'token': token,
+        'expires': DateTime.now()
+            .toUtc()
+            .add(const Duration(minutes: 15))
+            .toIso8601String(),
+        'subject': subject,
+        'identity': base64.encode(identity.publicKey),
+        'group': await tomSecretsSignWorkload(
+          statementBy,
+          TomSecretsWorkloadLabels.groupMembers,
+          {
+            'group': 'web-api',
+            'version': 2,
+            'members': [
+              {
+                'device': 'gw-1',
+                'identity': tomSecretsIdentityFingerprint(identity.publicKey),
+                'state': memberState,
+              },
+            ],
+            'approvers': [statementBy.keyId],
+            'written': '2026-12-24T10:00:00Z',
+            'writer': 'mbp',
+          },
+        ),
+        'tls': signedTls,
+        'signature': base64.encode(
+          await identity.sign(
+            tomSecretsGatewaySessionBytes(
+              nonce: nonce,
+              subject: subject,
+              token: token,
+              tls: signedTls,
+            ),
+            Uint8List.fromList(utf8.encode(tomSecretsGatewayContext)),
+          ),
+        ),
+      };
+    } else {
+      clientCalls++;
+      final auth = request.headers.value('authorization');
+      if (auth == null || !tokens.contains(auth.substring(4))) {
+        answer = {
+          'op': 'error',
+          'kind': 'denied',
+          'message': 'no session',
+          'details': {'reason': 'session'},
+        };
+        request.response.statusCode = 401;
+      } else if (body['op'] == 'get') {
+        answer = _value(body['ref']! as String, body['field'] as String?);
+      } else {
+        answer = {
+          'op': 'values',
+          'id': 1,
+          'results': [
+            for (final r in body['refs']! as List)
+              _value((r as Map)['ref']! as String, r['field'] as String?),
+          ],
+        };
+      }
+    }
+    request.response
+      ..headers.contentType = ContentType.json
+      ..write(jsonEncode(answer));
+    await request.response.close();
+  }
+
+  static Map<String, Object?> _value(String ref, String? field) =>
+      switch ((ref, field)) {
+        ('team/Api/Token', null) => {
+          'op': 'value',
+          'id': 1,
+          'value': 'demo-api-token',
+          'encoding': 'utf8',
+          'version': {'modified': '2026-12-24T10:00:00Z', 'revision': 'r1'},
+        },
+        ('team/Db/Main', 'UserName') => {
+          'op': 'value',
+          'id': 1,
+          'value': 'demo-user',
+          'encoding': 'utf8',
+          'version': {'modified': '2026-12-20T08:00:00Z', 'revision': 'r2'},
+        },
+        _ => {
+          'op': 'error',
+          'kind': 'denied',
+          'message': 'no grant',
+          'details': {'reason': 'approval_needed'},
+        },
+      };
+
+  Future<void> close() => server.close(force: true);
+}
+
+void main() {
+  late TomServerIdentitySigningKey identity;
+  late TomSecretsApproverKey approver;
+  late TomSecretsApproverKey stranger;
+
+  setUpAll(() async {
+    identity = await const TomPqcServerIdentity().generate();
+    approver = await TomSecretsApproverKey.fromSeeds(
+      List.filled(32, 1),
+      List.filled(32, 2),
+    );
+    stranger = await TomSecretsApproverKey.fromSeeds(
+      List.filled(32, 3),
+      List.filled(32, 4),
+    );
+  });
+
+  Future<(TomSecretsGatewayClient, _FakeGateway)> start({
+    TomSecretsApproverKey? signedBy,
+  }) async {
+    final gateway = await _FakeGateway.start(
+      identity: identity,
+      statementBy: signedBy ?? approver,
+    );
+    addTearDown(gateway.close);
+    final client = TomSecretsGatewayClient(
+      url: gateway.url,
+      group: 'web-api',
+      approvers: [approver.publicKey],
+      proof: (binding) async => {'kind': 'kubernetes', 'jwt': 'demo.$binding'},
+    );
+    addTearDown(client.close);
+    return (client, gateway);
+  }
+
+  test('a session with the function\'s proof; a value kept with its '
+      'version, read again only on refresh', () async {
+    final (client, gateway) = await start();
+    final v = await client.get('team/Api/Token');
+    expect(v.text, 'demo-api-token');
+    expect(v.version, '2026-12-24T10:00:00Z r1');
+    expect('$v', isNot(contains('demo-api-token')));
+    expect(client.subject, 'k8s:demo/fn/web-api');
+    // The proof carries the session's binding.
+    expect(
+      (gateway.proofs.single['jwt']! as String).substring(5),
+      hasLength(64),
+    );
+    expect((await client.get('team/Api/Token')).text, 'demo-api-token');
+    expect(gateway.clientCalls, 1, reason: 'kept');
+    await client.get('team/Api/Token', refresh: true);
+    expect(gateway.clientCalls, 2);
+    expect(gateway.sessions, 1);
+  });
+
+  test('getMany: values and errors in place', () async {
+    final (client, _) = await start();
+    final results = await client.getMany([
+      ('team/Db/Main', 'UserName'),
+      ('team/Other', null),
+    ]);
+    expect((results[0] as TomSecretsGatewayValue).text, 'demo-user');
+    final error = results[1] as TomSecretsGatewayException;
+    expect(error.kind, 'denied');
+    expect(error.reason, 'approval_needed');
+  });
+
+  test('a single refused value throws with its kind and reason', () async {
+    final (client, _) = await start();
+    await expectLater(
+      client.get('team/Other'),
+      throwsA(
+        isA<TomSecretsGatewayException>()
+            .having((e) => e.kind, 'kind', 'denied')
+            .having((e) => e.reason, 'reason', 'approval_needed'),
+      ),
+    );
+  });
+
+  for (final (why, reason, setUp)
+      in <(String, String, Future<void> Function(_FakeGateway))>[
+        ('a statement no trusted approver signed', 'group', (_) async {}),
+        (
+          'a session signed for another certificate',
+          'tls',
+          (g) async {
+            g.signOtherTls = true;
+          },
+        ),
+        (
+          'a removed member',
+          'member',
+          (g) async {
+            g.memberState = 'removed';
+          },
+        ),
+      ]) {
+    test('refused by the client: $why', () async {
+      final (client, gateway) = await start(
+        signedBy: reason == 'group' ? stranger : null,
+      );
+      await setUp(gateway);
+      await expectLater(
+        client.get('team/Api/Token'),
+        throwsA(
+          isA<TomSecretsGatewayException>()
+              .having((e) => e.kind, 'kind', 'session')
+              .having((e) => e.reason, 'reason', reason),
+        ),
+      );
+      expect(gateway.clientCalls, 0, reason: 'no request after a refusal');
+    });
+  }
+
+  test('a session the gateway forgot is opened again', () async {
+    final (client, gateway) = await start();
+    await client.get('team/Api/Token');
+    gateway.tokens.clear();
+    final v = await client.get('team/Api/Token', refresh: true);
+    expect(v.text, 'demo-api-token');
+    expect(gateway.sessions, 2);
+  });
+
+  test('from the environment: the approvers as keys or as the bundle\'s '
+      'entries', () {
+    final keys = approver.publicKey.toJson();
+    for (final json in [
+      [keys],
+      [
+        {'device': 'mbp', 'approverKey': keys},
+      ],
+    ]) {
+      final client = TomSecretsGatewayClient.fromEnvironment(
+        environment: {
+          'TSM_GATEWAY': 'https://gateway.internal:8443',
+          'TSM_GATEWAY_GROUP': 'web-api',
+          'TSM_GROUP_APPROVERS': jsonEncode(json),
+          'TSM_GATEWAY_PROOF': 'kubernetes',
+        },
+      );
+      expect(client.approvers.single.keyId, approver.keyId);
+      expect(client.group, 'web-api');
+    }
+    expect(
+      () => TomSecretsGatewayClient.fromEnvironment(
+        environment: {'TSM_GATEWAY': 'http://gateway.internal'},
+      ),
+      throwsA(isA<TomSecretsGatewayException>()),
+    );
+  });
+}
