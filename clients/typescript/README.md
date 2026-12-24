@@ -25,6 +25,11 @@ CommonJS with its type declarations, so TypeScript, plain JavaScript
 (`require`) and ES modules (`import`) use the same code. It has no runtime
 dependencies; it uses Node's `net` and `fs`.
 
+A serverless function, where no secrets service runs, uses
+[`@al-the-bear/tom-secrets-serverless`](serverless/README.md) instead: the
+network gateway and deploy bundles, with `@noble/post-quantum` for
+ML-DSA-65.
+
 ## Installation
 
 ```sh
@@ -339,6 +344,7 @@ without case.
 | [The protocol](../../protocol/protocol.md) | The reference grammar (section 4), the client endpoint (section 5), approvals and client tokens (section 7), the error kinds (section 10) |
 | [Conformance suite](../../conformance/README.md) | The fake service and the cases every client runs (runners `typescript` and `javascript`) |
 | [tsm](../dart/tsm/README.md) | The command line: secrets for shell scripts, and administering the service |
+| [Serverless package](serverless/README.md) | The network gateway and deploy bundles, for functions without a service |
 | [Dart client](../dart/tom_secrets_client/README.md) | The same client for Dart |
 | [CHANGELOG](CHANGELOG.md) | The changes per version |
 
