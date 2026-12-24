@@ -255,6 +255,17 @@ FRAMES = [
           'version': '2026-12-20T09:00:00.000Z', 'unchanged': True}],
       'refused': [{'reference': 'team/Db/Main', 'reason': 'production',
                    'target': 'apps/db-prod'}]}),
+    ('sync.plan to a cloud store (L-D)', 'admin',
+     {'op': 'sync.plan', 'id': 44, 'to': 'aws-secrets-manager', 'name': 'prod',
+      'have': {'prod/web/db-password': '2026-12-20T09:00:00.000Z'}}),
+    ('syncPlan of a cloud store (L-D)', 'admin',
+     {'op': 'syncPlan', 'id': 44, 'name': 'prod', 'secrets': [
+         {'name': 'prod/web/api-token', 'reference': 'team/Api/Token',
+          'version': '2026-12-24T10:00:00.000Z', 'single': True,
+          'data': {'value': {'value': 'demo-api-token', 'encoding': 'utf8'}}},
+         {'name': 'prod/web/db-password', 'reference': 'dev/Db/Main',
+          'version': '2026-12-20T09:00:00.000Z', 'single': True, 'unchanged': True}],
+      'refused': []}),
     ('keys', 'admin', {'op': 'keys', 'id': 32}),
     ('keyList', 'admin',
      {'op': 'keyList', 'id': 32, 'keys': [

@@ -1219,9 +1219,9 @@ tsm allow <host> <subject> <reference|'store NAME'|all> [--never]
   `"k8s <cluster>/<namespace>/<serviceAccount>"`, optionally with
   `image sha256:<digest>` after it (a node service serves a pod only once such a
   grant names its service account), or a sync exception as
-  `"k8s-sync <cluster>/<namespace>"` (one reference, with `--expires`): a sync
-  controller writes that production secret into that namespace
-  ([`tsm sync`](#tsm-sync)).
+  `"k8s-sync <cluster>/<namespace>"` or `"cloud-sync <store>/<name>"` (one
+  reference, with `--expires`): a sync controller writes that production
+  secret into that namespace or cloud store ([`tsm sync`](#tsm-sync)).
 - The secret is a reference in canonical form ([`tsm ref`](#tsm-ref)
   prints it), `'store <name>'` (one argument: quote it) or `all`.
 
@@ -1392,38 +1392,56 @@ report written to laptop.md
 
 ### `tsm sync`
 
-The sync controller (K-D): in a Kubernetes pod beside the service (a group
-member in server mode), it writes the values whose entries ask for it into
-Kubernetes Secrets. The service decides what is written (`sync.plan`); `tsm`
-writes it with the pod's service account.
+The sync controller: beside the service (a group member in server mode), it
+writes the values whose entries ask for it into Kubernetes Secrets (K-D) or
+a cloud's secret store (L-D). The service decides what is written
+(`sync.plan`); `tsm` writes it with its own identity.
 
 ```text
 tsm sync --to kubernetes --namespace NS [--namespace NS ...] [--cluster C]
          [--interval SECONDS] [--once]
+tsm sync --to aws-secrets-manager|aws-ssm|gcp-secret-manager|azure-key-vault
+         --name NAME [--region R] [--project P] [--vault URL]
+         [--endpoint URL] [--interval SECONDS] [--once]
 ```
 
 | Option | Meaning |
 | --- | --- |
-| `--to` | The target: `kubernetes`. |
-| `--namespace` | A namespace whose Secrets it writes (repeatable). |
-| `--cluster` | The cluster's name in the sync exceptions (default `TSM_KUBERNETES_CLUSTER`). |
+| `--to` | The target: `kubernetes`, `aws-secrets-manager`, `aws-ssm` (Parameter Store, SecureString), `gcp-secret-manager`, `azure-key-vault`. |
+| `--namespace` | Kubernetes: a namespace whose Secrets it writes (repeatable). |
+| `--cluster` | Kubernetes: the cluster's name in the sync exceptions (default `TSM_KUBERNETES_CLUSTER`). |
+| `--name` | A cloud store: its name in the sync exceptions (`cloud-sync <store>/<name>`). |
+| `--region` | AWS: the region (default `AWS_REGION`). |
+| `--project` | Google Cloud: the project (default `GOOGLE_CLOUD_PROJECT`). |
+| `--vault` | Azure: the Key Vault URL (default `AZURE_KEYVAULT_URL`). |
+| `--endpoint` | A cloud store: its address instead of the public one (a VPC endpoint, an emulator). |
 | `--interval` | Seconds between passes (default 60, at least 5). |
-| `--once` | One pass; exit 1 when a Secret could not be written. |
+| `--once` | One pass; exit 1 when a secret could not be written. |
 
-- An entry asks with `tsm.sync.kubernetes` (`<namespace>/<name>`) and
-  optionally `tsm.sync.kubernetes.keys` (`key=Field,...`, default
-  `value=Password`).
+- An entry asks with `tsm.sync.kubernetes` (`<namespace>/<name>`) or
+  `tsm.sync.<store>` (the secret's name there), and optionally
+  `tsm.sync.<target>.keys` (`key=Field,...`): a Kubernetes Secret's keys
+  (default `value=Password`); in a cloud store a JSON object of those
+  fields instead of the Password alone. A binary value is not synced into a
+  cloud store.
 - An entry outside a development vault (a production secret) is refused
-  unless the approvers signed a sync exception for it and the namespace
-  ([`tsm allow`](#tsm-allow) with `"k8s-sync <cluster>/<namespace>"`).
-- Each Secret is labelled `app.kubernetes.io/managed-by:
-  tom-secrets-manager` and annotated with the reference and version; a
-  labelled Secret no entry asks for any more is removed; a Secret of that
-  name it did not write is never touched.
+  unless the approvers signed a sync exception for it ([`tsm allow`](#tsm-allow)
+  with `"k8s-sync <cluster>/<namespace>"` or `"cloud-sync <store>/<name>"`).
+- Each Kubernetes Secret is labelled `app.kubernetes.io/managed-by:
+  tom-secrets-manager` and annotated with the reference and version; each
+  cloud secret is tagged `tom-writer: tom-secrets-manager`, `tsm-version`
+  and, where the store's tags take it, `tsm-reference`. What it wrote that
+  no entry asks for any more is removed (a cloud secret for good); a secret
+  of that name it did not write is never touched.
+- The cloud store is reached with the identity the environment describes:
+  AWS static keys or the role it runs under, a Google service-account key
+  file or the metadata server, an Azure service principal or workload or
+  managed identity; the variables are in the configuration reference:
+  [configuration.md](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/configuration.md).
 - A service not serving yet (still enrolling) is waited for; a failed pass
   is printed and tried at the next one.
 
-A pass looks like this (an example; it runs only in a cluster):
+A pass looks like this (an example; it needs a cluster or a cloud store):
 
 ```text
 $ tsm sync --to kubernetes --namespace web --cluster prod-eu --once
@@ -1432,8 +1450,47 @@ sync: wrote 1, unchanged 0, removed 0, failed 0, refused 1
   refused team/Db/Main (production) -> web/db
 ```
 
-**Warning:** a synced value is then protected by etcd, its backups and the
-namespace's `get secrets` RBAC; tsm's audit ends at the write.
+**Warning:** a value synced into Kubernetes is then protected by etcd, its
+backups and the namespace's `get secrets` RBAC; one synced into a cloud
+store by that store's access control. tsm's audit ends at the write.
+
+### `tsm bundle`
+
+Seals values into a KMS-sealed deploy bundle (L-C) for a serverless
+function, which opens it at cold start with its own cloud identity
+(`tom_secrets_provider`'s `TomSecretsBundle.open`).
+
+```text
+tsm bundle --refs FILE | --ref REF [--ref REF ...]
+           --kms aws:KEY|gcp:KEY-NAME|azure:KEY-URL
+           [--out secrets.tsmb] [--expires 30d] [--subject S]
+           [--kms-endpoint URL] [--kms-region R] [--dim NAME=VALUE]
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--refs` | A file of references, one a line (`<reference>[#<field>]`; `#` lines and blank lines skipped). |
+| `--ref` | A reference (repeatable). |
+| `--kms` | The KMS key: `aws:<key id, ARN or alias>`, `gcp:projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>`, `azure:https://<vault>.vault.azure.net/keys/<name>[/<version>]`. |
+| `--out` | The bundle file (default `secrets.tsmb`). |
+| `--expires` | When it expires: days (`30d`, the default) or a time; at most a year. |
+| `--subject` | Who it is for, recorded inside (shown, not checked). |
+| `--kms-endpoint` | The KMS address instead of the public one. |
+| `--kms-region` | AWS: the KMS key's region (default the ARN's, else `AWS_REGION`). |
+| `--dim` | A dimension's value for the references (`NAME=VALUE`, repeatable), as for `tsm get`. |
+
+- The values are read in one request (one approval), as `tsm get` reads
+  them: in a pipeline, with a grant for it or command-line approvals.
+- The data key is wrapped by the KMS key with the identity the environment
+  describes, which needs encrypt permission; only the function's role
+  should be allowed to decrypt.
+- The values are those of the deploy: after a rotation seal and deploy
+  again; a function refuses the bundle once it expired.
+
+```text
+$ tsm bundle --refs function.refs --kms aws:arn:aws:kms:eu-central-1:111122223333:key/web-api --out secrets.tsmb
+bundle: 3 value(s) sealed into secrets.tsmb with aws:arn:aws:kms:eu-central-1:111122223333:key/web-api, expires 2027-01-23T18:00:00Z (id m7-5TDBRm3h64lx7zYWBNw)
+```
 
 ### `tsm audit`
 

@@ -1390,28 +1390,41 @@ message('grants.add', 'admin', 'a2s', 'A', 'Add a grant (a pre-approval for anot
                                           'within a year (default a year; a sync exception\'s '
                                           'shorter end).', **ref('timestamp')}}})
 message('sync.plan', 'admin', 'a2s', 'D',
-        'K-D (section 6.29): the Secrets a sync controller writes into the namespaces, '
-        'decided by the service (entries with tsm.sync.kubernetes; a production secret only '
-        'under a sync exception).',
-        ['id', 'to', 'cluster', 'namespaces'], id=ref('id'),
-        to={'const': 'kubernetes'},
-        cluster={'description': 'The cluster\'s name in the sync exceptions.',
+        'K-D (section 6.29) and L-D (6.30): what a sync controller writes into Kubernetes '
+        'Secrets of the namespaces (to kubernetes, with cluster and namespaces) or into a '
+        'cloud\'s secret store (to aws-secrets-manager, aws-ssm, gcp-secret-manager, '
+        'azure-key-vault, with name), decided by the service (entries with '
+        'tsm.sync.<target>; a production secret only under a sync exception).',
+        ['id', 'to'], id=ref('id'),
+        to={'enum': ['kubernetes', 'aws-secrets-manager', 'aws-ssm', 'gcp-secret-manager',
+                     'azure-key-vault']},
+        cluster={'description': 'Kubernetes: the cluster\'s name in the sync exceptions.',
                  'type': 'string', 'pattern': '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'},
-        namespaces={'type': 'array', 'minItems': 1, 'items': {
-            'type': 'string', 'pattern': '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'}},
-        have={'description': 'The labelled Secrets the cluster holds, <namespace>/<name> to '
-              'the version annotation: those at their version come without values.',
+        name={'description': 'A cloud store: its name in the sync exceptions '
+              '(cloud-sync <store>/<name>).',
+              'type': 'string', 'pattern': '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'},
+        namespaces={'description': 'Kubernetes only: the namespaces synced.',
+                    'type': 'array', 'minItems': 1, 'items': {
+                        'type': 'string', 'pattern': '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'}},
+        have={'description': 'What the target holds of this controller\'s, its path '
+              '(<namespace>/<name>, or the cloud secret\'s name) to the version it holds: '
+              'those at their version come without values.',
               'type': 'object', 'additionalProperties': STR})
 message('syncPlan', 'admin', 's2a', 'D', 'The answer to sync.plan.',
-        ['id', 'cluster', 'secrets', 'refused'], id=ref('id'), cluster=STR,
+        ['id', 'secrets', 'refused'], id=ref('id'),
+        cluster={'description': 'Kubernetes: the cluster.', **STR},
+        name={'description': 'A cloud store: its name.', **STR},
         secrets={'type': 'array', 'items': {
-            'type': 'object', 'required': ['namespace', 'name', 'reference', 'version'],
+            'type': 'object', 'required': ['name', 'reference', 'version'],
             'properties': {
-                'namespace': STR, 'name': STR, 'reference': STR,
+                'namespace': {'description': 'Kubernetes: the namespace.', **STR},
+                'name': STR, 'reference': STR,
                 'version': {'description': 'The entry\'s last modification.', **STR},
-                'unchanged': {'description': 'The cluster holds this version: no data.',
+                'single': {'description': 'A cloud store: the secret holds the one value '
+                           '(data has the key value), not a JSON object.', **BOOL},
+                'unchanged': {'description': 'The target holds this version: no data.',
                               **BOOL},
-                'data': {'description': 'Secret key to its value (utf8 or base64).',
+                'data': {'description': 'Key to its value (utf8 or base64).',
                          'type': 'object', 'additionalProperties': {
                              'type': 'object', 'required': ['value', 'encoding'],
                              'properties': {'value': STR,

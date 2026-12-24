@@ -901,10 +901,10 @@ packages:
     dependency: "direct dev"
     description:
       name: tom_secrets_core
-      sha256: e88bc822d2d9866ae5d90ab0ae3d290b148b44c202fe574746178ddc027a417c
+      sha256: "6986641f1736c1b9ca78193e3282b170597bee543dc81088a2a5f12618027dc0"
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.5"
+    version: "0.6.6"
   tom_secrets_provider:
     dependency: "direct main"
     description:

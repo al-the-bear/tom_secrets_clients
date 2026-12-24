@@ -20,7 +20,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.80';
+const String tsmVersion = '0.2.81';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -918,26 +918,53 @@ final ToolDefinition tsmTool = ToolDefinition(
     ),
     _command(
       'sync',
-      'The sync controller (K-D): writes the Secrets the service plans '
-          '(entries with tsm.sync.kubernetes; a production secret only '
-          'under the approvers\' k8s-sync exception) into the namespaces, '
-          'labelled app.kubernetes.io/managed-by: tom-secrets-manager, and '
-          'removes those no entry asks for any more; in a Kubernetes pod.',
+      'The sync controller: writes what the service plans (entries with '
+          'tsm.sync.<target>; a production secret only under the approvers\' '
+          'k8s-sync or cloud-sync exception) into Kubernetes Secrets (K-D) or '
+          'a cloud\'s secret store (L-D), labelled as tom-secrets-manager\'s, '
+          'and removes what no entry asks for any more.',
       options: const [
         OptionDefinition.option(
           name: 'to',
-          description: 'The target: kubernetes.',
+          description:
+              'The target: kubernetes, aws-secrets-manager, aws-ssm, '
+              'gcp-secret-manager, azure-key-vault.',
         ),
         OptionDefinition.multi(
           name: 'namespace',
-          description: 'A namespace synced (repeatable).',
+          description: 'Kubernetes: a namespace synced (repeatable).',
           valueName: 'ns',
         ),
         OptionDefinition.option(
           name: 'cluster',
           description:
-              'The cluster\'s name in the exceptions (default '
+              'Kubernetes: the cluster\'s name in the exceptions (default '
               'TSM_KUBERNETES_CLUSTER).',
+        ),
+        OptionDefinition.option(
+          name: 'name',
+          description:
+              'A cloud store: its name in the exceptions (cloud-sync '
+              '<store>/<name>).',
+        ),
+        OptionDefinition.option(
+          name: 'region',
+          description: 'AWS: the region (default AWS_REGION).',
+        ),
+        OptionDefinition.option(
+          name: 'project',
+          description:
+              'Google Cloud: the project (default GOOGLE_CLOUD_PROJECT).',
+        ),
+        OptionDefinition.option(
+          name: 'vault',
+          description: 'Azure: the Key Vault URL (default AZURE_KEYVAULT_URL).',
+        ),
+        OptionDefinition.option(
+          name: 'endpoint',
+          description:
+              'A cloud store: its address instead of the public one (a VPC '
+              'endpoint, an emulator).',
         ),
         OptionDefinition.option(
           name: 'interval',
@@ -947,6 +974,63 @@ final ToolDefinition tsmTool = ToolDefinition(
       ],
       examples: const [
         'tsm sync --to kubernetes --namespace apps --cluster prod-eu',
+        'tsm sync --to aws-secrets-manager --name prod --region eu-central-1',
+      ],
+    ),
+    _command(
+      'bundle',
+      'Seal values into a KMS-sealed deploy bundle (L-C) a serverless '
+          'function opens at cold start with its own cloud identity: read in '
+          'one request (one approval), encrypted under a data key the KMS key '
+          'wraps, expiring after --expires.',
+      options: const [
+        OptionDefinition.option(
+          name: 'refs',
+          description:
+              'A file of references, one a line (<reference>[#<field>]; # '
+              'lines skipped).',
+          valueName: 'path',
+        ),
+        OptionDefinition.multi(
+          name: 'ref',
+          description: 'A reference (<reference>[#<field>], repeatable).',
+          valueName: 'ref',
+        ),
+        OptionDefinition.option(
+          name: 'kms',
+          description:
+              'The KMS key: aws:<key>, gcp:projects/.../cryptoKeys/<k>, '
+              'azure:https://<vault>.vault.azure.net/keys/<name>.',
+        ),
+        OptionDefinition.option(
+          name: 'out',
+          description: 'The bundle file (default secrets.tsmb).',
+          valueName: 'path',
+        ),
+        OptionDefinition.option(
+          name: 'expires',
+          description:
+              'When it expires: days (30d, the default) or a time; at most a '
+              'year.',
+        ),
+        OptionDefinition.option(
+          name: 'subject',
+          description: 'Who it is for (the function), recorded inside.',
+        ),
+        OptionDefinition.option(
+          name: 'kms-endpoint',
+          description: 'The KMS address instead of the public one.',
+        ),
+        OptionDefinition.option(
+          name: 'kms-region',
+          description:
+              'AWS: the KMS region (default the ARN\'s or AWS_REGION).',
+        ),
+        _dim,
+      ],
+      examples: const [
+        'tsm bundle --refs function.refs --kms aws:arn:aws:kms:eu-central-1:'
+            '111122223333:key/web-api --out secrets.tsmb',
       ],
     ),
     _command(
@@ -1627,6 +1711,7 @@ const Map<String, _Command> _commands = {
   'devices': tsmDevices,
   'allow': tsmAllow,
   'sync': tsmSync,
+  'bundle': tsmBundle,
   'audit': tsmAudit,
   'settings': tsmSettings,
   'vaults': tsmVaults,

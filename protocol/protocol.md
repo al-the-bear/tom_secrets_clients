@@ -1181,7 +1181,7 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | `server.switch {id, password?}` | `ok {id, hostKeys}`, then the service stops; or `error` `denied` (reason `server_mode` with `serverMode` `primary_mode`, `not_server`, `bootstrap`, `host_keys`, `identity_store`; reason `password_needed`, `bad_password`) | on a server that unlocked the primary and that an approver made a server: switch to server mode (6.11). The manager app, or `tsm` with `password` sealed under the bundle key (6.4) |
 | `grants.list {id, host?, filter?}` | `grantList {id, grants[]}`, or `error` `malformed` (reason `filter`) | the allow list of one host, or of every host, the grants `filter` selects (7.3, Grant maintenance); each grant with `kind` and, for this host's pinned grants used before, `pinHolds` |
 | `grants.add {id, grant{host, subject, secret, decision, pin?, unit?, expires?}}` | `ok`, or `error` `malformed` (reason `grant`, `expires`, `pin`, `unit`) | add a grant, for another host a pre-approval; **[D]** a pod's service account as `k8s <cluster>/<namespace>/<serviceAccount>[ image <digest>][ exe <path>[ sha256:<hex>]]` (7.3), the pre-approval a node service needs before it serves the pod; **[D]** a sync exception as `k8s-sync <cluster>/<namespace>` (6.29), one reference (never `all` or a store) and `allow`; `unit` a systemd unit (`<name>.service`) it holds in (7.3); `expires` when it ends, after now and within a year (default a year); the service fills in `id`, `created` and `approver` and signs it |
-| `sync.plan {id, to, cluster, namespaces, have?}` | `syncPlan {id, cluster, secrets, refused}`, or `error` `malformed` (reason `sync`), `locked` | **[D]** K-D (6.29): the Secrets a sync controller writes into `namespaces` (`to` `kubernetes`): every served entry whose `tsm.sync.kubernetes` names a Secret there; one outside a development vault only under a sync exception for its reference and namespace (else `refused` reason `production`); `have` the labelled Secrets the cluster holds (`<namespace>/<name>` to its version): one at its version comes `unchanged`, without `data`; written ones audited `synced`, a refusal `denied:<reason>` once; answered in server mode too (the controller is a group member) |
+| `sync.plan {id, to, cluster?, namespaces?, name?, have?}` | `syncPlan {id, cluster?, name?, secrets, refused}`, or `error` `malformed` (reason `sync`), `locked` | **[D]** K-D (6.29) and L-D (6.30): what a sync controller writes. `to` `kubernetes` with `cluster` and `namespaces`: the Secrets of every served entry whose `tsm.sync.kubernetes` names one there; `to` `aws-secrets-manager`, `aws-ssm`, `gcp-secret-manager` or `azure-key-vault` with `name` (no namespaces): the secrets of every entry whose `tsm.sync.<to>` names one, each with `single` (the Password as the one value, without `tsm.sync.<to>.keys`). An entry outside a development vault only under a sync exception for its reference (`k8s-sync <cluster>/<namespace>`, `cloud-sync <to>/<name>`; else `refused` reason `production`); `have` what the target holds of the controller's (`<namespace>/<name>` or the cloud secret's name, to its version): one at its version comes `unchanged`, without `data`; written ones audited `synced`, a refusal `denied:<reason>` once per controller; answered in server mode too (the controller is a group member) |
 | `grants.revoke {id, host, grantId}` | `ok` | revoke a grant of any host |
 | `grants.revokeMany {id, grants[{host, grantId}]}` | `grantsRevoked {id, revoked[{host, grantId, delivered}]}` | revoke the grants named in one write of the primary (7.3, Grant maintenance); `delivered` when the host took it at once |
 | `grants.update {id, grants[{host, grantId}], decision?, expires?}` | `grantsUpdated {id, updated[{host, grantId, delivered}], refused[{host, grantId, reason}]}`, or `error` `malformed` | sign the grants named again: `decision` `confirm` turns an `allow` grant into one confirmed at each use, `expires` (after now, within 365 days) renews or shortens it; refused: `never` (a never grant with `decision`), `not_approver` (a host this device does not approve for), `not_found` |
@@ -4157,10 +4157,23 @@ each fits.
   key (one KMS call) and decrypts (`TomSecretsBundle.open`). The values are
   fixed at deploy: a rotation needs a new bundle and a redeploy, and an
   expired bundle is refused.
-- **L-D, sync to the cloud's secret store.** A group member writes chosen
-  values to AWS Secrets Manager, Google Secret Manager or Azure Key Vault,
-  where the function reads them with its role. The cloud account's
-  administrators read them too, and tsm's audit ends at the write.
+- **L-D, sync to the cloud's secret store.** A group member in server mode
+  runs `tsm sync --to aws-secrets-manager | aws-ssm | gcp-secret-manager |
+  azure-key-vault --name <name>` and writes chosen values into that store
+  through tom_core's writable providers, where the function reads them
+  with its role. As for K-D (6.29), nothing is synced unless an entry asks
+  (`tsm.sync.<store>` names the secret there; `tsm.sync.<store>.keys` makes
+  it a JSON object of fields, else it is the Password alone), the service
+  decides (`sync.plan`), and a production secret is synced only under a
+  sync exception, a grant `cloud-sync <store>/<name>` naming its one
+  reference, `allow`, with an expiry. Each secret written is tagged
+  `tom-writer: tom-secrets-manager` and `tsm-version` (the version in
+  milliseconds since the epoch) and, where the store's tags take it,
+  `tsm-reference`; the controller deletes the secrets it tagged that no
+  entry asks for, and never touches a secret of the same name another
+  writer put there. The cloud store's access control is then the guard:
+  the account's administrators read the values too, and tsm's audit ends
+  at the write (`synced`).
 
 `vectors/workloads.json` pins a bundle's and sealed state's header, what
 a reader takes from them, and headers that are refused.

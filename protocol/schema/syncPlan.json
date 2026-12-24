@@ -7,7 +7,6 @@
   "required": [
     "op",
     "id",
-    "cluster",
     "secrets",
     "refused"
   ],
@@ -19,6 +18,11 @@
       "$ref": "common.json#/$defs/id"
     },
     "cluster": {
+      "description": "Kubernetes: the cluster.",
+      "type": "string"
+    },
+    "name": {
+      "description": "A cloud store: its name.",
       "type": "string"
     },
     "secrets": {
@@ -26,13 +30,13 @@
       "items": {
         "type": "object",
         "required": [
-          "namespace",
           "name",
           "reference",
           "version"
         ],
         "properties": {
           "namespace": {
+            "description": "Kubernetes: the namespace.",
             "type": "string"
           },
           "name": {
@@ -45,12 +49,16 @@
             "description": "The entry's last modification.",
             "type": "string"
           },
+          "single": {
+            "description": "A cloud store: the secret holds the one value (data has the key value), not a JSON object.",
+            "type": "boolean"
+          },
           "unchanged": {
-            "description": "The cluster holds this version: no data.",
+            "description": "The target holds this version: no data.",
             "type": "boolean"
           },
           "data": {
-            "description": "Secret key to its value (utf8 or base64).",
+            "description": "Key to its value (utf8 or base64).",
             "type": "object",
             "additionalProperties": {
               "type": "object",

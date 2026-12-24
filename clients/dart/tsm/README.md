@@ -210,8 +210,10 @@ The user's other programs cannot read the key or the service's memory.
 | `approve-code <code> --host H [--decision once\|always\|never] [--secret ref\|store\|all]` | On a trusted device: prints the token for an approval code shown on host `H` (defaults `once`, `ref`). |
 | `grants [list] [--host H] [--json]` | The grants of the allow list. |
 | `grants revoke <host> <grantId>` | Revokes a grant. |
-| `allow <host> <subject> <ref\|all> [--never] [--pin P] [--expires E]` | Pre-approves: a grant for `<host>`; `--never` makes it a never grant, `--pin` sets its pin (`hash` or `off`), `--expires` its end (`30d` or a time); a sync exception's subject is `k8s-sync <cluster>/<namespace>`. |
+| `allow <host> <subject> <ref\|all> [--never] [--pin P] [--expires E]` | Pre-approves: a grant for `<host>`; `--never` makes it a never grant, `--pin` sets its pin (`hash` or `off`), `--expires` its end (`30d` or a time); a sync exception's subject is `k8s-sync <cluster>/<namespace>` or `cloud-sync <store>/<name>`. |
 | `sync --to kubernetes --namespace NS [--cluster C] [--interval S] [--once]` | The sync controller (K-D) in a Kubernetes pod: writes the Secrets the service plans (entries with `tsm.sync.kubernetes`; a production secret only under the approvers' exception), labelled, and removes those no entry asks for any more. |
+| `sync --to aws-secrets-manager\|aws-ssm\|gcp-secret-manager\|azure-key-vault --name N [--region R] [--project P] [--vault URL] [--endpoint URL]` | The same into a cloud's secret store (L-D): entries with `tsm.sync.<store>`, a production secret only under the approvers' `cloud-sync <store>/<name>` exception, tagged as tom-secrets-manager's. |
+| `bundle --refs FILE --kms aws:\|gcp:\|azure:KEY [--out F] [--expires E] [--subject S]` | Seals the values into a KMS-sealed deploy bundle (L-C) a serverless function opens at cold start with its own cloud identity. |
 
 `approve-code` and `allow` run only on a device whose manager app has
 switched command-line approvals on.
