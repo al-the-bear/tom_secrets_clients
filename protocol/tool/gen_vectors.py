@@ -1751,6 +1751,7 @@ STORE_MESSAGES.extend([
      'expires': '2026-12-16T11:20:00Z', 'subject': 'k8s:prod/web/web-api',
      'identity': b64(derive('member identity public', 1984)),
      'group': {**GROUP_MEMBERS, 'signatures': _signatures('group members')},
+     'tls': hashlib.sha256(b'demo certificate').hexdigest(),
      'signature': b64(derive('gateway session signature', 3373))},
 ])
 
@@ -1758,6 +1759,18 @@ STORE_MESSAGES.extend([
 def _sealed_file(fields: dict) -> tuple:
     header = tp.sealed_header(fields)
     return header, tp.parse_sealed_header(header + derive('ciphertext', 48))
+
+
+def _gateway_vectors() -> dict:
+    """A gateway session's binding and signed bytes (6.30)."""
+    nonce = derive('gateway nonce')
+    binding = hashlib.sha256(tp.lps('tsm-gateway-v1') + tp.lps('web-api') + nonce).hexdigest()
+    tls = hashlib.sha256(b'demo certificate').hexdigest()
+    token = _b64url(derive('gateway session token'))
+    signed = nonce + tp.lps('k8s:prod/web/web-api') + tp.lps(token) + tp.lps(tls)
+    return {'group': 'web-api', 'nonce': b64(nonce), 'binding': binding,
+            'subject': 'k8s:prod/web/web-api', 'token': token, 'tls': tls,
+            'sessionBytesHex': signed.hex()}
 
 
 def workloads() -> dict:
@@ -1834,6 +1847,7 @@ def workloads() -> dict:
                                                                GROUP_MEMBERS).hex(),
         'release': RELEASE,
         'releaseSignedBytesHex': tp.document_signed_bytes('tsm-release-v1', RELEASE).hex(),
+        'gateway': _gateway_vectors(),
         'bundle': {'headerHex': bundle_header.hex(), 'parsed': bundle},
         'sealedState': {'headerHex': state_header.hex(), 'parsed': state},
         'refusedHeaders': bad_headers,

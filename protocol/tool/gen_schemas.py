@@ -2893,11 +2893,14 @@ message('gateway.auth', 'store', 'd2s', 'D', 'POST /v1/session at a network gate
         'platform identity proof (section 6.30).', ['proof', 'nonce'],
         proof=ref('platformProof'), nonce=ref('base64_32'))
 message('gateway.session', 'store', 's2d', 'D', 'The answer to gateway.auth.',
-        ['token', 'expires', 'subject', 'identity', 'group', 'signature'], token=STR,
+        ['token', 'expires', 'subject', 'identity', 'group', 'tls', 'signature'], token=STR,
         expires=ref('timestamp'), subject=STR,
         identity={'description': 'The gateway member\'s public identity key.',
                   **ref('base64')},
         group={'description': 'The tsm-groupmembers-v1 statement naming it.', 'type': 'object'},
+        tls={'description': 'The SHA-256 (hex) of the TLS certificate the member serves; '
+             'the function talks on only over a connection with that certificate.',
+             'type': 'string', 'pattern': '^[0-9a-f]{64}$'},
         signature=ref('compositeSignature'))
 
 

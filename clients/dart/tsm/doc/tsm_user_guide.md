@@ -1221,7 +1221,10 @@ tsm allow <host> <subject> <reference|'store NAME'|all> [--never]
   grant names its service account), or a sync exception as
   `"k8s-sync <cluster>/<namespace>"` or `"cloud-sync <store>/<name>"` (one
   reference, with `--expires`): a sync controller writes that production
-  secret into that namespace or cloud store ([`tsm sync`](#tsm-sync)).
+  secret into that namespace or cloud store ([`tsm sync`](#tsm-sync)), or a
+  function at a network gateway as `"gateway <subject>"` (its platform
+  identity: `aws:<account>:<role>`, `gcp:<project>:<email>`,
+  `azure:<tenant>:<objectId>`, `k8s:<cluster>/<namespace>/<sa>`).
 - The secret is a reference in canonical form ([`tsm ref`](#tsm-ref)
   prints it), `'store <name>'` (one argument: quote it) or `all`.
 

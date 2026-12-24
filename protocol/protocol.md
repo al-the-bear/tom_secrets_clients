@@ -537,7 +537,7 @@ connection closed.
 | `dimensions` | values for dimensions, beside the reference: `{"env": "prod"}` |
 | `field` | the field, when the reference names none |
 | `wait` | whether to wait for an unlock or an approval, default `true` |
-| `timeoutMs` | how long to wait, capped by the service's approval timeout |
+| `timeoutMs` | how long to wait, capped by the service's approval timeout; **[D]** 0: not at all, a request no grant covers is answered at once with `denied` reason `approval_needed` (no prompt) |
 | `wantClientToken` | ask for a client token with an "always" approval (7.4) |
 | `command` | the real path of the program the client starts with the value: `tsm run` names the command it starts (7.3); the service believes it only from its own `tsm` and ignores it from any other client |
 
@@ -1180,7 +1180,7 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | **[C]** `device.compromised {id, device, rotate?, mark?, password}` | `deviceCompromised {id, report, markdown}`, or `error` `denied` (reason `password_needed`, `bad_password`, `cli_approvals_off`), `not_found` (no paired device), `malformed` (reason `device_change`: this device itself, `rotate` or `mark` no boolean), `locked` | "This device was compromised" (6.13): revokes `device` at once with its grants, approval links and waiting requests, reports what it served and what it could reach, and starts the rotations (`rotate`, `mark`, both true by default); `password` (the master password, sealed under the bundle key, 6.4) always, typed again whatever the connection proved; the revocation waits for another trusted device as `device.change` does (`report.state` `pending`, the rest as `device_compromised`); the manager app, or `tsm` where command-line approvals are on |
 | `server.switch {id, password?}` | `ok {id, hostKeys}`, then the service stops; or `error` `denied` (reason `server_mode` with `serverMode` `primary_mode`, `not_server`, `bootstrap`, `host_keys`, `identity_store`; reason `password_needed`, `bad_password`) | on a server that unlocked the primary and that an approver made a server: switch to server mode (6.11). The manager app, or `tsm` with `password` sealed under the bundle key (6.4) |
 | `grants.list {id, host?, filter?}` | `grantList {id, grants[]}`, or `error` `malformed` (reason `filter`) | the allow list of one host, or of every host, the grants `filter` selects (7.3, Grant maintenance); each grant with `kind` and, for this host's pinned grants used before, `pinHolds` |
-| `grants.add {id, grant{host, subject, secret, decision, pin?, unit?, expires?}}` | `ok`, or `error` `malformed` (reason `grant`, `expires`, `pin`, `unit`) | add a grant, for another host a pre-approval; **[D]** a pod's service account as `k8s <cluster>/<namespace>/<serviceAccount>[ image <digest>][ exe <path>[ sha256:<hex>]]` (7.3), the pre-approval a node service needs before it serves the pod; **[D]** a sync exception as `k8s-sync <cluster>/<namespace>` (6.29), one reference (never `all` or a store) and `allow`; `unit` a systemd unit (`<name>.service`) it holds in (7.3); `expires` when it ends, after now and within a year (default a year); the service fills in `id`, `created` and `approver` and signs it |
+| `grants.add {id, grant{host, subject, secret, decision, pin?, unit?, expires?}}` | `ok`, or `error` `malformed` (reason `grant`, `expires`, `pin`, `unit`) | add a grant, for another host a pre-approval; **[D]** a pod's service account as `k8s <cluster>/<namespace>/<serviceAccount>[ image <digest>][ exe <path>[ sha256:<hex>]]` (7.3), the pre-approval a node service needs before it serves the pod; **[D]** a sync exception as `k8s-sync <cluster>/<namespace>` (6.29) or `cloud-sync <store>/<name>` (6.30), one reference (never `all` or a store) and `allow`; **[D]** a gateway function as `gateway <subject>` (6.30); `unit` a systemd unit (`<name>.service`) it holds in (7.3); `expires` when it ends, after now and within a year (default a year); the service fills in `id`, `created` and `approver` and signs it |
 | `sync.plan {id, to, cluster?, namespaces?, name?, have?}` | `syncPlan {id, cluster?, name?, secrets, refused}`, or `error` `malformed` (reason `sync`), `locked` | **[D]** K-D (6.29) and L-D (6.30): what a sync controller writes. `to` `kubernetes` with `cluster` and `namespaces`: the Secrets of every served entry whose `tsm.sync.kubernetes` names one there; `to` `aws-secrets-manager`, `aws-ssm`, `gcp-secret-manager` or `azure-key-vault` with `name` (no namespaces): the secrets of every entry whose `tsm.sync.<to>` names one, each with `single` (the Password as the one value, without `tsm.sync.<to>.keys`). An entry outside a development vault only under a sync exception for its reference (`k8s-sync <cluster>/<namespace>`, `cloud-sync <to>/<name>`; else `refused` reason `production`); `have` what the target holds of the controller's (`<namespace>/<name>` or the cloud secret's name, to its version): one at its version comes `unchanged`, without `data`; written ones audited `synced`, a refusal `denied:<reason>` once per controller; answered in server mode too (the controller is a group member) |
 | `grants.revoke {id, host, grantId}` | `ok` | revoke a grant of any host |
 | `grants.revokeMany {id, grants[{host, grantId}]}` | `grantsRevoked {id, revoked[{host, grantId, delivered}]}` | revoke the grants named in one write of the primary (7.3, Grant maintenance); `delivered` when the host took it at once |
@@ -4110,26 +4110,47 @@ each fits.
   gateway or the build derives it. No long-lived secret reaches the
   function.
 - **L-B, the network gateway.** A service in server mode, a member of a
-  group, exposes a **network client endpoint** on HTTPS inside the VPC.
-  A function first opens a session: `POST /v1/session` with
-  `gateway.auth {proof, nonce}`, `proof` a platform identity proof (6.27)
-  whose binding is the SHA-256 of `lps("tsm-gateway-v1") ||
-  lps(the gateway's group) || nonce`; the gateway verifies it, maps the
-  identity to a subject (`aws:<account>:<role>`, `gcp:<project>:<email>`,
+  group, exposes a **network client endpoint** on HTTPS inside the VPC
+  (`TSM_GATEWAY_LISTEN`; HTTP/2 and HTTP/1.1 by ALPN), beside its local
+  sockets. A function first opens a session: `POST /v1/session` with
+  `gateway.auth {proof, nonce}`, `proof` a platform identity proof (6.27;
+  `aws-sts`, `gcp`, `azure`, `kubernetes`) whose binding is the SHA-256
+  (hex) of `lps("tsm-gateway-v1") || lps(the gateway's group) || nonce`; the
+  gateway verifies it against its trust rules (`TSM_GATEWAY_TRUST`: rules
+  in an enrollment policy's form, the accounts, projects, tenants and
+  clusters it takes), maps the identity to a subject
+  (`aws:<account>:<role>`, `gcp:<project>:<email>`,
   `azure:<tenant>:<objectId>`, `k8s:<cluster>/<namespace>/<sa>`) and
-  answers `gateway.session {token, expires, subject, identity, group,
+  answers `gateway.session {token, expires, subject, identity, group, tls,
   signature}`: a session token (15 minutes), its own identity key, the
-  group's member statement and its composite signature, context
-  `tsm-gateway-v1`, over `nonce || lps(subject) || lps(token)`. The
-  function checks the statement against the group's approver keys it was
-  configured with (public keys, safe in a deploy configuration) and the
-  signature against the member's identity key. Then every `POST
+  approvers' member statement (`tsm-groupmembers-v1`, written with every
+  group key file, 6.28), `tls` the SHA-256 (hex) of the TLS certificate it
+  serves, and its composite signature, context `tsm-gateway-v1`, over
+  `nonce || lps(subject) || lps(token) || lps(tls)`. The function checks the
+  statement against the group's approver keys it was configured with
+  (public keys, safe in a deploy configuration), that it names the
+  signer's identity fingerprint as an active member, the signature against
+  that identity key, and that the connection's certificate is `tls`; from
+  then on it talks over no other certificate, so a man in the middle or a
+  load balancer ending TLS gets no token (a balancer passes TCP through;
+  several members serve one configured certificate). Then every `POST
   /v1/client` carries one client-endpoint request (`get`, `getMany`, 5.2,
   5.3, unchanged) with `Authorization: Tsm <token>` and is answered with
-  the message the client endpoint answers. Grants name the subject; every
-  call is audited with it. A warm session answers from memory; the target
-  for a cold function, from its first request to a value, is under 30 ms
-  inside the VPC (one TLS handshake and one platform verification).
+  the message the client endpoint answers, over a client session inside the
+  service whose identity is the subject: grants name it as `gateway
+  <subject>` (and such a grant names nothing else), the profiles,
+  development vaults, rate limits and audit are the client endpoint's. A
+  call no grant covers waits for an approval when the function asks to wait
+  (`wait: true`); otherwise it is sent with `timeoutMs` 0, which the client
+  endpoint answers at once with `denied` reason `approval_needed`, no
+  prompt. A replayed AWS proof or GCP token (both bound to the nonce) is
+  refused; an Azure or Kubernetes token, which the platform hands out again
+  for a while, may open several sessions until it ends. Errors are the
+  protocol's `error` with an HTTP status (400 `malformed`, 401 `denied`
+  reason `session`, 403 `denied` reason `identity`, 429 `rate_limited`, 503
+  `unavailable`). A warm session answers from memory; the target for a cold
+  function, from its first request to a value, is under 30 ms inside the
+  VPC (one TLS handshake and one platform verification).
 - **L-C, a sealed bundle at deploy.** At deploy time a program with a
   grant (a CI job's `tsm bundle`, with command-line approvals or a grant
   for its identity) reads the values and writes a **bundle**
@@ -4491,7 +4512,7 @@ A **grant** of the allow list:
 | --- | --- |
 | `id` | the grant's id |
 | `host` | the host it holds on; a service applies only its own host's grants |
-| `subject` | `exe <path>`, `script <interpreter> <path>`, `interpreter <path>`, `folder <path> [interpreter]`, `exe-token <path> <tokenId>`, `tsm-run <tsm path> => <working directory> => <command path> => <arguments>` (`tsm run` of the service's own `tsm` in that folder, starting that command with those arguments), `tsm-get <launcher path or -> => <caller> => <tsm path>` (`tsm get` of the service's own `tsm`, called by that program, its script for an interpreter, which that launcher started; `-` when it could not be read), or **[B]** `exe-from <parent path> => <path>` (the executable started by that parent: `ssh` started by `git`), or **[B]** `exe-from-extension <family>:<id> <browser path> => <browser host path>` (the browser host started by that browser for that extension, 5.5), or `exe-from-chain <launcher path> => <parent path> => <path>` (a helper's call: the helper started by its tool, started by that launcher; an `exe-from` subject does not name a helper's call whose launcher was read), or **[D]** `k8s <cluster>/<namespace>/<serviceAccount>[ image <sha256 digest>][ exe <path in the container>[ sha256:<hex>]]` (a program in a pod of that service account, on a node service, 6.29; `sha256:<hex>` pins the program's file, so a program replaced in the container's writable layer is not covered) |
+| `subject` | `exe <path>`, `script <interpreter> <path>`, `interpreter <path>`, `folder <path> [interpreter]`, `exe-token <path> <tokenId>`, `tsm-run <tsm path> => <working directory> => <command path> => <arguments>` (`tsm run` of the service's own `tsm` in that folder, starting that command with those arguments), `tsm-get <launcher path or -> => <caller> => <tsm path>` (`tsm get` of the service's own `tsm`, called by that program, its script for an interpreter, which that launcher started; `-` when it could not be read), or **[B]** `exe-from <parent path> => <path>` (the executable started by that parent: `ssh` started by `git`), or **[B]** `exe-from-extension <family>:<id> <browser path> => <browser host path>` (the browser host started by that browser for that extension, 5.5), or `exe-from-chain <launcher path> => <parent path> => <path>` (a helper's call: the helper started by its tool, started by that launcher; an `exe-from` subject does not name a helper's call whose launcher was read), or **[D]** `k8s <cluster>/<namespace>/<serviceAccount>[ image <sha256 digest>][ exe <path in the container>[ sha256:<hex>]]` (a program in a pod of that service account, on a node service, 6.29; `sha256:<hex>` pins the program's file, so a program replaced in the container's writable layer is not covered), or **[D]** `gateway aws:<account>:<role>` / `gateway gcp:<project>:<email>` / `gateway azure:<tenant>:<objectId>` / `gateway k8s:<cluster>/<namespace>/<sa>` (a function at the network gateway with that platform identity, 6.30; it names nothing else, and nothing else names the function) |
 | `secret` | a canonical reference (4.5), `store <name>` or `all`; **[B]** for the ssh-agent `ssh-key [host <fingerprint>[,<fingerprint>…]] [forward] <target>` (7.6) |
 | `decision` | `allow`, `never` or `confirm` (allowed, each use confirmed: a value request it decides asks `approval_needed` with `confirmOnly`; a service that knows only `allow` and `never` refuses it) |
 | `created`, `lastUsed` | times |
