@@ -1,0 +1,4 @@
+# The tenant key tests against the relay's key harness run with
+# tool/run_key_harness_tests.sh; without it they skip.
+tags:
+  harness:

@@ -1,0 +1,206 @@
+// Copyright (c) 2026 Peter Nicolai Alexis Kyaw
+// SPDX-License-Identifier: BSD-3-Clause
+
+/// A tenant bringing its own key held in the Tom Secrets Manager, against the
+/// relay's key harness (`tom_secrets_relay keyharness`, started by
+/// `tool/run_key_harness_tests.sh`, whose control address is
+/// TSM_KEY_HARNESS_CONTROL): `tom_core_server`'s `TomTenantKeyEncryption`
+/// over the `tsm` kind — the tenant's keys open while its key is enabled,
+/// stop once the tenant disables it (reported revoked), report a cut service
+/// unreachable, re-wrap after a rotation — and the importer's refusals.
+/// Skips without the harness.
+@Tags(['harness'])
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart' as jwt;
+import 'package:test/test.dart';
+import 'package:tom_core_secrets_providers/key_import.dart';
+import 'package:tom_core_server/tom_core_server.dart';
+import 'package:tom_secrets_client/key_service.dart';
+import 'package:tom_secrets_provider/tenant_keys.dart';
+
+final String? _control = Platform.environment['TSM_KEY_HARNESS_CONTROL'];
+
+Future<Map<String, Object?>> _harness(String method, String path) async {
+  final client = HttpClient();
+  try {
+    final request = await client.openUrl(method, Uri.parse('$_control$path'));
+    if (method == 'POST') request.write('{}');
+    final response = await request.close();
+    return jsonDecode(await utf8.decoder.bind(response).join())
+        as Map<String, Object?>;
+  } finally {
+    client.close(force: true);
+  }
+}
+
+/// The installation's workload identity: a token of the issuer the test
+/// tenant trusts, asked for each request.
+final TomSecretsKeyServiceCredential _identity = TomSecretsOidcToken(
+  () async => '${(await _harness('POST', '/token'))['token']}',
+);
+
+void main() async {
+  final reachable =
+      _control != null &&
+      await _harness('GET', '/state').then((_) => true, onError: (_) => false);
+  final skip = reachable
+      ? null
+      : 'No key harness: run tool/run_key_harness_tests.sh '
+            '(TSM_KEY_HARNESS_CONTROL)';
+
+  late String keyReference;
+  late TomMemoryTenantKekStore store;
+  late TomTenantKeyEncryption encryption;
+  late List<TomTenantKekUnavailable> reports;
+  var now = DateTime.utc(2026, 12, 24, 12);
+
+  setUpAll(() async {
+    if (!reachable) return;
+    keyReference = '${(await _harness('GET', '/state'))['keyReference']}';
+    TomTsmKeyEncryptionKey.register(credential: _identity);
+  });
+
+  setUp(() {
+    store = TomMemoryTenantKekStore();
+    reports = [];
+    encryption = TomTenantKeyEncryption(
+      store: store,
+      keyFor: (reference) => TomKeyEncryptionKeyKinds.factoryFor(
+        reference.kind,
+      )!(reference.id, reference.settings),
+      clock: () => now,
+    );
+    encryption.onUnavailable(reports.add);
+  });
+
+  tearDown(() async {
+    if (!reachable) return;
+    // The harness back as it started: key enabled, grant given, port open.
+    for (final control in ['restore', 'enable', 'grant']) {
+      await _harness('POST', '/control/$control');
+    }
+  });
+
+  TomTenantKekReference referenceTo(String key) => TomTenantKekReference(
+    kind: TomTsmKeyEncryptionKey.kind,
+    id: 'acme-key',
+    settings: {'key': key},
+  );
+
+  /// Seals a signing key for acme and answers a check that opens and uses it.
+  Future<Future<void> Function()> sealed() async {
+    final material = TomTenantKeyMaterial.generate(TomJwtAlgorithm.es256);
+    final keyId = material.toSigningKey().keyId;
+    final box = await encryption.seal('acme', keyId, material.toJson());
+    return () async {
+      final opened = TomTenantKeyMaterial.fromJson(
+        await encryption.open('acme', keyId, box),
+      ).toSigningKey();
+      final token = jwt
+          .JWT({'sub': 'alice'})
+          .sign(
+            opened.signingKey,
+            algorithm: opened.publicKey.algorithm.algorithm,
+          );
+      jwt.JWT.verify(token, opened.publicKey.verificationKey);
+    };
+  }
+
+  test('TSM-T1: the tenant\'s keys open while its key is enabled, stop once '
+      'it is disabled, and the revocation is reported', () async {
+    await encryption.enable('acme', referenceTo(keyReference));
+    final signs = await sealed();
+    encryption.forget();
+    await signs();
+    expect(
+      (await encryption.check('acme')).status,
+      TomTenantKekStatus.available,
+    );
+
+    await _harness('POST', '/control/disable');
+    await signs(); // within the cache time
+    now = now.add(encryption.cacheTime);
+    await expectLater(
+      signs(),
+      throwsA(
+        isA<TomServerException>().having(
+          (e) => e.key,
+          'key',
+          'tenant_kek.revoked',
+        ),
+      ),
+    );
+    expect(reports.last.status, TomTenantKekStatus.revoked);
+    expect((await encryption.check('acme')).status, TomTenantKekStatus.revoked);
+  }, skip: skip);
+
+  test('TSM-T2: a cut service is reported unreachable, a revoked grant '
+      'revoked', () async {
+    await encryption.enable('acme', referenceTo(keyReference));
+    await _harness('POST', '/control/cut');
+    expect(
+      (await encryption.check('acme')).status,
+      TomTenantKekStatus.unreachable,
+    );
+    await _harness('POST', '/control/restore');
+    await _harness('POST', '/control/revoke-grant');
+    expect((await encryption.check('acme')).status, TomTenantKekStatus.revoked);
+  }, skip: skip);
+
+  test('TSM-T3: a rotation by the tenant re-wraps under the new version, and '
+      'the keys still open', () async {
+    await encryption.enable('acme', referenceTo(keyReference));
+    final signs = await sealed();
+    final before = (await store.read('acme'))!.wrappedDataKey;
+    await _harness('POST', '/control/rotate');
+    await encryption.rewrap('acme');
+    expect((await store.read('acme'))!.wrappedDataKey, isNot(before));
+    encryption.forget();
+    await signs();
+  }, skip: skip);
+
+  test('TSM-T4: the importer refuses a key file\'s private key before '
+      'sending, and an import the tenant granted nobody is refused by the '
+      'service', () async {
+    // The CLI harness grants `import` on its own key's path only, where a
+    // key exists: an import at a new path is refused by the service. The
+    // whole import (generated and recovered keys, confirmed, then wrapping
+    // a tenant's data key) is run against the in-process harness, which can
+    // grant it (doc/tenant_keys.md).
+    final reference = TomSecretsKeyReference.parse(keyReference);
+    final importer = TomTsmKeyImporter.of(reference, _identity);
+    await expectLater(
+      TomTenantKeyGeneration.generate(importer, 'ungranted'),
+      throwsA(
+        isA<TomSecretsException>()
+            .having((e) => e.key, 'key', 'secrets.key_import.failed')
+            .having((e) => e.parameters?['reason'], 'reason', 'not_authorized'),
+      ),
+    );
+    // An encrypted PKCS #8 or PKCS #12 file holds a private key; the
+    // service holds AES-256 keys only.
+    for (final name in ['rsa_pbes2_aes256.pem', 'rsa_aes256.p12']) {
+      await expectLater(
+        TomTenantKeyGeneration.importFile(
+          importer,
+          'file',
+          File('test/fixtures/key_files/$name').readAsBytesSync(),
+          TomProtectedValue.of('tenant key passphrase'),
+        ),
+        throwsA(
+          isA<TomSecretsException>().having(
+            (e) => e.key,
+            'key',
+            'secrets.key_import.unsupported_key',
+          ),
+        ),
+        reason: name,
+      );
+    }
+    importer.client.close();
+  }, skip: skip);
+}

@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.3.0
+
+- **A tenant's own key in the Tom Secrets Manager** (`tenant_keys.dart`, new
+  library): `TomTsmKeyEncryptionKey`, the key-encryption-key kind `tsm`
+  (`register`). `tom_core_server`'s `TomTenantKeyEncryption` wraps a tenant's
+  data key with a key the tenant holds in its tsm server's tenant key service
+  (protocol.md 6.33; `TomTenantKekReference(kind: 'tsm', settings: {'key':
+  'tsm-key:...'})`), reached with the installation's workload identity (an
+  OIDC token or AWS proof; default the token file `TSM_IDENTITY_TOKEN_FILE`).
+  The data key's id is bound into what the service wraps. `key_disabled`,
+  `key_deleted`, `not_authorized` and `not_found` read as revoked;
+  `unavailable`, `rate_limited` and an unreachable service as unreachable.
+- `TomTsmKeyImporter`, a `TomKeyImporter` into a tenant's vault through the
+  service's wrapped import: `TomTenantKeyGeneration.generate` and
+  `recoverInto` put an AES-256 tenant key there, confirmed at once by default.
+  Other key types are refused (`secrets.key_import.unsupported_key`).
+- Depends on `tom_secrets_client` ^0.3.8 (was ^0.2.19),
+  `tom_core_secrets_providers` ^1.6.0 and `tom_crypto` ^1.14.0.
+- The local provider's test stand-in and example make their runtime directory
+  and socket the user's alone, as `tom_secrets_client` 0.3's check of the
+  service requires.
+
 ## 0.2.0
 
 - On the secrets port: depends on `tom_core_secrets` ^1.0.0 (the provider

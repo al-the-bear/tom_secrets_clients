@@ -4,7 +4,7 @@ description: >-
   values written as secret:local:<reference>#<field> are read from the local
   secrets service. A server that wants it adds this package and registers the
   provider. License: BSD-3-Clause.
-version: 0.2.0
+version: 0.3.0
 homepage: https://enterprise-flutter.dev
 repository: https://github.com/al-the-bear/tom_secrets_clients
 
@@ -17,9 +17,18 @@ dependencies:
   # references it answers, without a server's dependencies. The product
   # depends on tom_core, never the reverse.
   tom_core_secrets: ^1.0.0
-  # The secrets service's client protocol (get, the frames, finding it).
-  tom_secrets_client: ^0.2.19
+  # The secrets service's client protocol (get, the frames, finding it) and
+  # the tenant key service's client (tenant_keys.dart).
+  tom_secrets_client: ^0.3.8
+  # The key importer the tenant key service's import implements, and the
+  # tenant key generation that calls it (tenant_keys.dart).
+  tom_core_secrets_providers: ^1.6.0
+  # TomProtectedValue: the key material an import is handed.
+  tom_crypto: ^1.14.0
 
 dev_dependencies:
   lints: ^6.0.0
   test: ^1.25.6
+  # The tenant key scenario: TomTenantKeyEncryption over the `tsm` kind.
+  tom_core_server: ^1.46.0
+  dart_jsonwebtoken: ^3.4.0

@@ -124,6 +124,10 @@ Future<ServerSocket> _standIn(
       ),
       0,
     );
+    // The client trusts a runtime directory and socket that are the user's
+    // alone.
+    Process.runSync('chmod', ['700', runtime.path]);
+    Process.runSync('chmod', ['600', '${runtime.path}/client.sock']);
   }
   server.listen((socket) {
     final reader = TomSecretsFrameReader(

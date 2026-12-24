@@ -32,7 +32,7 @@ secret:local:<tsm reference>[#<field>]
 `tsm get` takes it:
 
 | Reference | Names |
-| --------- | ----- |
+| --- | --- |
 | `secret:local:telegram.bot_token` | the entry whose `tsm.key` is `telegram.bot_token`, field `Password` |
 | `secret:local:fleet/Cloud/AWS/root#UserName` | the entry `root` in group `Cloud/AWS` of the store `fleet`, field `UserName` |
 | `secret:local:[env:prod]db.main` | the key `db.main` with the dimension `env` bound to `prod` |
@@ -90,7 +90,7 @@ secrets:
 ```
 
 | Setting | Type | Meaning |
-| ------- | ---- | ------- |
+| --- | --- | --- |
 | `clientName` | string | The name the approval prompt shows (default the executable's name). Shown beside the identity the service measures, never trusted. |
 | `dimensions` | map of strings | Dimension values sent with every request beside the reference, for example the deployment's `env`. A reference that binds the same dimension to another value in its brackets is refused by the service (`secrets.fetch.failed`, kind `malformed`, reason `conflicting_dimension`). |
 | `timeoutSeconds` | positive integer | How long a request may wait for an unlock or an approval, sent as `timeoutMs`; the service caps it. |
@@ -145,7 +145,7 @@ requests.
 ## Error keys
 
 | Key | When |
-| --- | ---- |
+| --- | --- |
 | `secrets.fetch.not_found` | The service holds no entry or field for the reference (kind `not_found`). |
 | `secrets.fetch.failed` | Any other refusal or failure; the parameters name the `provider`, the tsm `reference`, the `kind` (`not_running`, `locked`, `denied`, `ambiguous`, `malformed`, `timeout`, `rate_limited`, ...) and the `reason` when the service gave one. |
 | `secrets.local.binary_not_text` | The value is binary; a configuration value is text. |
@@ -159,6 +159,6 @@ No message or parameter carries a value.
 in-process stand-in for the secrets service (a Unix socket, or on Windows a
 localhost port with its port and token files): the reference and field it
 sends, the dimensions, `wait` and `timeoutMs`, configuration, refresh and
-versions, and the error mapping. `test/local/example_test.dart` runs
+versions, and the error mapping. `test/example_test.dart` runs
 [`example/tom_secrets_provider_example.dart`](../example/tom_secrets_provider_example.dart).
 The service itself is tested in the Tom Secrets Manager's repositories.

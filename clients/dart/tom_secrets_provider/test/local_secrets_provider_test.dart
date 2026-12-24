@@ -52,6 +52,10 @@ final class _Service {
         ),
         0,
       );
+      // The client trusts a runtime directory and socket that are the
+      // user's alone (protocol.md 3.3, check 1).
+      Process.runSync('chmod', ['700', dir.path]);
+      Process.runSync('chmod', ['600', '${dir.path}/client.sock']);
     }
     final service = _Service._(dir, server);
     server.listen(service._serve);

@@ -10,6 +10,13 @@ provider. The other secret stores (AWS Secrets Manager, Azure Key Vault,
 HashiCorp Vault) are in
 [`tom_core_secrets_providers`](https://pub.dev/packages/tom_core_secrets_providers).
 
+A second library, `package:tom_secrets_provider/tenant_keys.dart`, offers the
+Tom Secrets Manager as a tenant's own key service: the key-encryption-key kind
+`tsm`, with which `tom_core_server`'s `TomTenantKeyEncryption` wraps a tenant's
+data key with a key the tenant holds in its Tom Secrets Manager, and an
+importer that generates or recovers a tenant key into it
+([doc/tenant_keys.md](doc/tenant_keys.md)).
+
 > **Attribution.** The Tom Secrets Manager is developed by Peter Nicolai Alexis
 > Kyaw. This package is BSD-3-Clause licensed and published on pub.dev.
 
@@ -17,7 +24,7 @@ HashiCorp Vault) are in
 
 ```yaml
 dependencies:
-  tom_secrets_provider: ^0.2.0
+  tom_secrets_provider: ^0.3.0
 ```
 
 Dart SDK `^3.10.0`.
@@ -48,8 +55,10 @@ there is no KDBX code in this package.
 ## Features
 
 | Type | What it does |
-| ---- | ------------ |
+| --- | --- |
 | `TomLocalSecretsProvider` | The `TomSecretsProvider` over the secrets service: `fetch` sends `get` for the reference's field with the configured dimensions, waits for an unlock or an approval when asked, and answers the value with the entry's version (its last modification and the store revision) as the payload version, so a rotated secret reaches a watcher on refresh. `fromConfiguration` builds one from `secrets.local`. `close` closes the connection; the next `fetch` opens a new one. |
+| `TomTsmKeyEncryptionKey` (`tenant_keys.dart`) | The key-encryption-key kind `tsm`: a tenant's key in the tenant key service (protocol.md 6.33) wraps and unwraps its data key, reached with the installation's workload identity; a disabled, deleted or ungranted key reads as revoked, a service that cannot serve or answer as unreachable. `register` once at start. |
+| `TomTsmKeyImporter` (`tenant_keys.dart`) | A `TomKeyImporter` into a tenant's vault through the service's wrapped import, so `TomTenantKeyGeneration.generate` and `recoverInto` put an AES-256 tenant key there; confirmed at once by default. |
 
 ## The reference
 
@@ -62,7 +71,7 @@ takes it — a key, a path in a store, an entry's UUID, with qualifiers in front
 — and `#<field>` names a field of the entry, `Password` when none is named:
 
 | Reference | Reads |
-| --------- | ----- |
+| --- | --- |
 | `secret:local:telegram.bot_token` | the entry whose key is `telegram.bot_token`, field `Password` |
 | `secret:local:demo/Cloud/AWS/root#UserName` | the entry `root` in group `Cloud/AWS` of the store `demo`, field `UserName` |
 | `secret:local:[env:prod]db.main` | the key `db.main` with the dimension `env` bound to `prod` |
@@ -94,7 +103,7 @@ the grant.
 ## Example
 
 | Example | Demonstrates |
-| ------- | ------------ |
+| --- | --- |
 | [`example/tom_secrets_provider_example.dart`](example/tom_secrets_provider_example.dart) | Building the provider from configuration, loading two fields of one entry, a rotation reaching a watcher on refresh, and the version kept with the value — against an in-process stand-in for the secrets service, so it runs anywhere |
 
 ```bash
@@ -132,7 +141,7 @@ secrets:
 ```
 
 | Setting | Meaning |
-| ------- | ------- |
+| --- | --- |
 | `clientName` | The name shown in the approval prompt (default the executable's name). Shown, never trusted: the service identifies the process itself. |
 | `dimensions` | Dimension values sent with every request, for example `{env: prod}` for the deployment. A reference that binds the same dimension to another value is refused (kind `malformed`, reason `conflicting_dimension`). |
 | `timeoutSeconds` | How long a request may wait for an unlock or an approval; the service caps it. |
@@ -178,7 +187,7 @@ server does not start without its secrets; `TomSecrets.refresh` keeps the
 value a reference had and reports the reference as failed.
 
 | Key | When |
-| --- | ---- |
+| --- | --- |
 | `secrets.fetch.not_found` | The service holds no entry or field for the reference. |
 | `secrets.fetch.failed` | Any other refusal or failure; the parameters name the `provider`, the tsm `reference`, the `kind` — `not_running` (no service), `locked`, `denied`, `ambiguous`, `malformed`, `timeout`, `rate_limited`, ... — and the `reason` when the service gave one. |
 | `secrets.local.binary_not_text` | The value is binary; a configuration value is text. |
@@ -198,9 +207,11 @@ No message or parameter carries a secret value.
 ## Further documentation
 
 | Document | Covers |
-| -------- | ------ |
+| --- | --- |
 | [doc/tom_secrets_provider.md](doc/tom_secrets_provider.md) | The reference syntax, configuration, approvals, versions and rotation, the error keys |
 | [doc/api/api_summary_tom_secrets_provider.md](doc/api/api_summary_tom_secrets_provider.md) | Every public type and member |
+| [doc/tenant_keys.md](doc/tenant_keys.md) | A tenant's own key in the Tom Secrets Manager: the `tsm` kind, the key reference, revoked or unreachable, the importer |
+| [doc/api/api_summary_tenant_keys.md](doc/api/api_summary_tenant_keys.md) | `TomTsmKeyEncryptionKey` and `TomTsmKeyImporter`, member by member |
 | [`tom_secrets_client`](https://pub.dev/packages/tom_secrets_client) | The Dart client the provider uses: finding the service, `get`, the reference grammar |
 | [`tom_secrets_tsm`](https://pub.dev/packages/tom_secrets_tsm) | `tsm`: starting, unlocking and administering the service, approvals |
 | [Client protocol](https://github.com/al-the-bear/tom_secrets_clients/blob/main/protocol/protocol.md) | The protocol the service speaks: finding it, references (section 4), `get`, approvals and grants (section 7), error kinds |
@@ -208,13 +219,19 @@ No message or parameter carries a secret value.
 ## Dependencies
 
 | Dependency | Kind | For |
-| ---------- | ---- | --- |
+| --- | --- | --- |
 | `tom_core_secrets` | runtime | the secrets port: `TomSecretsProvider`, `TomSecretPayload`, `TomSecretsException`, `TomSecretReference`, `TomSecretsConfiguration` (the configuration the provider is built from); it depends on `tom_core_kernel_base` alone, so the provider brings no server packages |
-| `tom_secrets_client` | runtime | the secrets service's client protocol: finding the service, `get`, the frames; BSD-3, it reaches no KDBX |
+| `tom_secrets_client` | runtime | the secrets service's client protocol: finding the service, `get`, the frames; and the tenant key service's client (`key_service.dart`); BSD-3, it reaches no KDBX |
+| `tom_core_secrets_providers` | runtime | `tenant_keys.dart`: the `TomKeyImporter` interface the importer implements, `TomImportedKey`, `TomImportKeyType`, and `TomTenantKeyGeneration`, which calls it |
+| `tom_crypto` | runtime | `TomProtectedValue`, the key material an import is handed |
+| `tom_core_server`, `dart_jsonwebtoken` | dev | the tenant key scenario: `TomTenantKeyEncryption` over the `tsm` kind, a tenant's signing key used |
 | `test`, `lints` | dev | the suites |
 
 ## Status
 
-Version **0.2.0**. `dart test` runs the provider against an in-process
+Version **0.3.0**. `dart test` runs the provider against an in-process
 stand-in for the secrets service (a Unix socket, or on Windows a localhost
-port with the client token) and the example.
+port with the client token), the example, and the tenant keys against an
+in-process stand-in for the tenant key service.
+`tool/run_key_harness_tests.sh` runs the tenant keys against the relay's key
+harness (`tom_secrets_relay keyharness`).
