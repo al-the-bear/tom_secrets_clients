@@ -321,6 +321,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.7.0"
+  http2:
+    dependency: transitive
+    description:
+      name: http2
+      sha256: b53a9c7593fa2303ee84b9bf56a333994878b12f21853a211664163606cbc823
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.2.1"
   http_multi_server:
     dependency: transitive
     description:
@@ -893,10 +901,10 @@ packages:
     dependency: "direct dev"
     description:
       name: tom_secrets_core
-      sha256: c2cd85d1d790c708ca5d613008c5caea92042fab69ab2e9ef1f111e6f6248919
+      sha256: e88bc822d2d9866ae5d90ab0ae3d290b148b44c202fe574746178ddc027a417c
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.3"
+    version: "0.6.5"
   tom_secrets_provider:
     dependency: "direct main"
     description:
@@ -909,10 +917,10 @@ packages:
     dependency: "direct dev"
     description:
       name: tom_secrets_service
-      sha256: "2e5561ad24c85fd73d1dcf464439ff072194ffea6cb353aad6560a770975d066"
+      sha256: "18768e7801ed3a9bb7240abedaf7732685300c95dc834dcea4728a0ec79fa69c"
       url: "https://pub.dev"
     source: hosted
-    version: "0.88.0"
+    version: "0.93.0"
   tom_secure_link:
     dependency: "direct dev"
     description:
