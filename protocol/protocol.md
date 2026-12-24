@@ -4042,11 +4042,28 @@ each fits.
   alone. Root on the node can pose as any pod on it: the node service
   separates pods from each other, never from the node.
 - **K-B, the CSI provider.** The node service also serves the Secrets
-  Store CSI driver's provider interface: a `SecretProviderClass` names
-  the references, the driver passes the pod's details and its
-  service-account token, the provider checks the token by TokenReview and
-  decides as for K-A, and the values are written into the pod's tmpfs
-  mount, refreshed at a rotation. The values are then files in the pod.
+  Store CSI driver's provider interface (`v1alpha1.CSIDriverProvider`,
+  `Version` and `Mount`, gRPC on the Unix socket `tsm.sock` in the
+  driver's provider folder, mode 0600, `TSM_CSI_SOCKET`). A
+  `SecretProviderClass` of provider `tsm` names the values in its
+  parameter `objects`, a YAML list of `{ref, field?, path, mode?}` (`path`
+  relative without `..`, each once; `mode` octal; at most 64). The driver
+  passes the pod's name, namespace, UID and service account
+  (`podInfoOnMount`) and its service-account token for the provider's
+  audience (`tokenRequests`, default `tsm-csi`); the provider checks the
+  token by TokenReview or against the issuer's key set and refuses one
+  naming another pod or service account, asks the kubelet for the pod
+  (`unidentifiable` when it does not know it or names it otherwise; its
+  image digest the one every container pins in its spec, else the one
+  every container runs, else none), and reads the values as the pod
+  through a client session inside the service: the same `k8s` grants,
+  `pod` and `image` refusals and audit as K-A, the identity of kind `csi`
+  naming no program, so a grant with `exe` never covers a mount. A mount
+  is all or nothing; a refusal is the gRPC status `PERMISSION_DENIED`
+  (`UNAVAILABLE` while locked or unreachable) with the reason, shown in
+  the pod's events. The driver writes the files into the pod's tmpfs
+  mount and calls `Mount` again at each rotation. The values are then
+  files in the pod.
 - **K-C, a sidecar per pod.** Each pod runs its own service in server
   mode beside the application (an `emptyDir` socket), enrolled by E4 with
   the pod's service-account token. Strongest separation, highest cost:
