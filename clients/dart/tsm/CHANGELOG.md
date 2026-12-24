@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.78
+
+- **[D]** In a pod, `tsm get` with `TSM_NODE_SERVICE=1` reaches the node
+  service in the node's PID namespace (tom_secrets_client 0.3.8).
+
 ## 0.2.77
 
 - **[D]** `tsm tenant-keys` (protocol.md 6.33): a tsm server client's
