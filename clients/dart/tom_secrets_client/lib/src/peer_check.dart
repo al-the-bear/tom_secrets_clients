@@ -14,6 +14,7 @@
 library;
 
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:tom_local_service/tom_local_service.dart';
 
@@ -209,7 +210,11 @@ void tomSecretsCheckNodePeer(
   Socket socket,
   TomSecretsClientInspector inspector,
 ) {
-  final peer = inspector.peerUser(socket);
+  final peer =
+      inspector.peerUser(socket) ??
+      (inspector is TomLocalSystemClientInspector
+          ? tomSecretsLinuxPeerUidAcrossPidNamespaces(socket)
+          : null);
   if (peer == 0) return;
   throw tomSecretsUntrustedError((
     reason: TomSecretsUntrustedReason.peerUser,
@@ -217,6 +222,22 @@ void tomSecretsCheckNodePeer(
         ? 'the user of the process answering cannot be read'
         : 'the process answering runs as user $peer, not as root',
   ), null);
+}
+
+/// **[D]** The user the process answering on [socket] runs as, on Linux,
+/// also when it runs in another PID namespace: a pod's program asking the
+/// node service, which runs in the node's. `SO_PEERCRED` then names no pid
+/// (0) but still the user, mapped into this process's user namespace; null
+/// elsewhere or when it cannot be read.
+int? tomSecretsLinuxPeerUidAcrossPidNamespaces(Socket socket) {
+  if (!Platform.isLinux) return null;
+  try {
+    // SO_PEERCRED (SOL_SOCKET 1, option 17): struct ucred {pid, uid, gid}.
+    final raw = socket.getRawOption(RawSocketOption(1, 17, Uint8List(12)));
+    return ByteData.sublistView(raw).getUint32(4, Endian.host);
+  } on Object {
+    return null;
+  }
 }
 
 /// The client error of [why] (`service_untrusted`, `details.reason`).

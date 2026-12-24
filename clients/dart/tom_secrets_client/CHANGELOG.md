@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.8
+
+- **[D]** A node service (`TSM_NODE_SERVICE=1`, K-A) answering from the
+  node's PID namespace is recognised as root: `SO_PEERCRED` names no pid
+  for a peer in another PID namespace, and its user is taken all the same
+  (a pod's program could not reach its node service before).
+
 ## 0.3.7
 
 - **[D]** `TomSecretsKeyServiceClient.serverId()`: the server's identity

@@ -1171,7 +1171,7 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | **[C]** `device.compromised {id, device, rotate?, mark?, password}` | `deviceCompromised {id, report, markdown}`, or `error` `denied` (reason `password_needed`, `bad_password`, `cli_approvals_off`), `not_found` (no paired device), `malformed` (reason `device_change`: this device itself, `rotate` or `mark` no boolean), `locked` | "This device was compromised" (6.13): revokes `device` at once with its grants, approval links and waiting requests, reports what it served and what it could reach, and starts the rotations (`rotate`, `mark`, both true by default); `password` (the master password, sealed under the bundle key, 6.4) always, typed again whatever the connection proved; the revocation waits for another trusted device as `device.change` does (`report.state` `pending`, the rest as `device_compromised`); the manager app, or `tsm` where command-line approvals are on |
 | `server.switch {id, password?}` | `ok {id, hostKeys}`, then the service stops; or `error` `denied` (reason `server_mode` with `serverMode` `primary_mode`, `not_server`, `bootstrap`, `host_keys`, `identity_store`; reason `password_needed`, `bad_password`) | on a server that unlocked the primary and that an approver made a server: switch to server mode (6.11). The manager app, or `tsm` with `password` sealed under the bundle key (6.4) |
 | `grants.list {id, host?, filter?}` | `grantList {id, grants[]}`, or `error` `malformed` (reason `filter`) | the allow list of one host, or of every host, the grants `filter` selects (7.3, Grant maintenance); each grant with `kind` and, for this host's pinned grants used before, `pinHolds` |
-| `grants.add {id, grant{host, subject, secret, decision, pin?, unit?}}` | `ok` | add a grant, for another host a pre-approval; **[D]** a pod's service account as `k8s <cluster>/<namespace>/<serviceAccount>[ image <digest>][ exe <path>]` (7.3), the pre-approval a node service needs before it serves the pod; `unit` a systemd unit (`<name>.service`) it holds in (7.3); the service fills in `id`, `created` and `approver` and signs it |
+| `grants.add {id, grant{host, subject, secret, decision, pin?, unit?}}` | `ok` | add a grant, for another host a pre-approval; **[D]** a pod's service account as `k8s <cluster>/<namespace>/<serviceAccount>[ image <digest>][ exe <path>[ sha256:<hex>]]` (7.3), the pre-approval a node service needs before it serves the pod; `unit` a systemd unit (`<name>.service`) it holds in (7.3); the service fills in `id`, `created` and `approver` and signs it |
 | `grants.revoke {id, host, grantId}` | `ok` | revoke a grant of any host |
 | `grants.revokeMany {id, grants[{host, grantId}]}` | `grantsRevoked {id, revoked[{host, grantId, delivered}]}` | revoke the grants named in one write of the primary (7.3, Grant maintenance); `delivered` when the host took it at once |
 | `grants.update {id, grants[{host, grantId}], decision?, expires?}` | `grantsUpdated {id, updated[{host, grantId, delivered}], refused[{host, grantId, reason}]}`, or `error` `malformed` | sign the grants named again: `decision` `confirm` turns an `allow` grant into one confirmed at each use, `expires` (after now, within 365 days) renews or shortens it; refused: `never` (a never grant with `decision`), `not_approver` (a host this device does not approve for), `not_found` |
@@ -1955,8 +1955,10 @@ dropped unread):
    service's identity key (HKDF-SHA-256, label `tsm-server-container-v1`),
    so it lies behind the identity key's boundary (6.1): the macOS keychain
    item that trusts the service alone, DPAPI or the TPM on Windows, the
-   Linux system install's directory. An identity key kept in a plain file
-   (Linux without the system install) is refused: `unavailable`, reason
+   Linux system install's directory, or **[D]** on Linux a service running
+   as root (a Kubernetes node service, 6.29), whose 0600 file only root
+   reads. An identity key kept in a plain file of another user (Linux
+   without the system install) is refused: `unavailable`, reason
    `identity_store`.
 2. The trust material and the slot key are the container's; the slot key
    is not copied into the keychain.
@@ -4019,7 +4021,8 @@ each fits.
   namespace, the service account, the pod's name and the container's
   image digest (`identity.pod`, 7.1). A grant's subject is `k8s
   <cluster>/<namespace>/<serviceAccount>`, optionally followed by
-  `image <digest>` and `exe <path>` (7.3); a Sigstore signer of the image
+  `image <digest>` and `exe <path>`, the path optionally pinned to its
+  file's hash (`exe <path> sha256:<hex>`, 7.3); a Sigstore signer of the image
   (`signer <identity>`, 6.31) is not built. A pod whose service account
   no grant names is refused when it connects and at every request
   (`denied`, reason `pod`), without a prompt; a pod the kubelet does not
@@ -4358,7 +4361,7 @@ object shown, matched and audited is:
 | `command` | the service's own `tsm` only: the program `tsm run` starts, as its request named it (5.2), a real path |
 | `injection` | the injection variables the process was started with, by name, sorted; absent when its environment could not be read |
 | `unit` | Linux: the systemd system unit the process runs in, from `/proc/<pid>/cgroup` (the cgroup v2 path, else v1's `name=systemd` one): the first `.service` of the path, so a unit's delegated sub-cgroups cannot name another; absent outside a service, under a user manager (`user@<uid>.service`, whose units a user names himself) and on other OSes |
-| `pod` | **[D]** a node service only (6.29): the pod the process runs in, `{cluster, namespace, serviceAccount, pod, podUid, container, image?, imageDigest?}`; the pod UID and container from its cgroup (the first path segment naming a pod, `…pod<uid>.slice` or `pod<uid>`, and the container's scope after it), the rest from the node's kubelet. Its `exe`, `script` and `cwd` are paths inside the container |
+| `pod` | **[D]** a node service only (6.29): the pod the process runs in, `{cluster, namespace, serviceAccount, pod, podUid, container, image?, imageDigest?, exeHash?}`; the pod UID and container from its cgroup (the first path segment naming a pod, `…pod<uid>.slice` or `pod<uid>`, and the container's scope after it), the rest from the node's kubelet; `exeHash` the SHA-256 (hex) of the program's file as the node reads it in the container's file system (`/proc/<pid>/root/<exe>`). Its `exe`, `script` and `cwd` are paths inside the container |
 
 ### 7.2 The approval flow
 
@@ -4405,7 +4408,7 @@ A **grant** of the allow list:
 | --- | --- |
 | `id` | the grant's id |
 | `host` | the host it holds on; a service applies only its own host's grants |
-| `subject` | `exe <path>`, `script <interpreter> <path>`, `interpreter <path>`, `folder <path> [interpreter]`, `exe-token <path> <tokenId>`, `tsm-run <tsm path> => <working directory> => <command path> => <arguments>` (`tsm run` of the service's own `tsm` in that folder, starting that command with those arguments), `tsm-get <launcher path or -> => <caller> => <tsm path>` (`tsm get` of the service's own `tsm`, called by that program, its script for an interpreter, which that launcher started; `-` when it could not be read), or **[B]** `exe-from <parent path> => <path>` (the executable started by that parent: `ssh` started by `git`), or **[B]** `exe-from-extension <family>:<id> <browser path> => <browser host path>` (the browser host started by that browser for that extension, 5.5), or `exe-from-chain <launcher path> => <parent path> => <path>` (a helper's call: the helper started by its tool, started by that launcher; an `exe-from` subject does not name a helper's call whose launcher was read), or **[D]** `k8s <cluster>/<namespace>/<serviceAccount>[ image <sha256 digest>][ exe <path in the container>]` (a program in a pod of that service account, on a node service, 6.29) |
+| `subject` | `exe <path>`, `script <interpreter> <path>`, `interpreter <path>`, `folder <path> [interpreter]`, `exe-token <path> <tokenId>`, `tsm-run <tsm path> => <working directory> => <command path> => <arguments>` (`tsm run` of the service's own `tsm` in that folder, starting that command with those arguments), `tsm-get <launcher path or -> => <caller> => <tsm path>` (`tsm get` of the service's own `tsm`, called by that program, its script for an interpreter, which that launcher started; `-` when it could not be read), or **[B]** `exe-from <parent path> => <path>` (the executable started by that parent: `ssh` started by `git`), or **[B]** `exe-from-extension <family>:<id> <browser path> => <browser host path>` (the browser host started by that browser for that extension, 5.5), or `exe-from-chain <launcher path> => <parent path> => <path>` (a helper's call: the helper started by its tool, started by that launcher; an `exe-from` subject does not name a helper's call whose launcher was read), or **[D]** `k8s <cluster>/<namespace>/<serviceAccount>[ image <sha256 digest>][ exe <path in the container>[ sha256:<hex>]]` (a program in a pod of that service account, on a node service, 6.29; `sha256:<hex>` pins the program's file, so a program replaced in the container's writable layer is not covered) |
 | `secret` | a canonical reference (4.5), `store <name>` or `all`; **[B]** for the ssh-agent `ssh-key [host <fingerprint>[,<fingerprint>…]] [forward] <target>` (7.6) |
 | `decision` | `allow`, `never` or `confirm` (allowed, each use confirmed: a value request it decides asks `approval_needed` with `confirmOnly`; a service that knows only `allow` and `never` refuses it) |
 | `created`, `lastUsed` | times |
@@ -5222,7 +5225,8 @@ key. The server is set up at once, without a master password: its device
 settings under its identity key's derived key (6.11) with the giver
 recorded as approver and host, the GitHub tokens in them, `bootstrap.yaml`
 naming the key file. It is refused before the exchange where its identity
-key would lie in a plain file (Linux without the system install). The
+key would lie in a plain file of a user other than root (Linux without
+the system install). The
 giving side then keeps the device as a server (`pair.record`'s
 `record.serverMode`, no key ids) and writes its key file with the vaults
 chosen (`host.keys.set`); the server takes it at its next refresh (`tsm
@@ -5875,7 +5879,12 @@ part-service) leaves these open; this document fixes them:
     version must also stand, on Windows (no `exec`) the owning process. The
     holders are compared, not only the connector, because the attacker's
     code is the sibling; the check is repeated per request because a holder
-    may change while the connection lives.
+    may change while the connection lives. **[D]** A node service's pod
+    client (6.29) is followed by the connector alone (its start time,
+    program file and pod): the service's end of the connection lies in the
+    pod's network namespace, out of the node service's `sock_diag`, and
+    entering it would need `CAP_SYS_ADMIN`; the pod is what a pod grant
+    names, so only a grant of one program of the pod is weakened.
 64. The browser host serves only the product's published extensions, and a
     browser grant names the extension besides the browser
     (`exe-from-extension`). An extension's id is a hash of its public key,
@@ -6008,8 +6017,10 @@ part-service) leaves these open; this document fixes them:
     settings, and with them its slot key and the approvers it trusts, are
     opened under a key derived from its identity key, so they lie behind
     the strongest boundary each platform gives that key; where that is a
-    plain file (Linux without the system install) server mode is refused
-    rather than weakened. What needs the primary or the user's password is
+    plain file of a user other than root (Linux without the system
+    install) server mode is refused rather than weakened; a service
+    running as root keeps it in root's file, since root on the machine
+    reads whatever the service holds anyway. What needs the primary or the user's password is
     refused, never approximated, and a refused or missing key file leaves
     the server serving what it took last, since a server that stopped at
     every unreadable file would fail its programs over a mistake a desktop

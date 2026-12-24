@@ -110,7 +110,9 @@ COMMON = {
                                             'serviceAccount': STR, 'pod': STR, 'podUid': STR,
                                             'container': STR, 'image': STR,
                                             'imageDigest': {'type': 'string',
-                                                            'pattern': '^sha256:[0-9a-f]{64}$'}}}}},
+                                                            'pattern': '^sha256:[0-9a-f]{64}$'},
+                                            'exeHash': {'type': 'string',
+                                                        'pattern': '^[0-9a-f]{64}$'}}}}},
     'keyId': {'description': 'An approver key id (section 9.2): 16 bytes in lower-case hex.',
               'type': 'string', 'pattern': '^[0-9a-f]{32}$'},
     'signature': {'description': 'One item of a signature list (section 9.3); an item of an '

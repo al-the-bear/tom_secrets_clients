@@ -345,6 +345,10 @@
             "imageDigest": {
               "type": "string",
               "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "exeHash": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
             }
           }
         }
