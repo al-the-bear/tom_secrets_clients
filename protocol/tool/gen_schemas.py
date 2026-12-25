@@ -67,8 +67,12 @@ COMMON = {
     'decision': {'enum': ['once', 'always', 'folder', 'never']},
     'secretScope': {'description': 'What a decision covers: the reference, its store, or all.',
                     'enum': ['ref', 'store', 'all']},
-    'pin': {'description': 'hash: pinned; off: by path; relaxed: accept changes until relaxedUntil.',
-            'oneOf': [{'enum': ['hash', 'off']},
+    'pin': {'description': 'hash: pinned; off: by path; relaxed: accept changes until '
+            'relaxedUntil; [D] signer:<kind>:<value>: any build its signer signed (section '
+            '7.3); signer, in an answer: the prompt\'s signer.',
+            'oneOf': [{'enum': ['hash', 'off', 'signer']},
+                      {'type': 'string',
+                       'pattern': r'^signer:(macos-dr|authenticode|sigstore):.+$'},
                       {'type': 'object', 'required': ['relaxedUntil'],
                        'properties': {'relaxedUntil': {'$ref': '#/$defs/timestamp'}},
                        'additionalProperties': False}]},
@@ -1741,6 +1745,11 @@ message('approval_needed', 'admin', 's2a', 'A', 'A request needs an approval.',
                          'prompts', 'folder-decision']}},
         profile=dict(SECURITY_PROFILE, description='The asking device\'s security profile '
                      '(section 6.12).'),
+        signer={'description': '[D] The program\'s signer, when it is signed: a lasting '
+                'answer with pin signer holds for any build it signs (section 7.3).',
+                'type': 'object', 'required': ['kind', 'value', 'label'],
+                'properties': {'kind': {'enum': ['macos-dr', 'authenticode', 'sigstore']},
+                               'value': STR, 'label': STR}},
         pinned={'description': '[D] A server group member\'s request: the pinned state of '
                 'each file of the program as measured, by path, which an approver writes as '
                 'the group grant\'s pin (section 6.31).',
@@ -2811,25 +2820,65 @@ message('group.pin.set', 'admin', 'a2s', 'D', 'Write the pin of a group grant in
         'or remove (section 6.31). Answered ok {version}.', ['id', 'group', 'grantId'],
         id=ref('id'), group=ref('groupId'), grantId=STR, state=RELEASE_HASH, remove=BOOL,
         password={'description': 'The master password (tsm).', **SEALED})
+IMAGE_DIGEST = {'type': 'string', 'pattern': r'^sha256:[0-9a-f]{64}$'}
+RELEASE_STATEMENT = {
+    'description': 'The release statement tsm-release-v1 (section 9.4) with its signatures; '
+                   'platform oci: an image release, program the image repository, hashes '
+                   'image digests and images the further digests of the build.',
+    'type': 'object',
+    'required': ['id', 'program', 'platform', 'version', 'hash', 'released', 'releaseKey',
+                 'signatures'],
+    'properties': {
+        'id': {'type': 'string', 'pattern': r'^[A-Za-z0-9._-]{1,128}$'},
+        'scope': STR, 'program': {'type': 'string', 'minLength': 1},
+        'platform': {'type': 'string', 'pattern': r'^((linux|macos|windows)-[a-z0-9]+|oci)$'},
+        'version': {'type': 'string', 'minLength': 1},
+        'previousHash': {'oneOf': [RELEASE_HASH, IMAGE_DIGEST]},
+        'hash': {'oneOf': [RELEASE_HASH, IMAGE_DIGEST]},
+        'images': {'type': 'array', 'items': IMAGE_DIGEST},
+        'released': ref('timestamp'),
+        'releaseKey': {'type': 'string', 'pattern': r'^[0-9a-f]{32}$'},
+        'signatures': ref('signatures')}}
+RELEASE_KEY_SCOPE = {'type': 'object', 'properties': {
+    'programs': {'type': 'array', 'items': STR}, 'expires': ref('timestamp')}}
 message('group.release.publish', 'admin', 'a2s', 'D', 'Publish a release statement for a '
         'group: checked against the group\'s release keys and written into its control '
         'location (section 6.31).', ['id', 'group', 'release'], id=ref('id'),
-        group=ref('groupId'),
-        release={'description': 'The release statement tsm-release-v1 (section 9.4) with its '
-                                'signatures.', 'type': 'object',
-                 'required': ['id', 'program', 'platform', 'version', 'hash', 'released',
-                              'releaseKey', 'signatures'],
-                 'properties': {
-                     'id': {'type': 'string', 'pattern': r'^[A-Za-z0-9._-]{1,128}$'},
-                     'scope': STR, 'program': {'type': 'string', 'minLength': 1},
-                     'platform': {'type': 'string',
-                                  'pattern': r'^(linux|macos|windows)-[a-z0-9]+$'},
-                     'version': {'type': 'string', 'minLength': 1},
-                     'previousHash': RELEASE_HASH, 'hash': RELEASE_HASH,
-                     'released': ref('timestamp'),
-                     'releaseKey': {'type': 'string', 'pattern': r'^[0-9a-f]{32}$'},
-                     'signatures': ref('signatures')}},
+        group=ref('groupId'), release=RELEASE_STATEMENT,
         password={'description': 'The master password (tsm).', **SEALED})
+message('host.releaseKey.set', 'admin', 'a2s', 'D', 'Register or remove a release key for '
+        'a host that is no group member: in a server\'s key file, else in the primary '
+        '(section 6.31). Answered ok {where}.', ['id', 'host', 'keyId'], id=ref('id'),
+        host=STR, keyId={'type': 'string', 'pattern': r'^[0-9a-f]{32}$'},
+        key=ref('approverPublic'), scope=RELEASE_KEY_SCOPE, remove=BOOL,
+        password={'description': 'The master password (tsm).', **SEALED})
+message('host.release.publish', 'admin', 'a2s', 'D', 'Publish a release statement for a '
+        'host that is no group member: checked against its release keys and written to '
+        'releases/<host>/ in a server\'s control location or beside the primary (section '
+        '6.31). Answered ok {path}.', ['id', 'host', 'release'], id=ref('id'), host=STR,
+        release=RELEASE_STATEMENT,
+        password={'description': 'The master password (tsm).', **SEALED})
+RELEASE_KEY_ROW = {'type': 'object', 'required': ['keyId', 'programs'], 'properties': {
+    'group': ref('groupId'), 'host': STR,
+    'keyId': {'type': 'string', 'pattern': r'^[0-9a-f]{32}$'},
+    'programs': {'type': 'array', 'items': STR}, 'expires': ref('timestamp'),
+    'added': ref('timestamp'), 'addedBy': STR}}
+RELEASE_ROW = {'type': 'object', 'required': ['host', 'time'], 'properties': {
+    'host': STR, 'time': ref('timestamp'), 'release': STR, 'version': STR,
+    'releaseKey': STR, 'program': STR, 'group': STR, 'target': STR, 'grantId': STR}}
+message('releaseKeys.list', 'admin', 'a2s', 'D', 'The release keys this approver can read '
+        'and the statements of the last 90 days: published from this device, taken by the '
+        'hosts whose audit it holds (section 6.31).', ['id'], id=ref('id'))
+message('releaseKeys', 'admin', 's2a', 'D', 'The answer to releaseKeys.list.',
+        ['id', 'keys', 'published', 'taken'], id=ref('id'),
+        keys={'type': 'array', 'items': RELEASE_KEY_ROW},
+        published={'type': 'array', 'items': RELEASE_ROW},
+        taken={'type': 'array', 'items': RELEASE_ROW})
+message('grants.prepare', 'admin', 'a2s', 'D', 'Approve the next version of pinned grants '
+        'ahead of the deploy (section 7.3): this host\'s own kept in its trust material, a '
+        'server\'s or a group\'s written into its key file. Answered ok {grants}.',
+        ['id', 'hash'], id=ref('id'), host=STR, grantId=STR, program=STR,
+        hash={'oneOf': [RELEASE_HASH, IMAGE_DIGEST]})
 message('enrollment_refused', 'admin', 's2a', 'D', 'Event: an enrollment request was '
         'refused and audited (section 6.27): its token expired, used or unknown, its group '
         'unknown or its signature bad.', ['group', 'device', 'reason', 'message'],

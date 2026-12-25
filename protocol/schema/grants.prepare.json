@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/grants.prepare.json",
+  "title": "grants.prepare",
+  "description": "Approve the next version of pinned grants ahead of the deploy (section 7.3): this host's own kept in its trust material, a server's or a group's written into its key file. Answered ok {grants}. Endpoint: admin; direction: a2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "hash"
+  ],
+  "properties": {
+    "op": {
+      "const": "grants.prepare"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "host": {
+      "type": "string"
+    },
+    "grantId": {
+      "type": "string"
+    },
+    "program": {
+      "type": "string"
+    },
+    "hash": {
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}( folder:[0-9a-f]{64})?$"
+        },
+        {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      ]
+    },
+    "realm": {
+      "description": "[D] The realm (its local name); default the device's default realm (section 6.15).",
+      "$ref": "common.json#/$defs/realmName"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "D"
+  }
+}

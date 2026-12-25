@@ -21,7 +21,7 @@
       "$ref": "common.json#/$defs/groupId"
     },
     "release": {
-      "description": "The release statement tsm-release-v1 (section 9.4) with its signatures.",
+      "description": "The release statement tsm-release-v1 (section 9.4) with its signatures; platform oci: an image release, program the image repository, hashes image digests and images the further digests of the build.",
       "type": "object",
       "required": [
         "id",
@@ -47,19 +47,42 @@
         },
         "platform": {
           "type": "string",
-          "pattern": "^(linux|macos|windows)-[a-z0-9]+$"
+          "pattern": "^((linux|macos|windows)-[a-z0-9]+|oci)$"
         },
         "version": {
           "type": "string",
           "minLength": 1
         },
         "previousHash": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}( folder:[0-9a-f]{64})?$"
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}( folder:[0-9a-f]{64})?$"
+            },
+            {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          ]
         },
         "hash": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{64}( folder:[0-9a-f]{64})?$"
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}( folder:[0-9a-f]{64})?$"
+            },
+            {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          ]
+        },
+        "images": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          }
         },
         "released": {
           "$ref": "common.json#/$defs/timestamp"

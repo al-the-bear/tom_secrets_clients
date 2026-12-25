@@ -1263,6 +1263,8 @@ tsm grants revoke [filters] [--dry-run | --yes] [--json]
 tsm grants confirm [filters] [--dry-run | --yes] [--json]
 tsm grants expire --days N [filters] [--dry-run | --yes] [--json]
 tsm grants revoke <host> <grantId>
+tsm grants prepare (--grant ID | --program PATH)
+                   (--hash STATE | --file BUILD [--with-folder]) [--host H]
 ```
 
 The filters select the grants; every filter given must hold, and a filter
@@ -1292,7 +1294,20 @@ given several times (or comma-separated) takes any of its values:
 | `--dry-run` | Show what would change, change nothing. |
 | `--yes` | Change more than one grant (without it, a dry run). |
 | `--days` N | `expire`: the grants end `N` days from now (1 to 365). |
+| `--grant` ID | `prepare`: the grant by its id. |
+| `--hash` STATE | `prepare`: the next version's pinned state (`<sha256>`, or `<sha256> folder:<sha256>` with a folder the user can write), or an image digest (`sha256:<hex>`) for a pod's grant. |
+| `--file` BUILD | `prepare`: the next build, hashed as the service pins it. |
+| `--with-folder` | `prepare --file`: with the build's folder. |
 | `--json` | Print JSON instead of lines. |
+
+`prepare` approves the next version of pinned grants ahead of the deploy:
+with `--program`, every pinned grant whose pinned file is that path. The
+first request of that version is served without a prompt, its state
+becomes the grant's pin and the use is audited (`next_version`). A grant
+of this host is kept here; with `--host` a server's or a server group
+member's grant is written into its key file (the group's for a member);
+another host keeps its own pins, so prepare it there. A version prepared
+by nobody still asks.
 
 Each line is the grant's id, host, decision, kind, subject, what it covers,
 when it was last used (or `never used`) and when it ends, then the count.
@@ -1969,21 +1984,26 @@ A machine set up already is refused (`this machine is set up already`).
 
 ### `tsm release`
 
-Carries a group's pinned grants to a program's new build without a prompt
-(protocol.md 6.31). The program's pipeline keeps a release key and signs
-a statement for each build; an approver registers the key for the group
-and publishes the statements, which the members read at each refresh.
+Carries pinned grants to a program's new build, or a pod's grants to a
+new image, without a prompt (protocol.md 6.31). The program's pipeline
+keeps a release key and signs a statement for each build; an approver
+registers the key for a group, or with `--host` for a host outside a
+group (a server's key file, else the primary), and publishes the
+statements, which the hosts read at each refresh.
 
 ```text
 tsm release keygen --out FILE [--public FILE]
 tsm release sign --key FILE --file BUILD --version V [--program PATH]
                  [--previous STATE | --previous-file OLD_BUILD]
                  [--platform OS-ARCH] [--with-folder] [--id ID]
-                 [--group GROUP] [--out FILE]
-tsm release keys add GROUP --public FILE --program PATTERN ... [--expires 365d]
-tsm release keys remove GROUP --key-id ID
-tsm release keys list GROUP
-tsm release publish GROUP STATEMENT_FILE
+                 [--group GROUP | --host HOST] [--out FILE]
+tsm release sign --key FILE --digest sha256:<hex> ... --program REPOSITORY
+                 --version V [--previous sha256:<hex>] [--id ID] [--out FILE]
+tsm release keys add (GROUP | --host HOST) --public FILE --program PATTERN ...
+                     [--expires 365d]
+tsm release keys remove (GROUP | --host HOST) --key-id ID
+tsm release keys list (GROUP | --host HOST)
+tsm release publish (GROUP | --host HOST) STATEMENT_FILE
 ```
 
 | Option | Meaning |
@@ -1999,9 +2019,11 @@ tsm release publish GROUP STATEMENT_FILE
 | `--with-folder` | `sign`: include the build's folder, for a program installed where its user can write beside it. |
 | `--id` | `sign`: the statement's id (default `<name>-<version>-<platform>`). |
 | `--group` | `sign`: the group the statement is meant for (written as its `scope`, informative). |
+| `--host` | `keys`, `publish`: a host outside a group in place of `GROUP`: its release keys in its key file (a server) or in the primary (any other host), the statements in `releases/<host>/` beside them. `sign`: written as the statement's `scope`. |
+| `--digest` | `sign`: an image release (platform `oci`) in place of `--file`: the image digest (`sha256:<hex>`; the first its hash, further ones the build's other per-platform manifests), `--program` the image repository, `--previous` the digest it follows. |
 | `--key-id` | `keys remove`: the key to remove. |
 | `--expires` | `keys add`: how long the key counts. |
-| `--json` | `keygen`: print the public half `{keyId, key}`; `keys list`: print `{group, releaseKeys}`. |
+| `--json` | `keygen`: print the public half `{keyId, key}`; `keys list`: print `{group, releaseKeys}` (or `{host, releaseKeys}`). |
 
 The key is made and the statement signed by the service executable
 beside `tsm` (`--service`, `TSM_SERVICE`). `keys` and `publish` run on an
@@ -2009,9 +2031,12 @@ approver and ask for the master password. A statement outside the key's
 scope, from another key or from an expired key is refused (`denied`, the
 reason `release_scope`, `release_unknown_key` or `release_expired`).
 
-On a member, a statement counts only for a grant that already exists,
+On a host, a statement counts only for a grant that already exists,
 pinned to the build it follows, on its platform. The new build is served
-without a prompt and audited as `release`. Removing the key stops its
+without a prompt and audited as `release`. An image release carries a
+pod's grant pinned to the image digest it follows to the new digest. The
+approvers' alerts report the new build's first use, naming the release
+that carried it. Removing the key stops its
 statements at the next refresh. The trade-off is in security.md.
 
 A pipeline step, signing and handing the statement to an approver:

@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/host.releaseKey.set.json",
+  "title": "host.releaseKey.set",
+  "description": "Register or remove a release key for a host that is no group member: in a server's key file, else in the primary (section 6.31). Answered ok {where}. Endpoint: admin; direction: a2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "host",
+    "keyId"
+  ],
+  "properties": {
+    "op": {
+      "const": "host.releaseKey.set"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "host": {
+      "type": "string"
+    },
+    "keyId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "key": {
+      "$ref": "common.json#/$defs/approverPublic"
+    },
+    "scope": {
+      "type": "object",
+      "properties": {
+        "programs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "expires": {
+          "$ref": "common.json#/$defs/timestamp"
+        }
+      }
+    },
+    "remove": {
+      "type": "boolean"
+    },
+    "password": {
+      "description": "Sealed under the connection's bundle key like a bundle, the associated data naming the message and the field (section 6.4).",
+      "type": "object",
+      "required": [
+        "nonce",
+        "ciphertext"
+      ],
+      "properties": {
+        "nonce": {
+          "$ref": "common.json#/$defs/base64"
+        },
+        "ciphertext": {
+          "$ref": "common.json#/$defs/base64"
+        }
+      }
+    },
+    "realm": {
+      "description": "[D] The realm (its local name); default the device's default realm (section 6.15).",
+      "$ref": "common.json#/$defs/realmName"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "D"
+  }
+}

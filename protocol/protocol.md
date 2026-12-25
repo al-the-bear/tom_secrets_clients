@@ -3929,8 +3929,9 @@ alone.
   added, addedBy, state, versions, token?, byPolicy?}`, `byPolicy` how a
   policy admitted it, 6.27), the grants of
   the group, `pins` (the program pins of its grants, each `{grant, state,
-  by, at}` or `{grant, removed: true, by, at}`, the newer write winning in
-  a merge; and the signers of 6.31), `versionsSeen`
+  next?, by, at}` or `{grant, removed: true, next?, by, at}`, `next` a
+  version approved ahead (6.31), the newer write winning in a merge; a
+  server's key file holds `next` entries alone), `versionsSeen`
   (the highest version seen of each vault, 6.8), the enrollment policy,
   the release keys and the tokens' ids. It is signed by an approver; an
   enrollment agent signs only a version that adds members its policy
@@ -4326,14 +4327,63 @@ keeps it:
   by the service executable's helper mode) and `tsm release keys
   add|remove|list` and `tsm release publish` (an approver) are the
   command line.
+- **Image releases.** A statement with `platform` `oci` is an image
+  release: `program` the image repository (`registry.example/web-api`, or
+  a pattern the key's scope covers), `hash` the new image digest
+  (`sha256:<hex>`), `previousHash` the digest it follows, `images` the
+  further digests of the same build (the per-platform manifests of an
+  index). A pod's grant pinned to an image digest (`k8s ... image
+  <digest>`, 6.29) whose pod now runs another image is carried when a
+  taken image release of the pod image's repository names the grant's
+  digest (or the digest a release recorded before) as `previousHash` and
+  the new digest as `hash` or in `images`: the new digest becomes the
+  grant's image pin on that host, audited `release` (refs `image`,
+  `digest`, `version`, `release`, `releaseKey`), and the value is served;
+  otherwise the request is refused `image` as before.
+- **Hosts outside a group.** A server with a key file keeps its release
+  keys in its key file (`releaseKeys`) and reads its statements from
+  `releases/<host>/` in its control location; any other host (a desktop,
+  a host whose grants live in `tsm.grants/<host>`) has them in the primary
+  (`.tom-secrets/release-keys`, an entry per host holding the keys as a
+  group key file does) and reads `releases/<host>/` beside the primary, at
+  every unlock, refresh and save of the primary. An approver writes them
+  with `host.releaseKey.set {host, keyId, key?, scope {programs,
+  expires?}?, remove?}` (answered `ok {where}`, `key file` or `primary`;
+  a group member is refused: its group's keys hold) and
+  `host.release.publish {host, release}` (answered `ok {path}`; refused
+  `denied` with the reasons of `group.release.publish`). `releaseKeys.list` (answered `releaseKeys
+  {keys, published, taken}`) lists every release key the approver can read
+  (each naming its `group` or `host`) and the statements of the last 90
+  days: published from this device and taken by the hosts whose audit it
+  holds.
 - **Signer grants.** A grant's `pin` may be `signer:<kind>:<value>`
-  instead of a hash: `macos-dr` (a designated requirement, e.g. `anchor
-  apple generic and certificate leaf[subject.OU] = "76GL2352WM"`),
-  `authenticode` (the publisher's certificate subject and its chain),
-  `sigstore` (an image signature's identity and issuer, checked against
-  its Rekor entry). Any program so signed is covered.
-- **By hand**: approving the next version at its first request, as
-  today.
+  instead of a hash (7.3): any build of the program the signer signed is
+  covered, the signature checked by the service itself, nothing recorded.
+  `macos-dr` is a designated requirement (`anchor apple generic and
+  certificate leaf[subject.OU] = "76GL2352WM"`, or a self-signed
+  certificate's `certificate leaf = H"<sha1>"`), checked with
+  `SecStaticCodeCheckValidity` on macOS. `authenticode` (the publisher's
+  certificate subject and its chain, Windows) and `sigstore` (an image
+  signature's identity and issuer, checked against its Rekor entry) are
+  named for the services that check them; a service that cannot check a
+  kind never lets its pin hold. A prompt for a validly signed program
+  (not ad hoc) names its `signer {kind, value, label}`; a lasting answer
+  with `pin` `signer` (the app's "Any build signed by `<label>`") writes
+  that signer's pin; on a server group member the published request
+  carries the signer, and the approver's answer pins it.
+- **By hand, ahead of the deploy.** `grants.prepare {hash, grantId? |
+  program?, host?}` (answered `ok {grants}`) approves the next version of
+  pinned grants: `hash` its pinned state (`<sha256>[ folder:<sha256>]`)
+  or, for a pod's grant, its image digest; the grants by id, or every
+  pinned grant whose pinned file is `program`. This host's own are kept in
+  its trust material (`nextPins`), a server's or a group's are written
+  into its key file (`pins[].next`, 6.28), which the member reads; another
+  host keeps its own pins (refused `malformed`, reason `prepare`). At the
+  first request of that version the grant holds without a prompt, the
+  state becomes its recorded pin (an image digest its image pin), the
+  host's own entry goes, and the use is audited `next_version`. `tsm` needs
+  command-line approvals on. Otherwise a new version is approved at its
+  first request, as before.
 
 **Service upgrades.**
 
@@ -4609,7 +4659,7 @@ A **grant** of the allow list:
 | `decision` | `allow`, `never` or `confirm` (allowed, each use confirmed: a value request it decides asks `approval_needed` with `confirmOnly`; a service that knows only `allow` and `never` refuses it) |
 | `created`, `lastUsed` | times |
 | `expires` | when it ends (a time): 365 days after it is signed; a grant without one (signed before grants had one) does not end |
-| `pin` | `hash`, `off` or `{relaxedUntil}` |
+| `pin` | `hash`, `off`, `{relaxedUntil}` or **[D]** `signer:<kind>:<value>` (any build its signer signed, 6.31); an answer's `signer` takes the prompt's signer |
 | `unit` | Linux: the systemd unit the program must run in (`identity.unit`); a grant naming one is signed as `tsm-grant-v3` (9.3) |
 | `approver` | the trusted device that made it |
 | `signatures` | the signature list, items `{alg, keyId, sig}` (section 9) |
@@ -5576,7 +5626,7 @@ are specified and not built yet.
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 342 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 347 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for

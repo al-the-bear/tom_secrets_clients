@@ -763,4 +763,56 @@ void main() {
       TomSecretsUsageAlertKind.firstUse,
     );
   });
+  test('[D] a new build a release statement carried onto its grant raises '
+      'a first-use alert that names the release; one approved ahead says '
+      'so', () {
+    Map<String, Object?> served(int t, String hash) => {
+      ..._record(t, script: null, exe: '/opt/web-api/server', grantId: 'g7'),
+      'identity': {
+        'kind': 'exe',
+        'exe': '/opt/web-api/server',
+        'exeHash': hash,
+      },
+    };
+    final analyzer = TomSecretsUsageAnalyzer();
+    _feed(analyzer, [served(0, 'h1')], host: 'srv');
+    final released = _feed(
+      analyzer,
+      [
+        {
+          ..._record(
+            60,
+            script: null,
+            exe: '/opt/web-api/server',
+            grantId: 'g7',
+            outcome: 'release',
+            refs: const ['program: /opt/web-api/server', 'release: 2.0.0'],
+          ),
+        },
+        served(61, 'h2'),
+      ],
+      host: 'srv',
+      first: 2,
+    );
+    expect(released.single.kind, TomSecretsUsageAlertKind.firstUse);
+    expect(released.single.items.single.carried, 'release 2.0.0');
+    expect(released.single.message(), contains('carried by release 2.0.0'));
+    final prepared = _feed(
+      analyzer,
+      [
+        _record(
+          120,
+          script: null,
+          exe: '/opt/web-api/server',
+          grantId: 'g7',
+          outcome: 'next_version',
+          refs: const ['state: h3'],
+        ),
+        served(121, 'h3'),
+      ],
+      host: 'srv',
+      first: 4,
+    );
+    expect(prepared.single.message(), contains('approved ahead'));
+  });
 }

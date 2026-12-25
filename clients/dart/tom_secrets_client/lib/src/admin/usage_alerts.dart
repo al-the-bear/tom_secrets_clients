@@ -242,7 +242,13 @@ final class TomSecretsUsageAlertItem {
     required this.outcome,
     this.ref,
     this.grantId,
+    this.carried,
   });
+
+  /// **[D]** The update that brought this build onto its grant (protocol.md
+  /// 6.31, 7.3): `release <id>` (a release statement), `prepared` (the next
+  /// version approved ahead), or null.
+  final String? carried;
 
   /// The record's place in its host's chain.
   final int seq;
@@ -270,6 +276,7 @@ final class TomSecretsUsageAlertItem {
     'outcome': outcome,
     'ref': ?ref,
     'grantId': ?grantId,
+    'carried': ?carried,
   };
 }
 
@@ -354,14 +361,21 @@ final class TomSecretsUsageAlert {
         id == null ? 'no grant' : (grantLabel?.call(id) ?? 'grant $id');
     switch (kind) {
       case TomSecretsUsageAlertKind.firstUse:
+        // A new build a release statement or a preparation brought onto
+        // its grant is a first use too (6.31): said so.
+        String update(TomSecretsUsageAlertItem i) => switch (i.carried) {
+          null => '',
+          'prepared' => ', a new build approved ahead',
+          final c => ', a new build carried by $c',
+        };
         if (items.length == 1) {
           final i = items.single;
           return '$host served `${i.ref}` to `${i.program}` for the first '
-              'time (${grant(i.grantId)}).';
+              'time (${grant(i.grantId)}${update(i)}).';
         }
         final shown = [
           for (final i in items.take(5))
-            '`${i.ref}` to `${i.program}` (${grant(i.grantId)})',
+            '`${i.ref}` to `${i.program}` (${grant(i.grantId)}${update(i)})',
         ];
         final more = items.length > 5 ? ', and ${items.length - 5} more' : '';
         return '$host served ${items.length} secrets to programs for the '
@@ -572,6 +586,10 @@ final class _FirstUseGroup {
 
 final class _Host {
   int seq = 0;
+
+  /// **[D]** Grants a release statement or a preparation carried to a new
+  /// build, by grant id: what carried it.
+  final Map<String, String> carried = {};
   final Set<String> seen = {};
   final Map<String, _Program> programs = {};
   _FirstUseGroup? group;
@@ -710,6 +728,7 @@ final class TomSecretsUsageAnalyzer {
             outcome: outcome,
             ref: ref,
             grantId: grantId,
+            carried: grantId == null ? null : h.carried[grantId],
           ),
         );
       }
@@ -717,6 +736,15 @@ final class TomSecretsUsageAnalyzer {
         final alert = _volume(host, p, relaxed, time);
         if (alert != null && !baseline) out.add(_taken(alert));
       }
+    } else if ((outcome == 'release' || outcome == 'next_version') &&
+        grantId != null) {
+      // [D] A new build brought onto its grant (protocol.md 6.31, 7.3): the
+      // first uses under the new build say so.
+      final release = [
+        for (final r in (record['refs'] as List? ?? const []))
+          if (r is String && r.startsWith('release: ')) r.substring(9),
+      ].firstOrNull;
+      h.carried[grantId] = release == null ? 'prepared' : 'release $release';
     } else if (outcome == 'enrolled:policy' && !baseline) {
       // [D] A machine that joined a group by an enrollment policy, without
       // a person (protocol.md 6.27): its first use of the realm, alerted on

@@ -22,7 +22,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.84';
+const String tsmVersion = '0.2.85';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -873,8 +873,34 @@ final ToolDefinition tsmTool = ToolDefinition(
           'confirm (each use confirmed) and expire --days N (renew or '
           'shorten) change them, one or several in one write; more than '
           'one only with --yes (else a dry run). grants revoke <host> '
-          '<grantId> revokes one.',
-      options: _grantFilters,
+          '<grantId> revokes one. grants prepare (--grant ID | --program '
+          'PATH) (--hash STATE | --file BUILD [--with-folder]) [--host H] '
+          'approves the next version ahead of the deploy.',
+      options: [
+        ..._grantFilters,
+        OptionDefinition.option(
+          name: 'grant',
+          description: 'prepare: the grant by its id.',
+          valueName: 'id',
+        ),
+        OptionDefinition.option(
+          name: 'hash',
+          description:
+              'prepare: the next version\'s pinned state (<sha256>[ '
+              'folder:<sha256>]), or an image digest for a pod\'s grant.',
+          valueName: 'state',
+        ),
+        OptionDefinition.option(
+          name: 'file',
+          description:
+              'prepare: the next build, hashed as the service pins it.',
+          valueName: 'build',
+        ),
+        OptionDefinition.flag(
+          name: 'with-folder',
+          description: 'prepare --file: with the build\'s folder.',
+        ),
+      ],
       examples: const [
         'tsm grants --kind tsm-get --unused-since 180d',
         'tsm grants revoke --hosts-in 10.8.0.0/24 --kind helper --yes',
@@ -1451,7 +1477,10 @@ final ToolDefinition tsmTool = ToolDefinition(
           '[--out <file>]. On an approver: release keys add <group> --public '
           '<file> --program PATTERN ... [--expires 365d]; release keys '
           'remove <group> --key-id ID; release keys list <group>; release '
-          'publish <group> <statement file>. Changes on an approver ask for '
+          'publish <group> <statement file>; --host H in place of <group>: '
+          'a host outside a group (its key file, or the primary). An image: '
+          'release sign --digest sha256:<hex> ... --program <repository>. '
+          'Changes on an approver ask for '
           'the master password. The key is made and the statement signed by '
           'the service executable beside tsm.',
       options: const [
@@ -1532,6 +1561,21 @@ final ToolDefinition tsmTool = ToolDefinition(
           name: 'key-id',
           description: 'keys remove: the release key\'s id.',
           valueName: 'id',
+        ),
+        OptionDefinition.option(
+          name: 'host',
+          description:
+              'keys and publish: a host outside a group in place of <group> '
+              '(a server\'s key file, else the primary); sign: names it in '
+              'the statement\'s scope.',
+          valueName: 'host',
+        ),
+        OptionDefinition.multi(
+          name: 'digest',
+          description:
+              'sign: an image release\'s digest (sha256:<hex>; the first is '
+              'its hash, the others its further digests) instead of --file.',
+          valueName: 'digest',
         ),
         OptionDefinition.option(
           name: 'expires',

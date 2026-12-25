@@ -128,6 +128,30 @@
         "dev-workstation"
       ]
     },
+    "signer": {
+      "description": "[D] The program's signer, when it is signed: a lasting answer with pin signer holds for any build it signs (section 7.3).",
+      "type": "object",
+      "required": [
+        "kind",
+        "value",
+        "label"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "macos-dr",
+            "authenticode",
+            "sigstore"
+          ]
+        },
+        "value": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      }
+    },
     "pinned": {
       "description": "[D] A server group member's request: the pinned state of each file of the program as measured, by path, which an approver writes as the group grant's pin (section 6.31).",
       "type": "object",

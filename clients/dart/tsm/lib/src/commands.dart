@@ -1873,15 +1873,69 @@ String _grantLine(TomSecretsGrantInfo g) => [
   if (g.pinHolds == false) 'PIN BROKEN',
 ].join('  ');
 
-/// `tsm grants [list|revoke|confirm|expire] [filters]`: grant maintenance
-/// (protocol.md 7.3), where command-line approvals are on.
-Future<int> tsmGrants(TsmContext c, TsmArgs a) async {
-  final action = a.positional.isEmpty ? 'list' : a.positional.first;
-  if (!const {'list', 'revoke', 'confirm', 'expire'}.contains(action)) {
+/// `tsm grants prepare (--grant ID | --program PATH) (--hash STATE |
+/// --file BUILD [--with-folder]) [--host H]`: the next version of pinned
+/// grants approved ahead of the deploy (protocol.md 7.3); `--file` hashes
+/// a build as the service pins it.
+Future<int> _prepareGrants(TsmContext c, TsmArgs a) async {
+  final grant = a.option('grant');
+  final program = a.option('program');
+  var hash = a.option('hash');
+  final file = a.option('file');
+  if ((grant == null && program == null) || (hash == null) == (file == null)) {
     throw TsmFailure.usage(
-      'grants takes list, revoke, confirm or expire, not "$action"',
+      'grants prepare takes --grant ID or --program PATH, and --hash STATE '
+      '(the pinned state, or an image digest) or --file BUILD',
     );
   }
+  if (file != null) {
+    hash =
+        (await c.helperAsk({
+              'op': 'release.hash',
+              'file': file,
+              'withFolder': a.flag('with-folder'),
+            }))['hash']!
+            as String;
+  }
+  return _withAdmin(c, (admin) async {
+    final answer = await admin.request('grants.prepare', {
+      'hash': hash,
+      'grantId': ?grant,
+      'program': ?program,
+      'host': ?a.option('host'),
+    });
+    final grants = (answer['grants'] as List? ?? const []).cast<String>();
+    if (a.flag('json')) {
+      _json(c, {'hash': hash, 'grants': grants});
+    } else if (grants.isEmpty) {
+      c.io.outln('no pinned grant matches');
+    } else {
+      c.io.outln(
+        'the next version $hash is approved for ${grants.join(', ')}: '
+        'served at its first request, then its pin',
+      );
+    }
+    return grants.isEmpty ? TsmExit.of('not_found') : TsmExit.ok;
+  });
+}
+
+/// `tsm grants [list|revoke|confirm|expire|prepare] [filters]`: grant
+/// maintenance (protocol.md 7.3), where command-line approvals are on.
+Future<int> tsmGrants(TsmContext c, TsmArgs a) async {
+  final action = a.positional.isEmpty ? 'list' : a.positional.first;
+  if (!const {
+    'list',
+    'revoke',
+    'confirm',
+    'expire',
+    'prepare',
+  }.contains(action)) {
+    throw TsmFailure.usage(
+      'grants takes list, revoke, confirm, expire or prepare, not "$action"',
+    );
+  }
+  // `grants prepare`: the next version approved ahead (protocol.md 7.3).
+  if (action == 'prepare') return _prepareGrants(c, a);
   final now = c.io.clock().toUtc();
   // `grants revoke <host> <grantId>`: one grant by its id.
   if (action == 'revoke' && a.positional.length == 3) {

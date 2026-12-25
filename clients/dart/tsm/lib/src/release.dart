@@ -36,6 +36,20 @@ String _group(TsmArgs a, int at) {
   return group;
 }
 
+/// Where an approver's release command goes: a group (the positional at
+/// [at]) or, with `--host`, a host outside a group (protocol.md 6.31).
+({String prefix, Map<String, Object?> field, String name, int next}) _target(
+  TsmArgs a,
+  int at,
+) {
+  final host = a.option('host');
+  if (host != null) {
+    return (prefix: 'host.', field: {'host': host}, name: host, next: at);
+  }
+  final group = _group(a, at);
+  return (prefix: 'group.', field: {'group': group}, name: group, next: at + 1);
+}
+
 Map<String, Object?> _readJson(String path, String what) {
   try {
     return (jsonDecode(File(path).readAsStringSync()) as Map).cast();
@@ -117,10 +131,26 @@ Future<int> _sign(TsmContext c, TsmArgs a) async {
   final keyFile = a.option('key');
   final build = a.option('file');
   final version = a.option('version');
-  if (keyFile == null || build == null || version == null) {
+  // An image release (protocol.md 6.31): its digests instead of a file.
+  final digests = a.all('digest');
+  if (keyFile == null ||
+      version == null ||
+      (build == null) == digests.isEmpty) {
     throw TsmFailure.usage(
-      'release sign takes --key <file>, --file <build> and --version V',
+      'release sign takes --key <file>, --version V and --file <build> or '
+      '--digest sha256:<hex> (an image, repeatable) with --program '
+      '<repository>',
     );
+  }
+  if (digests.isNotEmpty) {
+    final digest = RegExp(r'^sha256:[0-9a-f]{64}$');
+    final program = a.option('program');
+    if (program == null || digests.any((d) => !digest.hasMatch(d))) {
+      throw TsmFailure.usage(
+        'an image release names --program <image repository> and '
+        '--digest sha256:<64 hex>',
+      );
+    }
   }
   final key = _readJson(keyFile, 'the release key')['key'];
   if (key is! Map) throw TsmFailure.usage('$keyFile holds no release key');
@@ -132,13 +162,15 @@ Future<int> _sign(TsmContext c, TsmArgs a) async {
             'withFolder': withFolder,
           }))['hash']!
           as String;
-  final hash = await hashOf(build);
+  final hash = build == null ? digests.first : await hashOf(build);
   String? previous = a.option('previous');
   if (a.option('previous-file') case final String old) {
     previous = await hashOf(old);
   }
-  final program = a.option('program') ?? File(build).absolute.path;
-  final platform = a.option('platform') ?? tsmReleasePlatform();
+  final program = a.option('program') ?? File(build!).absolute.path;
+  final platform = build == null
+      ? 'oci'
+      : a.option('platform') ?? tsmReleasePlatform();
   final id =
       a.option('id') ??
       '${program.split(RegExp(r'[/\\]')).last}-$version-$platform'.replaceAll(
@@ -156,7 +188,10 @@ Future<int> _sign(TsmContext c, TsmArgs a) async {
       'version': version,
       'hash': hash,
       'previousHash': ?previous,
-      'scope': ?(group == null ? null : 'group:$group'),
+      if (digests.length > 1) 'images': digests.sublist(1),
+      'scope': ?(group == null
+          ? (a.option('host') == null ? null : 'host:${a.option('host')}')
+          : 'group:$group'),
       'released': DateTime.now().toUtc().toIso8601String(),
     },
   });
@@ -188,7 +223,11 @@ Future<Map<String, Object?>> _withPassword(
 /// (`--public`, `--program`, `--expires`), removed (`--key-id`), listed.
 Future<int> _keys(TsmContext c, TsmArgs a) async {
   final what = a.positionalAt(1, 'add, remove or list');
-  final group = _group(a, 2);
+  final t = _target(a, 2);
+  final group = t.name;
+  String where(Map<String, Object?> answer) => answer['where'] != null
+      ? 'in the ${answer['where']}'
+      : 'key file version ${answer['version']}';
   switch (what) {
     case 'add':
       final publicFile = a.option('public');
@@ -202,23 +241,28 @@ Future<int> _keys(TsmContext c, TsmArgs a) async {
       final public = _readJson(publicFile, 'the public half');
       final expires = a.option('expires');
       return tsmWithAdmin(c, (admin) async {
-        final answer = await _withPassword(c, admin, 'group.releaseKey.set', {
-          'group': group,
-          'keyId': public['keyId'],
-          'key': public['key'],
-          'scope': {
-            'programs': programs,
-            'expires': ?(expires == null
-                ? null
-                : DateTime.now()
-                      .toUtc()
-                      .add(tsmTtl(expires))
-                      .toIso8601String()),
+        final answer = await _withPassword(
+          c,
+          admin,
+          '${t.prefix}releaseKey.set',
+          {
+            ...t.field,
+            'keyId': public['keyId'],
+            'key': public['key'],
+            'scope': {
+              'programs': programs,
+              'expires': ?(expires == null
+                  ? null
+                  : DateTime.now()
+                        .toUtc()
+                        .add(tsmTtl(expires))
+                        .toIso8601String()),
+            },
           },
-        });
+        );
         c.io.outln(
           'release key ${public['keyId']} speaks for ${programs.join(', ')} '
-          'in $group (key file version ${answer['version']})',
+          'for $group (${where(answer)})',
         );
         return TsmExit.ok;
       });
@@ -228,28 +272,28 @@ Future<int> _keys(TsmContext c, TsmArgs a) async {
         throw TsmFailure.usage('release keys remove takes --key-id ID');
       }
       return tsmWithAdmin(c, (admin) async {
-        final answer = await _withPassword(c, admin, 'group.releaseKey.set', {
-          'group': group,
-          'keyId': keyId,
-          'remove': true,
-        });
+        final answer = await _withPassword(
+          c,
+          admin,
+          '${t.prefix}releaseKey.set',
+          {...t.field, 'keyId': keyId, 'remove': true},
+        );
         c.io.outln(
-          'release key $keyId removed from $group (key file version '
-          '${answer['version']}); its statements stop counting at the '
-          'members\' next refresh',
+          'release key $keyId removed for $group (${where(answer)}); its '
+          'statements stop counting at the next refresh',
         );
         return TsmExit.ok;
       });
     case 'list':
       return tsmWithAdmin(c, (admin) async {
-        final groups = (await admin.request('groups.list'))['groups']! as List;
-        final g = groups.cast<Map>().where((g) => g['group'] == group);
-        if (g.isEmpty) {
-          throw TsmFailure(TsmExit.of('not_found'), 'no group $group');
-        }
-        final keys = g.first['releaseKeys'] as List? ?? const [];
+        final listed = await admin.request('releaseKeys.list');
+        final key = t.prefix == 'host.' ? 'host' : 'group';
+        final keys = [
+          for (final k in (listed['keys'] as List? ?? const []).cast<Map>())
+            if (k[key] == group) k,
+        ];
         if (a.flag('json')) {
-          tsmJson(c, {'group': group, 'releaseKeys': keys});
+          tsmJson(c, {key: group, 'releaseKeys': keys});
         } else if (keys.isEmpty) {
           c.io.outln('$group has no release key');
         }
@@ -272,14 +316,15 @@ Future<int> _keys(TsmContext c, TsmArgs a) async {
 /// statement checked against the group's release keys and written into its
 /// control location.
 Future<int> _publish(TsmContext c, TsmArgs a) async {
-  final group = _group(a, 1);
+  final t = _target(a, 1);
+  final group = t.name;
   final statement = _readJson(
-    a.positionalAt(2, 'the statement file'),
+    a.positionalAt(t.next, 'the statement file'),
     'the statement',
   );
   return tsmWithAdmin(c, (admin) async {
-    final answer = await _withPassword(c, admin, 'group.release.publish', {
-      'group': group,
+    final answer = await _withPassword(c, admin, '${t.prefix}release.publish', {
+      ...t.field,
       'release': statement,
     });
     c.io.outln(

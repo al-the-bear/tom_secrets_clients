@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.85
+
+- `tsm grants prepare` (the next version approved ahead); `tsm release
+  keys` and `tsm release publish` with `--host` (a host outside a group);
+  `tsm release sign --digest` (an image release).
+
 ## 0.2.84
 
 - `tsm groups pins <group>` and `tsm groups pin <group> <grant> <state> |
