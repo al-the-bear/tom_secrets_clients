@@ -461,10 +461,10 @@ packages:
     dependency: transitive
     description:
       name: petitparser
-      sha256: "2f1564aadb14215e478563b5406cb80729d022158c01dc50c96013c2f7eb4790"
+      sha256: e26319313eacfffd9bd6050936e8f737348774320a1413df686c5568abfa14f8
       url: "https://pub.dev"
     source: hosted
-    version: "7.1.0"
+    version: "7.3.0"
   pinenacl:
     dependency: transitive
     description:
@@ -725,10 +725,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_build_base
-      sha256: b04caafac196df76093f140e23ede48ada0e93aba00e17773cf6da1188976ef9
+      sha256: "7f32be9ee196de38a0b757224a51430428c0aaeb671a36ce6c6ff979343aed6c"
       url: "https://pub.dev"
     source: hosted
-    version: "2.78.0"
+    version: "2.79.0"
   tom_core_cloud_credentials:
     dependency: "direct main"
     description:
@@ -773,18 +773,18 @@ packages:
     dependency: "direct main"
     description:
       name: tom_core_secrets
-      sha256: "0cb20d2bf16f978960bd652f1fc24c153ad478e77fa112dd3a551183e6ee65d4"
+      sha256: c8cdf0d869f6450716628790812a8193fa1c5def67ef5798708e2bb6cfeb74f3
       url: "https://pub.dev"
     source: hosted
-    version: "1.2.0"
+    version: "1.3.0"
   tom_core_secrets_providers:
     dependency: "direct main"
     description:
       name: tom_core_secrets_providers
-      sha256: d0b67ff66add2b04cfd4e00bf2a88a1c8b09499254ec2809decd00b12fc534ca
+      sha256: d3b224446ead317c3bab341a44bc097664c924fb3f49ec07e66b263e9d373ca7
       url: "https://pub.dev"
     source: hosted
-    version: "1.7.0"
+    version: "1.8.0"
   tom_core_storage:
     dependency: "direct main"
     description:
@@ -885,10 +885,10 @@ packages:
     dependency: transitive
     description:
       name: tom_secrets_age
-      sha256: "93d1c33b14a0a1a9600921003fde0af98bee5e253408bd00f616d9be5df8083d"
+      sha256: "300e03d6dfbaa97cc6df1edc12c8982eda2aa5e3f8df6a07cb10a123faf63c9d"
       url: "https://pub.dev"
     source: hosted
-    version: "0.5.3"
+    version: "0.5.4"
   tom_secrets_client:
     dependency: "direct main"
     description:
@@ -901,10 +901,10 @@ packages:
     dependency: "direct dev"
     description:
       name: tom_secrets_core
-      sha256: "6986641f1736c1b9ca78193e3282b170597bee543dc81088a2a5f12618027dc0"
+      sha256: "693fb13914e4771273ea9ca00c3fa767872bcc3cc1d003f48cb158ea943f93f0"
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.6"
+    version: "0.6.7"
   tom_secrets_provider:
     dependency: "direct main"
     description:
@@ -1029,10 +1029,10 @@ packages:
     dependency: transitive
     description:
       name: xml
-      sha256: "0fe8cc98946def31cbcbc8734aa4067031e6f65ea3a78a508060bfed2200bfeb"
+      sha256: e50aca797a31e0cc84de6fad87088c28adc6ea9f0cc41528c4218024e2253f59
       url: "https://pub.dev"
     source: hosted
-    version: "7.1.0"
+    version: "7.2.0"
   yaml:
     dependency: transitive
     description:
@@ -1058,4 +1058,4 @@ packages:
     source: hosted
     version: "1.0.0"
 sdks:
-  dart: ">=3.13.0 <4.0.0"
+  dart: ">=3.14.0 <4.0.0"
