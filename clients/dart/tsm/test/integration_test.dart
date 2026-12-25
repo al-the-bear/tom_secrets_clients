@@ -55,6 +55,7 @@ import 'package:tom_kdbx_store/tom_kdbx_store.dart'
     show Credentials, KdbxFormat, ProtectedValue;
 import 'package:tom_secrets_service/tom_secrets_service.dart'
     show
+        TomSecretsBootstrap,
         TomSecretsDpapiIdentityStore,
         tomSecretsIdentityOf,
         tomSecretsProcessInfo;
@@ -772,7 +773,15 @@ void main() {
     expect(r.text, contains('unlocked\n'));
     expect(r.text, contains('keyfile  $keyFile  current  version 1'));
     final bootstrap = File(demo.bootstrapPath).readAsStringSync();
-    expect(bootstrap, contains('host_keys: "$keyFile"'));
+    // Read as the service reads it (a Windows path's backslashes are
+    // escaped in the file).
+    expect(
+      TomSecretsBootstrap.parse(
+        bootstrap,
+        dataDirectory: demo.dataDirectory,
+      ).hostKeys,
+      keyFile,
+    );
     expect(bootstrap, isNot(contains('primary:')));
     final status = await tsm(['status']);
     expect(status.text, contains('server mode'));
@@ -876,7 +885,15 @@ void main() {
     expect(r.text, contains('unlocked\n'));
     expect(r.text, contains('keyfile  $keyFile  current  version 1'));
     final bootstrap = File(demo.bootstrapPath).readAsStringSync();
-    expect(bootstrap, contains('host_keys: "$keyFile"'));
+    // Read as the service reads it (a Windows path's backslashes are
+    // escaped in the file).
+    expect(
+      TomSecretsBootstrap.parse(
+        bootstrap,
+        dataDirectory: demo.dataDirectory,
+      ).hostKeys,
+      keyFile,
+    );
     expect(bootstrap, isNot(contains('primary:')));
     expect(bootstrap, isNot(contains('device_key:')));
     expect(File(containerKey).existsSync(), isFalse);
