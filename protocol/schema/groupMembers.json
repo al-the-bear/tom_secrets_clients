@@ -56,7 +56,7 @@
             ]
           },
           "versions": {
-            "type": "object"
+            "$ref": "common.json#/$defs/serviceVersions"
           },
           "byPolicy": {
             "description": "The policy that admitted it.",

@@ -23,10 +23,14 @@ import 'package:tom_secrets_client/admin.dart';
 import 'commands.dart';
 import 'tsm_context.dart';
 
-/// `tsm state seal|status`.
+/// `tsm state seal|status|versions|rollback`.
 Future<int> tsmState(TsmContext c, TsmArgs a) async {
-  final action = a.positionalAt(0, 'seal or status');
+  final action = a.positionalAt(0, 'seal, status, versions or rollback');
   switch (action) {
+    case 'versions':
+      return _stateVersions(c, a);
+    case 'rollback':
+      return _stateRollback(c, a);
     case 'seal':
       final remove = a.flag('remove');
       final to = a.option('to');
@@ -73,8 +77,82 @@ Future<int> tsmState(TsmContext c, TsmArgs a) async {
         return TsmExit.ok;
       });
     default:
-      throw TsmFailure.usage('state takes seal or status, not $action');
+      throw TsmFailure.usage(
+        'state takes seal, status, versions or rollback, not $action',
+      );
   }
+}
+
+/// `tsm state versions` (protocol.md 6.31): the state versions the service
+/// executable reads and those this machine's data directory records, with
+/// a migration not yet confirmed by a good start.
+Future<int> _stateVersions(TsmContext c, TsmArgs a) async {
+  final service = await tsmServiceExecutable(c, a);
+  if (service == null) return TsmExit.of('not_found');
+  final dataDirectory = tomSecretsDataDirectory(environment: c.io.environment);
+  final answer = await tsmServiceHelper(c, service, {
+    'stateVersions': {'dataDirectory': dataDirectory},
+  });
+  if (answer == null || answer['error'] != null) {
+    c.io.err.writeln(
+      'tsm: the state versions could not be read: '
+      '${answer?['message'] ?? 'no answer'}',
+    );
+    return TsmExit.of('unavailable');
+  }
+  if (a.flag('json')) {
+    tsmJson(c, answer);
+    return TsmExit.ok;
+  }
+  final known = (answer['known'] as Map? ?? const {}).cast<String, Object?>();
+  final manifest = answer['manifest'] as Map?;
+  final recorded = (manifest?['stateVersion'] as Map? ?? const {})
+      .cast<String, Object?>();
+  final versions = answer['versions'] as Map?;
+  c.io.outln('service  ${versions?['service']} reads:');
+  for (final MapEntry(:key, :value) in known.entries) {
+    final at = manifest == null ? 'new' : '${recorded[key] ?? 0}';
+    c.io.outln('  $key  $value  (this machine: $at)');
+  }
+  if (manifest?['previous'] case final Map previous) {
+    c.io.outln(
+      'migrated from ${previous['service']} at ${manifest!['migrated']}; '
+      '`tsm state rollback` puts back the state before it until the next '
+      'good start',
+    );
+  }
+  return TsmExit.ok;
+}
+
+/// `tsm state rollback` (protocol.md 6.31): with the service stopped, the
+/// backups of the last migration of this machine's state are put back, so
+/// the service version before the update reads it again.
+Future<int> _stateRollback(TsmContext c, TsmArgs a) async {
+  final service = await tsmServiceExecutable(c, a);
+  if (service == null) return TsmExit.of('not_found');
+  final dataDirectory = tomSecretsDataDirectory(environment: c.io.environment);
+  final answer = await tsmServiceHelper(c, service, {
+    'stateRollback': {'dataDirectory': dataDirectory},
+  });
+  if (answer != null && answer['rolledBack'] == true) {
+    final restored = (answer['restored'] as List? ?? const []).length;
+    final back = answer['service'];
+    c.io.outln(
+      'rolled back: $restored file(s) put back; the state is as '
+      '${back == null ? 'before state versions' : 'service $back wrote it'}'
+      ': install that version (or the release before the update) and run '
+      'tsm start',
+    );
+    return TsmExit.ok;
+  }
+  c.io.err.writeln(
+    'tsm: nothing rolled back: ${answer?['message'] ?? 'no answer'}',
+  );
+  return switch (answer?['error']) {
+    'running' => TsmExit.of('unavailable'),
+    'nothing' => TsmExit.of('not_found'),
+    _ => TsmExit.of('internal'),
+  };
 }
 
 /// Restores the sealed state at [from] into this machine's data directory
