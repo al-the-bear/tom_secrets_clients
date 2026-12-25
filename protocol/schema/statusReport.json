@@ -160,6 +160,61 @@
         }
       }
     },
+    "versions": {
+      "description": "[D] The versions it runs (section 6.32).",
+      "$ref": "common.json#/$defs/serviceVersions"
+    },
+    "state": {
+      "description": "[D] Its state versions (section 6.31) and, after a migration not yet confirmed by a good start, where it came from.",
+      "type": "object",
+      "required": [
+        "versions"
+      ],
+      "properties": {
+        "versions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "migratedFrom": {
+          "type": "object",
+          "required": [
+            "service",
+            "stateVersion",
+            "backups",
+            "olderReads",
+            "rollback"
+          ],
+          "properties": {
+            "service": {
+              "type": "string"
+            },
+            "stateVersion": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "at": {
+              "$ref": "common.json#/$defs/timestamp"
+            },
+            "backups": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "olderReads": {
+              "type": "boolean"
+            },
+            "rollback": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
     "identity": {
       "description": "The service's identity key (section 6.1).",
       "type": "object",

@@ -46,6 +46,7 @@ import 'tsm_tool.dart' show tsmVersion;
 import 'tsm_context.dart';
 import 'tsm_io.dart' show tsmFromSource;
 import 'approval_watch.dart';
+import 'update_doctor.dart';
 import 'cloud_sync.dart';
 import 'kubernetes_sync.dart';
 import 'groups.dart';
@@ -695,6 +696,33 @@ Future<String?> _serviceExecutable(TsmContext c, TsmArgs a) async {
   return service;
 }
 
+/// **[D]** Runs the service executable [service]'s helper mode [request]
+/// (one JSON line in, one out) and answers its line; null when it answered
+/// none.
+Future<Map<String, Object?>?> tsmServiceHelper(
+  TsmContext c,
+  String service,
+  Map<String, Object?> request,
+) async {
+  final process = await Process.start(
+    service,
+    const [],
+    environment: c.io.environment,
+  );
+  final stderrDone = process.stderr.drain<void>();
+  process.stdin.writeln(jsonEncode(request));
+  await process.stdin.close();
+  final lines = await process.stdout
+      .transform(utf8.decoder)
+      .transform(const LineSplitter())
+      .toList();
+  await process.exitCode;
+  await stderrDone;
+  if (lines.isEmpty) return null;
+  final answer = jsonDecode(lines.first);
+  return answer is Map ? answer.cast<String, Object?>() : null;
+}
+
 /// `tsm start [--unlock] [--bootstrap FILE] [--service EXE] [--key-file
 /// F]`: starts the service (its admin key kept in the keychain) and with
 /// `--unlock` unlocks it.
@@ -782,6 +810,11 @@ Future<int> _report(TsmContext c, TomSecretsStartResult result) async {
       // the master password, and its identity is compared by its words
       // (tsm trust).
       c.io.outln('started (the Windows service $service)');
+    case TomSecretsStartFailed(code: 'state_version', :final message):
+      // A state a newer service wrote (protocol.md 6.31): the message says
+      // how to go back (tsm state rollback).
+      c.io.err.writeln('tsm: the service did not start: $message');
+      return TsmExit.of('unsupported');
     case TomSecretsStartFailed(:final code, :final message):
       c.io.err.writeln('tsm: the service did not start: $code $message');
       return TsmExit.of('internal');
@@ -1503,6 +1536,12 @@ Future<int> tsmStatus(TsmContext c, TsmArgs a) async {
       'lock mode ${report['lockMode']}, version ${service['version']}'
       '${report['mode'] == 'server' ? ', server mode' : ''}',
     );
+    // Its state versions, and a migration not yet confirmed by a good start
+    // (protocol.md 6.31): what an older service still reads, how to go back.
+    if (report['state'] case final Map state) {
+      final line = tsmStateLine(state);
+      if (line != null) c.io.outln(line);
+    }
     // Server mode (protocol.md 6.11): its key file in place of a primary.
     if (report['hostKeys'] case final Map keys) {
       c.io.outln(tsmHostKeysLine(keys));
@@ -3063,6 +3102,9 @@ String? tsmLayoutOption(TsmArgs a, String? fallback) {
 Future<int> tsmDoctor(TsmContext c, TsmArgs a) async {
   if (a.option('image') case final image?) return tsmDoctorImage(c, a, image);
   if (a.flag('state')) return tsmDoctorState(c, a);
+  if (a.flag('update')) return tsmDoctorUpdate(c, a);
+  // What each sealed credential is bound to (protocol.md 6.11, 6.31).
+  final seals = await tsmReadSeals(a.all('credential'));
   return _withAdmin(c, (admin) async {
     final status = await admin.request('status');
     var devices = const <Map<String, Object?>>[];
@@ -3077,15 +3119,32 @@ Future<int> tsmDoctor(TsmContext c, TsmArgs a) async {
         // Not unlocked, or not allowed: the server's own status only.
       }
     }
-    final findings = tomSecretsControlFindings(
-      devices: devices,
-      status: status,
-    );
+    final findings = [
+      ...tomSecretsControlFindings(devices: devices, status: status),
+      ...tsmSealFindings(seals),
+    ];
+    // A Windows system install's identity key (protocol.md 6.31): sealed to
+    // the TPM by a non-exportable key of its account, bound to no PCR.
+    final kept = (status['identity'] as Map?)?['kept'];
     if (a.flag('json')) {
       _json(c, {
+        'seals': [
+          for (final s in seals)
+            {'file': s.file, 'boundTo': s.seal?.describe(), 'error': ?s.error},
+        ],
+        'identityKept': ?kept,
         'findings': [for (final f in findings) f.toJson()],
       });
-    } else if (findings.isEmpty) {
+      return findings.isEmpty ? TsmExit.ok : 1;
+    }
+    tsmPrintSeals(c, seals);
+    if (kept == 'tpm') {
+      c.io.outln(
+        'identity sealed to the TPM alone (a non-exportable key of the '
+        'service\'s account, no PCR)',
+      );
+    }
+    if (findings.isEmpty) {
       c.io.outln('nothing to fix');
     } else {
       for (final f in findings) {
@@ -4712,6 +4771,21 @@ Future<int> tsmWithAdmin(
 
 /// **[D]** [_json] for the other command files.
 void tsmJson(TsmContext c, Object? value) => _json(c, value);
+
+/// **[D]** The `state` line of `tsm status` (protocol.md 6.31), or null when
+/// nothing was migrated since the last good start.
+String? tsmStateLine(Map<Object?, Object?> state) {
+  final from = state['migratedFrom'];
+  if (from is! Map) return null;
+  final service = '${from['service'] ?? ''}';
+  final older = from['olderReads'] == true
+      ? 'the version before still reads it'
+      : 'the version before no longer reads it';
+  return 'state    migrated from ${service.isEmpty ? 'a state before state versions' : service}'
+      '${from['at'] == null ? '' : ' at ${from['at']}'}; $older; '
+      '${from['backups']} backup(s) kept until the next good start '
+      '(tsm state rollback goes back)';
+}
 
 /// **[D]** [_serviceExecutable] for the other command files.
 Future<String?> tsmServiceExecutable(TsmContext c, TsmArgs a) =>

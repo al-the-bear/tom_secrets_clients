@@ -554,6 +554,50 @@
         }
       }
     },
+    "serviceVersions": {
+      "description": "[D] The versions a service runs (section 6.32): the service, the protocol, its features and the state versions it reads (6.31); an enrollment request from before names state as one integer for all.",
+      "type": "object",
+      "properties": {
+        "service": {
+          "type": "string"
+        },
+        "protocol": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "state": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "object",
+              "properties": {
+                "container": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "hostKeys": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "groupKeys": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
     "controlState": {
       "description": "A server's control location as its status reports it (section 6.14).",
       "type": "object",
@@ -1553,18 +1597,7 @@
           "type": "string"
         },
         "versions": {
-          "type": "object",
-          "properties": {
-            "service": {
-              "type": "string"
-            },
-            "protocol": {
-              "type": "integer"
-            },
-            "state": {
-              "type": "integer"
-            }
-          }
+          "$ref": "#/$defs/serviceVersions"
         },
         "created": {
           "$ref": "#/$defs/timestamp"

@@ -22,7 +22,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.85';
+const String tsmVersion = '0.2.86';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -1412,6 +1412,29 @@ final ToolDefinition tsmTool = ToolDefinition(
               'With --state: a state that goes with the instance is meant '
               '(sealed state, or members as cattle).',
         ),
+        OptionDefinition.flag(
+          name: 'update',
+          description:
+              'Say what an update of this machine would stop at: an ad-hoc '
+              'signed service on macOS (a keychain prompt, which nobody '
+              'answers on a headless Mac), a sealed credential bound to PCR '
+              'values, a state newer than the release named with --to '
+              'reads.',
+        ),
+        OptionDefinition.option(
+          name: 'to',
+          description:
+              'With --update: the service executable of the release about to '
+              'be installed, whose state versions are compared.',
+          valueName: 'service',
+        ),
+        OptionDefinition.multi(
+          name: 'credential',
+          description:
+              'A sealed systemd credential to check (what it is bound to); '
+              'default every *.cred in /etc/tsm (Linux).',
+          valueName: 'file',
+        ),
         OptionDefinition.option(
           name: 'image',
           description:
@@ -1428,6 +1451,9 @@ final ToolDefinition tsmTool = ToolDefinition(
         'tsm doctor --image ./rootfs',
         'tsm doctor --image ghcr.io/example/web-api:1.4.0',
         'tsm doctor --state',
+        'tsm doctor --update',
+        'tsm doctor --update --to ./tom-secrets-manager-0.100.0/tsm/bin/tom_secrets_service',
+        'tsm doctor --credential /etc/tsm/tsm-master.cred',
       ],
     ),
     _command(
@@ -1438,7 +1464,11 @@ final ToolDefinition tsmTool = ToolDefinition(
           '[--kms-endpoint URL] seals the data directory under the cloud '
           'KMS key now and again after each change; state seal --remove '
           'stops it; state status shows where and when. A replacement '
-          'restores it with tsm start --state-from.',
+          'restores it with tsm start --state-from. State versions: state '
+          'versions shows the versions the service reads and this '
+          'machine\'s; state rollback (the service stopped) puts back the '
+          'state from before the last migration, so the version before the '
+          'update reads it again.',
       options: const [
         _json,
         OptionDefinition.option(
@@ -1464,6 +1494,8 @@ final ToolDefinition tsmTool = ToolDefinition(
       examples: const [
         'tsm state seal --to aws:arn:aws:kms:eu-central-1:111122223333:key/tsm-state --store s3://acme-tsm-state/web-api/web-api-7f3k.tsmstate',
         'tsm state status',
+        'tsm state versions',
+        'tsm state rollback',
       ],
     ),
     _command(

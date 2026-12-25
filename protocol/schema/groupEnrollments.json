@@ -77,7 +77,7 @@
             "type": "string"
           },
           "versions": {
-            "type": "object"
+            "$ref": "common.json#/$defs/serviceVersions"
           },
           "identity": {
             "description": "What its platform proof showed.",
