@@ -17,11 +17,12 @@ import 'commands.dart';
 import 'groups.dart';
 import 'helpers.dart';
 import 'release.dart';
+import 'state.dart';
 import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.82';
+const String tsmVersion = '0.2.83';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -338,9 +339,28 @@ final ToolDefinition tsmTool = ToolDefinition(
           'first asks to join the group (E3); the token never reaches the '
           'service\'s environment. With TSM_ENROLL_PROOF (aws-sts, aws-iid, '
           'gcp, azure, kubernetes) and the bundle it asks with its platform '
-          'identity instead (E4): no secret in the deployment.',
+          'identity instead (E4): no secret in the deployment. With '
+          '--state-from (or TSM_STATE_FROM) and an empty data directory, a '
+          'replaced instance first restores its predecessor\'s sealed state '
+          'and is the same device (protocol.md 6.31).',
       options: const [
         OptionDefinition.flag(name: 'unlock', description: 'Unlock it too.'),
+        OptionDefinition.option(
+          name: 'state-from',
+          description:
+              'Restore the sealed state there (file:, s3://, ssm:, '
+              'k8s-secret:) into an empty data directory first, with this '
+              'instance\'s cloud identity.',
+          valueName: 'store',
+        ),
+        OptionDefinition.option(
+          name: 'kms-endpoint',
+          description:
+              'With --state-from: another KMS endpoint (a VPC endpoint, an '
+              'emulator); default TSM_STATE_KMS_ENDPOINT, else the '
+              'provider\'s.',
+          valueName: 'url',
+        ),
         OptionDefinition.option(
           name: 'bundle',
           description:
@@ -1341,9 +1361,24 @@ final ToolDefinition tsmTool = ToolDefinition(
           'servers it approves for (a server whose control files are still '
           'beside the primary vault, a control location shared with a '
           'server that may write there); on a server, the warnings of its '
-          'own status. Exit 0 when nothing is found, 1 otherwise.',
+          'own status. With --state: where the state directory lies (a '
+          'container\'s own layer or memory is a finding). Exit 0 when '
+          'nothing is found, 1 otherwise.',
       options: const [
         _json,
+        OptionDefinition.flag(
+          name: 'state',
+          description:
+              'Check the state directory (TSM_STATE_DIR, TSM_DATA_DIR) '
+              'instead: on an overlay, aufs, tmpfs or ramfs, or the root of '
+              'a container, it is lost with the instance (Linux).',
+        ),
+        OptionDefinition.flag(
+          name: 'ephemeral',
+          description:
+              'With --state: a state that goes with the instance is meant '
+              '(sealed state, or members as cattle).',
+        ),
         OptionDefinition.option(
           name: 'image',
           description:
@@ -1359,6 +1394,43 @@ final ToolDefinition tsmTool = ToolDefinition(
         'tsm doctor --json',
         'tsm doctor --image ./rootfs',
         'tsm doctor --image ghcr.io/example/web-api:1.4.0',
+        'tsm doctor --state',
+      ],
+    ),
+    _command(
+      'state',
+      'State that survives a new image (protocol.md 6.31), on a server '
+          'group member whose group allows sealed state: state seal --to '
+          '<aws:|gcp:|azure:key> --store <file:|s3://|ssm:|k8s-secret:> '
+          '[--kms-endpoint URL] seals the data directory under the cloud '
+          'KMS key now and again after each change; state seal --remove '
+          'stops it; state status shows where and when. A replacement '
+          'restores it with tsm start --state-from.',
+      options: const [
+        _json,
+        OptionDefinition.option(
+          name: 'to',
+          description: 'seal: the KMS key (as a bundle names it).',
+          valueName: 'key',
+        ),
+        OptionDefinition.option(
+          name: 'store',
+          description: 'seal: where the sealed state is kept.',
+          valueName: 'store',
+        ),
+        OptionDefinition.option(
+          name: 'kms-endpoint',
+          description: 'seal: another KMS endpoint.',
+          valueName: 'url',
+        ),
+        OptionDefinition.flag(
+          name: 'remove',
+          description: 'seal: stop sealing (the sealed copy is left).',
+        ),
+      ],
+      examples: const [
+        'tsm state seal --to aws:arn:aws:kms:eu-central-1:111122223333:key/tsm-state --store s3://acme-tsm-state/web-api/web-api-7f3k.tsmstate',
+        'tsm state status',
       ],
     ),
     _command(
@@ -1481,7 +1553,8 @@ final ToolDefinition tsmTool = ToolDefinition(
           'groups move <group> --control <locator> [--layout L] (its key '
           'file moved, the members following); groups policy <group> '
           '[--rule <platform>:<name>=<value>,... --max N] [--expires 30d] '
-          '[--confirm | --no-confirm] [--autoscaling] [--stale-after 24h] '
+          '[--confirm | --no-confirm] [--autoscaling] [--sealed-state] '
+          '[--stale-after 24h] '
           '[--tokens approve|auto] [--agent KEYID ...] [--aws-certificate '
           'FILE ...] [--jwks FILE] [--remove] (E4: machines join by their '
           'platform identity). Changes ask for the master password.',
@@ -1632,6 +1705,12 @@ final ToolDefinition tsmTool = ToolDefinition(
           description:
               'With policy: the group scales by itself (no person confirms by '
               'default).',
+        ),
+        OptionDefinition.flag(
+          name: 'sealed-state',
+          description:
+              'With policy: the group\'s members may seal their state under '
+              'a cloud KMS key (protocol.md 6.31).',
         ),
         OptionDefinition.option(
           name: 'stale-after',
@@ -1829,6 +1908,7 @@ const Map<String, _Command> _commands = {
   'doctor': tsmDoctor,
   'groups': tsmGroups,
   'release': tsmRelease,
+  'state': tsmState,
   'enroll': tsmEnroll,
   'resolve': tsmResolve,
   'compact': tsmCompact,

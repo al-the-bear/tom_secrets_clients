@@ -502,6 +502,7 @@ answers in the runtime directory (`admin-key`).
 ```text
 tsm start [--unlock] [--bootstrap FILE] [--service EXE] [--key-file F]
           [--bundle FILE] [--device NAME]
+          [--state-from STORE [--kms-endpoint URL]]
 ```
 
 | Option | Meaning |
@@ -512,6 +513,8 @@ tsm start [--unlock] [--bootstrap FILE] [--service EXE] [--key-file F]
 | `--key-file` | The key file the primary vault is opened with, when this machine's keychain does not hold it. |
 | `--bundle` | With an enrollment token (E3, [Server groups and enrollment](#server-groups-and-enrollment)): the group's bundle (default: the file `TSM_ENROLL_BUNDLE_FILE` names). |
 | `--device` | With an enrollment token: this machine's name (default `<group>-<host name>`). |
+| `--state-from` | With an empty data directory: restore the sealed state there first (`file:`, `s3://`, `ssm:`, `k8s-secret:`; default `TSM_STATE_FROM`), see [`tsm state`](#tsm-state). |
+| `--kms-endpoint` | With `--state-from`: another KMS endpoint (default `TSM_STATE_KMS_ENDPOINT`, else the provider's). |
 
 **Joining a group at the first start (E3).** On a machine that is not set
 up yet, a token in `TSM_ENROLL_TOKEN` (or in the file
@@ -1849,7 +1852,7 @@ tsm groups member-token <group> <device> [--token-env VAR] [--allow-write]
 tsm groups move <group> --control LOCATOR [--layout L]
 tsm groups policy <group> [--rule <platform>:<name>=<value>,... ...
                   --max N] [--expires 30d] [--confirm | --no-confirm]
-                  [--autoscaling] [--stale-after 24h]
+                  [--autoscaling] [--sealed-state] [--stale-after 24h]
                   [--tokens approve|auto] [--agent KEYID ...]
                   [--aws-certificate FILE ...] [--jwks FILE] [--remove]
 ```
@@ -1877,6 +1880,7 @@ tsm groups policy <group> [--rule <platform>:<name>=<value>,... ...
 | `--confirm`, `--no-confirm` | With `policy`: whether a person confirms each enrollment (default: no when every rule is Kubernetes or with `--autoscaling`, yes otherwise). |
 | `--autoscaling` | With `policy`: the group scales by itself. |
 | `--stale-after` | With `policy`: a member it admitted that sends no audit this long is removed (default `24h`, at least `1h`). |
+| `--sealed-state` | With `policy`: the group's members may seal their state under a cloud KMS key ([`tsm state`](#tsm-state)). |
 | `--tokens` | With `policy`: `approve` (a token's request waits for a person, the default) or `auto`. |
 | `--agent` | With `policy`: an approver key id that admits under it (default: this device's). |
 | `--aws-certificate` | With `policy`: AWS's PEM certificate for instance identity documents (`aws-iid`), added to the aws rules. |
@@ -1971,8 +1975,11 @@ tsm release publish GROUP STATEMENT_FILE
 | `--previous`, `--previous-file` | `sign`: the version it follows, as a pinned state or as the old build (default: any version). |
 | `--platform` | `sign`: `<os>-<arch>`, e.g. `linux-x64` (default this machine's). |
 | `--with-folder` | `sign`: include the build's folder, for a program installed where its user can write beside it. |
+| `--id` | `sign`: the statement's id (default `<name>-<version>-<platform>`). |
+| `--group` | `sign`: the group the statement is meant for (written as its `scope`, informative). |
 | `--key-id` | `keys remove`: the key to remove. |
 | `--expires` | `keys add`: how long the key counts. |
+| `--json` | `keygen`: print the public half `{keyId, key}`; `keys list`: print `{group, releaseKeys}`. |
 
 The key is made and the statement signed by the service executable
 beside `tsm` (`--service`, `TSM_SERVICE`). `keys` and `publish` run on an
@@ -2701,7 +2708,16 @@ for servers it reads their device records; on a server, its own status.
 ```text
 tsm doctor [--json]
 tsm doctor --image <folder | image> [--json]
+tsm doctor --state [--ephemeral] [--json]
 ```
+
+`--state` checks where the state directory lies (`TSM_STATE_DIR`, else
+`TSM_DATA_DIR`; Linux, from `/proc/self/mountinfo`). On a container's own
+layer (overlay, aufs, the root of a container) or in memory (tmpfs,
+ramfs) it goes with the instance: a new image or a restart makes the
+machine a new device that must pair or enroll again (`state_ephemeral`).
+`--ephemeral` says that is meant, for members as cattle or sealed state
+(`state_meant`, a note). The node image runs it before it starts.
 
 `--image` checks a folder (an unpacked root file system) or a container
 image (Docker exports its file system into a scratch folder) for what must
@@ -2734,7 +2750,51 @@ control_beside_primary: bigbeast keeps its control files beside the primary vaul
 
 Exit 0 when nothing is found, 1 otherwise; `--json` prints
 `{findings: [{kind, host?, hosts?, message, fix}]}` (with `--image`
-`{findings: [{path, kind, fix}]}`).
+`{findings: [{path, kind, fix}]}`, with `--state` `{state, findings:
+[{kind, message, fix, note?}]}`).
+
+### `tsm state`
+
+Keeps a server group member the same device when its instance is replaced
+as a whole, by an image without a volume or an autoscaling group
+(protocol.md 6.31).
+
+```text
+tsm state seal --to KMS_KEY --store STORE [--kms-endpoint URL]
+tsm state seal --remove
+tsm state status [--json]
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--to` | The KMS key, as a bundle names it: `aws:<key id or ARN>`, `gcp:projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>`, `azure:https://<vault>/keys/<name>[/<version>]`. |
+| `--store` | Where the sealed state is kept: `file:<path>`, `s3://<bucket>/<key>`, `ssm:<name>` (Parameter Store, at most 8 KB), `k8s-secret:<namespace>/<name>` (at most 1 MB). |
+| `--kms-endpoint` | Another KMS endpoint (a VPC endpoint, an emulator). |
+| `--remove` | Stop sealing; the sealed copy in the store is left as it is. |
+| `--json` | `status`: print `{sealedState: {allowed, to, store, sealedAt?, bytes?, error?}}`. |
+
+`seal` asks the service to seal its data directory now. The data key is
+wrapped by the cloud KMS with the instance's identity, bound to this
+member. The service seals it again whenever it changed, and once more at
+its lock or stop. It is refused (`denied`, reason `sealed_state_off`)
+unless the member's group allows it: an approver sets
+`tsm groups policy <group> --sealed-state` with an enrollment policy. A
+replacement instance starts with `tsm start --state-from <store>` (or
+`TSM_STATE_FROM`). Into its empty data directory it restores the state
+with its own cloud identity, through the service executable, and is the
+same device: no pairing, no enrollment. A data directory that holds a
+state is never overwritten. The trade-off is in security.md.
+
+```text
+$ tsm state seal --to aws:arn:aws:kms:eu-central-1:111122223333:key/tsm-state \
+    --store s3://acme-tsm-state/web-api/web-api-7f3k.tsmstate
+this member's state is sealed into s3://acme-tsm-state/web-api/web-api-7f3k.tsmstate under aws:arn:aws:kms:eu-central-1:111122223333:key/tsm-state (6174 bytes); it is sealed again after each change
+```
+
+Where the state can live on a volume instead (a VM's disk, a node
+service's hostPath, a StatefulSet's claim), keep it there: set
+`TSM_STATE_DIR` to the volume. `tsm` then keeps the data directory there,
+and the pins in its `config/`.
 
 ### `tsm resolve`
 

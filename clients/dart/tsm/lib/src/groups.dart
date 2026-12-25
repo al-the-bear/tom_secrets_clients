@@ -506,6 +506,7 @@ Future<int> _policy(
             if (a.all('agent').isNotEmpty) 'agents': a.all('agent'),
             'confirm': ?confirm,
             if (a.flag('autoscaling')) 'autoscaling': true,
+            if (a.flag('sealed-state')) 'sealedState': true,
             if (stale != null) 'staleAfter': stale.inSeconds,
           },
       });

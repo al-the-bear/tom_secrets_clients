@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.83
+
+- State that survives a new image (protocol.md 6.31): `TSM_STATE_DIR` (the
+  data directory and the pins below one folder); `tsm doctor --state
+  [--ephemeral]` (a state on a container's own layer or in memory is a
+  finding); `tsm state seal|status`; `tsm start --state-from <store>`
+  (`TSM_STATE_FROM`, `--kms-endpoint`) restores a replaced instance's
+  sealed state through the service executable; `tsm groups policy
+  --sealed-state`.
+
 ## 0.2.82
 
 - `tsm release` (protocol.md 6.31): `keygen` and `sign` in a program's

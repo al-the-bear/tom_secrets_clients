@@ -49,6 +49,7 @@ import 'approval_watch.dart';
 import 'cloud_sync.dart';
 import 'kubernetes_sync.dart';
 import 'groups.dart';
+import 'state.dart';
 import 'usage_alerts.dart';
 
 /// The options and positional arguments a command was given.
@@ -708,6 +709,23 @@ Future<int> tsmStart(TsmContext c, TsmArgs a) async {
     return tsmUnlock(c, a);
   }
   final env = c.io.environment;
+  // Sealed state (protocol.md 6.31): a replaced instance with an empty data
+  // directory takes its predecessor's state first, and is the same device.
+  final stateFrom = a.option('state-from') ?? env['TSM_STATE_FROM'];
+  if (a.option('bootstrap') == null &&
+      stateFrom != null &&
+      stateFrom.isNotEmpty &&
+      !File(tomSecretsBootstrapPath(environment: env)).existsSync()) {
+    final service = await _serviceExecutable(c, a);
+    if (service == null) return TsmExit.of('not_found');
+    final restored = await tsmRestoreState(
+      c,
+      service,
+      from: stateFrom,
+      endpoint: a.option('kms-endpoint') ?? env['TSM_STATE_KMS_ENDPOINT'],
+    );
+    if (restored != TsmExit.ok) return restored;
+  }
   // E3 (protocol.md 6.27): a machine not set up yet with an enrollment
   // token in its deployment asks to join its group first.
   if (a.option('bootstrap') == null) {
@@ -2990,6 +3008,7 @@ String? tsmLayoutOption(TsmArgs a, String? fallback) {
 /// is found, 1 otherwise.
 Future<int> tsmDoctor(TsmContext c, TsmArgs a) async {
   if (a.option('image') case final image?) return tsmDoctorImage(c, a, image);
+  if (a.flag('state')) return tsmDoctorState(c, a);
   return _withAdmin(c, (admin) async {
     final status = await admin.request('status');
     var devices = const <Map<String, Object?>>[];

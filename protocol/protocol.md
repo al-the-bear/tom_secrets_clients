@@ -4008,7 +4008,8 @@ remove?}` and `group.release.publish {group, release}` (6.31; answered
 clear?}` (the token sealed under the bundle key, 6.4; answered `ok
 {version?, repositories, readOnly, expires?, beyond?}`) and
 `group.control.move {group, control, layout}` (answered `ok {version}`).
-`groups` names per group its `layout`, `readOnly`, its release keys
+`groups` names per group its `layout`, `readOnly`, whether its members
+may seal their state (`sealedState`, 6.31), its release keys
 (`releaseKeys [{keyId, programs, expires?, addedBy?}]`), its tsm server
 (`store {server, client, realm}`, 6.27), the repositories a member's own
 token must reach (`tokenRepositories`) and a move in progress (`move
@@ -4219,15 +4220,39 @@ keeps it:
 
 **State.**
 
-- **A state volume** (the default for long-lived machines): the data
-  directory on a volume the new image mounts; nothing is lost.
-- **Sealed state** (replaced instances, offered only with an E4 policy):
-  at shutdown the service writes its data directory as sealed state, a
-  header line `{created, format: "tsm-sealed-state", id, kms {provider,
-  key}, member, nonce, stateVersion, version: 1, wrappedKey}` and the
-  AES-256-GCM sealed archive, the key wrapped by the cloud KMS bound to
-  `tsm-sealed-state:<member>` as a bundle's key is bound, the KMS key usable
-  only by the instance role; the next instance unwraps it at start.
+- **A state volume** (the default for long-lived machines): everything a
+  device keeps lies below one folder, `TSM_STATE_DIR` (`/var/lib/tsm` in
+  the images): the data directory (the bootstrap, the identity key file
+  where it is a file, the device container with the trust material and the
+  vault versions seen, the audit chain) and `tsm`'s pins (`config/`). A new
+  image that mounts it is the same device. `tsm doctor --state` refuses a
+  state directory on a container's own layer (overlay, aufs, the root of a
+  container) or in memory (tmpfs, ramfs), unless `--ephemeral` says that is
+  meant; the node image runs it before it starts.
+- **Sealed state** (an instance replaced as a whole, an autoscaling group
+  without volumes; offered only where an approver turned it on for the
+  group: the group key file's policy `sealedState: true`, set with an E4
+  policy): `state.seal {to, store, kmsEndpoint?, remove?}` (answered `ok
+  {bytes?}`; refused `denied` reason `sealed_state_off` where the group
+  does not allow it) seals the member's data directory now and again
+  whenever it changed (checked every 30 seconds, and once more at the lock
+  or stop), keeping the place in the data directory's `sealed-state.json`.
+  The file is a header line `{created, format: "tsm-sealed-state", id, kms
+  {provider, key}, member, nonce, stateVersion, version: 1, wrappedKey}`
+  (canonical JSON) and the AES-256-GCM sealed archive with the header line
+  as associated data, the data key wrapped by the cloud KMS bound to
+  `tsm-sealed-state:<member>` as a bundle's key is bound (6.30). The
+  archive is the canonical JSON `{files: [{path, mode, data}]}` of the
+  data directory without the offline cache, the service's logs and lock
+  files. Stores: `file:<path>`, `s3://<bucket>/<key>` (path style, SigV4),
+  `ssm:<name>` (Parameter Store, at most 8 KB) and
+  `k8s-secret:<namespace>/<name>` (at most 1 MB). `status.sealedState
+  {allowed, to, store, sealedAt?, bytes?, error?}`. The next instance
+  restores it at start into its empty data directory with its own cloud
+  identity (`tsm start --state-from <store>`, the service executable's
+  restore mode `{stateRestore: {dataDirectory, from, endpoint?}}`): never
+  over a data directory that holds a state, refused for another identity
+  (`kms`), a changed file (`sealed`) or a newer state (`state_version`).
 - **Cattle**: members that keep no state and enroll again by policy at
   every start (E4); their old record is removed when the new one joins.
 - **A fresh member** takes pins and vault versions from the group file
@@ -5517,7 +5542,7 @@ are specified and not built yet.
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 340 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 341 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for

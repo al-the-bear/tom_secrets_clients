@@ -2767,6 +2767,18 @@ message('group.releaseKey.set', 'admin', 'a2s', 'D', 'Register or remove a relea
         scope={'type': 'object', 'properties': {
             'programs': {'type': 'array', 'items': STR}, 'expires': ref('timestamp')}},
         remove=BOOL, password={'description': 'The master password (tsm).', **SEALED})
+message('state.seal', 'admin', 'a2s', 'D', 'Seal this server group member\'s data '
+        'directory under a cloud KMS key into a store, and again after each change, where its '
+        'group allows sealed state; remove stops it (section 6.31). Answered ok {bytes?}.',
+        ['id'], id=ref('id'),
+        to={'description': 'The KMS key: aws:<key id or ARN>, gcp:<key name>, azure:<key URL>.',
+            'type': 'string', 'pattern': r'^(aws|gcp|azure):.+'},
+        store={'description': 'Where it is kept: file:<path>, s3://<bucket>/<key>, ssm:<name>, '
+                              'k8s-secret:<namespace>/<name>.',
+               'type': 'string', 'pattern': r'^(file:|s3://|ssm:|k8s-secret:).+'},
+        kmsEndpoint={'description': 'Another KMS endpoint (a VPC endpoint, an emulator).',
+                     'type': 'string'},
+        remove=BOOL)
 RELEASE_HASH = {'type': 'string', 'pattern': r'^[0-9a-f]{64}( folder:[0-9a-f]{64})?$'}
 message('group.release.publish', 'admin', 'a2s', 'D', 'Publish a release statement for a '
         'group: checked against the group\'s release keys and written into its control '

@@ -67,6 +67,23 @@ String? tsmExecutableDirectoryOf(String resolvedExecutable) {
 /// in no folder, so nothing beside it is looked for.
 const String tsmNoExecutable = '/nonexistent/tsm';
 
+/// [environment] with `TSM_STATE_DIR` applied (protocol.md 6.31, the
+/// state volume): every state tsm and its service keep lies below that one
+/// folder, so an image mounts it once. When it is set, `TSM_DATA_DIR`
+/// defaults to it and `TSM_CONFIG_DIR` (the pins) to its `config`; either
+/// set on its own wins.
+Map<String, String> tsmStateEnvironment(Map<String, String> environment) {
+  final state = environment['TSM_STATE_DIR'] ?? '';
+  if (state.isEmpty) return environment;
+  final separator = Platform.isWindows ? r'\' : '/';
+  return {
+    ...environment,
+    if ((environment['TSM_DATA_DIR'] ?? '').isEmpty) 'TSM_DATA_DIR': state,
+    if ((environment['TSM_CONFIG_DIR'] ?? '').isEmpty)
+      'TSM_CONFIG_DIR': '$state${separator}config',
+  };
+}
+
 /// What tsm says when it needs the folder of its own executable but runs
 /// from its source.
 const String tsmFromSource =
@@ -144,7 +161,7 @@ final class TsmIo {
       },
       readLine: line,
       stdinIsTerminal: () => stdin.hasTerminal,
-      environment: Platform.environment,
+      environment: tsmStateEnvironment(Platform.environment),
       keychain: () async {
         if (keychainChecked) return keychain;
         keychainChecked = true;
@@ -160,7 +177,9 @@ final class TsmIo {
           String? file;
           try {
             file = tomSecretsKeychainFileFor(
-              tomSecretsDataDirectory(environment: Platform.environment),
+              tomSecretsDataDirectory(
+                environment: tsmStateEnvironment(Platform.environment),
+              ),
             );
           } on StateError {
             file = null;
@@ -168,7 +187,9 @@ final class TsmIo {
           // The admin keys an older version made with the security command
           // line move into tsm's item, for this user's own data directory
           // only.
-          final own = (Platform.environment['TSM_DATA_DIR'] ?? '').isEmpty;
+          final own =
+              (tsmStateEnvironment(Platform.environment)['TSM_DATA_DIR'] ?? '')
+                  .isEmpty;
           final item = TomMacKeychainItemStore(
             TomMacKeychainItem(
               service: tomSecretsKeychainService,
