@@ -1,0 +1,19 @@
+name: tom_secrets_conformance_runner_dart_serverless
+description: >-
+  The conformance runner of the Dart function library of the Tom Secrets
+  Manager (tom_secrets_provider's gateway.dart and bundle.dart): runs each
+  case of the gateway table and writes a canonical result line. Tooling.
+  License: BSD-3-Clause.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  # The library under test, from this repository.
+  tom_secrets_provider:
+    path: ../../../clients/dart/tom_secrets_provider
+
+dev_dependencies:
+  lints: ^6.0.0

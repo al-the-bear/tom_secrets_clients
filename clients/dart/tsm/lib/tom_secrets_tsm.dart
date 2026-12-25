@@ -10,6 +10,7 @@ export 'src/approval_watch.dart';
 export 'src/command_path.dart';
 export 'src/commands.dart';
 export 'src/helpers.dart';
+export 'src/cloud_sync.dart';
 export 'src/kubernetes_sync.dart';
 export 'src/tsm_context.dart';
 export 'src/tsm_io.dart';

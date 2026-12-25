@@ -21,6 +21,10 @@ opens a vault and never resolves a reference: the service does both.
 The module is `github.com/al-the-bear/tom_secrets_clients/clients/go`; its
 package is `tsm`. It uses the standard library only and logs nothing.
 
+A serverless function, where no secrets service runs, uses the module in
+[`serverless/`](serverless/README.md) instead: the network gateway, deploy
+bundles and the AWS Lambda extension, with circl for ML-DSA-65.
+
 ## Installation
 
 ```sh
@@ -276,6 +280,7 @@ the measuring (`Inspector`: `Lstat`, `OwnUser`, `PeerUser`; a
 | [The protocol](../../protocol/protocol.md) | The reference grammar (section 4), the client endpoint (section 5), approvals and client tokens (section 7), the optional features (section 8), the error kinds (section 10) |
 | [Conformance suite](../../conformance/README.md) | The fake service and the cases every client runs (runner `go`) |
 | [tsm](../dart/tsm/README.md) | The command line: secrets for shell scripts, and administering the service |
+| [Serverless module](serverless/README.md) | The network gateway, deploy bundles and the Lambda extension, for functions without a service |
 | [Python client](../python/README.md) | The same client for Python |
 | [CHANGELOG](CHANGELOG.md) | The changes per version |
 

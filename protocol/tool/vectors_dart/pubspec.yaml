@@ -16,6 +16,8 @@ dependencies:
   # Ed25519, X25519, ChaCha20-Poly1305, HMAC-SHA256.
   cryptography: ^2.9.0
   crypto: ^3.0.6
+  # The aws-sts proof's SigV4, as the gateway's verifier reads it.
+  tom_core_cloud_credentials: ^1.5.0
 
 dev_dependencies:
   lints: ^6.0.0

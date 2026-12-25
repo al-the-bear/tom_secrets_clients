@@ -20,6 +20,8 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:tom_core_secrets/tom_core_secrets.dart';
+import 'package:tom_core_secrets_providers/azure.dart'
+    show TomAzureKeyVaultKeyEncryptionKey;
 import 'package:tom_secrets_provider/bundle.dart';
 
 /// A fake cloud: the KMS of [provider] and its identity endpoint on one
@@ -366,6 +368,67 @@ void main() {
     }
   });
 
+  // The function libraries' vectors (serverless.json, written by
+  // tool/vectors_dart) open here as they must in Go, TypeScript, Python and
+  // Java: each provider's wrapped key, unwrapped by a fake KMS that answers
+  // what the vector says (Azure: the framed value the vault answers).
+  final serverless =
+      jsonDecode(
+            File(
+              '../../../protocol/vectors/serverless.json',
+            ).readAsStringSync(),
+          )
+          as Map;
+  for (final v in (serverless['bundles'] as List).cast<Map>()) {
+    test('the serverless vector of ${v['provider']} opens; changed and '
+        'expired are refused', () async {
+      final kek = _VectorKek(v);
+      final now = DateTime.parse(v['now'] as String);
+      final bundle = await TomSecretsBundle.open(
+        base64.decode(v['bundle'] as String),
+        kek: kek,
+        now: now,
+      );
+      expect(kek.bindings, [v['binding']]);
+      expect(bundle.subject, v['subject']);
+      for (final expected in (v['values'] as List).cast<Map>()) {
+        final value = bundle.value(expected['ref'] as String);
+        expect(value.version, expected['version']);
+        expected['encoding'] == 'base64'
+            ? expect(value.bytes, base64.decode(expected['value'] as String))
+            : expect(value.text, expected['value']);
+      }
+      await expectLater(
+        TomSecretsBundle.open(
+          base64.decode(v['changed'] as String),
+          kek: kek,
+          now: now,
+        ),
+        throwsA(
+          isA<TomSecretsBundleException>().having(
+            (e) => e.code,
+            'code',
+            'sealed',
+          ),
+        ),
+      );
+      await expectLater(
+        TomSecretsBundle.open(
+          base64.decode(v['bundle'] as String),
+          kek: kek,
+          now: DateTime.parse(v['afterExpiry'] as String),
+        ),
+        throwsA(
+          isA<TomSecretsBundleException>().having(
+            (e) => e.code,
+            'code',
+            'expired',
+          ),
+        ),
+      );
+    });
+  }
+
   test('seal refuses a lifetime past a year and a reference named twice', () {
     final kms = TomSecretsKmsKey.parse('aws:arn:aws:kms:eu-central-1:1:key/x');
     expect(
@@ -433,4 +496,36 @@ void main() {
       ),
     );
   });
+}
+
+/// The fake KMS of a serverless vector: it unwraps the vector's wrapped key
+/// under its binding only.
+final class _VectorKek implements TomKeyEncryptionKey {
+  _VectorKek(this.vector);
+
+  final Map vector;
+  final List<String> bindings = [];
+
+  @override
+  String get id => 'vector';
+
+  @override
+  Future<List<int>> wrap(List<int> dataKey, {required String keyId}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<List<int>> unwrap(List<int> wrapped, {required String keyId}) async {
+    bindings.add(keyId);
+    final fake = vector['fake'] as Map;
+    if (vector['provider'] != 'azure') {
+      if (keyId != vector['binding']) throw StateError('another binding');
+      return base64.decode(fake['dataKey'] as String);
+    }
+    final key = TomAzureKeyVaultKeyEncryptionKey.unframed(
+      base64Url.decode(base64Url.normalize(fake['frame'] as String)),
+      keyId,
+      32,
+    );
+    return key ?? (throw StateError('another binding'));
+  }
 }

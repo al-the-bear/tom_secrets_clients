@@ -55,9 +55,11 @@ Duration tsmWatchIntervalOf(String? text) {
 }
 
 /// An answer typed in the watch, `N DECISION [ref|store|all] [nopin]
-/// [nounit]`, a folder decision `N folder PATH [nopin] [nounit]`; null when
-/// it is none. A lasting answer holds only in the systemd unit the program
-/// was measured in (protocol.md 7.3) unless `nounit` says otherwise.
+/// [nounit] [group]`, a folder decision `N folder PATH [nopin] [nounit]`;
+/// null when it is none. A lasting answer holds only in the systemd unit
+/// the program was measured in (protocol.md 7.3) unless `nounit` says
+/// otherwise; `group` makes it hold on every member of the host's server
+/// group (protocol.md 6.28).
 ({int number, Map<String, Object?> answer})? tsmParseWatchAnswer(String line) {
   final words = line.trim().split(RegExp(r'\s+'));
   if (words.length < 2) return null;
@@ -74,6 +76,7 @@ Duration tsmWatchIntervalOf(String? text) {
   var secret = 'ref';
   var pin = 'hash';
   var unit = true;
+  var group = false;
   for (final w in rest) {
     if (const ['ref', 'store', 'all'].contains(w)) {
       secret = w;
@@ -81,6 +84,8 @@ Duration tsmWatchIntervalOf(String? text) {
       pin = 'off';
     } else if (w == 'nounit') {
       unit = false;
+    } else if (w == 'group') {
+      group = true;
     } else {
       return null;
     }
@@ -95,6 +100,9 @@ Duration tsmWatchIntervalOf(String? text) {
       if (decision != 'once' && decision != 'never') 'pin': pin,
       // The service pins it only where the program runs in a unit.
       if (decision != 'once' && decision != 'never' && unit) 'unit': true,
+      // For every member of the host's server group, pinned by the
+      // member's measured hash written into the group key file (6.28).
+      if (decision != 'once' && decision != 'never' && group) 'forGroup': true,
     },
   );
 }
@@ -176,6 +184,8 @@ Future<int> tsmAnswerWatched(
     if (lasting) 'pin': pin,
     // Only inside the systemd unit the program runs in (protocol.md 7.3).
     if (lasting && unit == 'on') 'unit': true,
+    // For every member of the host's server group (protocol.md 6.28).
+    if (lasting && a.flag('for-group')) 'forGroup': true,
   });
   c.io.outln('answered $approvalId on $host: $decision');
   return TsmExit.ok;
@@ -227,8 +237,8 @@ Future<int> tsmWatchLoop({
   if (!json && !once) {
     out(
       'watching $host every ${interval.inSeconds}s; answer with '
-      'N once|always|confirm|never [ref|store|all] [nopin] [nounit], '
-      'N folder PATH, q to quit',
+      'N once|always|confirm|never [ref|store|all] [nopin] [nounit] '
+      '[group], N folder PATH, q to quit',
     );
   }
   Future<String?>? pendingLine;
@@ -282,7 +292,7 @@ Future<int> tsmWatchLoop({
     if (parsed == null) {
       err(
         'tsm: N once|always|confirm|never [ref|store|all] [nopin] '
-        '[nounit], N folder PATH, or q',
+        '[nounit] [group], N folder PATH, or q',
       );
       continue;
     }

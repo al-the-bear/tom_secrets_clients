@@ -22,6 +22,10 @@ opens a vault and never resolves a reference: the service does both.
 The package is `tom-secrets-client`; its import name is `tsm`. It has no
 dependencies (the standard library only) and logs nothing.
 
+A serverless function, where no secrets service runs, uses
+[`tom-secrets-serverless`](serverless/README.md) instead: the network
+gateway and deploy bundles, with pyca `cryptography` for ML-DSA-65.
+
 ## Installation
 
 ```sh
@@ -276,6 +280,7 @@ to a directory of your own.
 | [The protocol](../../protocol/protocol.md) | The reference grammar (section 4), the client endpoint (section 5), approvals and client tokens (section 7), the optional features (section 8), the error kinds (section 10) |
 | [Conformance suite](../../conformance/README.md) | The fake service and the cases every client runs (runner `python`) |
 | [tsm](../dart/tsm/README.md) | The command line: secrets for shell scripts, and administering the service |
+| [Serverless package](serverless/README.md) | The network gateway and deploy bundles, for functions without a service |
 | [TypeScript client](../typescript/README.md) | The same client for Node.js |
 | [CHANGELOG](CHANGELOG.md) | The changes per version |
 

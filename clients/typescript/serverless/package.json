@@ -1,0 +1,50 @@
+{
+  "name": "@al-the-bear/tom-secrets-serverless",
+  "version": "0.1.0",
+  "description": "Tom Secrets Manager secrets for serverless functions on Node.js: the network gateway (a session checked against the group's approver keys and the member's composite ML-DSA-65 + Ed25519 signature, get and getMany over HTTPS) and KMS-sealed deploy bundles (AWS KMS, Google Cloud KMS, Azure Key Vault).",
+  "license": "BSD-3-Clause",
+  "homepage": "https://enterprise-flutter.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/al-the-bear/tom_secrets_clients.git",
+    "directory": "clients/typescript/serverless"
+  },
+  "author": "Peter Nicolai Alexis Kyaw",
+  "keywords": [
+    "secrets",
+    "tom-secrets-manager",
+    "serverless",
+    "lambda",
+    "kms"
+  ],
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "tsc -p tsconfig.json && tsc -p tsconfig.test.json && node tool/test.js",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@noble/post-quantum": "0.8.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "typescript": "^5.9.3"
+  }
+}

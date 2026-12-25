@@ -22,6 +22,10 @@ The artifact is `net.kyaw.tom:tom-secrets-client`; its package is
 `net.kyaw.tom.secrets` (automatic module name the same). It has no
 dependencies, its strict JSON included, and logs nothing.
 
+A serverless function, where no secrets service runs, uses
+[`tom-secrets-serverless`](serverless/README.md) instead: the network
+gateway and deploy bundles, with Bouncy Castle for ML-DSA-65.
+
 ## Installation
 
 ```xml
@@ -274,6 +278,7 @@ answers is its user's own service (protocol.md 3.3):
 | [The protocol](../../protocol/protocol.md) | The reference grammar (section 4), the client endpoint (section 5), approvals and client tokens (section 7), the optional features (section 8), the error kinds (section 10) |
 | [Conformance suite](../../conformance/README.md) | The fake service and the cases every client runs (runner `java`) |
 | [tsm](../dart/tsm/README.md) | The command line: secrets for shell scripts, and administering the service |
+| [Serverless module](serverless/README.md) | The network gateway and deploy bundles, for functions without a service |
 | [Rust client](../rust/README.md) | The same client for Rust |
 | [CHANGELOG](CHANGELOG.md) | The changes per version |
 

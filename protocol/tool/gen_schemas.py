@@ -67,8 +67,12 @@ COMMON = {
     'decision': {'enum': ['once', 'always', 'folder', 'never']},
     'secretScope': {'description': 'What a decision covers: the reference, its store, or all.',
                     'enum': ['ref', 'store', 'all']},
-    'pin': {'description': 'hash: pinned; off: by path; relaxed: accept changes until relaxedUntil.',
-            'oneOf': [{'enum': ['hash', 'off']},
+    'pin': {'description': 'hash: pinned; off: by path; relaxed: accept changes until '
+            'relaxedUntil; [D] signer:<kind>:<value>: any build its signer signed (section '
+            '7.3); signer, in an answer: the prompt\'s signer.',
+            'oneOf': [{'enum': ['hash', 'off', 'signer']},
+                      {'type': 'string',
+                       'pattern': r'^signer:(macos-dr|authenticode|sigstore):.+$'},
                       {'type': 'object', 'required': ['relaxedUntil'],
                        'properties': {'relaxedUntil': {'$ref': '#/$defs/timestamp'}},
                        'additionalProperties': False}]},
@@ -1390,28 +1394,41 @@ message('grants.add', 'admin', 'a2s', 'A', 'Add a grant (a pre-approval for anot
                                           'within a year (default a year; a sync exception\'s '
                                           'shorter end).', **ref('timestamp')}}})
 message('sync.plan', 'admin', 'a2s', 'D',
-        'K-D (section 6.29): the Secrets a sync controller writes into the namespaces, '
-        'decided by the service (entries with tsm.sync.kubernetes; a production secret only '
-        'under a sync exception).',
-        ['id', 'to', 'cluster', 'namespaces'], id=ref('id'),
-        to={'const': 'kubernetes'},
-        cluster={'description': 'The cluster\'s name in the sync exceptions.',
+        'K-D (section 6.29) and L-D (6.30): what a sync controller writes into Kubernetes '
+        'Secrets of the namespaces (to kubernetes, with cluster and namespaces) or into a '
+        'cloud\'s secret store (to aws-secrets-manager, aws-ssm, gcp-secret-manager, '
+        'azure-key-vault, with name), decided by the service (entries with '
+        'tsm.sync.<target>; a production secret only under a sync exception).',
+        ['id', 'to'], id=ref('id'),
+        to={'enum': ['kubernetes', 'aws-secrets-manager', 'aws-ssm', 'gcp-secret-manager',
+                     'azure-key-vault']},
+        cluster={'description': 'Kubernetes: the cluster\'s name in the sync exceptions.',
                  'type': 'string', 'pattern': '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'},
-        namespaces={'type': 'array', 'minItems': 1, 'items': {
-            'type': 'string', 'pattern': '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'}},
-        have={'description': 'The labelled Secrets the cluster holds, <namespace>/<name> to '
-              'the version annotation: those at their version come without values.',
+        name={'description': 'A cloud store: its name in the sync exceptions '
+              '(cloud-sync <store>/<name>).',
+              'type': 'string', 'pattern': '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'},
+        namespaces={'description': 'Kubernetes only: the namespaces synced.',
+                    'type': 'array', 'minItems': 1, 'items': {
+                        'type': 'string', 'pattern': '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'}},
+        have={'description': 'What the target holds of this controller\'s, its path '
+              '(<namespace>/<name>, or the cloud secret\'s name) to the version it holds: '
+              'those at their version come without values.',
               'type': 'object', 'additionalProperties': STR})
 message('syncPlan', 'admin', 's2a', 'D', 'The answer to sync.plan.',
-        ['id', 'cluster', 'secrets', 'refused'], id=ref('id'), cluster=STR,
+        ['id', 'secrets', 'refused'], id=ref('id'),
+        cluster={'description': 'Kubernetes: the cluster.', **STR},
+        name={'description': 'A cloud store: its name.', **STR},
         secrets={'type': 'array', 'items': {
-            'type': 'object', 'required': ['namespace', 'name', 'reference', 'version'],
+            'type': 'object', 'required': ['name', 'reference', 'version'],
             'properties': {
-                'namespace': STR, 'name': STR, 'reference': STR,
+                'namespace': {'description': 'Kubernetes: the namespace.', **STR},
+                'name': STR, 'reference': STR,
                 'version': {'description': 'The entry\'s last modification.', **STR},
-                'unchanged': {'description': 'The cluster holds this version: no data.',
+                'single': {'description': 'A cloud store: the secret holds the one value '
+                           '(data has the key value), not a JSON object.', **BOOL},
+                'unchanged': {'description': 'The target holds this version: no data.',
                               **BOOL},
-                'data': {'description': 'Secret key to its value (utf8 or base64).',
+                'data': {'description': 'Key to its value (utf8 or base64).',
                          'type': 'object', 'additionalProperties': {
                              'type': 'object', 'required': ['value', 'encoding'],
                              'properties': {'value': STR,
@@ -1470,7 +1487,12 @@ WATCHED_REQUEST = {
     'required': ['approvalId', 'approvalCode', 'expires', 'identity', 'refs'],
     'properties': {'approvalId': STR, 'approvalCode': STR, 'since': STR,
                    'expires': STR, 'identity': ref('identity'),
-                   'refs': {'type': 'array', 'items': ref('reference')}}}
+                   'refs': {'type': 'array', 'items': ref('reference')},
+                   'pinned': {'description': '[D] A server group member\'s request: the '
+                              'pinned state of each file of the program, by path, written '
+                              'as the group grant\'s pin by an answer for every member '
+                              '(section 6.31).', 'type': 'object',
+                              'additionalProperties': {'type': 'string', 'pattern': r'^[0-9a-f]{64}( folder:[0-9a-f]{64})?$'}}}}
 message('approvals.watch', 'admin', 'a2s', 'A',
         'List the requests a paired host published for its approvers (7.5).',
         ['id', 'host'], id=ref('id'), host=STR)
@@ -1659,7 +1681,13 @@ AUDIT_HOST = {'type': 'object', 'required': ['host', 'since', 'seq', 'hash', 'si
                                            'message': STR}},
                              'hardening': {'description': 'The server\'s hardening warnings '
                                            'at its last unlock (section 6.11).',
-                                           'type': 'array', 'items': STR}}}
+                                           'type': 'array', 'items': STR},
+                             'replacedBy': {'description': '[D] A server group member '
+                                            'replaced as cattle: the member a policy '
+                                            'admitted after its audit last came (no lag '
+                                            'alert then; section 6.28).', **STR},
+                             'replaces': {'description': '[D] The member this one '
+                                          'replaced (section 6.28).', **STR}}}
 message('audit.hosts', 'admin', 'a2s', 'C', 'The audit chains this device holds of the '
         'hosts it approves for (section 7.7).', ['id'], id=ref('id'))
 message('auditHosts', 'admin', 's2a', 'C', 'The answer to audit.hosts.', ['id', 'hosts'],
@@ -1717,6 +1745,17 @@ message('approval_needed', 'admin', 's2a', 'A', 'A request needs an approval.',
                          'prompts', 'folder-decision']}},
         profile=dict(SECURITY_PROFILE, description='The asking device\'s security profile '
                      '(section 6.12).'),
+        signer={'description': '[D] The program\'s signer, when it is signed: a lasting '
+                'answer with pin signer holds for any build it signs (section 7.3).',
+                'type': 'object', 'required': ['kind', 'value', 'label'],
+                'properties': {'kind': {'enum': ['macos-dr', 'authenticode', 'sigstore']},
+                               'value': STR, 'label': STR}},
+        pinned={'description': '[D] A server group member\'s request: the pinned state of '
+                'each file of the program as measured, by path, which an approver writes as '
+                'the group grant\'s pin (section 6.31).',
+                'type': 'object', 'additionalProperties': {
+                    'type': 'string',
+                    'pattern': r'^[0-9a-f]{64}( folder:[0-9a-f]{64})?$'}},
         confirmOnly={'description': '[B] A confirmation of one ssh-agent signature a grant '
                      'allows: answered once or never, nothing written (section 7.6).', **BOOL},
         pick={'description': '[B] A helper\'s pick prompt: the logins to pick from '
@@ -2638,6 +2677,15 @@ message('groups', 'admin', 's2a', 'D', 'The answer to groups.list.', ['id', 'gro
             'properties': {'group': ref('groupId'), 'members': INT0, 'control': STR,
                            'vaults': {'type': 'array', 'items': ref('storeName')},
                            'policy': STR, 'layout': ref('layout'), 'readOnly': BOOL,
+                           'pins': {
+                               'description': 'The pins the approvers wrote for the group\'s '
+                               'grants (section 6.31).', 'type': 'array', 'items': {
+                                   'type': 'object', 'required': ['grantId', 'state'],
+                                   'properties': {
+                                       'grantId': STR,
+                                       'state': {'type': 'string', 'pattern':
+                                                 r'^[0-9a-f]{64}( folder:[0-9a-f]{64})?$'},
+                                       'by': STR, 'at': ref('timestamp')}}},
                            'store': {
                                'description': 'The tsm server machines post their requests '
                                'to (section 6.27).', 'type': 'object',
@@ -2754,6 +2802,83 @@ message('group.releaseKey.set', 'admin', 'a2s', 'D', 'Register or remove a relea
         scope={'type': 'object', 'properties': {
             'programs': {'type': 'array', 'items': STR}, 'expires': ref('timestamp')}},
         remove=BOOL, password={'description': 'The master password (tsm).', **SEALED})
+message('state.seal', 'admin', 'a2s', 'D', 'Seal this server group member\'s data '
+        'directory under a cloud KMS key into a store, and again after each change, where its '
+        'group allows sealed state; remove stops it (section 6.31). Answered ok {bytes?}.',
+        ['id'], id=ref('id'),
+        to={'description': 'The KMS key: aws:<key id or ARN>, gcp:<key name>, azure:<key URL>.',
+            'type': 'string', 'pattern': r'^(aws|gcp|azure):.+'},
+        store={'description': 'Where it is kept: file:<path>, s3://<bucket>/<key>, ssm:<name>, '
+                              'k8s-secret:<namespace>/<name>.',
+               'type': 'string', 'pattern': r'^(file:|s3://|ssm:|k8s-secret:).+'},
+        kmsEndpoint={'description': 'Another KMS endpoint (a VPC endpoint, an emulator).',
+                     'type': 'string'},
+        remove=BOOL)
+RELEASE_HASH = {'type': 'string', 'pattern': r'^[0-9a-f]{64}( folder:[0-9a-f]{64})?$'}
+message('group.pin.set', 'admin', 'a2s', 'D', 'Write the pin of a group grant into the '
+        'group key file by hand: the program\'s pinned state the members compare it with, '
+        'or remove (section 6.31). Answered ok {version}.', ['id', 'group', 'grantId'],
+        id=ref('id'), group=ref('groupId'), grantId=STR, state=RELEASE_HASH, remove=BOOL,
+        password={'description': 'The master password (tsm).', **SEALED})
+IMAGE_DIGEST = {'type': 'string', 'pattern': r'^sha256:[0-9a-f]{64}$'}
+RELEASE_STATEMENT = {
+    'description': 'The release statement tsm-release-v1 (section 9.4) with its signatures; '
+                   'platform oci: an image release, program the image repository, hashes '
+                   'image digests and images the further digests of the build.',
+    'type': 'object',
+    'required': ['id', 'program', 'platform', 'version', 'hash', 'released', 'releaseKey',
+                 'signatures'],
+    'properties': {
+        'id': {'type': 'string', 'pattern': r'^[A-Za-z0-9._-]{1,128}$'},
+        'scope': STR, 'program': {'type': 'string', 'minLength': 1},
+        'platform': {'type': 'string', 'pattern': r'^((linux|macos|windows)-[a-z0-9]+|oci)$'},
+        'version': {'type': 'string', 'minLength': 1},
+        'previousHash': {'oneOf': [RELEASE_HASH, IMAGE_DIGEST]},
+        'hash': {'oneOf': [RELEASE_HASH, IMAGE_DIGEST]},
+        'images': {'type': 'array', 'items': IMAGE_DIGEST},
+        'released': ref('timestamp'),
+        'releaseKey': {'type': 'string', 'pattern': r'^[0-9a-f]{32}$'},
+        'signatures': ref('signatures')}}
+RELEASE_KEY_SCOPE = {'type': 'object', 'properties': {
+    'programs': {'type': 'array', 'items': STR}, 'expires': ref('timestamp')}}
+message('group.release.publish', 'admin', 'a2s', 'D', 'Publish a release statement for a '
+        'group: checked against the group\'s release keys and written into its control '
+        'location (section 6.31).', ['id', 'group', 'release'], id=ref('id'),
+        group=ref('groupId'), release=RELEASE_STATEMENT,
+        password={'description': 'The master password (tsm).', **SEALED})
+message('host.releaseKey.set', 'admin', 'a2s', 'D', 'Register or remove a release key for '
+        'a host that is no group member: in a server\'s key file, else in the primary '
+        '(section 6.31). Answered ok {where}.', ['id', 'host', 'keyId'], id=ref('id'),
+        host=STR, keyId={'type': 'string', 'pattern': r'^[0-9a-f]{32}$'},
+        key=ref('approverPublic'), scope=RELEASE_KEY_SCOPE, remove=BOOL,
+        password={'description': 'The master password (tsm).', **SEALED})
+message('host.release.publish', 'admin', 'a2s', 'D', 'Publish a release statement for a '
+        'host that is no group member: checked against its release keys and written to '
+        'releases/<host>/ in a server\'s control location or beside the primary (section '
+        '6.31). Answered ok {path}.', ['id', 'host', 'release'], id=ref('id'), host=STR,
+        release=RELEASE_STATEMENT,
+        password={'description': 'The master password (tsm).', **SEALED})
+RELEASE_KEY_ROW = {'type': 'object', 'required': ['keyId', 'programs'], 'properties': {
+    'group': ref('groupId'), 'host': STR,
+    'keyId': {'type': 'string', 'pattern': r'^[0-9a-f]{32}$'},
+    'programs': {'type': 'array', 'items': STR}, 'expires': ref('timestamp'),
+    'added': ref('timestamp'), 'addedBy': STR}}
+RELEASE_ROW = {'type': 'object', 'required': ['host', 'time'], 'properties': {
+    'host': STR, 'time': ref('timestamp'), 'release': STR, 'version': STR,
+    'releaseKey': STR, 'program': STR, 'group': STR, 'target': STR, 'grantId': STR}}
+message('releaseKeys.list', 'admin', 'a2s', 'D', 'The release keys this approver can read '
+        'and the statements of the last 90 days: published from this device, taken by the '
+        'hosts whose audit it holds (section 6.31).', ['id'], id=ref('id'))
+message('releaseKeys', 'admin', 's2a', 'D', 'The answer to releaseKeys.list.',
+        ['id', 'keys', 'published', 'taken'], id=ref('id'),
+        keys={'type': 'array', 'items': RELEASE_KEY_ROW},
+        published={'type': 'array', 'items': RELEASE_ROW},
+        taken={'type': 'array', 'items': RELEASE_ROW})
+message('grants.prepare', 'admin', 'a2s', 'D', 'Approve the next version of pinned grants '
+        'ahead of the deploy (section 7.3): this host\'s own kept in its trust material, a '
+        'server\'s or a group\'s written into its key file. Answered ok {grants}.',
+        ['id', 'hash'], id=ref('id'), host=STR, grantId=STR, program=STR,
+        hash={'oneOf': [RELEASE_HASH, IMAGE_DIGEST]})
 message('enrollment_refused', 'admin', 's2a', 'D', 'Event: an enrollment request was '
         'refused and audited (section 6.27): its token expired, used or unknown, its group '
         'unknown or its signature bad.', ['group', 'device', 'reason', 'message'],
@@ -2880,11 +3005,14 @@ message('gateway.auth', 'store', 'd2s', 'D', 'POST /v1/session at a network gate
         'platform identity proof (section 6.30).', ['proof', 'nonce'],
         proof=ref('platformProof'), nonce=ref('base64_32'))
 message('gateway.session', 'store', 's2d', 'D', 'The answer to gateway.auth.',
-        ['token', 'expires', 'subject', 'identity', 'group', 'signature'], token=STR,
+        ['token', 'expires', 'subject', 'identity', 'group', 'tls', 'signature'], token=STR,
         expires=ref('timestamp'), subject=STR,
         identity={'description': 'The gateway member\'s public identity key.',
                   **ref('base64')},
         group={'description': 'The tsm-groupmembers-v1 statement naming it.', 'type': 'object'},
+        tls={'description': 'The SHA-256 (hex) of the TLS certificate the member serves; '
+             'the function talks on only over a connection with that certificate.',
+             'type': 'string', 'pattern': '^[0-9a-f]{64}$'},
         signature=ref('compositeSignature'))
 
 

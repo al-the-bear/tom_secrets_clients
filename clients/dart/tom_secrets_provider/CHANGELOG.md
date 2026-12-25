@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0
+
+- **The network gateway's client** (`gateway.dart`, new library; protocol.md
+  6.30, L-B): `TomSecretsGatewayClient` opens a session with the function's
+  platform identity (`TomSecretsGatewayProofs`: AWS `GetCallerIdentity`
+  signed with its role, the GCP metadata server's identity token, the Azure
+  managed identity's token, the Kubernetes projected token), takes it only
+  when one of the group's approver keys signed the member statement naming
+  the member and that member signed the session for the connection's TLS
+  certificate (no root is trusted: only that certificate is taken
+  afterwards), then reads values with `get` / `getMany`, kept per process
+  with their versions; a forgotten session is opened again.
+  `fromEnvironment` reads `TSM_GATEWAY`, `TSM_GATEWAY_GROUP`,
+  `TSM_GROUP_APPROVERS` and `TSM_GATEWAY_PROOF`.
+- Depends on `tom_secrets_age` ^0.5.4, `tom_core_pqc` ^0.3.0, `crypto` and
+  `http`.
+
 ## 0.4.0
 
 - **KMS-sealed deploy bundles** (`bundle.dart`, new library; protocol.md

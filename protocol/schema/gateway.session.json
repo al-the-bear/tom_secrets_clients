@@ -11,6 +11,7 @@
     "subject",
     "identity",
     "group",
+    "tls",
     "signature"
   ],
   "properties": {
@@ -33,6 +34,11 @@
     "group": {
       "description": "The tsm-groupmembers-v1 statement naming it.",
       "type": "object"
+    },
+    "tls": {
+      "description": "The SHA-256 (hex) of the TLS certificate the member serves; the function talks on only over a connection with that certificate.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
     },
     "signature": {
       "$ref": "common.json#/$defs/compositeSignature"

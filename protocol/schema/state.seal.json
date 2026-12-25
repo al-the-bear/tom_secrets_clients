@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/state.seal.json",
+  "title": "state.seal",
+  "description": "Seal this server group member's data directory under a cloud KMS key into a store, and again after each change, where its group allows sealed state; remove stops it (section 6.31). Answered ok {bytes?}. Endpoint: admin; direction: a2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id"
+  ],
+  "properties": {
+    "op": {
+      "const": "state.seal"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "to": {
+      "description": "The KMS key: aws:<key id or ARN>, gcp:<key name>, azure:<key URL>.",
+      "type": "string",
+      "pattern": "^(aws|gcp|azure):.+"
+    },
+    "store": {
+      "description": "Where it is kept: file:<path>, s3://<bucket>/<key>, ssm:<name>, k8s-secret:<namespace>/<name>.",
+      "type": "string",
+      "pattern": "^(file:|s3://|ssm:|k8s-secret:).+"
+    },
+    "kmsEndpoint": {
+      "description": "Another KMS endpoint (a VPC endpoint, an emulator).",
+      "type": "string"
+    },
+    "remove": {
+      "type": "boolean"
+    },
+    "realm": {
+      "description": "[D] The realm (its local name); default the device's default realm (section 6.15).",
+      "$ref": "common.json#/$defs/realmName"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "D"
+  }
+}

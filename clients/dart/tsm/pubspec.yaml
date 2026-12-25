@@ -3,7 +3,7 @@ description: >-
   tsm, the Tom Secrets Manager on the command line: reads secrets from the
   local secrets service (get, run) and starts, unlocks and administers it.
   License: BSD-3-Clause.
-version: 0.2.80
+version: 0.2.85
 homepage: https://enterprise-flutter.dev
 repository: https://github.com/al-the-bear/tom_secrets_clients
 
@@ -28,16 +28,21 @@ dependencies:
   # Kubernetes secrets provider.
   tom_core_secrets_providers: ^1.7.0
   tom_core_secrets: ^1.2.0
+  # tsm sync --to aws-secrets-manager | aws-ssm | gcp-secret-manager |
+  # azure-key-vault (L-D): the cloud identities the stores are reached with.
+  tom_core_cloud_credentials: ^1.5.0
+  # tsm bundle (L-C): the KMS-sealed deploy bundle's format and sealing.
+  tom_secrets_provider: ^0.4.0
 
 dev_dependencies:
   http: ^1.2.0
   # Tests run tsm against the real service in-process and as a built binary,
   # with demo vaults (dev dependencies are not linked: the licence boundary
   # keeps tsm off the core and the KDBX layer).
-  tom_secrets_service: ^0.88.0
+  tom_secrets_service: ^0.93.0
   # The fake GitHub server the relay test pairs through.
   tom_github_api: ^1.5.0
-  tom_secrets_core: ^0.6.3
+  tom_secrets_core: ^0.6.5
   # The remote admin link's key in the integration test.
   tom_secure_link: ^0.2.1
   # The demo vaults' light Argon2id.

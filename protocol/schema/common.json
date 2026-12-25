@@ -172,13 +172,18 @@
       ]
     },
     "pin": {
-      "description": "hash: pinned; off: by path; relaxed: accept changes until relaxedUntil.",
+      "description": "hash: pinned; off: by path; relaxed: accept changes until relaxedUntil; [D] signer:<kind>:<value>: any build its signer signed (section 7.3); signer, in an answer: the prompt's signer.",
       "oneOf": [
         {
           "enum": [
             "hash",
-            "off"
+            "off",
+            "signer"
           ]
+        },
+        {
+          "type": "string",
+          "pattern": "^signer:(macos-dr|authenticode|sigstore):.+$"
         },
         {
           "type": "object",

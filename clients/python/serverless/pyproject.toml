@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tom-secrets-serverless"
+version = "0.1.0"
+description = "Tom Secrets Manager secrets for serverless functions: the network gateway (a session checked against the group's approver keys and the member's composite ML-DSA-65 + Ed25519 signature, get and getMany over HTTPS) and KMS-sealed deploy bundles (AWS KMS, Google Cloud KMS, Azure Key Vault)."
+readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+authors = [{ name = "Peter Nicolai Alexis Kyaw" }]
+requires-python = ">=3.11"
+dependencies = ["cryptography>=48.0"]
+keywords = ["secrets", "tom-secrets-manager", "serverless", "lambda", "kms"]
+classifiers = [
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://enterprise-flutter.dev"
+Source = "https://github.com/al-the-bear/tom_secrets_clients/tree/main/clients/python/serverless"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+packages = ["tsm_serverless"]
+
+[tool.setuptools.package-data]
+tsm_serverless = ["py.typed"]

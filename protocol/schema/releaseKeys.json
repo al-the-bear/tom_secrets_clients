@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/releaseKeys.json",
+  "title": "releaseKeys",
+  "description": "The answer to releaseKeys.list. Endpoint: admin; direction: s2a; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "keys",
+    "published",
+    "taken"
+  ],
+  "properties": {
+    "op": {
+      "const": "releaseKeys"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "keys": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "keyId",
+          "programs"
+        ],
+        "properties": {
+          "group": {
+            "$ref": "common.json#/$defs/groupId"
+          },
+          "host": {
+            "type": "string"
+          },
+          "keyId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "programs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expires": {
+            "$ref": "common.json#/$defs/timestamp"
+          },
+          "added": {
+            "$ref": "common.json#/$defs/timestamp"
+          },
+          "addedBy": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "published": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "host",
+          "time"
+        ],
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "time": {
+            "$ref": "common.json#/$defs/timestamp"
+          },
+          "release": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "releaseKey": {
+            "type": "string"
+          },
+          "program": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "grantId": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "taken": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "host",
+          "time"
+        ],
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "time": {
+            "$ref": "common.json#/$defs/timestamp"
+          },
+          "release": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "releaseKey": {
+            "type": "string"
+          },
+          "program": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "grantId": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "D"
+  }
+}

@@ -17,8 +17,26 @@ import 'dart:typed_data';
 
 import 'package:tom_core_secrets_providers/kubernetes.dart'
     show TomKubernetesSecretsProvider;
+import 'package:tom_core_cloud_credentials/tom_core_cloud_credentials.dart'
+    show
+        TomAwsCredentials,
+        TomAwsCredentialsSource,
+        TomAwsRoleCredentials,
+        TomAzureClientSecretCredential,
+        TomAzureCredential,
+        TomGoogleMetadataCredential,
+        TomGoogleServiceAccountCredential;
+import 'package:tom_core_secrets/tom_core_secrets.dart'
+    show TomWritableSecretsProvider;
+import 'package:tom_core_secrets_providers/aws.dart'
+    show TomAwsParameterStoreProvider, TomAwsSecretsProvider;
+import 'package:tom_core_secrets_providers/azure.dart'
+    show TomAzureKeyVaultSecretsProvider;
+import 'package:tom_core_secrets_providers/gcp.dart'
+    show TomGcpSecretManagerProvider;
 import 'package:tom_secrets_client/admin.dart';
 import 'package:tom_secrets_client/tom_secrets_client.dart';
+import 'package:tom_secrets_provider/bundle.dart' as deploy;
 
 import 'system_install.dart';
 import 'user_install.dart';
@@ -28,8 +46,10 @@ import 'tsm_tool.dart' show tsmVersion;
 import 'tsm_context.dart';
 import 'tsm_io.dart' show tsmFromSource;
 import 'approval_watch.dart';
+import 'cloud_sync.dart';
 import 'kubernetes_sync.dart';
 import 'groups.dart';
+import 'state.dart';
 import 'usage_alerts.dart';
 
 /// The options and positional arguments a command was given.
@@ -689,6 +709,23 @@ Future<int> tsmStart(TsmContext c, TsmArgs a) async {
     return tsmUnlock(c, a);
   }
   final env = c.io.environment;
+  // Sealed state (protocol.md 6.31): a replaced instance with an empty data
+  // directory takes its predecessor's state first, and is the same device.
+  final stateFrom = a.option('state-from') ?? env['TSM_STATE_FROM'];
+  if (a.option('bootstrap') == null &&
+      stateFrom != null &&
+      stateFrom.isNotEmpty &&
+      !File(tomSecretsBootstrapPath(environment: env)).existsSync()) {
+    final service = await _serviceExecutable(c, a);
+    if (service == null) return TsmExit.of('not_found');
+    final restored = await tsmRestoreState(
+      c,
+      service,
+      from: stateFrom,
+      endpoint: a.option('kms-endpoint') ?? env['TSM_STATE_KMS_ENDPOINT'],
+    );
+    if (restored != TsmExit.ok) return restored;
+  }
   // E3 (protocol.md 6.27): a machine not set up yet with an enrollment
   // token in its deployment asks to join its group first.
   if (a.option('bootstrap') == null) {
@@ -1836,15 +1873,69 @@ String _grantLine(TomSecretsGrantInfo g) => [
   if (g.pinHolds == false) 'PIN BROKEN',
 ].join('  ');
 
-/// `tsm grants [list|revoke|confirm|expire] [filters]`: grant maintenance
-/// (protocol.md 7.3), where command-line approvals are on.
-Future<int> tsmGrants(TsmContext c, TsmArgs a) async {
-  final action = a.positional.isEmpty ? 'list' : a.positional.first;
-  if (!const {'list', 'revoke', 'confirm', 'expire'}.contains(action)) {
+/// `tsm grants prepare (--grant ID | --program PATH) (--hash STATE |
+/// --file BUILD [--with-folder]) [--host H]`: the next version of pinned
+/// grants approved ahead of the deploy (protocol.md 7.3); `--file` hashes
+/// a build as the service pins it.
+Future<int> _prepareGrants(TsmContext c, TsmArgs a) async {
+  final grant = a.option('grant');
+  final program = a.option('program');
+  var hash = a.option('hash');
+  final file = a.option('file');
+  if ((grant == null && program == null) || (hash == null) == (file == null)) {
     throw TsmFailure.usage(
-      'grants takes list, revoke, confirm or expire, not "$action"',
+      'grants prepare takes --grant ID or --program PATH, and --hash STATE '
+      '(the pinned state, or an image digest) or --file BUILD',
     );
   }
+  if (file != null) {
+    hash =
+        (await c.helperAsk({
+              'op': 'release.hash',
+              'file': file,
+              'withFolder': a.flag('with-folder'),
+            }))['hash']!
+            as String;
+  }
+  return _withAdmin(c, (admin) async {
+    final answer = await admin.request('grants.prepare', {
+      'hash': hash,
+      'grantId': ?grant,
+      'program': ?program,
+      'host': ?a.option('host'),
+    });
+    final grants = (answer['grants'] as List? ?? const []).cast<String>();
+    if (a.flag('json')) {
+      _json(c, {'hash': hash, 'grants': grants});
+    } else if (grants.isEmpty) {
+      c.io.outln('no pinned grant matches');
+    } else {
+      c.io.outln(
+        'the next version $hash is approved for ${grants.join(', ')}: '
+        'served at its first request, then its pin',
+      );
+    }
+    return grants.isEmpty ? TsmExit.of('not_found') : TsmExit.ok;
+  });
+}
+
+/// `tsm grants [list|revoke|confirm|expire|prepare] [filters]`: grant
+/// maintenance (protocol.md 7.3), where command-line approvals are on.
+Future<int> tsmGrants(TsmContext c, TsmArgs a) async {
+  final action = a.positional.isEmpty ? 'list' : a.positional.first;
+  if (!const {
+    'list',
+    'revoke',
+    'confirm',
+    'expire',
+    'prepare',
+  }.contains(action)) {
+    throw TsmFailure.usage(
+      'grants takes list, revoke, confirm, expire or prepare, not "$action"',
+    );
+  }
+  // `grants prepare`: the next version approved ahead (protocol.md 7.3).
+  if (action == 'prepare') return _prepareGrants(c, a);
   final now = c.io.clock().toUtc();
   // `grants revoke <host> <grantId>`: one grant by its id.
   if (action == 'revoke' && a.positional.length == 3) {
@@ -2113,44 +2204,79 @@ DateTime? tsmExpiresOption(String? text, DateTime now) {
   return at.toUtc();
 }
 
+/// The cloud stores `tsm sync --to` takes (L-D, protocol.md 6.30).
+const List<String> tsmCloudSyncDestinations = [
+  'aws-secrets-manager',
+  'aws-ssm',
+  'gcp-secret-manager',
+  'azure-key-vault',
+];
+
 /// `tsm sync --to kubernetes --namespace NS [--namespace NS ...]
-/// [--cluster C] [--interval S] [--once]` (K-D, protocol.md 6.29): the sync
-/// controller, a group member in server mode in a Kubernetes pod. Every
-/// [interval] (default 60 s) it asks the service which Secrets to write
-/// (`sync.plan`; the service's guard: only entries asking for it, a
-/// production secret only under the approvers' exception) and writes them
-/// through tom_core's Kubernetes provider with the pod's service account,
-/// labelled and annotated, removing the labelled Secrets no entry asks for
-/// any more ([TsmKubernetesSync]). A service not serving yet is waited for;
-/// a failed pass is printed and tried again (`--once`: one pass, exit 1 on
-/// a failure).
+/// [--cluster C]` (K-D, protocol.md 6.29) or `tsm sync --to
+/// aws-secrets-manager | aws-ssm | gcp-secret-manager | azure-key-vault
+/// --name N [--region R] [--project P] [--vault URL] [--endpoint URL]`
+/// (L-D, 6.30), `[--interval S] [--once]`: the sync controller, a group
+/// member in server mode. Every [interval] (default 60 s) it asks the
+/// service what to write (`sync.plan`; the service's guard: only entries
+/// asking for it, a production secret only under the approvers'
+/// exception) and writes it through tom_core's provider of that store with
+/// its own identity (the pod's service account; the cloud's role, service
+/// account or managed identity), labelled, removing what no entry asks for
+/// any more ([TsmKubernetesSync], [TsmCloudSync]). A service not serving
+/// yet is waited for; a failed pass is printed and tried again (`--once`:
+/// one pass, exit 1 on a failure).
 Future<int> tsmSync(TsmContext c, TsmArgs a) async {
-  if (a.option('to') != 'kubernetes') {
-    throw TsmFailure.usage('tsm sync --to kubernetes: the one target');
-  }
-  final namespaces = a.all('namespace');
-  if (namespaces.isEmpty) {
-    throw TsmFailure.usage('tsm sync names its namespaces: --namespace NS');
-  }
-  final cluster =
-      a.option('cluster') ?? c.io.environment['TSM_KUBERNETES_CLUSTER'];
-  if (cluster == null || cluster.isEmpty) {
-    throw TsmFailure.usage(
-      'tsm sync names its cluster: --cluster C or TSM_KUBERNETES_CLUSTER',
-    );
-  }
+  final to = a.option('to');
+  final env = c.io.environment;
   final interval = int.tryParse(a.option('interval') ?? '60');
   if (interval == null || interval < 5) {
     throw TsmFailure.usage('--interval is a number of seconds, at least 5');
   }
   final once = a.flag('once');
-  final sync = TsmKubernetesSync(
-    provider: TomKubernetesSecretsProvider.inCluster(
-      environment: c.io.environment,
-      writer: tsmSyncManagedBy,
-    ),
-    namespaces: namespaces,
-  );
+  final Future<TsmSyncPass> Function(
+    Future<Map<String, Object?>> Function(Map<String, String> have),
+  )
+  pass;
+  final Map<String, Object?> request;
+  if (to == 'kubernetes') {
+    final namespaces = a.all('namespace');
+    if (namespaces.isEmpty) {
+      throw TsmFailure.usage('tsm sync names its namespaces: --namespace NS');
+    }
+    final cluster = a.option('cluster') ?? env['TSM_KUBERNETES_CLUSTER'];
+    if (cluster == null || cluster.isEmpty) {
+      throw TsmFailure.usage(
+        'tsm sync names its cluster: --cluster C or TSM_KUBERNETES_CLUSTER',
+      );
+    }
+    pass = TsmKubernetesSync(
+      provider: TomKubernetesSecretsProvider.inCluster(
+        environment: env,
+        writer: tsmSyncManagedBy,
+      ),
+      namespaces: namespaces,
+    ).pass;
+    request = {'to': to, 'cluster': cluster, 'namespaces': namespaces};
+  } else if (tsmCloudSyncDestinations.contains(to)) {
+    final name = a.option('name');
+    if (name == null ||
+        !RegExp(r'^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$').hasMatch(name)) {
+      throw TsmFailure.usage(
+        'tsm sync --to $to names the store as the exceptions do: --name N '
+        '(lower-case letters, digits and -)',
+      );
+    }
+    pass = TsmCloudSync(
+      provider: tsmCloudSyncProvider(to!, a, env),
+      destination: to,
+    ).pass;
+    request = {'to': to, 'name': name};
+  } else {
+    throw TsmFailure.usage(
+      'tsm sync --to kubernetes, ${tsmCloudSyncDestinations.join(', ')}',
+    );
+  }
   return _withAdmin(c, (admin) async {
     while (true) {
       final why = tsmNotReady(await admin.request('status'));
@@ -2159,31 +2285,26 @@ Future<int> tsmSync(TsmContext c, TsmArgs a) async {
         if (once) return TsmExit.of('locked');
       } else {
         try {
-          final pass = await sync.pass(
-            (have) => admin.request('sync.plan', {
-              'to': 'kubernetes',
-              'cluster': cluster,
-              'namespaces': namespaces,
-              'have': have,
-            }),
+          final result = await pass(
+            (have) => admin.request('sync.plan', {...request, 'have': have}),
           );
-          c.io.outln('sync: ${pass.summary}');
-          for (final w in pass.written) {
+          c.io.outln('sync: ${result.summary}');
+          for (final w in result.written) {
             c.io.outln('  wrote $w');
           }
-          for (final r in pass.removed) {
+          for (final r in result.removed) {
             c.io.outln('  removed $r');
           }
-          for (final f in pass.failed) {
+          for (final f in result.failed) {
             c.io.outln('  failed $f');
           }
-          for (final r in pass.refused) {
+          for (final r in result.refused) {
             c.io.outln(
               '  refused ${r['reference']} (${r['reason']})'
               '${r['target'] == null ? '' : ' -> ${r['target']}'}',
             );
           }
-          if (once) return pass.failed.isEmpty ? TsmExit.ok : 1;
+          if (once) return result.failed.isEmpty ? TsmExit.ok : 1;
         } on Object catch (e) {
           c.io.outln('sync: the pass failed: $e');
           if (once) return 1;
@@ -2192,6 +2313,243 @@ Future<int> tsmSync(TsmContext c, TsmArgs a) async {
       await Future<void>.delayed(Duration(seconds: interval));
     }
   });
+}
+
+/// The writable provider of the cloud store [to] (L-D), writing as
+/// [tsmSyncManagedBy], reached with the identity [env] describes: AWS the
+/// static `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` when set, else the
+/// role it runs under, in `--region` (default `AWS_REGION`); Google Cloud
+/// the key file `GOOGLE_APPLICATION_CREDENTIALS` when set, else the
+/// metadata server's service account, in `--project` (default
+/// `GOOGLE_CLOUD_PROJECT`); Azure a service principal (`AZURE_TENANT_ID`,
+/// `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`) when all are set, else
+/// workload or managed identity, at `--vault` (default
+/// `AZURE_KEYVAULT_URL`). `--endpoint` replaces the store's public address
+/// (a VPC endpoint, an emulator).
+TomWritableSecretsProvider tsmCloudSyncProvider(
+  String to,
+  TsmArgs a,
+  Map<String, String> env,
+) {
+  String? setting(String option, List<String> variables) {
+    final value =
+        a.option(option) ??
+        variables.map((v) => env[v]).where((v) => v != null).firstOrNull;
+    return value == null || value.isEmpty ? null : value;
+  }
+
+  final endpointText = a.option('endpoint');
+  final endpoint = endpointText == null ? null : Uri.tryParse(endpointText);
+  if (endpointText != null && !(endpoint?.hasScheme ?? false)) {
+    throw TsmFailure.usage('--endpoint is an http(s) address');
+  }
+  switch (to) {
+    case 'aws-secrets-manager' || 'aws-ssm':
+      final region = setting('region', ['AWS_REGION', 'AWS_DEFAULT_REGION']);
+      if (region == null) {
+        throw TsmFailure.usage('name the region: --region or AWS_REGION');
+      }
+      final TomAwsCredentialsSource credentials;
+      final id = env['AWS_ACCESS_KEY_ID'];
+      final secret = env['AWS_SECRET_ACCESS_KEY'];
+      if (id != null && id.isNotEmpty && secret != null && secret.isNotEmpty) {
+        final keys = TomAwsCredentials(
+          accessKeyId: id,
+          secretAccessKey: secret,
+          sessionToken: env['AWS_SESSION_TOKEN'],
+        );
+        credentials = () async => keys;
+      } else {
+        credentials = TomAwsRoleCredentials(environment: env).source;
+      }
+      return to == 'aws-ssm'
+          ? TomAwsParameterStoreProvider(
+              region: region,
+              credentials: credentials,
+              endpoint: endpoint,
+              writer: tsmSyncManagedBy,
+            )
+          : TomAwsSecretsProvider(
+              region: region,
+              credentials: credentials,
+              endpoint: endpoint,
+              writer: tsmSyncManagedBy,
+            );
+    case 'gcp-secret-manager':
+      final project = setting('project', ['GOOGLE_CLOUD_PROJECT']);
+      if (project == null) {
+        throw TsmFailure.usage(
+          'name the project: --project or GOOGLE_CLOUD_PROJECT',
+        );
+      }
+      final keyFile = env['GOOGLE_APPLICATION_CREDENTIALS'];
+      return TomGcpSecretManagerProvider(
+        project: project,
+        token: keyFile != null && keyFile.isNotEmpty
+            ? TomGoogleServiceAccountCredential.fromJson(
+                File(keyFile).readAsStringSync(),
+                scope: TomGoogleServiceAccountCredential.cloudPlatformScope,
+              ).token
+            : TomGoogleMetadataCredential(environment: env).source,
+        endpoint: endpoint,
+        writer: tsmSyncManagedBy,
+      );
+    default:
+      final vault = setting('vault', ['AZURE_KEYVAULT_URL']);
+      if (vault == null || !(Uri.tryParse(vault)?.hasScheme ?? false)) {
+        throw TsmFailure.usage(
+          'name the vault: --vault https://<vault>.vault.azure.net/ or '
+          'AZURE_KEYVAULT_URL',
+        );
+      }
+      final tenant = env['AZURE_TENANT_ID'];
+      final client = env['AZURE_CLIENT_ID'];
+      final clientSecret = env['AZURE_CLIENT_SECRET'];
+      return TomAzureKeyVaultSecretsProvider(
+        vaultUri: Uri.parse(vault),
+        credential:
+            tenant != null &&
+                client != null &&
+                clientSecret != null &&
+                clientSecret.isNotEmpty
+            ? TomAzureClientSecretCredential(
+                tenantId: tenant,
+                clientId: client,
+                clientSecret: clientSecret,
+              )
+            : TomAzureCredential.fromEnvironment(env),
+        writer: tsmSyncManagedBy,
+      );
+  }
+}
+
+/// `tsm bundle --refs FILE | --ref REF ... --kms aws:KEY|gcp:KEY|azure:KEY
+/// [--out secrets.tsmb] [--expires 30d] [--subject S]
+/// [--kms-endpoint URL] [--kms-region R] [--dim ...]` (L-C, protocol.md
+/// 6.30): the named values read in one `getMany` (one approval: run in CI
+/// with command-line approvals or a grant for its identity) and sealed into
+/// a bundle under a data key the cloud KMS key wraps, with the identity the
+/// environment describes. A `--refs` file names one reference a line
+/// (`<reference>[#<field>]`, `#` lines and blank lines skipped). The
+/// bundle expires after `--expires` (default 30 days, at most a year).
+Future<int> tsmBundle(TsmContext c, TsmArgs a) async {
+  final refs = <String>[...a.all('ref')];
+  final file = a.option('refs');
+  if (file != null) {
+    final f = File(file);
+    if (!await f.exists()) throw TsmFailure.usage('no references file $file');
+    for (final line in await f.readAsLines()) {
+      final text = line.trim();
+      if (text.isEmpty || text.startsWith('#')) continue;
+      refs.add(text);
+    }
+  }
+  if (refs.isEmpty) {
+    throw TsmFailure.usage('name the values: --refs FILE or --ref REF');
+  }
+  if (refs.toSet().length != refs.length) {
+    throw TsmFailure.usage('a reference is named twice');
+  }
+  final kmsText = a.option('kms');
+  if (kmsText == null) {
+    throw TsmFailure.usage('name the KMS key: --kms aws:|gcp:|azure:<key>');
+  }
+  final deploy.TomSecretsKmsKey kms;
+  try {
+    kms = deploy.TomSecretsKmsKey.parse(kmsText);
+  } on deploy.TomSecretsBundleException catch (e) {
+    throw TsmFailure.usage(e.message);
+  }
+  final now = c.io.clock().toUtc();
+  final expires =
+      tsmExpiresOption(a.option('expires') ?? '30d', now) ??
+      now.add(const Duration(days: 30));
+  if (!expires.isAfter(now) ||
+      expires.isAfter(now.add(deploy.tomSecretsBundleMaxLifetime))) {
+    throw TsmFailure.usage('--expires is after now and at most a year away');
+  }
+  final endpointText = a.option('kms-endpoint');
+  final endpoint = endpointText == null ? null : Uri.tryParse(endpointText);
+  if (endpointText != null && !(endpoint?.hasScheme ?? false)) {
+    throw TsmFailure.usage('--kms-endpoint is an http(s) address');
+  }
+  final out = a.option('out') ?? 'secrets${deploy.tomSecretsBundleExtension}';
+  final dims = _dimensions(a);
+  final client = await _client(c);
+  final values = <deploy.TomSecretsBundleValue>[];
+  try {
+    final requests = [
+      for (final ref in refs)
+        switch (ref.lastIndexOf('#')) {
+          final i when i > 0 => TomSecretRequest(
+            ref.substring(0, i),
+            field: ref.substring(i + 1),
+            dimensions: dims,
+          ),
+          _ => TomSecretRequest(ref, dimensions: dims),
+        },
+    ];
+    final results = await client.getMany(
+      requests,
+      onProgress: (p) => _progress(c, p),
+    );
+    int? failed;
+    for (var i = 0; i < results.length; i++) {
+      final error = results[i].error;
+      if (error != null) {
+        c.io.err.write('tsm: ${refs[i]}: ');
+        failed ??= c.clientError(error);
+        continue;
+      }
+      final value = results[i].value!;
+      final version =
+          '${value.version.modified.toUtc().toIso8601String()} '
+          '${value.version.revision}';
+      values.add(
+        value.encoding == TomSecretEncoding.base64
+            ? deploy.TomSecretsBundleValue.bytes(
+                refs[i],
+                value.bytes,
+                version: version,
+              )
+            : deploy.TomSecretsBundleValue.text(
+                refs[i],
+                value.text,
+                version: version,
+              ),
+      );
+      value.dispose();
+    }
+    if (failed != null) return failed;
+  } on TomSecretsClientException catch (e) {
+    return c.clientError(e);
+  } finally {
+    await client.close();
+  }
+  try {
+    final bytes = await deploy.TomSecretsBundle.seal(
+      values: values,
+      kms: kms,
+      expires: expires,
+      subject: a.option('subject') ?? '',
+      kek: kms.keyEncryptionKey(
+        environment: c.io.environment,
+        endpoint: endpoint,
+        region: a.option('kms-region'),
+      ),
+      now: now,
+    );
+    await File(out).writeAsBytes(bytes, flush: true);
+    final header = deploy.TomSecretsBundleHeader.read(bytes);
+    c.io.outln(
+      'bundle: ${values.length} value(s) sealed into $out with $kms, '
+      'expires ${header.header['expires']} (id ${header.id})',
+    );
+    return TsmExit.ok;
+  } on deploy.TomSecretsBundleException catch (e) {
+    c.io.err.writeln('tsm: bundle: ${e.message}');
+    return e.code == 'invalid' ? TsmExit.usage : 1;
+  }
 }
 
 /// `tsm audit [--since T] [--until T] [--subject S] [--ref R] [--json]`:
@@ -2704,6 +3062,7 @@ String? tsmLayoutOption(TsmArgs a, String? fallback) {
 /// is found, 1 otherwise.
 Future<int> tsmDoctor(TsmContext c, TsmArgs a) async {
   if (a.option('image') case final image?) return tsmDoctorImage(c, a, image);
+  if (a.flag('state')) return tsmDoctorState(c, a);
   return _withAdmin(c, (admin) async {
     final status = await admin.request('status');
     var devices = const <Map<String, Object?>>[];

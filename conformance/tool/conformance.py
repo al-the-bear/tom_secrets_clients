@@ -25,6 +25,12 @@
 - `parity` breaks one expectation and one case input and requires every
   runner to go red on each: proof that every runner runs the tables.
 
+A table names the service its cases meet (`"service"`, default `client`):
+`client`, the fake secrets service (fake_service/), or `gateway`, the fake
+network gateway and KMS of the function libraries (fake_gateway/, protocol.md
+6.30). A runner names the services its library speaks (`"services"` in its
+runner.json, default `["client"]`) and runs only those tables.
+
 Exit 0 when everything holds. Python 3.9+, with `jsonschema` (4.18+ uses
 `referencing`; an older one its `RefResolver`) for the schema validation.
 """
@@ -47,6 +53,11 @@ CASES = ROOT / 'cases'
 EXE = '.exe' if os.name == 'nt' else ''
 PLATFORM = {'win32': 'windows', 'darwin': 'macos'}.get(sys.platform, 'linux')
 FAKE = f'ztmp/bin/fake_service{EXE}'
+# `dart build cli` (the gateway links tom_pqc's native code): the bundle's
+# executable, with its libraries beside it in lib/.
+FAKE_GATEWAY = f'ztmp/bin/fake_gateway/bundle/bin/fake_gateway{EXE}'
+# The gateway's throwaway self-signed demo certificate (no secret).
+GATEWAY_TLS = '../clients/dart/tom_secrets_provider/test/fixtures/gateway_demo'
 GENERATED = 'references.json'
 
 # Client-endpoint messages no library call produces, with why.
@@ -68,13 +79,24 @@ NOT_A_LIBRARY_CALL = {
 # Case tables
 # --------------------------------------------------------------------------
 
+SERVICES = ('client', 'gateway')
+
+
 def load_tables(names: list[str] | None = None) -> dict[str, list[dict]]:
+    return {t: cases for t, (_, cases) in load_services(names).items()}
+
+
+def load_services(names: list[str] | None = None) -> dict[str, tuple[str, list[dict]]]:
+    """{table: (its service, its cases)}."""
     tables = {}
     for path in sorted(CASES.glob('*.json')):
         if names and path.stem not in names and path.name not in names:
             continue
         data = json.loads(path.read_text(encoding='utf-8'))
-        tables[path.stem] = data['cases']
+        service = data.get('service', 'client')
+        if service not in SERVICES:
+            raise SystemExit(f'{path.name}: unknown service {service!r}')
+        tables[path.stem] = (service, data['cases'])
     return tables
 
 
@@ -126,15 +148,26 @@ def schema_validator():
         store = {s['$id']: s for s in schemas.values()}
         options = {'resolver_for': lambda schema: RefResolver.from_schema(schema, store=store)}
 
-    def validate(message: dict) -> list[str]:
+    def validate(message: dict, path: str | None = None) -> list[str]:
+        """[message] against its schema: a frame a client sends, or with
+        [path] a request to the network gateway (protocol.md 6.30): at
+        `/v1/session` a `gateway.auth`, at `/v1/client` a client-endpoint
+        request carried without its frame id."""
         op = message.get('op')
         schema = schemas.get(op)
         if schema is None:
             return [f'no schema for op {op!r}']
         meta = schema['x-tsm']
         problems = []
-        if meta['endpoint'] not in ('client', 'any') or meta['direction'] != 'c2s':
+        if path == '/v1/session':
+            if op != 'gateway.auth':
+                problems.append(f'{op} is not what a function sends to {path}')
+        elif path is not None and path != '/v1/client':
+            problems.append(f'a request to {path}, which no gateway serves')
+        elif meta['endpoint'] not in ('client', 'any') or meta['direction'] != 'c2s':
             problems.append(f'{op} is not a message a client sends')
+        if path == '/v1/client' and 'id' not in message:
+            message = {**message, 'id': 1}
         validator = (Draft202012Validator(schema, registry=options['registry'])
                      if 'registry' in options
                      else Draft202012Validator(schema, resolver=options['resolver_for'](schema)))
@@ -147,11 +180,23 @@ def schema_validator():
 # Processes
 # --------------------------------------------------------------------------
 
+def venv_python(name: str) -> str:
+    """The interpreter of the virtual environment ztmp/venv/<name>, which a
+    runner's build makes with `{python} -m venv` (a library with locked
+    dependencies, installed there and nowhere else)."""
+    venv = ROOT / 'ztmp' / 'venv' / name
+    return str(venv / 'Scripts' / 'python.exe' if os.name == 'nt' else venv / 'bin' / 'python')
+
+
 def command(cmd: list[str]) -> list[str]:
     # {python}: the interpreter running this driver (Python 3.9+, which the
     # suite needs anyway), so a runner never depends on `python3` being on
-    # PATH (on Windows it is often missing).
-    return [c.replace('{exe}', EXE).replace('{python}', sys.executable) for c in cmd]
+    # PATH (on Windows it is often missing). {venv:<name>}: the interpreter
+    # of the runner's virtual environment. {pathsep}: the separator of a
+    # class path (`;` on Windows, else `:`).
+    return [re.sub(r'\{venv:(\w+)\}', lambda m: venv_python(m.group(1)),
+                   c.replace('{exe}', EXE).replace('{python}', sys.executable)
+                   .replace('{pathsep}', os.pathsep)) for c in cmd]
 
 
 def run_quiet(cmd: list[str]) -> tuple[bool, str]:
@@ -196,13 +241,35 @@ class Lines:
             return None
 
 
-_BUILT: dict[str, tuple[list[str], set[str]]] = {}
+_BUILT: dict[str, tuple[list[str], set[str], set[str]]] = {}
 _FAKE_BUILT = []
+_GATEWAY_BUILT = []
+
+
+def build_gateway():
+    """The fake gateway, built once per process with `dart build cli`."""
+    if _GATEWAY_BUILT:
+        return
+    for step in (['dart', 'pub', 'get', '--directory', 'fake_gateway'],):
+        ok, out = run_quiet(step)
+        if not ok:
+            raise SystemExit(f'building the fake gateway failed:\n{out}')
+    try:
+        done = subprocess.run(command(['dart', 'build', 'cli', '-t', 'bin/fake_gateway.dart',
+                                       '-o', str(ROOT / 'ztmp' / 'bin' / 'fake_gateway')]),
+                              cwd=ROOT / 'fake_gateway', capture_output=True, text=True,
+                              encoding='utf-8', errors='replace', shell=os.name == 'nt')
+    except OSError as e:
+        raise SystemExit(f'building the fake gateway failed: {e}')
+    if done.returncode != 0:
+        raise SystemExit(f'building the fake gateway failed:\n{done.stdout}{done.stderr}')
+    _GATEWAY_BUILT.append(True)
 
 
 def build(runners: list[str]) -> tuple[dict, list[str]]:
     """Builds the fake service and the runners (once per process); answers
-    {lang: (run command, supported actions)} and the not-measured notes."""
+    {lang: (run command, supported actions, services)} and the not-measured
+    notes."""
     (ROOT / 'ztmp' / 'bin').mkdir(parents=True, exist_ok=True)
     notes = []
     ok, out = run_quiet(['dart', '--version'])
@@ -229,12 +296,18 @@ def build(runners: list[str]) -> tuple[dict, list[str]]:
             ok, out = run_quiet(step)
             if not ok:
                 raise SystemExit(f'building the {lang} runner failed:\n{out}')
-        commands[lang] = _BUILT[lang] = (command(spec['run']), set(spec['actions']))
+        commands[lang] = _BUILT[lang] = (command(spec['run']), set(spec['actions']),
+                                         set(spec.get('services', ['client'])))
     return commands, notes
 
 
 def all_runners() -> list[str]:
     return sorted(p.parent.name for p in (ROOT / 'runners').glob('*/runner.json'))
+
+
+def runner_services(lang: str) -> set[str]:
+    spec = json.loads((ROOT / 'runners' / lang / 'runner.json').read_text())
+    return set(spec.get('services', ['client']))
 
 
 # --------------------------------------------------------------------------
@@ -302,7 +375,8 @@ def tamper(rt: pathlib.Path, steps: list[dict]):
             raise SystemExit(f'unknown tamper step {step}')
 
 
-def run_case(runner, lines: Lines, case: dict, index: int, validate) -> list[str]:
+def run_case(runner, lines: Lines, case: dict, index: int, validate,
+             service: str = 'client') -> list[str]:
     # One folder per driver and case: drivers of several runners may run at
     # once.
     runtime = f'ztmp/rt/{os.getpid()}-{index}'
@@ -323,7 +397,19 @@ def run_case(runner, lines: Lines, case: dict, index: int, validate) -> list[str
         for path in (rt, record_dir):
             os.chown(path, OTHER_UID, OTHER_UID)
     fake = None
-    if not case.get('noService'):
+    gateway = None
+    if service == 'gateway':
+        (rt / 'script.json').write_text(json.dumps(case.get('script', {})), encoding='utf-8')
+        fake = spawn([str(ROOT / FAKE_GATEWAY), '--dir', runtime, '--script',
+                      f'{runtime}/script.json', '--record', f'{runtime}/record.json',
+                      '--tls-cert', f'{GATEWAY_TLS}_cert.pem',
+                      '--tls-key', f'{GATEWAY_TLS}_key.pem'])
+        ready = Lines(fake.stdout).next(60) or ''
+        if not ready.startswith('ready '):
+            fake.kill()
+            return ['the fake gateway did not start']
+        gateway = json.loads(ready[len('ready '):])
+    elif not case.get('noService'):
         (rt / 'script.json').write_text(json.dumps(case.get('script', {})), encoding='utf-8')
         record_path = f'{runtime}{"-rec" if other else ""}/record.json'
         cmd = [str(ROOT / FAKE), '--dir', runtime, '--script', f'{runtime}/script.json',
@@ -351,6 +437,10 @@ def run_case(runner, lines: Lines, case: dict, index: int, validate) -> list[str
             # service's TSM_NODE_SERVICE, protocol.md 3.3), beside
             # TSM_RUNTIME_DIR.
             request['environment'] = case['environment']
+        if gateway is not None:
+            # The fake gateway's address, group, approver keys, KMS
+            # endpoints and the environment a function would have.
+            request['gateway'] = gateway
         runner.stdin.write(json.dumps(request) + '\n')
         runner.stdin.flush()
         line = lines.next(60)
@@ -379,6 +469,7 @@ def run_case(runner, lines: Lines, case: dict, index: int, validate) -> list[str
         problems.append(f'result {canonical(answer.get("result"))}\n'
                         f'      expected {canonical(expect["result"])}')
     received = [r.get('message', {'invalid': r.get('invalid')}) for r in record['received']]
+    paths = [r.get('path') for r in record['received']]
     if 'sent' in expect and not subset(expect['sent'], received):
         problems.append(f'sent {canonical(received)}\n      expected {canonical(expect["sent"])}')
     sent_ops = {m.get('op') for m in received}
@@ -391,7 +482,7 @@ def run_case(runner, lines: Lines, case: dict, index: int, validate) -> list[str
         if 'invalid' in message and len(message) == 1:
             problems.append(f'frame {i} sent by the client is invalid: {message["invalid"]}')
             continue
-        problems += [f'frame {i}: {p}' for p in validate(message)]
+        problems += [f'frame {i}: {p}' for p in validate(message, paths[i])]
     remove_runtime(rt)
     return problems
 
@@ -400,13 +491,16 @@ def cmd_run(args) -> int:
     validate, _ = schema_validator()
     runners = args.runner or all_runners()
     commands, notes = build(runners)
-    tables = load_tables(args.table)
+    tables = load_services(args.table)
+    if any(service == 'gateway' for service, _ in tables.values()) and any(
+            'gateway' in commands[lang][2] for lang in runners if lang in commands):
+        build_gateway()
     failures = 0
     summary = []
     for lang in runners:
         if lang not in commands:
             continue
-        run_command, supported = commands[lang]
+        run_command, supported, services = commands[lang]
         program = pathlib.Path(run_command[0])
         if not program.is_absolute() and len(program.parts) > 1:
             # A path in conformance/ (a built runner): Windows' CreateProcess
@@ -417,7 +511,9 @@ def cmd_run(args) -> int:
         lines = Lines(runner.stdout)
         passed = failed = skipped = unsupported = 0
         index = 0
-        for table, cases in tables.items():
+        for table, (service, cases) in tables.items():
+            if service not in services:
+                continue
             for case in cases:
                 if args.case and case['name'] != args.case:
                     continue
@@ -441,7 +537,7 @@ def cmd_run(args) -> int:
                           f'{", ".join(sorted(used - supported))})')
                     continue
                 index += 1
-                problems = run_case(runner, lines, case, index, validate)
+                problems = run_case(runner, lines, case, index, validate, service)
                 if problems:
                     failed += 1
                     print(f'  FAIL  {lang} {table}: {case["name"]}')
@@ -451,8 +547,14 @@ def cmd_run(args) -> int:
                     passed += 1
                     if args.verbose:
                         print(f'  ok    {lang} {table}: {case["name"]}')
-        runner.stdin.close()
-        runner.wait(30)
+        try:
+            runner.stdin.close()
+        except (BrokenPipeError, OSError):
+            pass  # the runner ended early; its cases are reported failed
+        try:
+            runner.wait(30)
+        except subprocess.TimeoutExpired:
+            runner.kill()
         failures += failed
         summary.append(f'{lang}: {passed} passed, {failed} failed, {skipped} not for '
                        f'{PLATFORM}{"" if is_root() else " or not root"}, '
@@ -519,9 +621,40 @@ def walk(value):
             yield from walk(v)
 
 
+# What the gateway table must expect (protocol.md 6.30): every reason a
+# client refuses a session for, and every way a bundle does not open.
+GATEWAY_SESSION_REASONS = ('group', 'member', 'signature', 'tls', 'expired')
+BUNDLE_ERRORS = ('expired', 'sealed', 'kms')
+
+
+def gateway_coverage(cases: list[dict]) -> list[str]:
+    actions, reasons, bundle_errors = set(), set(), set()
+    for case in cases:
+        for node in walk(case['action']):
+            if isinstance(node, dict) and 'do' in node:
+                actions.add(node['do'])
+        for node in walk(case['expect']['result']):
+            if isinstance(node, dict) and isinstance(node.get('error'), dict):
+                error = node['error']
+                if error.get('kind') == 'session':
+                    reasons.add(error.get('reason'))
+                if case['action'].get('do') == 'bundle':
+                    bundle_errors.add(error.get('kind'))
+    problems = [f'no gateway case uses the action {a}'
+                for a in ('gateway', 'bundle') if a not in actions]
+    problems += [f'no gateway case expects a session refused for {r}'
+                 for r in GATEWAY_SESSION_REASONS if r not in reasons]
+    problems += [f'no bundle case expects the error {k}'
+                 for k in BUNDLE_ERRORS if k not in bundle_errors]
+    return problems
+
+
 def cmd_coverage(args) -> int:
     _, schemas = schema_validator()
-    tables = load_tables()
+    services = load_services()
+    tables = {t: cases for t, (service, cases) in services.items() if service == 'client'}
+    gateway_cases = [c for service, cases in services.values() if service == 'gateway'
+                     for c in cases]
     kinds_seen, sent_ops, served_ops, actions = set(), set(), set(), set()
     for cases in tables.values():
         for case in cases:
@@ -563,10 +696,12 @@ def cmd_coverage(args) -> int:
                    'concurrent', 'sequence'):
         if action not in actions:
             problems.append(f'no case uses the action {action}')
+    problems += gateway_coverage(gateway_cases)
     for p in problems:
         print('FAIL', p)
     print(f'coverage: {len(kinds_seen & kinds)}/{len(kinds)} error kinds, '
-          f'{sum(len(c) for c in tables.values())} cases: {"OK" if not problems else "RED"}')
+          f'{sum(len(c) for c in tables.values())} client cases, '
+          f'{len(gateway_cases)} gateway cases: {"OK" if not problems else "RED"}')
     return 1 if problems else 0
 
 
@@ -589,12 +724,21 @@ DEFAULT_MUTATIONS = [
     # checks the user's own endpoint and connects.
     ('trust', r'("name": "a node service: the user\'s own endpoint is no root\'s"(?:.*\n)+?\s*"TSM_NODE_SERVICE": )"1"',
      r'\1"0"'),
+    # The gateway (protocol.md 6.30): an expected value, then the gateway's
+    # cues left as they should be (a member not removed, a session not
+    # forgotten, a bundle not changed), each of which a library must notice.
+    ('gateway', r'("name": "a value\'s field"(?:.*\n)+?\s*"text": )"demo-user"',
+     r'\1"demo-user-2"'),
+    ('gateway', r'"member": "removed"', '"member": "active"'),
+    ('gateway', r'"forgetAfterCalls": 1', '"forgetAfterCalls": 2'),
+    ('gateway', r'"tamper": true', '"tamper": false'),
 ]
 
 
 def cmd_parity(args) -> int:
     mutations = ([(args.table, args.from_, args.to)] if args.from_ else DEFAULT_MUTATIONS)
     runners = args.runner or all_runners()
+    services = {t: service for t, (service, _) in load_services().items()}
     stayed_green = []
     for table, pattern, replacement in mutations:
         path = CASES / f'{table}.json'
@@ -606,6 +750,8 @@ def cmd_parity(args) -> int:
         try:
             path.write_text(re.sub(pattern, replacement, original), encoding='utf-8')
             for lang in runners:
+                if services[table] not in runner_services(lang):
+                    continue
                 ns = argparse.Namespace(runner=[lang], table=[table], case=None, strict=True,
                                         verbose=False)
                 with open(os.devnull, 'w') as sink:

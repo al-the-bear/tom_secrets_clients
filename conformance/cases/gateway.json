@@ -1,0 +1,700 @@
+{
+ "note": "The function libraries (protocol.md 6.30) against the fake gateway and fake KMS (fake_gateway/): gateway sessions, client calls through them and KMS-sealed bundles. Demo keys and values only.",
+ "service": "gateway",
+ "cases": [
+  {
+   "name": "a session taken with the function's proof; a value read, kept with its version, read again only on refresh",
+   "script": {},
+   "action": {
+    "do": "gateway",
+    "calls": [
+     {
+      "get": "team/Api/Token"
+     },
+     {
+      "get": "team/Api/Token"
+     },
+     {
+      "get": "team/Api/Token",
+      "refresh": true
+     }
+    ]
+   },
+   "expect": {
+    "result": {
+     "results": [
+      {
+       "text": "demo-api-token",
+       "version": "2026-12-24T10:00:00Z r1"
+      },
+      {
+       "text": "demo-api-token",
+       "version": "2026-12-24T10:00:00Z r1"
+      },
+      {
+       "text": "demo-api-token",
+       "version": "2026-12-24T10:00:00Z r1"
+      }
+     ]
+    },
+    "sent": [
+     {
+      "op": "gateway.auth",
+      "proof": {
+       "kind": "kubernetes"
+      },
+      "nonce": "$any"
+     },
+     {
+      "op": "get",
+      "ref": "team/Api/Token",
+      "wait": false,
+      "field": "$absent"
+     },
+     {
+      "op": "get",
+      "ref": "team/Api/Token",
+      "wait": false,
+      "field": "$absent"
+     }
+    ],
+    "connections": 1
+   }
+  },
+  {
+   "name": "a value's field",
+   "script": {},
+   "action": {
+    "do": "gateway",
+    "calls": [
+     {
+      "get": "team/Db/Main",
+      "field": "UserName"
+     }
+    ]
+   },
+   "expect": {
+    "result": {
+     "results": [
+      {
+       "text": "demo-user",
+       "version": "2026-12-20T08:00:00Z r2"
+      }
+     ]
+    },
+    "sent": [
+     {
+      "op": "gateway.auth",
+      "proof": {
+       "kind": "kubernetes"
+      },
+      "nonce": "$any"
+     },
+     {
+      "op": "get",
+      "ref": "team/Db/Main",
+      "wait": false,
+      "field": "UserName"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a value no grant covers: approval_needed at once, no wait",
+   "script": {},
+   "action": {
+    "do": "gateway",
+    "calls": [
+     {
+      "get": "team/Other"
+     }
+    ]
+   },
+   "expect": {
+    "result": {
+     "results": [
+      {
+       "error": {
+        "kind": "denied",
+        "reason": "approval_needed"
+       }
+      }
+     ]
+    },
+    "sent": [
+     {
+      "op": "gateway.auth",
+      "proof": {
+       "kind": "kubernetes"
+      },
+      "nonce": "$any"
+     },
+     {
+      "op": "get",
+      "ref": "team/Other",
+      "wait": false,
+      "field": "$absent"
+     }
+    ]
+   }
+  },
+  {
+   "name": "getMany: values and an error in place",
+   "script": {},
+   "action": {
+    "do": "gateway",
+    "calls": [
+     {
+      "getMany": [
+       {
+        "ref": "team/Db/Main",
+        "field": "UserName"
+       },
+       {
+        "ref": "team/Other"
+       },
+       {
+        "ref": "team/Api/Token"
+       }
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "result": {
+     "results": [
+      {
+       "values": [
+        {
+         "text": "demo-user",
+         "version": "2026-12-20T08:00:00Z r2"
+        },
+        {
+         "error": {
+          "kind": "denied",
+          "reason": "approval_needed"
+         }
+        },
+        {
+         "text": "demo-api-token",
+         "version": "2026-12-24T10:00:00Z r1"
+        }
+       ]
+      }
+     ]
+    },
+    "sent": [
+     {
+      "op": "gateway.auth",
+      "proof": {
+       "kind": "kubernetes"
+      },
+      "nonce": "$any"
+     },
+     {
+      "op": "getMany",
+      "refs": [
+       {
+        "ref": "team/Db/Main",
+        "field": "UserName"
+       },
+       {
+        "ref": "team/Other",
+        "field": "$absent"
+       },
+       {
+        "ref": "team/Api/Token",
+        "field": "$absent"
+       }
+      ],
+      "wait": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "a session the gateway forgot is opened again",
+   "script": {
+    "forgetAfterCalls": 1
+   },
+   "action": {
+    "do": "gateway",
+    "calls": [
+     {
+      "get": "team/Api/Token"
+     },
+     {
+      "get": "team/Api/Token",
+      "refresh": true
+     }
+    ]
+   },
+   "expect": {
+    "result": {
+     "results": [
+      {
+       "text": "demo-api-token",
+       "version": "2026-12-24T10:00:00Z r1"
+      },
+      {
+       "text": "demo-api-token",
+       "version": "2026-12-24T10:00:00Z r1"
+      }
+     ]
+    },
+    "sent": [
+     {
+      "op": "gateway.auth",
+      "proof": {
+       "kind": "kubernetes"
+      },
+      "nonce": "$any"
+     },
+     {
+      "op": "get",
+      "ref": "team/Api/Token",
+      "wait": false,
+      "field": "$absent"
+     },
+     {
+      "op": "get",
+      "ref": "team/Api/Token",
+      "wait": false,
+      "field": "$absent"
+     },
+     {
+      "op": "gateway.auth",
+      "proof": {
+       "kind": "kubernetes"
+      },
+      "nonce": "$any"
+     },
+     {
+      "op": "get",
+      "ref": "team/Api/Token",
+      "wait": false,
+      "field": "$absent"
+     }
+    ],
+    "connections": 2
+   }
+  },
+  {
+   "name": "refused: the member statement is unsigned",
+   "script": {
+    "statement": "unsigned"
+   },
+   "action": {
+    "do": "gateway",
+    "calls": [
+     {
+      "get": "team/Api/Token"
+     }
+    ]
+   },
+   "expect": {
+    "result": {
+     "results": [
+      {
+       "error": {
+        "kind": "session",
+        "reason": "group"
+       }
+      }
+     ]
+    },
+    "sent": [
+     {
+      "op": "gateway.auth",
+      "proof": {
+       "kind": "kubernetes"
+      },
+      "nonce": "$any"
+     }
+    ],
+    "notSent": [
+     "get",
+     "getMany"
+    ]
+   }
+  },
+  {
+   "name": "refused: the member statement is signed by an approver the client does not trust",
+   "script": {
+    "statement": "stranger"
+   },
+   "action": {
+    "do": "gateway",
+    "calls": [
+     {
+      "get": "team/Api/Token"
+     }
+    ]
+   },
+   "expect": {
+    "result": {
+     "results": [
+      {
+       "error": {
+        "kind": "session",
+        "reason": "group"
+       }
+      }
+     ]
+    },
+    "sent": [
+     {
+      "op": "gateway.auth",
+      "proof": {
+       "kind": "kubernetes"
+      },
+      "nonce": "$any"
+     }
+    ],
+    "notSent": [
+     "get",
+     "getMany"
+    ]
+   }
+  },
+  {
+   "name": "refused: the member was removed",
+   "script": {
+    "member": "removed"
+   },
+   "action": {
+    "do": "gateway",
+    "calls": [
+     {
+      "get": "team/Api/Token"
+     }
+    ]
+   },
+   "expect": {
+    "result": {
+     "results": [
+      {
+       "error": {
+        "kind": "session",
+        "reason": "member"
+       }
+      }
+     ]
+    },
+    "sent": [
+     {
+      "op": "gateway.auth",
+      "proof": {
+       "kind": "kubernetes"
+      },
+      "nonce": "$any"
+     }
+    ],
+    "notSent": [
+     "get",
+     "getMany"
+    ]
+   }
+  },
+  {
+   "name": "refused: the session is signed for another certificate",
+   "script": {
+    "tls": "other"
+   },
+   "action": {
+    "do": "gateway",
+    "calls": [
+     {
+      "get": "team/Api/Token"
+     }
+    ]
+   },
+   "expect": {
+    "result": {
+     "results": [
+      {
+       "error": {
+        "kind": "session",
+        "reason": "tls"
+       }
+      }
+     ]
+    },
+    "sent": [
+     {
+      "op": "gateway.auth",
+      "proof": {
+       "kind": "kubernetes"
+      },
+      "nonce": "$any"
+     }
+    ],
+    "notSent": [
+     "get",
+     "getMany"
+    ]
+   }
+  },
+  {
+   "name": "refused: the identity's signature does not hold",
+   "script": {
+    "signature": "other"
+   },
+   "action": {
+    "do": "gateway",
+    "calls": [
+     {
+      "get": "team/Api/Token"
+     }
+    ]
+   },
+   "expect": {
+    "result": {
+     "results": [
+      {
+       "error": {
+        "kind": "session",
+        "reason": "signature"
+       }
+      }
+     ]
+    },
+    "sent": [
+     {
+      "op": "gateway.auth",
+      "proof": {
+       "kind": "kubernetes"
+      },
+      "nonce": "$any"
+     }
+    ],
+    "notSent": [
+     "get",
+     "getMany"
+    ]
+   }
+  },
+  {
+   "name": "refused: the session has expired",
+   "script": {
+    "session": "expired"
+   },
+   "action": {
+    "do": "gateway",
+    "calls": [
+     {
+      "get": "team/Api/Token"
+     }
+    ]
+   },
+   "expect": {
+    "result": {
+     "results": [
+      {
+       "error": {
+        "kind": "session",
+        "reason": "expired"
+       }
+      }
+     ]
+    },
+    "sent": [
+     {
+      "op": "gateway.auth",
+      "proof": {
+       "kind": "kubernetes"
+      },
+      "nonce": "$any"
+     }
+    ],
+    "notSent": [
+     "get",
+     "getMany"
+    ]
+   }
+  },
+  {
+   "name": "a bundle opened with AWS KMS",
+   "script": {
+    "bundles": [
+     {
+      "file": "aws.tsmb",
+      "provider": "aws"
+     }
+    ]
+   },
+   "action": {
+    "do": "bundle",
+    "file": "aws.tsmb",
+    "refs": [
+     "team/Api/Token",
+     "team/Db/Main#UserName"
+    ]
+   },
+   "expect": {
+    "result": {
+     "subject": "pipeline:demo/deploy",
+     "values": [
+      {
+       "text": "demo-bundle-token",
+       "version": "2026-12-20T08:00:00Z r1"
+      },
+      {
+       "text": "demo-bundle-user",
+       "version": "2026-12-21T09:30:00Z r2"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "a bundle opened with Google Cloud KMS",
+   "script": {
+    "bundles": [
+     {
+      "file": "gcp.tsmb",
+      "provider": "gcp"
+     }
+    ]
+   },
+   "action": {
+    "do": "bundle",
+    "file": "gcp.tsmb",
+    "refs": [
+     "team/Api/Token",
+     "team/Db/Main#UserName"
+    ]
+   },
+   "expect": {
+    "result": {
+     "subject": "pipeline:demo/deploy",
+     "values": [
+      {
+       "text": "demo-bundle-token",
+       "version": "2026-12-20T08:00:00Z r1"
+      },
+      {
+       "text": "demo-bundle-user",
+       "version": "2026-12-21T09:30:00Z r2"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "a bundle opened with Azure Key Vault",
+   "script": {
+    "bundles": [
+     {
+      "file": "azure.tsmb",
+      "provider": "azure"
+     }
+    ]
+   },
+   "action": {
+    "do": "bundle",
+    "file": "azure.tsmb",
+    "refs": [
+     "team/Api/Token",
+     "team/Db/Main#UserName"
+    ]
+   },
+   "expect": {
+    "result": {
+     "subject": "pipeline:demo/deploy",
+     "values": [
+      {
+       "text": "demo-bundle-token",
+       "version": "2026-12-20T08:00:00Z r1"
+      },
+      {
+       "text": "demo-bundle-user",
+       "version": "2026-12-21T09:30:00Z r2"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "a bundle past its expiry is refused",
+   "script": {
+    "bundles": [
+     {
+      "file": "old.tsmb",
+      "provider": "aws",
+      "expiresIn": -3600
+     }
+    ]
+   },
+   "action": {
+    "do": "bundle",
+    "file": "old.tsmb",
+    "refs": [
+     "team/Api/Token",
+     "team/Db/Main#UserName"
+    ]
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "expired"
+     }
+    }
+   }
+  },
+  {
+   "name": "a changed bundle does not open",
+   "script": {
+    "bundles": [
+     {
+      "file": "changed.tsmb",
+      "provider": "aws",
+      "tamper": true
+     }
+    ]
+   },
+   "action": {
+    "do": "bundle",
+    "file": "changed.tsmb",
+    "refs": [
+     "team/Api/Token",
+     "team/Db/Main#UserName"
+    ]
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "sealed"
+     }
+    }
+   }
+  },
+  {
+   "name": "an unwrap the KMS refuses",
+   "script": {
+    "bundles": [
+     {
+      "file": "refused.tsmb",
+      "provider": "gcp"
+     }
+    ],
+    "kmsRefuse": true
+   },
+   "action": {
+    "do": "bundle",
+    "file": "refused.tsmb",
+    "refs": [
+     "team/Api/Token",
+     "team/Db/Main#UserName"
+    ]
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "kms"
+     }
+    }
+   }
+  }
+ ]
+}
