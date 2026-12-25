@@ -16,11 +16,12 @@ import 'package:tom_secrets_client/tom_secrets_client.dart'
 import 'commands.dart';
 import 'groups.dart';
 import 'helpers.dart';
+import 'release.dart';
 import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.81';
+const String tsmVersion = '0.2.82';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -1361,6 +1362,112 @@ final ToolDefinition tsmTool = ToolDefinition(
       ],
     ),
     _command(
+      'release',
+      'Release keys and release statements (protocol.md 6.31): a pinned '
+          'grant carried to a program\'s new build without a prompt. In the '
+          'pipeline: release keygen --out <file> [--public <file>]; release '
+          'sign --key <file> --file <build> --version V [--program <path as '
+          'deployed>] [--previous <state> | --previous-file <old build>] '
+          '[--platform <os-arch>] [--with-folder] [--id ID] [--group G] '
+          '[--out <file>]. On an approver: release keys add <group> --public '
+          '<file> --program PATTERN ... [--expires 365d]; release keys '
+          'remove <group> --key-id ID; release keys list <group>; release '
+          'publish <group> <statement file>. Changes on an approver ask for '
+          'the master password. The key is made and the statement signed by '
+          'the service executable beside tsm.',
+      options: const [
+        _json,
+        OptionDefinition.option(
+          name: 'out',
+          description:
+              'keygen: the release key\'s file (never overwritten); sign: '
+              'the statement\'s file (default: printed).',
+          valueName: 'file',
+        ),
+        OptionDefinition.option(
+          name: 'public',
+          description:
+              'keygen: also write the public half there; keys add: the '
+              'public half to register.',
+          valueName: 'file',
+        ),
+        OptionDefinition.option(
+          name: 'key',
+          description: 'sign: the release key\'s file (from keygen).',
+          valueName: 'file',
+        ),
+        OptionDefinition.option(
+          name: 'file',
+          description: 'sign: the build of the program to sign for.',
+          valueName: 'path',
+        ),
+        OptionDefinition.option(
+          name: 'version',
+          description: 'sign: the version, as the pipeline names it.',
+          valueName: 'version',
+        ),
+        OptionDefinition.multi(
+          name: 'program',
+          description:
+              'sign: the program\'s path where it is deployed (default the '
+              'build\'s); keys add: a path pattern the key may speak for '
+              '(* within a segment, ** across; repeatable).',
+          valueName: 'path',
+        ),
+        OptionDefinition.option(
+          name: 'previous',
+          description:
+              'sign: the pinned state of the version it follows (default: '
+              'any).',
+          valueName: 'state',
+        ),
+        OptionDefinition.option(
+          name: 'previous-file',
+          description: 'sign: the build of the version it follows.',
+          valueName: 'path',
+        ),
+        OptionDefinition.option(
+          name: 'platform',
+          description: 'sign: <os>-<arch> (default this machine\'s).',
+          valueName: 'platform',
+        ),
+        OptionDefinition.flag(
+          name: 'with-folder',
+          description:
+              'sign: the build\'s folder too, for a program installed where '
+              'its user can write beside it.',
+        ),
+        OptionDefinition.option(
+          name: 'id',
+          description:
+              'sign: the statement\'s id (default <name>-<version>-'
+              '<platform>).',
+          valueName: 'id',
+        ),
+        OptionDefinition.option(
+          name: 'group',
+          description: 'sign: the group it is meant for (informative).',
+          valueName: 'group',
+        ),
+        OptionDefinition.option(
+          name: 'key-id',
+          description: 'keys remove: the release key\'s id.',
+          valueName: 'id',
+        ),
+        OptionDefinition.option(
+          name: 'expires',
+          description: 'keys add: how long the key counts (30d, 365d).',
+          valueName: 'ttl',
+        ),
+      ],
+      examples: const [
+        'tsm release keygen --out release-key.json --public release-key.pub.json',
+        'tsm release sign --key release-key.json --file build/server --program /opt/web-api/bin/server --version 2.0.0 --previous-file /opt/web-api/bin/server --out server-2.0.0.release.json',
+        'tsm release keys add web-api --public release-key.pub.json --program \'/opt/web-api/**\'',
+        'tsm release publish web-api server-2.0.0.release.json',
+      ],
+    ),
+    _command(
       'groups',
       'Server groups, on an approver (protocol.md 6.28): groups list; groups '
           'create <group> --vault NAME ... [--control <locator>] [--layout '
@@ -1721,6 +1828,7 @@ const Map<String, _Command> _commands = {
   'server': tsmServer,
   'doctor': tsmDoctor,
   'groups': tsmGroups,
+  'release': tsmRelease,
   'enroll': tsmEnroll,
   'resolve': tsmResolve,
   'compact': tsmCompact,

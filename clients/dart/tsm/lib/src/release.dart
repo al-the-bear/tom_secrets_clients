@@ -1,0 +1,290 @@
+// Copyright (c) 2026 Peter Nicolai Alexis Kyaw
+// SPDX-License-Identifier: BSD-3-Clause
+
+/// **[D]** Release keys and release statements from the command line
+/// (protocol.md 6.31): a pinned grant carried to a program's new version
+/// without a prompt.
+///
+/// - In the program's pipeline: `tsm release keygen` (the release key, a
+///   secret the pipeline keeps) and `tsm release sign` (a statement for a
+///   build).
+/// - On an approver: `tsm release keys add|remove|list` (the key
+///   registered for a server group with the programs it may speak for) and
+///   `tsm release publish` (a statement written into the group's control
+///   location, where its members read it).
+///
+/// tsm links no post-quantum code: the key is made and the statement
+/// signed by the service executable's helper mode.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:tom_secrets_client/admin.dart';
+
+import 'commands.dart';
+import 'groups.dart' show tsmTtl;
+import 'tsm_context.dart';
+
+final RegExp _groupId = RegExp(r'^[a-z0-9][a-z0-9-]{2,31}$');
+
+String _group(TsmArgs a, int at) {
+  final group = a.positionalAt(at, 'the group');
+  if (!_groupId.hasMatch(group)) {
+    throw TsmFailure.usage('a group is 3 to 32 of a-z 0-9 -: $group');
+  }
+  return group;
+}
+
+Map<String, Object?> _readJson(String path, String what) {
+  try {
+    return (jsonDecode(File(path).readAsStringSync()) as Map).cast();
+  } on Object {
+    throw TsmFailure.usage('$what: no JSON object in $path');
+  }
+}
+
+/// The platform of this machine as a statement names it: `<os>-<arch>`.
+String tsmReleasePlatform() {
+  final os = Platform.isMacOS
+      ? 'macos'
+      : Platform.isWindows
+      ? 'windows'
+      : 'linux';
+  final v = Platform.version;
+  final arch = v.contains('arm64')
+      ? 'arm64'
+      : v.contains('x64')
+      ? 'x64'
+      : v.split('_').last.split(' ').first;
+  return '$os-$arch';
+}
+
+/// `tsm release <action> ...`.
+Future<int> tsmRelease(TsmContext c, TsmArgs a) async {
+  final action = a.positionalAt(0, 'keygen, sign, keys or publish');
+  switch (action) {
+    case 'keygen':
+      return _keygen(c, a);
+    case 'sign':
+      return _sign(c, a);
+    case 'keys':
+      return _keys(c, a);
+    case 'publish':
+      return _publish(c, a);
+    default:
+      throw TsmFailure.usage(
+        'release takes keygen, sign, keys or publish, not $action',
+      );
+  }
+}
+
+/// `tsm release keygen --out <file> [--public <file>]`: a new release key
+/// (its secret in `--out`, readable by this user alone), its public half
+/// printed (and written to `--public`) for an approver to register.
+Future<int> _keygen(TsmContext c, TsmArgs a) async {
+  final out = a.option('out');
+  if (out == null) throw TsmFailure.usage('release keygen takes --out <file>');
+  if (File(out).existsSync()) {
+    throw TsmFailure.usage('$out exists: a release key is never overwritten');
+  }
+  final made = await c.helperAsk({'op': 'release.keygen'});
+  final file = File(out);
+  file.writeAsStringSync('${jsonEncode(made)}\n');
+  if (!Platform.isWindows) {
+    await Process.run('chmod', ['600', file.path]);
+  }
+  final public = {'keyId': made['keyId'], 'key': made['publicKey']};
+  if (a.option('public') case final String path) {
+    File(path).writeAsStringSync('${jsonEncode(public)}\n');
+  }
+  if (a.flag('json')) {
+    tsmJson(c, public);
+  } else {
+    c.io.outln('release key ${made['keyId']} written to $out (keep it secret');
+    c.io.outln('in the pipeline). Its public half, for tsm release keys add:');
+    c.io.outln(jsonEncode(public));
+  }
+  return TsmExit.ok;
+}
+
+/// `tsm release sign`: the statement for a build (`--file`), signed with
+/// the release key (`--key`) at `--version`, for the program's deployed
+/// path (`--program`) on a platform (`--platform`), following the version
+/// it names (`--previous`, `--previous-file`); printed, or written to
+/// `--out`.
+Future<int> _sign(TsmContext c, TsmArgs a) async {
+  final keyFile = a.option('key');
+  final build = a.option('file');
+  final version = a.option('version');
+  if (keyFile == null || build == null || version == null) {
+    throw TsmFailure.usage(
+      'release sign takes --key <file>, --file <build> and --version V',
+    );
+  }
+  final key = _readJson(keyFile, 'the release key')['key'];
+  if (key is! Map) throw TsmFailure.usage('$keyFile holds no release key');
+  final withFolder = a.flag('with-folder');
+  Future<String> hashOf(String path) async =>
+      (await c.helperAsk({
+            'op': 'release.hash',
+            'file': path,
+            'withFolder': withFolder,
+          }))['hash']!
+          as String;
+  final hash = await hashOf(build);
+  String? previous = a.option('previous');
+  if (a.option('previous-file') case final String old) {
+    previous = await hashOf(old);
+  }
+  final program = a.option('program') ?? File(build).absolute.path;
+  final platform = a.option('platform') ?? tsmReleasePlatform();
+  final id =
+      a.option('id') ??
+      '${program.split(RegExp(r'[/\\]')).last}-$version-$platform'.replaceAll(
+        RegExp(r'[^A-Za-z0-9._-]'),
+        '-',
+      );
+  final group = a.option('group');
+  final answer = await c.helperAsk({
+    'op': 'release.sign',
+    'key': key,
+    'statement': {
+      'id': id,
+      'program': program,
+      'platform': platform,
+      'version': version,
+      'hash': hash,
+      'previousHash': ?previous,
+      'scope': ?(group == null ? null : 'group:$group'),
+      'released': DateTime.now().toUtc().toIso8601String(),
+    },
+  });
+  final text = '${jsonEncode(answer['statement'])}\n';
+  if (a.option('out') case final String path) {
+    File(path).writeAsStringSync(text);
+    c.io.outln('release $id ($program $version, $platform) written to $path');
+  } else {
+    c.io.out(text);
+  }
+  return TsmExit.ok;
+}
+
+Future<Map<String, Object?>> _withPassword(
+  TsmContext c,
+  TomSecretsAdminClient admin,
+  String op,
+  Map<String, Object?> fields,
+) async => admin.claimed
+    ? admin.request(op, fields)
+    : admin.requestSealed(
+        op,
+        fields: fields,
+        sealed: {'password': utf8.encode(await c.password())},
+      );
+
+/// `tsm release keys add|remove|list` on an approver: a release key
+/// registered for a group with the program patterns it may speak for
+/// (`--public`, `--program`, `--expires`), removed (`--key-id`), listed.
+Future<int> _keys(TsmContext c, TsmArgs a) async {
+  final what = a.positionalAt(1, 'add, remove or list');
+  final group = _group(a, 2);
+  switch (what) {
+    case 'add':
+      final publicFile = a.option('public');
+      final programs = a.all('program');
+      if (publicFile == null || programs.isEmpty) {
+        throw TsmFailure.usage(
+          'release keys add takes --public <file> and --program PATTERN '
+          '(repeatable)',
+        );
+      }
+      final public = _readJson(publicFile, 'the public half');
+      final expires = a.option('expires');
+      return tsmWithAdmin(c, (admin) async {
+        final answer = await _withPassword(c, admin, 'group.releaseKey.set', {
+          'group': group,
+          'keyId': public['keyId'],
+          'key': public['key'],
+          'scope': {
+            'programs': programs,
+            'expires': ?(expires == null
+                ? null
+                : DateTime.now()
+                      .toUtc()
+                      .add(tsmTtl(expires))
+                      .toIso8601String()),
+          },
+        });
+        c.io.outln(
+          'release key ${public['keyId']} speaks for ${programs.join(', ')} '
+          'in $group (key file version ${answer['version']})',
+        );
+        return TsmExit.ok;
+      });
+    case 'remove':
+      final keyId = a.option('key-id');
+      if (keyId == null) {
+        throw TsmFailure.usage('release keys remove takes --key-id ID');
+      }
+      return tsmWithAdmin(c, (admin) async {
+        final answer = await _withPassword(c, admin, 'group.releaseKey.set', {
+          'group': group,
+          'keyId': keyId,
+          'remove': true,
+        });
+        c.io.outln(
+          'release key $keyId removed from $group (key file version '
+          '${answer['version']}); its statements stop counting at the '
+          'members\' next refresh',
+        );
+        return TsmExit.ok;
+      });
+    case 'list':
+      return tsmWithAdmin(c, (admin) async {
+        final groups = (await admin.request('groups.list'))['groups']! as List;
+        final g = groups.cast<Map>().where((g) => g['group'] == group);
+        if (g.isEmpty) {
+          throw TsmFailure(TsmExit.of('not_found'), 'no group $group');
+        }
+        final keys = g.first['releaseKeys'] as List? ?? const [];
+        if (a.flag('json')) {
+          tsmJson(c, {'group': group, 'releaseKeys': keys});
+        } else if (keys.isEmpty) {
+          c.io.outln('$group has no release key');
+        }
+        for (final k in keys.cast<Map>()) {
+          if (a.flag('json')) break;
+          c.io.outln(
+            '${k['keyId']}  ${(k['programs'] as List).join(', ')}'
+            '${k['expires'] == null ? '' : '  until ${k['expires']}'}'
+            '${k['addedBy'] == null ? '' : '  by ${k['addedBy']}'}',
+          );
+        }
+        return TsmExit.ok;
+      });
+    default:
+      throw TsmFailure.usage('release keys takes add, remove or list');
+  }
+}
+
+/// `tsm release publish <group> <statement file>`, on an approver: the
+/// statement checked against the group's release keys and written into its
+/// control location.
+Future<int> _publish(TsmContext c, TsmArgs a) async {
+  final group = _group(a, 1);
+  final statement = _readJson(
+    a.positionalAt(2, 'the statement file'),
+    'the statement',
+  );
+  return tsmWithAdmin(c, (admin) async {
+    final answer = await _withPassword(c, admin, 'group.release.publish', {
+      'group': group,
+      'release': statement,
+    });
+    c.io.outln(
+      'release ${statement['id']} published for $group: ${answer['path']}',
+    );
+    return TsmExit.ok;
+  });
+}

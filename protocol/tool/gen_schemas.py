@@ -2767,6 +2767,26 @@ message('group.releaseKey.set', 'admin', 'a2s', 'D', 'Register or remove a relea
         scope={'type': 'object', 'properties': {
             'programs': {'type': 'array', 'items': STR}, 'expires': ref('timestamp')}},
         remove=BOOL, password={'description': 'The master password (tsm).', **SEALED})
+RELEASE_HASH = {'type': 'string', 'pattern': r'^[0-9a-f]{64}( folder:[0-9a-f]{64})?$'}
+message('group.release.publish', 'admin', 'a2s', 'D', 'Publish a release statement for a '
+        'group: checked against the group\'s release keys and written into its control '
+        'location (section 6.31).', ['id', 'group', 'release'], id=ref('id'),
+        group=ref('groupId'),
+        release={'description': 'The release statement tsm-release-v1 (section 9.4) with its '
+                                'signatures.', 'type': 'object',
+                 'required': ['id', 'program', 'platform', 'version', 'hash', 'released',
+                              'releaseKey', 'signatures'],
+                 'properties': {
+                     'id': {'type': 'string', 'pattern': r'^[A-Za-z0-9._-]{1,128}$'},
+                     'scope': STR, 'program': {'type': 'string', 'minLength': 1},
+                     'platform': {'type': 'string',
+                                  'pattern': r'^(linux|macos|windows)-[a-z0-9]+$'},
+                     'version': {'type': 'string', 'minLength': 1},
+                     'previousHash': RELEASE_HASH, 'hash': RELEASE_HASH,
+                     'released': ref('timestamp'),
+                     'releaseKey': {'type': 'string', 'pattern': r'^[0-9a-f]{32}$'},
+                     'signatures': ref('signatures')}},
+        password={'description': 'The master password (tsm).', **SEALED})
 message('enrollment_refused', 'admin', 's2a', 'D', 'Event: an enrollment request was '
         'refused and audited (section 6.27): its token expired, used or unknown, its group '
         'unknown or its signature bad.', ['group', 'device', 'reason', 'message'],

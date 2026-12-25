@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.82
+
+- `tsm release` (protocol.md 6.31): `keygen` and `sign` in a program's
+  pipeline (the key made, the build hashed and the statement signed by the
+  service executable's helper mode), `keys add|remove|list` and `publish`
+  on an approver.
+
 ## 0.2.81
 
 - `tsm sync --to aws-secrets-manager | aws-ssm | gcp-secret-manager |

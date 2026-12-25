@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/group.release.publish.json",
+  "title": "group.release.publish",
+  "description": "Publish a release statement for a group: checked against the group's release keys and written into its control location (section 6.31). Endpoint: admin; direction: a2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "group",
+    "release"
+  ],
+  "properties": {
+    "op": {
+      "const": "group.release.publish"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "group": {
+      "$ref": "common.json#/$defs/groupId"
+    },
+    "release": {
+      "description": "The release statement tsm-release-v1 (section 9.4) with its signatures.",
+      "type": "object",
+      "required": [
+        "id",
+        "program",
+        "platform",
+        "version",
+        "hash",
+        "released",
+        "releaseKey",
+        "signatures"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,128}$"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "program": {
+          "type": "string",
+          "minLength": 1
+        },
+        "platform": {
+          "type": "string",
+          "pattern": "^(linux|macos|windows)-[a-z0-9]+$"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "previousHash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}( folder:[0-9a-f]{64})?$"
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}( folder:[0-9a-f]{64})?$"
+        },
+        "released": {
+          "$ref": "common.json#/$defs/timestamp"
+        },
+        "releaseKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "signatures": {
+          "$ref": "common.json#/$defs/signatures"
+        }
+      }
+    },
+    "password": {
+      "description": "Sealed under the connection's bundle key like a bundle, the associated data naming the message and the field (section 6.4).",
+      "type": "object",
+      "required": [
+        "nonce",
+        "ciphertext"
+      ],
+      "properties": {
+        "nonce": {
+          "$ref": "common.json#/$defs/base64"
+        },
+        "ciphertext": {
+          "$ref": "common.json#/$defs/base64"
+        }
+      }
+    },
+    "realm": {
+      "description": "[D] The realm (its local name); default the device's default realm (section 6.15).",
+      "$ref": "common.json#/$defs/realmName"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "D"
+  }
+}

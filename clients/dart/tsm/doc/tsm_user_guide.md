@@ -21,7 +21,8 @@ the output; `[exit code N]` marks a command that failed.
 - [The service on a headless host](#the-service-on-a-headless-host)
 - [Approvals from the command line](#approvals-from-the-command-line)
 - [Pairing a headless host](#pairing-a-headless-host)
-- [Server groups and enrollment](#server-groups-and-enrollment)
+- [Server groups and enrollment](#server-groups-and-enrollment) (also
+  `tsm release`)
 - [Joining a tsm server by an invitation](#joining-a-tsm-server-by-an-invitation)
 - [Remote admin from the manager app](#remote-admin-from-the-manager-app)
 - [Installing the service](#installing-the-service)
@@ -1939,6 +1940,59 @@ tsm enroll --import FILE
 | `--service` | The service executable (default: `TSM_SERVICE`, else `tom_secrets_service` beside `tsm`). |
 
 A machine set up already is refused (`this machine is set up already`).
+
+### `tsm release`
+
+Carries a group's pinned grants to a program's new build without a prompt
+(protocol.md 6.31). The program's pipeline keeps a release key and signs
+a statement for each build; an approver registers the key for the group
+and publishes the statements, which the members read at each refresh.
+
+```text
+tsm release keygen --out FILE [--public FILE]
+tsm release sign --key FILE --file BUILD --version V [--program PATH]
+                 [--previous STATE | --previous-file OLD_BUILD]
+                 [--platform OS-ARCH] [--with-folder] [--id ID]
+                 [--group GROUP] [--out FILE]
+tsm release keys add GROUP --public FILE --program PATTERN ... [--expires 365d]
+tsm release keys remove GROUP --key-id ID
+tsm release keys list GROUP
+tsm release publish GROUP STATEMENT_FILE
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--out` | `keygen`: the release key's file, readable by its user alone, never overwritten. `sign`: the statement's file (default: printed). |
+| `--public` | `keygen`: also write the public half there. `keys add`: the public half to register. |
+| `--key` | `sign`: the release key's file. |
+| `--file` | `sign`: the build to sign for. |
+| `--version` | `sign`: the version, as the pipeline names it. |
+| `--program` | `sign`: the program's path where it is deployed (default the build's path). `keys add`: a path pattern the key may speak for, `*` within a path segment, `**` across (repeatable). |
+| `--previous`, `--previous-file` | `sign`: the version it follows, as a pinned state or as the old build (default: any version). |
+| `--platform` | `sign`: `<os>-<arch>`, e.g. `linux-x64` (default this machine's). |
+| `--with-folder` | `sign`: include the build's folder, for a program installed where its user can write beside it. |
+| `--key-id` | `keys remove`: the key to remove. |
+| `--expires` | `keys add`: how long the key counts. |
+
+The key is made and the statement signed by the service executable
+beside `tsm` (`--service`, `TSM_SERVICE`). `keys` and `publish` run on an
+approver and ask for the master password. A statement outside the key's
+scope, from another key or from an expired key is refused (`denied`, the
+reason `release_scope`, `release_unknown_key` or `release_expired`).
+
+On a member, a statement counts only for a grant that already exists,
+pinned to the build it follows, on its platform. The new build is served
+without a prompt and audited as `release`. Removing the key stops its
+statements at the next refresh. The trade-off is in security.md.
+
+A pipeline step, signing and handing the statement to an approver:
+
+```text
+tsm release sign --key "$RELEASE_KEY_FILE" --file build/web-api \
+  --program /opt/web-api/bin/web-api --version "$VERSION" \
+  --previous-file /opt/web-api/bin/web-api --group web-api \
+  --out web-api-$VERSION.release.json
+```
 
 ## Joining a tsm server by an invitation
 

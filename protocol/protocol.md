@@ -4001,12 +4001,15 @@ store?}`,
 `groupMembers`), `group.member.remove`, `group.policy.set`,
 `group.token.create`, `group.bundle` (answered `enrollBundle`),
 `group.enrollments` (answered `groupEnrollments`), `group.enroll.answer`,
-`group.releaseKey.set` (6.15's realm member applies),
+`group.releaseKey.set {group, keyId, key?, scope {programs, expires?}?,
+remove?}` and `group.release.publish {group, release}` (6.31; answered
+`ok {version}` and `ok {path}`; 6.15's realm member applies),
 `group.member.token.set {group, device, token?, allowWrite?, check?,
 clear?}` (the token sealed under the bundle key, 6.4; answered `ok
 {version?, repositories, readOnly, expires?, beyond?}`) and
 `group.control.move {group, control, layout}` (answered `ok {version}`).
-`groups` names per group its `layout`, `readOnly`, its tsm server
+`groups` names per group its `layout`, `readOnly`, its release keys
+(`releaseKeys [{keyId, programs, expires?, addedBy?}]`), its tsm server
 (`store {server, client, realm}`, 6.27), the repositories a member's own
 token must reach (`tokenRepositories`) and a move in progress (`move
 {from, followed}`); `groupMembers` a member's own token's reach
@@ -4233,16 +4236,39 @@ keeps it:
 **Program updates.**
 
 - **Release statements.** An approver registers a **release key** for a
-  group or host (`group.releaseKey.set {keyId, key, scope {programs,
-  expires}}`): an approver-key pair (9.2) kept by the release pipeline. A
-  release is the signed object `tsm-release-v1` `{id, scope, program,
-  platform, version, previousHash?, hash, released, releaseKey,
-  signatures}` (9.4), published into the group's control location
-  (`releases/<group>/<id>.json`) or the group key file. A member that
-  takes it, for a program in the key's scope, adds a pinned grant for
-  `hash` with the decision of the grant that pins `previousHash` (or the
-  program's grants), never more; a statement outside the scope or after
-  the key expired is refused (`denied`, reason `release_scope`).
+  group (`group.releaseKey.set {group, keyId, key, scope {programs,
+  expires?}}`, kept in the group key file's `releaseKeys` as `{keyId, key,
+  scope, added, addedBy}`): an approver-key pair (9.2) kept by the
+  release pipeline, `programs` the path patterns it may speak for (`*`
+  within a path segment, `**` across). A release is the signed object
+  `tsm-release-v1` `{id, scope?, program, platform, version,
+  previousHash?, hash, released, releaseKey, signatures}` (9.4): `program`
+  the deployed path (or a pattern inside the key's scope), `platform`
+  `<os>-<arch>` (`linux-x64`, `macos-arm64`, `windows-x64`), `hash` the
+  new version's pinned state as 7.3 records it (the file's SHA-256, or
+  `<sha256> folder:<sha256>` with its folder), `previousHash` the one it
+  follows (absent: any), `scope` informative (`group:<group>`). An
+  approver publishes it (`group.release.publish`, refused `denied` with
+  reason `release_scope`, `release_unknown_key`, `release_signature`,
+  `release_expired` or `release_format`) into the group's control location
+  (`releases/<group>/<id>.json`), where the members read it at each
+  refresh of their key file. A member takes a statement only when a
+  release key of its key file signed it with both algorithms, the key has
+  not expired and its scope covers the program; a refused one is logged
+  and audited (`release_refused:<reason>`). When a grant's pin no longer
+  holds (7.3), a taken statement for that program on this platform whose
+  `previousHash` (if any) is the recorded state's and whose `hash` is the
+  program as it is now carries the grant: the new state becomes the
+  grant's recorded pin, audited (`release`, refs `program`, `version`,
+  `release`, `releaseKey`), and the value is served. Where the folder is
+  pinned too (a folder the user can write), only a `hash` naming the
+  folder carries it. A release key cannot add a grant, widen one, or
+  speak for another program; removing it from the key file stops its
+  statements at the members' next refresh. `tsm release keygen` and
+  `tsm release sign` (the pipeline; the key made and the statement signed
+  by the service executable's helper mode) and `tsm release keys
+  add|remove|list` and `tsm release publish` (an approver) are the
+  command line.
 - **Signer grants.** A grant's `pin` may be `signer:<kind>:<value>`
   instead of a hash: `macos-dr` (a designated requirement, e.g. `anchor
   apple generic and certificate leaf[subject.OU] = "76GL2352WM"`),
@@ -5491,7 +5517,7 @@ are specified and not built yet.
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 339 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 340 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for
