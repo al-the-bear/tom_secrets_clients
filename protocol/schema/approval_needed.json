@@ -152,6 +152,10 @@
         }
       }
     },
+    "podSigner": {
+      "description": "[D] For a client in a pod: the verified Sigstore signer of its image, <identity>|<issuer> (section 6.31).",
+      "type": "string"
+    },
     "pinned": {
       "description": "[D] A server group member's request: the pinned state of each file of the program as measured, by path, which an approver writes as the group grant's pin (section 6.31).",
       "type": "object",
