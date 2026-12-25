@@ -9,7 +9,10 @@ to the [protocol document](../protocol/protocol.md): what it sends, frame by
 frame, and what it makes of every answer, error and broken frame. That the
 real service keeps to it is proved by `tsm`'s integration suite, which runs
 the real [`tom_secrets_service`](https://github.com/al-the-bear/tom_secrets_manager/blob/main/tom_secrets_service/README.md).
-A library is released only when its runner passes every table.
+The function libraries (protocol.md 6.30: the network gateway's client and
+KMS-sealed bundles, for a function where no secrets service runs) run the
+gateway table against a fake gateway and fake KMS the same way. A library is
+released only when its runner passes every table.
 
 ## What it checks
 
@@ -28,11 +31,23 @@ A library is released only when its runner passes every table.
 - the reference grammar: parsing and formatting against the protocol's
   reference vectors;
 - concurrency and sequences on one client;
-- what every library must report when the service breaks the protocol.
+- what every library must report when the service breaks the protocol;
+- the function libraries (the gateway table): a session taken with the
+  function's proof, bound to the session's nonce, and checked before
+  anything is read (the member statement unsigned or signed by an approver
+  not trusted, the member removed, the session signed for another
+  certificate, the identity's signature not holding, an expired session,
+  each refused with its reason and no request after it); values kept with
+  their versions and read again only on refresh; `getMany` with an error in
+  its place; a session the gateway forgot opened again; bundles opened with
+  AWS KMS, Google Cloud KMS and Azure Key Vault, an expired one, a changed
+  one and an unwrap the KMS refuses.
 
 ```text
 conformance/
   fake_service/          the fake service (Dart): speaks the client endpoint from a script
+  fake_gateway/          the fake network gateway and fake KMS (Dart, built with
+                         `dart build cli`: it links tom_pqc's native code)
   cases/*.json           the case tables; references.json is generated from the vectors
   runners/<lang>/        one thin runner per language, with its runner.json:
                          dart, typescript (the npm package from TypeScript),
@@ -43,7 +58,15 @@ conformance/
                          rust (a crate with a path dependency on the client),
                          java (compiled with the client's sources),
                          c (a CMake project adding the client's),
-                         cpp (the same, for the C++ client)
+                         cpp (the same, for the C++ client);
+                         the function libraries' runners, gateway table only:
+                         dart_serverless (tom_secrets_provider's gateway.dart
+                         and bundle.dart), go_serverless (built inside
+                         clients/go/serverless), typescript_serverless (the
+                         npm package @al-the-bear/tom-secrets-serverless),
+                         python_serverless (in a venv with the locked
+                         cryptography), java_serverless (with Bouncy Castle,
+                         fetched by mvn)
   tool/conformance.py    the driver: run, gen, coverage, parity, all
   tool/run_all.sh        self-test, reference table, coverage gate, every runner
   tool/parity_gate.sh    breaks an expectation and an input; every runner must go red
@@ -70,13 +93,17 @@ It needs Dart (the fake service is Dart), Python 3.9+ with `jsonschema` and
 build in `clients/typescript`; Python 3.9+ for `python`, which runs the
 library from `clients/python/src`; Go for `go`, whose build runs `go vet`
 and `go build` in `clients/go`; Rust with `cargo` for `rust`; a JDK 16+ for
-`java`; CMake 3.16+ with a C99 compiler for `c`, and a C++17 one too for `cpp`). A runner whose toolchain
+`java`; CMake 3.16+ with a C99 compiler for `c`, and a C++17 one too for
+`cpp`; for the function libraries Python 3.11+ with `venv` and `pip` (the
+locked `cryptography` is installed into `ztmp/venv/python_serverless`) and
+Maven with a JDK 17+ for `java_serverless`). A runner whose toolchain
 is missing is reported **NOT MEASURED**, never passed; `--strict` (and the
 `:conformance` stage of the product's build in
 [`tom_app_secrets_manager`](https://github.com/al-the-bear/tom_app_secrets_manager))
 makes that a failure. Scratch goes to `conformance/ztmp/` (the compiled fake
-service and the Dart and Go runners in `ztmp/bin/`, the other compiled
-runners' build folders in `ztmp/` (`cargo`, `cbuild`, `cppbuild`, `java`),
+service and gateway and the Dart and Go runners in `ztmp/bin/`, the other
+compiled runners' build folders in `ztmp/` (`cargo`, `cbuild`, `cppbuild`,
+`java`, `java_serverless`), the Python runner's venv in `ztmp/venv/`,
 one runtime directory per case in
 `ztmp/rt/`).
 
@@ -102,6 +129,18 @@ For each case the driver:
    `expect.connections`, and validates every recorded frame against the
    protocol's JSON Schemas (a client message, valid by its `op`'s schema).
 
+A case of the gateway table runs the same way with the fake gateway in
+place of the fake service. It seals the script's bundles into the runtime
+directory, listens on two loopback ports (the gateway over HTTPS with a
+throwaway self-signed demo certificate, the KMS and the identity endpoints
+over HTTP) and answers `ready <json>`. The driver hands that JSON to the
+runner as `"gateway"`: `url`, `group`, `approvers` (as `tsm groups bundle`
+prints them), `kms` (`aws`, `gcp`, `azure` endpoints) and `environment` (the
+demo credentials and identity endpoints a function would have). Its record
+is every request with its path: at `/v1/session` a `gateway.auth`, at
+`/v1/client` a client-endpoint request carried without its frame id, each
+validated against its schema.
+
 The driver, not the runner, starts the fake service, so a runner is only a
 loop over its standard input: a few hundred lines in any language. The
 runners and the fake service run with `conformance/` as the working
@@ -109,7 +148,10 @@ directory, so the runtime directory is short.
 
 ## Case tables
 
-A table is `{"note": "...", "cases": [case...]}`. A case:
+A table is `{"note": "...", "service": "...", "cases": [case...]}`.
+`service` is `client` (the default: the fake service) or `gateway` (the fake
+gateway and KMS); a runner runs only the tables of the services its
+`runner.json` names. A case:
 
 | Member | Content |
 | --- | --- |
@@ -154,6 +196,26 @@ chunks when both sides named `binary`, `end` with the SHA-256 of the content
 unless `sha256` overrides it). On TCP the client token of start `n` is the
 base64 of the 32 bytes `(31·n + 7·i) mod 256`.
 
+### The fake gateway's script
+
+| Member | Content |
+| --- | --- |
+| `statement` | `approver` (default), `stranger` (signed by an approver the client does not trust), `unsigned` |
+| `member` | `active` (default) or `removed` |
+| `tls` | `own` (default) or `other`: the session signed for another certificate |
+| `signature` | `own` (default) or `other`: the identity signed another token |
+| `session` | `valid` (default) or `expired` |
+| `forgetAfterCalls` | after that many client calls answered, every session is forgotten |
+| `bundles` | `[{file, provider (aws, gcp, azure), expiresIn (seconds, negative: expired), tamper}]`, sealed into the runtime directory |
+| `kmsRefuse` | `true`: the KMS refuses every unwrap |
+
+It takes a session only for a `kubernetes` proof whose token is
+`demo.<binding>` (protocol.md 6.30's binding of group and nonce), serves
+`team/Api/Token` and `team/Db/Main#UserName` and refuses everything else
+(`denied`, `approval_needed`). Its identity key (composite ML-DSA-65 +
+Ed25519) is made at each start; its approver keys are demo keys from fixed
+seeds.
+
 ### Actions
 
 | `do` | Members | Result |
@@ -166,6 +228,8 @@ base64 of the 32 bytes `(31·n + 7·i) mod 256`.
 | `format` | `parsed` | `{formatted}` |
 | `concurrent` | `actions` | `{results: [...]}`, the actions started together, results in their order |
 | `sequence` | `actions` (and `{do: pause, ms}`) | `{steps: [...]}` on one client |
+| `gateway` | `calls: [{get, field?, refresh?} or {getMany: [{ref, field?}], refresh?}]` | `{results: [...]}`: per call **G** or `{values: [G...]}`, on one client from the case's `gateway` with a `kubernetes` proof `demo.<binding>` |
+| `bundle` | `file`, `refs` | `{subject, values: [G...]}` or `{error: E}`: the bundle in the runtime directory opened with the KMS endpoints and environment of `gateway` |
 
 `client` is `{clientToken?}`, the client's options. Every runner names its
 client `conformance-runner`.
@@ -181,6 +245,10 @@ client `conformance-runner`.
   since the epoch, so no language's date formatting matters.
 - **E** (an error): `kind` (the protocol's kinds plus `not_running` and
   `service_untrusted`) and `reason` when `details.reason` has one.
+- **G** (a function library's value): `{text, version}`, the version
+  `<modified> <revision>`, or `{error: E}`; a refused session is `kind`
+  `session` with its reason (`group`, `member`, `signature`, `tls`,
+  `expired`), a bundle's error `expired`, `sealed` or `kms`.
 
 What every library reports, beyond what the protocol states: a service that
 breaks the protocol (an answer frame over 1 MiB, an unknown frame type, a
@@ -200,11 +268,14 @@ request over 64 KiB are refused locally as `malformed` with the reasons
   passkey messages (`passkeys`, `passkeyGet`, `passkeyCreate` and their
   answers, phase C): only the browser host and the helpers ask them, which
   build on the Dart library, and its own tests cover them; every action is
-  used.
+  used. The gateway table uses both its actions and expects every reason a
+  session is refused for and every way a bundle does not open.
 - **Parity** (`parity_gate.sh`): an expected value changed, then the value the
   fake service sends changed, then a refusal's expected reason, then a
-  runtime directory left the user's own instead of opened to others: every
-  runner must go red each time. The gate edits the tables in place: run
+  runtime directory left the user's own instead of opened to others; in the
+  gateway table an expected value changed, a member not removed, a session
+  not forgotten and a bundle not changed: every runner of the table's
+  service must go red each time. The gate edits the tables in place: run
   nothing else of the suite meanwhile.
 - **Root** (`ci.sh :conformance-root` of the product's build): the suite as
   root in a throwaway Linux container, every runner over every table, the
@@ -247,11 +318,16 @@ A new client library joins the suite with a runner of its own:
    }
    ```
 
+   A function library's runner adds `"services": ["gateway"]` and offers
+   `["gateway", "bundle"]`; it reads the case's `gateway` member as well.
+
    `toolchain` is the command whose failure makes the runner NOT MEASURED;
    `build` the commands that build the library and the runner; `run` the
    command that starts it; `actions` the actions the library offers. Commands
    run in `conformance/`; `{exe}` becomes `.exe` on Windows,
-   `{python}` the interpreter running the driver. Build output goes
+   `{python}` the interpreter running the driver, `{venv:<name>}` the
+   interpreter of `ztmp/venv/<name>` (which the build makes with
+   `{python} -m venv`), `{pathsep}` the class-path separator. Build output goes
    under `ztmp/` (`ztmp/bin/` for a single executable).
 3. Run `conformance/tool/run_all.sh --runner <lang> -v` until every table
    passes, then `conformance/tool/parity_gate.sh --runner <lang>`, which must

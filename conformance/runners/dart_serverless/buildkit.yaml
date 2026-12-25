@@ -1,0 +1,5 @@
+# yaml-language-server: $schema=../../../../../../../../../.tom/json-schema/buildkit/buildkit.schema.json
+# buildkit configuration of dart_serverless
+
+project_id: SCRCRDSL
+natures: [tom-framework]

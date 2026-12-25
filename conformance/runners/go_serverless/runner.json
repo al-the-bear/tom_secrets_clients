@@ -1,0 +1,11 @@
+{
+  "language": "go",
+  "services": ["gateway"],
+  "toolchain": ["go", "version"],
+  "build": [
+    ["go", "-C", "../clients/go/serverless", "vet", "./..."],
+    ["go", "-C", "../clients/go/serverless", "build", "-o", "../../../conformance/ztmp/bin/runner_go_serverless{exe}", "../../../conformance/runners/go_serverless/main.go"]
+  ],
+  "run": ["ztmp/bin/runner_go_serverless{exe}"],
+  "actions": ["gateway", "bundle"]
+}

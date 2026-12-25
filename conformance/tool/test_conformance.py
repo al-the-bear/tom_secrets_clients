@@ -149,5 +149,39 @@ class Tamper(unittest.TestCase):
         self.assertEqual(c.missing_requirements({}), [])
 
 
+class Services(unittest.TestCase):
+    def test_tables_name_their_service(self):
+        services = {t: service for t, (service, _) in c.load_services().items()}
+        self.assertEqual(services['gateway'], 'gateway')
+        self.assertEqual(services['get'], 'client')
+
+    def test_runners_name_theirs(self):
+        self.assertEqual(c.runner_services('python'), {'client'})
+        self.assertEqual(c.runner_services('python_serverless'), {'gateway'})
+
+    def test_placeholders(self):
+        cmd = c.command(['{venv:demo}', 'a{pathsep}b', 'x{exe}'])
+        self.assertTrue(cmd[0].endswith(('bin/python', 'python.exe')))
+        self.assertIn('demo', cmd[0])
+        self.assertEqual(cmd[1], 'a' + c.os.pathsep + 'b')
+        self.assertEqual(cmd[2], 'x' + c.EXE)
+
+    def test_gateway_coverage(self):
+        cases = c.load_tables(['gateway'])['gateway']
+        self.assertEqual(c.gateway_coverage(cases), [])
+        without = [k for k in cases if 'member' not in json.dumps(k.get('script', {}))]
+        self.assertIn('no gateway case expects a session refused for member',
+                      c.gateway_coverage(without))
+
+    def test_a_gateway_request_is_validated_by_its_path(self):
+        validate, _ = c.schema_validator()
+        auth = {'op': 'gateway.auth', 'proof': {'kind': 'kubernetes', 'jwt': 'x'},
+                'nonce': 'A' * 43 + '='}
+        self.assertEqual(validate(auth, '/v1/session'), [])
+        self.assertTrue(validate(auth))  # not a client frame
+        self.assertEqual(validate({'op': 'get', 'ref': 'team/Api/Token'}, '/v1/client'), [])
+        self.assertTrue(validate({'op': 'get', 'ref': 'team/Api/Token'}, '/v1/other'))
+
+
 if __name__ == '__main__':
     unittest.main()

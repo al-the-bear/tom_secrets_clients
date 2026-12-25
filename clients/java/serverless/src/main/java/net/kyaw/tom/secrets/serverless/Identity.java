@@ -77,7 +77,13 @@ public final class Identity {
         }
     }
 
-    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+    // HTTP/1.1: over plain HTTP (the metadata servers, an emulator, a private
+    // endpoint) the JDK's default asks to upgrade every request to h2c, and a
+    // server that honours the upgrade reads no body of a POST.
+    private static final HttpClient HTTP = HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(Duration.ofSeconds(10))
+            .build();
 
     /**
      * Sends a request and answers the body of a 2xx answer; throws {@link

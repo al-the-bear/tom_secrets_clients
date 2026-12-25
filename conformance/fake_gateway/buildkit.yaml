@@ -1,0 +1,5 @@
+# yaml-language-server: $schema=../../../../../../../../.tom/json-schema/buildkit/buildkit.schema.json
+# buildkit configuration of fake_gateway
+
+project_id: SCRCFKGW
+natures: [tom-framework, tom-server]

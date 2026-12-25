@@ -1,0 +1,12 @@
+{
+  "language": "typescript",
+  "services": ["gateway"],
+  "toolchain": ["node", "--version"],
+  "build": [
+    ["npm", "ci", "--prefix", "../clients/typescript/serverless"],
+    ["npm", "run", "build", "--prefix", "../clients/typescript/serverless"],
+    ["node", "../clients/typescript/serverless/node_modules/typescript/bin/tsc", "-p", "runners/typescript_serverless/tsconfig.json"]
+  ],
+  "run": ["node", "runners/typescript_serverless/build/runner.mjs"],
+  "actions": ["gateway", "bundle"]
+}

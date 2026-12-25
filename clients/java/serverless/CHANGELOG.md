@@ -12,5 +12,7 @@
   Google Cloud KMS or Azure Key Vault, the data key bound to
   `tsm-bundle:<id>`.
 - Bouncy Castle `bcprov-jdk18on` 1.87 (MIT) for ML-DSA-65 with a context.
+- The KMS and identity requests speak HTTP/1.1: over plain HTTP the JDK's
+  default asks to upgrade to h2c, and a server that honours it reads no body.
 - Tested against `protocol/vectors/serverless.json`, a fake gateway and fake
   KMS servers, on Java 21 and 26 (compiled for 17).

@@ -1,0 +1,11 @@
+{
+  "language": "java",
+  "services": ["gateway"],
+  "toolchain": ["mvn", "-v"],
+  "build": [
+    ["mvn", "-q", "-B", "-C", "-f", "../clients/java/serverless/pom.xml", "dependency:copy-dependencies", "-DincludeScope=runtime", "-DoutputDirectory=build/ci/deps"],
+    ["javac", "--release", "17", "-Xlint:all", "-Werror", "-cp", "../clients/java/serverless/build/ci/deps/*", "-d", "ztmp/java_serverless", "--source-path", "../clients/java/serverless/src/main/java{pathsep}../clients/java/src/main/java", "runners/java_serverless/Runner.java"]
+  ],
+  "run": ["java", "-cp", "ztmp/java_serverless{pathsep}../clients/java/serverless/build/ci/deps/*", "Runner"],
+  "actions": ["gateway", "bundle"]
+}

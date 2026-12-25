@@ -1,0 +1,28 @@
+name: tom_secrets_fake_gateway
+description: >-
+  The fake network gateway and fake KMS of the Tom Secrets Manager's
+  conformance suite: answers gateway sessions and client calls from a script
+  with a demo identity key and demo approver keys, seals demo bundles and
+  unwraps their data keys, and records every request it receives. Tooling.
+  License: BSD-3-Clause.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  # The member statement's approver signature and the session's signed
+  # bytes (protocol.md 6.30).
+  tom_secrets_age: ^0.5.4
+  # The member's composite ML-DSA-65 + Ed25519 identity key (native code:
+  # built with `dart build cli`).
+  tom_core_pqc: ^0.3.0
+  # The bundles' AES-256-GCM.
+  cryptography: ^2.9.0
+  # The certificate's and identity's SHA-256.
+  crypto: ^3.0.6
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6
