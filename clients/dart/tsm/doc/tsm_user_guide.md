@@ -1075,6 +1075,7 @@ tsm approvals --watch --host H [--interval 15s] [--json]
 tsm approvals --once --host H [--json]
 tsm approvals --host H --answer ID --decision D [--secret S]
               [--folder PATH] [--pin hash|off] [--unit on|off]
+              [--for-group]
 ```
 
 | Option | Meaning |
@@ -1090,6 +1091,7 @@ tsm approvals --host H --answer ID --decision D [--secret S]
 | `--folder` | With `--answer` and `folder`: the folder the grant covers. |
 | `--pin` | With `--answer`: `hash` (the default: the program's file and its folder as they are now) or `off`. |
 | `--unit` | With `--answer`: `on` (the default: a lasting grant holds only while the program runs in the systemd unit it was measured in, where it runs in one) or `off`. |
+| `--for-group` | With `--answer`: the lasting grant holds on every member of the host's server group, pinned to the program's measured state in the group key file. |
 
 <!-- transcript approvals -->
 ```text
@@ -1114,7 +1116,7 @@ code and how long it waits:
 
 ```text
 $ tsm approvals --watch --host server1
-watching server1 every 15s; answer with N once|always|confirm|never [ref|store|all] [nopin] [nounit], N folder PATH, q to quit
+watching server1 every 15s; answer with N once|always|confirm|never [ref|store|all] [nopin] [nounit] [group], N folder PATH, q to quit
 /opt/app/bin/server (sha256 3f2a9c1be04d), started by /usr/lib/systemd/systemd, in app.service
   [1] fleet/Db/Main  (code K7QX2MBR4D, waiting since 10:00, until 10:15)
   [2] fleet/Api/Token  (code M4TQ8XWB2C, waiting since 10:00, until 10:15)
@@ -1133,8 +1135,12 @@ the program as it is now unless `nopin` follows; for a program a systemd
 unit started (`in app.service`), it holds only while the program runs in
 that unit unless `nounit` follows: the same program started outside it is
 refused (`denied`, reason `unit`). Root can move a process into a unit,
-a process of the user cannot. Folder and store are never chosen for you.
-The device signs the grant and an approval record
+a process of the user cannot. On a member of a server group, `group` (or
+`--for-group` with `--answer`) writes the grant for every member of the
+group, pinned to the program's measured state as the member published it:
+the pin goes into the group key file, and no member trusts the program at
+its first use ([`tsm groups pins`](#tsm-groups)). Folder and store are
+never chosen for you. The device signs the grant and an approval record
 into the primary vault, and the server answers its waiting request at its
 next fetch. Answering needs command-line approvals switched on on this
 device (manager app, Settings). The list is taken only when the server's
@@ -1855,6 +1861,8 @@ tsm groups policy <group> [--rule <platform>:<name>=<value>,... ...
                   [--autoscaling] [--sealed-state] [--stale-after 24h]
                   [--tokens approve|auto] [--agent KEYID ...]
                   [--aws-certificate FILE ...] [--jwks FILE] [--remove]
+tsm groups pins <group>
+tsm groups pin <group> <grant> <state> | <grant> --remove
 ```
 
 | Option | Meaning |
@@ -1885,7 +1893,7 @@ tsm groups policy <group> [--rule <platform>:<name>=<value>,... ...
 | `--agent` | With `policy`: an approver key id that admits under it (default: this device's). |
 | `--aws-certificate` | With `policy`: AWS's PEM certificate for instance identity documents (`aws-iid`), added to the aws rules. |
 | `--jwks` | With `policy`: the cluster's key set (a JSON file) for an issuer that cannot be reached, added to the kubernetes rules. |
-| `--remove` | With `policy`: remove the group's policy. |
+| `--remove` | With `policy`: remove the group's policy; with `pin`: remove the grant's pin. |
 | `--json` | Print JSON. |
 
 `token` prints the token once (`tsmenroll1.<group>.<id>.<secret>`) with
@@ -1896,6 +1904,20 @@ used, expired or unknown token is refused, audited and alerted. `remove`
 is a device change: the member's slot leaves the group key file at once,
 or once another trusted device approved it. `requests` reads the
 mailboxes and lists the waiting requests with the machines' words.
+
+`pins` lists the pins of the group's grants, the state of the program
+each member compares the program asking with (the file's SHA-256, or
+`<sha256> folder:<sha256>` with a folder the user can write). They are
+the
+approvers': `tsm approvals --watch --host <member>` with an answer
+followed by `group` writes the member's measured state as the new
+grant's pin, and `pin` writes one by hand (from a build's `sha256sum`,
+or `tsm release sign`'s hash). A member never trusts a program at its
+first use: on the `production` profile a group grant without a pin asks
+again. Members may come and go as cattle: a new instance takes the pins
+and the vault versions seen from the group file, and its approvers show
+the old member replaced, not silent (the manager app's Pairing screen:
+"Replaced by …").
 
 `member-token` gives one member a fine-grained GitHub token of its own,
 named `tsm-<device>`: without `--token-env` it prints what the token must

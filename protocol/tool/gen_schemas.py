@@ -1483,7 +1483,12 @@ WATCHED_REQUEST = {
     'required': ['approvalId', 'approvalCode', 'expires', 'identity', 'refs'],
     'properties': {'approvalId': STR, 'approvalCode': STR, 'since': STR,
                    'expires': STR, 'identity': ref('identity'),
-                   'refs': {'type': 'array', 'items': ref('reference')}}}
+                   'refs': {'type': 'array', 'items': ref('reference')},
+                   'pinned': {'description': '[D] A server group member\'s request: the '
+                              'pinned state of each file of the program, by path, written '
+                              'as the group grant\'s pin by an answer for every member '
+                              '(section 6.31).', 'type': 'object',
+                              'additionalProperties': {'type': 'string', 'pattern': r'^[0-9a-f]{64}( folder:[0-9a-f]{64})?$'}}}}
 message('approvals.watch', 'admin', 'a2s', 'A',
         'List the requests a paired host published for its approvers (7.5).',
         ['id', 'host'], id=ref('id'), host=STR)
@@ -1672,7 +1677,13 @@ AUDIT_HOST = {'type': 'object', 'required': ['host', 'since', 'seq', 'hash', 'si
                                            'message': STR}},
                              'hardening': {'description': 'The server\'s hardening warnings '
                                            'at its last unlock (section 6.11).',
-                                           'type': 'array', 'items': STR}}}
+                                           'type': 'array', 'items': STR},
+                             'replacedBy': {'description': '[D] A server group member '
+                                            'replaced as cattle: the member a policy '
+                                            'admitted after its audit last came (no lag '
+                                            'alert then; section 6.28).', **STR},
+                             'replaces': {'description': '[D] The member this one '
+                                          'replaced (section 6.28).', **STR}}}
 message('audit.hosts', 'admin', 'a2s', 'C', 'The audit chains this device holds of the '
         'hosts it approves for (section 7.7).', ['id'], id=ref('id'))
 message('auditHosts', 'admin', 's2a', 'C', 'The answer to audit.hosts.', ['id', 'hosts'],
@@ -1730,6 +1741,12 @@ message('approval_needed', 'admin', 's2a', 'A', 'A request needs an approval.',
                          'prompts', 'folder-decision']}},
         profile=dict(SECURITY_PROFILE, description='The asking device\'s security profile '
                      '(section 6.12).'),
+        pinned={'description': '[D] A server group member\'s request: the pinned state of '
+                'each file of the program as measured, by path, which an approver writes as '
+                'the group grant\'s pin (section 6.31).',
+                'type': 'object', 'additionalProperties': {
+                    'type': 'string',
+                    'pattern': r'^[0-9a-f]{64}( folder:[0-9a-f]{64})?$'}},
         confirmOnly={'description': '[B] A confirmation of one ssh-agent signature a grant '
                      'allows: answered once or never, nothing written (section 7.6).', **BOOL},
         pick={'description': '[B] A helper\'s pick prompt: the logins to pick from '
@@ -2651,6 +2668,15 @@ message('groups', 'admin', 's2a', 'D', 'The answer to groups.list.', ['id', 'gro
             'properties': {'group': ref('groupId'), 'members': INT0, 'control': STR,
                            'vaults': {'type': 'array', 'items': ref('storeName')},
                            'policy': STR, 'layout': ref('layout'), 'readOnly': BOOL,
+                           'pins': {
+                               'description': 'The pins the approvers wrote for the group\'s '
+                               'grants (section 6.31).', 'type': 'array', 'items': {
+                                   'type': 'object', 'required': ['grantId', 'state'],
+                                   'properties': {
+                                       'grantId': STR,
+                                       'state': {'type': 'string', 'pattern':
+                                                 r'^[0-9a-f]{64}( folder:[0-9a-f]{64})?$'},
+                                       'by': STR, 'at': ref('timestamp')}}},
                            'store': {
                                'description': 'The tsm server machines post their requests '
                                'to (section 6.27).', 'type': 'object',
@@ -2780,6 +2806,11 @@ message('state.seal', 'admin', 'a2s', 'D', 'Seal this server group member\'s dat
                      'type': 'string'},
         remove=BOOL)
 RELEASE_HASH = {'type': 'string', 'pattern': r'^[0-9a-f]{64}( folder:[0-9a-f]{64})?$'}
+message('group.pin.set', 'admin', 'a2s', 'D', 'Write the pin of a group grant into the '
+        'group key file by hand: the program\'s pinned state the members compare it with, '
+        'or remove (section 6.31). Answered ok {version}.', ['id', 'group', 'grantId'],
+        id=ref('id'), group=ref('groupId'), grantId=STR, state=RELEASE_HASH, remove=BOOL,
+        password={'description': 'The master password (tsm).', **SEALED})
 message('group.release.publish', 'admin', 'a2s', 'D', 'Publish a release statement for a '
         'group: checked against the group\'s release keys and written into its control '
         'location (section 6.31).', ['id', 'group', 'release'], id=ref('id'),

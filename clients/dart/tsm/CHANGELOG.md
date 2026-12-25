@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.84
+
+- `tsm groups pins <group>` and `tsm groups pin <group> <grant> <state> |
+  --remove` (protocol.md 6.31); an answer for every member of a server
+  group in the approval watch (`group`) and with `--answer --for-group`.
+
 ## 0.2.83
 
 - State that survives a new image (protocol.md 6.31): `TSM_STATE_DIR` (the

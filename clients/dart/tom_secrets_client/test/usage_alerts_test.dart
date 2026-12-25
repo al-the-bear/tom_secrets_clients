@@ -727,4 +727,40 @@ void main() {
       isEmpty,
     );
   });
+  test('[D] a member that replaced another (members as cattle) takes its '
+      'first uses: the group\'s program raises none on it; its enrollment '
+      'alert names the member it replaced', () {
+    final analyzer = TomSecretsUsageAnalyzer();
+    // The old member served the program under the group's grant.
+    final before = _feed(analyzer, [
+      _record(0, grantId: 'g-group'),
+    ], host: 'web-api-a');
+    expect(before.single.kind, TomSecretsUsageAlertKind.firstUse);
+    analyzer.inherit('web-api-b', 'web-api-a');
+    final after = _feed(analyzer, [
+      _record(
+        10,
+        script: null,
+        exe: 'service',
+        refs: const ['group:web-api', 'policy:pol-web-api-1'],
+        outcome: 'enrolled:policy',
+        grantId: null,
+      ),
+      _record(20, grantId: 'g-group'),
+    ], host: 'web-api-b');
+    // The enrollment alone, naming whom it replaced; no first use of the
+    // program.
+    expect(after.single.items.single.outcome, 'enrolled:policy');
+    expect(after.single.items.single.ref, contains('replaces: web-api-a'));
+    // Another program on the new member still raises one.
+    expect(
+      _feed(
+        analyzer,
+        [_record(30, script: '/srv/other.py', grantId: 'g-group')],
+        host: 'web-api-b',
+        first: 3,
+      ).single.kind,
+      TomSecretsUsageAlertKind.firstUse,
+    );
+  });
 }

@@ -55,6 +55,14 @@
             "items": {
               "$ref": "common.json#/$defs/reference"
             }
+          },
+          "pinned": {
+            "description": "[D] A server group member's request: the pinned state of each file of the program, by path, written as the group grant's pin by an answer for every member (section 6.31).",
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}( folder:[0-9a-f]{64})?$"
+            }
           }
         }
       }

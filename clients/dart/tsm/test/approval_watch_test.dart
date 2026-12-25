@@ -240,6 +240,19 @@ void main() {
       'secret': 'ref',
       'pin': 'hash',
     });
+    // For every member of the host's server group (protocol.md 6.28); a
+    // one-time answer writes no grant.
+    expect(tsmParseWatchAnswer('3 always group')?.answer, {
+      'decision': 'always',
+      'secret': 'ref',
+      'pin': 'hash',
+      'unit': true,
+      'forGroup': true,
+    });
+    expect(tsmParseWatchAnswer('3 once group')?.answer, {
+      'decision': 'once',
+      'secret': 'ref',
+    });
     expect(tsmParseWatchAnswer('4 never')?.answer, {
       'decision': 'never',
       'secret': 'ref',

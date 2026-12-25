@@ -22,7 +22,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.83';
+const String tsmVersion = '0.2.84';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -797,6 +797,13 @@ final ToolDefinition tsmTool = ToolDefinition(
               'systemd unit the program runs in, where it runs in one) or '
               'off.',
         ),
+        OptionDefinition.flag(
+          name: 'for-group',
+          description:
+              'With --answer: the lasting grant holds on every member of '
+              'the host\'s server group, pinned by the program\'s measured '
+              'hash in the group key file.',
+        ),
       ],
     ),
     _command(
@@ -1557,7 +1564,9 @@ final ToolDefinition tsmTool = ToolDefinition(
           '[--stale-after 24h] '
           '[--tokens approve|auto] [--agent KEYID ...] [--aws-certificate '
           'FILE ...] [--jwks FILE] [--remove] (E4: machines join by their '
-          'platform identity). Changes ask for the master password.',
+          'platform identity); groups pins <group>; groups pin <group> '
+          '<grant> <state> | --remove (the pin its members compare a group '
+          'grant\'s program with). Changes ask for the master password.',
       options: const [
         _json,
         OptionDefinition.multi(
@@ -1749,7 +1758,8 @@ final ToolDefinition tsmTool = ToolDefinition(
         ),
         OptionDefinition.flag(
           name: 'remove',
-          description: 'With policy: remove the group\'s policy.',
+          description:
+              'With policy: remove the group\'s policy; with pin: the pin.',
         ),
       ],
       examples: const [

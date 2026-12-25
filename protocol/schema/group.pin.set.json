@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/group.pin.set.json",
+  "title": "group.pin.set",
+  "description": "Write the pin of a group grant into the group key file by hand: the program's pinned state the members compare it with, or remove (section 6.31). Answered ok {version}. Endpoint: admin; direction: a2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "group",
+    "grantId"
+  ],
+  "properties": {
+    "op": {
+      "const": "group.pin.set"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "group": {
+      "$ref": "common.json#/$defs/groupId"
+    },
+    "grantId": {
+      "type": "string"
+    },
+    "state": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}( folder:[0-9a-f]{64})?$"
+    },
+    "remove": {
+      "type": "boolean"
+    },
+    "password": {
+      "description": "Sealed under the connection's bundle key like a bundle, the associated data naming the message and the field (section 6.4).",
+      "type": "object",
+      "required": [
+        "nonce",
+        "ciphertext"
+      ],
+      "properties": {
+        "nonce": {
+          "$ref": "common.json#/$defs/base64"
+        },
+        "ciphertext": {
+          "$ref": "common.json#/$defs/base64"
+        }
+      }
+    },
+    "realm": {
+      "description": "[D] The realm (its local name); default the device's default realm (section 6.15).",
+      "$ref": "common.json#/$defs/realmName"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "D"
+  }
+}

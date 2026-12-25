@@ -6,7 +6,7 @@
 ///
 /// - `tsm groups ...` on an approver: list, create, vaults, members,
 ///   remove, token, bundle, requests, answer, admit, member-token, move,
-///   policy;
+///   policy, pins, pin;
 /// - `tsm enroll --request` (E2) and `tsm enroll --import` on a machine
 ///   joining a group;
 /// - `tsm start` with an enrollment token (E3);
@@ -53,7 +53,7 @@ Future<int> tsmGroups(TsmContext c, TsmArgs a) async {
   final action = a.positionalAt(
     0,
     'list, create, vaults, members, remove, token, bundle, requests, '
-    'answer, admit, member-token, move or policy',
+    'answer, admit, member-token, move, policy, pins or pin',
   );
   Future<Map<String, Object?>> withPassword(
     TomSecretsAdminClient admin,
@@ -170,6 +170,61 @@ Future<int> tsmGroups(TsmContext c, TsmArgs a) async {
             '${m['addedBy']}  identity ${m['identity']}$reach',
           );
         }
+        return TsmExit.ok;
+      });
+    // The pins of the group's grants (protocol.md 6.31): what a member
+    // compares a program with, written by the approvers.
+    case 'pins':
+      final group = _group(a, 1);
+      return tsmWithAdmin(c, (admin) async {
+        final groups = (await admin.request('groups.list'))['groups']! as List;
+        final g = groups.cast<Map>().where((g) => g['group'] == group);
+        if (g.isEmpty) throw TsmFailure.usage('no group $group');
+        final pins = (g.first['pins'] as List? ?? const []).cast<Map>();
+        if (a.flag('json')) {
+          tsmJson(c, {'group': group, 'pins': pins});
+        } else if (pins.isEmpty) {
+          c.io.outln(
+            '$group has no pins: its members ask before a pinned group '
+            'grant serves',
+          );
+        }
+        for (final p in pins) {
+          if (a.flag('json')) break;
+          c.io.outln(
+            '${p['grantId']}  ${p['state']}'
+            '${p['by'] == null ? '' : '  by ${p['by']}'}'
+            '${p['at'] == null ? '' : ' at ${p['at']}'}',
+          );
+        }
+        return TsmExit.ok;
+      });
+    case 'pin':
+      final group = _group(a, 1);
+      final grant = a.positionalAt(2, 'the grant id');
+      final remove = a.flag('remove');
+      final state = remove ? null : a.positionalAt(3, 'the pinned state');
+      if (state != null &&
+          !RegExp(r'^[0-9a-f]{64}( folder:[0-9a-f]{64})?$').hasMatch(state)) {
+        throw TsmFailure.usage(
+          'a pinned state is the program\'s SHA-256, and " folder:<sha256>" '
+          'with its folder: $state',
+        );
+      }
+      return tsmWithAdmin(c, (admin) async {
+        final answer = await withPassword(admin, 'group.pin.set', {
+          'group': group,
+          'grantId': grant,
+          'state': ?state,
+          if (remove) 'remove': true,
+        });
+        c.io.outln(
+          remove
+              ? 'the pin of $grant is removed: $group\'s members ask before '
+                    'it serves (version ${answer['version']})'
+              : '$grant is pinned to $state on every member of $group '
+                    '(version ${answer['version']})',
+        );
         return TsmExit.ok;
       });
     case 'member-token':

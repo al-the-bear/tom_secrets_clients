@@ -1199,7 +1199,7 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | **[C]** `link.settings.get {id, host}` | `deviceSettings {id, host, device, cliApprovals, stores[]}`, or `error` `unavailable` (reason `link`: no session to `host`), the host's own error | the device settings of a paired host this device approves for, read over its approval link (9.7); the manager app only |
 | **[C]** `link.settings.set {id, host, device}` | `ok {id, nextUnlock[]}`, or `error` `unavailable` (reason `link`), the host's own error with `details.host` (e.g. `not_found`, reason `store`) | write a paired host's device settings over its approval link (9.7); the manager app only |
 | `audit.query {id, from, to, subject?, ref?}` | `auditRecords {id, records[{time, host, identity, refs, outcome, grantId?, approver?, entries?, ssh?}]}` | the audit log; `outcome` is `allowed`, `denied:<reason>`, an error kind, or for a lookup `matched` / `proposed`; `entries` the UUIDs of the entries decided; **[B]** `ssh` an ssh-agent signature's `{key, keyType, title?, host?, hostNames?, forwarded, purpose, namespace?}` (7.6); `derived` a derived credential's `{kind, expires, cached}` (5.2); this device's own records, those it keeps local included (7.7) |
-| **[C]** `audit.hosts {id}` | `auditHosts {id, hosts[{host, since, baseSeq, seq, hash, signedSeq, signedTime?, received?, unsignedSince?, brokenSeq?, brokenReason?, alert?{kind, message}, hardening?[]}]}` | the audit chains this device holds of the hosts it approves for (7.7): from which entry it holds the chain (`baseSeq`), how far it is verified (`seq`, `hash`), how far a signed head covers it (`signedSeq`, signed at `signedTime`), when anything last came, since when entries wait for a signature, where and why it broke (`gap`, `reordered`, `changed`, `bad_head`) and the alert now (`lag`, `broken`, `unsigned`); `hardening` the warnings a server recorded at its last unlock (6.11) |
+| **[C]** `audit.hosts {id}` | `auditHosts {id, hosts[{host, since, baseSeq, seq, hash, signedSeq, signedTime?, received?, unsignedSince?, brokenSeq?, brokenReason?, alert?{kind, message}, hardening?[], replacedBy?, replaces?}]}` | the audit chains this device holds of the hosts it approves for (7.7): from which entry it holds the chain (`baseSeq`), how far it is verified (`seq`, `hash`), how far a signed head covers it (`signedSeq`, signed at `signedTime`), when anything last came, since when entries wait for a signature, where and why it broke (`gap`, `reordered`, `changed`, `bad_head`) and the alert now (`lag`, `broken`, `unsigned`); `hardening` the warnings a server recorded at its last unlock (6.11); **[D]** `replacedBy` the member that took a gone group member's place and `replaces` the member a new one replaced (6.28) |
 | **[C]** `hosts.state {id}` | `hostsState {id, hosts[{host, received, connected, hostKeys?{state, reason?, version?, writer?, fetchedAt?}, control?, stores[{name, state, source, fetchedAt?, notPushed, rewritten?{head}, keyChanged?, reason?, rollback?{known, found}}]}]}` | the state the hosts this device approves for last sent over the approval link (`hostState`, 9.7): a server's key file (6.11: `offline` served from the copy held, read at `fetchedAt`; `refused` or `unavailable` with its `reason`) and every store's state as its `status` reports it; `received` when it came, `connected` whether the link is open now (else the state is as of `received`); a host that sent nothing yet is not listed. The app shows it on the Pairing screen's device line |
 | **[C]** `audit.host.query {id, host, from, to, subject?, ref?, outcome?}` | `auditRecords {id, host, records[{seq, time, ...}]}` | a host's records this device holds (7.7), from `from` to `to`, of a client whose identity names `subject`, of the reference `ref`, with an outcome starting with `outcome`; each with its `seq` in the host's chain |
 | **[D]** `audit.stores {id}` | `auditStores {id, stores[{audit, address?, server?, client?, serverRealm?, records, received?, problem?, connected, admin}]}` | the tsm server realms whose audit this client admin's device keeps (6.17): each by its audit id `<address>/<client>/<realm>`, how many records it holds (`records`, the last `seq`), when the last came, what a batch that did not check showed (`gap`, `reordered`, `changed`, `bad_head`; nothing after it is taken), whether its subscription is open and as client admin |
@@ -3928,7 +3928,9 @@ alone.
   `members` (each `{device, identity, approverKeyId, slotKey, slotKeyId,
   added, addedBy, state, versions, token?, byPolicy?}`, `byPolicy` how a
   policy admitted it, 6.27), the grants of
-  the group, `pins` (the program pins and signers of 6.31), `versionsSeen`
+  the group, `pins` (the program pins of its grants, each `{grant, state,
+  by, at}` or `{grant, removed: true, by, at}`, the newer write winning in
+  a merge; and the signers of 6.31), `versionsSeen`
   (the highest version seen of each vault, 6.8), the enrollment policy,
   the release keys and the tokens' ids. It is signed by an approver; an
   enrollment agent signs only a version that adds members its policy
@@ -3948,7 +3950,33 @@ alone.
   their own requests, waiting lists and audit heads.
 - **A fresh member** takes the pins and the vault versions from the group
   file, never from its first use (6.8), so a new instance cannot be handed
-  an older vault or an unpinned program.
+  an older vault or an unpinned program: it raises its versions seen to
+  `versionsSeen` each time it reads the file, before its vaults open.
+- **The pins of the group's grants** are the approvers': an approver writes
+  a grant's pin when it answers a member's published request "for every
+  member" (the member's measured state of the file the grant pins, the
+  request's `pinned`, 7.5; a grant the group holds already for that
+  program, secret and decision gets the pin, not a twin), or by hand
+  (`group.pin.set {group, grantId, state?, remove?}`, answered `ok
+  {version}`; refused `malformed` reason `pin` for a grant the file does
+  not hold or a state that is not `<sha256>[ folder:<sha256>]`). A member
+  compares a group grant's pin with the group's pin as well as with one it
+  recorded itself (a release statement, 6.31); one holds and it holds. A
+  member never records a group grant's pin at its first use: on the
+  `production` profile a group grant without a pin from the group or the
+  member asks (its request is published with `pinned`); a development
+  profile keeps the first use.
+- **Members as cattle.** A member a policy admitted (E4) that is replaced
+  by a new one (a terminated instance, a deleted pod) is never pinned by
+  anybody: clients pin the group's approver keys (above), grants name the
+  group, pins and versions come from the group file. Its approvers show
+  the replacement, not a gap: `audit.hosts` names for an old member
+  `replacedBy`, the first active member a policy admitted after the old
+  one's audit last came whose own audit reaches the approver (then no lag
+  alert, 7.7), and for the new one `replaces`; its audit chain is its own
+  and starts at its enrollment record (`enrolled:policy`). The stale
+  member is removed and revoked after the policy's `staleAfter` (6.27).
+  A member declared compromised is never replaced this way.
 
 - **Pairing into a group (E1).** `pair.record` with `record.group` (and
   `serverMode`) adds the paired server to the group key file as an active
@@ -4002,15 +4030,17 @@ store?}`,
 `group.token.create`, `group.bundle` (answered `enrollBundle`),
 `group.enrollments` (answered `groupEnrollments`), `group.enroll.answer`,
 `group.releaseKey.set {group, keyId, key?, scope {programs, expires?}?,
-remove?}` and `group.release.publish {group, release}` (6.31; answered
-`ok {version}` and `ok {path}`; 6.15's realm member applies),
+remove?}`, `group.pin.set {group, grantId, state?, remove?}` (above)
+and `group.release.publish {group, release}` (6.31; answered `ok
+{version}` and `ok {path}`; 6.15's realm member applies),
 `group.member.token.set {group, device, token?, allowWrite?, check?,
 clear?}` (the token sealed under the bundle key, 6.4; answered `ok
 {version?, repositories, readOnly, expires?, beyond?}`) and
 `group.control.move {group, control, layout}` (answered `ok {version}`).
 `groups` names per group its `layout`, `readOnly`, whether its members
 may seal their state (`sealedState`, 6.31), its release keys
-(`releaseKeys [{keyId, programs, expires?, addedBy?}]`), its tsm server
+(`releaseKeys [{keyId, programs, expires?, addedBy?}]`), its grants'
+pins (`pins [{grantId, state, by?, at?}]`), its tsm server
 (`store {server, client, realm}`, 6.27), the repositories a member's own
 token must reach (`tokenRepositories`) and a move in progress (`move
 {from, followed}`); `groupMembers` a member's own token's reach
@@ -4254,9 +4284,11 @@ keeps it:
   over a data directory that holds a state, refused for another identity
   (`kms`), a changed file (`sealed`) or a newer state (`state_version`).
 - **Cattle**: members that keep no state and enroll again by policy at
-  every start (E4); their old record is removed when the new one joins.
-- **A fresh member** takes pins and vault versions from the group file
-  (6.28).
+  every start (E4); the old member is removed after the policy's
+  `staleAfter`, and the approvers show it replaced, not silent (6.28).
+- **A fresh member** takes the pins of the group's grants and the vault
+  versions from the group file (6.28); it records no pin at its first use
+  on the `production` profile.
 
 **Program updates.**
 
@@ -4732,7 +4764,8 @@ what waits, and a trusted device answers it through the vault repository:
   slot keys of the approvers it recorded at pairing (from their device
   records) and its own. Per request it holds `approvalId`,
   `approvalCode`, `since`, `expires`, the measured `identity`, `refs`
-  and `resolved`, never a value; at most 32 requests and 64 KiB, the
+  and `resolved`, and on a server group member `pinned` (the pinned state
+  of each file of the program by path, 6.28), never a value; at most 32 requests and 64 KiB, the
   oldest left out first. A choice of logins (`pick`), a passkey, a
   confirmation of a `confirm` grant and a browser's request are not
   published. Without an approver whose record names a slot key nothing is
@@ -4880,7 +4913,8 @@ device list and a notification):
   covers (the same words);
 - `lag`: nothing signed for more than 24 hours, 7 days for a host on a
   development profile (6.12), counted from the newest head, else from when
-  the approver began to hold the host.
+  the approver began to hold the host; none for a server group member
+  replaced as cattle (`replacedBy`, 6.28).
 
 **Profiles** (6.12): every record is shipped on every profile, except on a
 `dev-workstation` whose setting `security.auditShipDevelopment` is `false`:
@@ -5542,7 +5576,7 @@ are specified and not built yet.
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 341 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 342 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for
@@ -5718,7 +5752,9 @@ part-service) leaves these open; this document fixes them:
     - a grant's signed members carry no hash: the hash a pinned grant holds
       is recorded by the host in its device settings, at the approval made
       there or at the first use of a grant that came from elsewhere, so no
-      one who can write the vault can move a pin;
+      one who can write the vault can move a pin; a server group's grant
+      takes the pin its approvers wrote into the group key file, and a
+      member on the `production` profile records none at first use (6.28);
     - a `never` at a prompt also writes a `never` grant; `rate_limited`
       answers carry `retryAfterMs`; a request waiting when the service locks
       ends `locked` (`approval_closed` `abandoned`);
