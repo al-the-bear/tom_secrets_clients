@@ -4374,8 +4374,10 @@ keeps it:
   `1.3.6.1.4.1.57264.1.8`, else `.1.1`), only on a pod's grant: the
   subject `k8s ... signer <identity>|<issuer>`, or the pin
   `signer:sigstore:<identity>|<issuer>` on a `k8s` subject, the same. A
-  node service with a trust root (`TSM_SIGSTORE_TRUST_ROOT`, a JSON file
-  `{fulcio: [PEM], rekor: [PEM]}`; without one such a grant never holds)
+  node service with a trust root (`TSM_SIGSTORE_TRUST_ROOT`, a JSON file:
+  Sigstore's `trusted_root.json`, each certificate authority and ECDSA log
+  key used within its `validFor` window, or `{fulcio: [PEM], rekor:
+  [PEM]}`; without one such a grant never holds)
   fetches the pod image's cosign signature from its registry (the
   `<repository>:sha256-<hex>.sig` artifact, an anonymous token where the
   registry asks; plain HTTP only for the registries named in
