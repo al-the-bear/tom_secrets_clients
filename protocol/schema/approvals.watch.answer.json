@@ -58,6 +58,10 @@
       "description": "[D] For a client in a pod: a lasting grant holds only for the program measured (default false; section 7.3).",
       "type": "boolean"
     },
+    "imageSigner": {
+      "description": "[D] For a client in a pod whose image the node service found signed (podSigner): a lasting grant holds for any image that Sigstore signer signs, not one digest (section 6.31).",
+      "type": "boolean"
+    },
     "forGroup": {
       "description": "[D] A lasting grant holds for every member of the host's server group (section 6.28), written into the group key file; pinned by the program's hash.",
       "type": "boolean"

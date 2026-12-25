@@ -1347,6 +1347,9 @@ message('approve', 'admin', 'a2s', 'A', 'The answer to an approval prompt.',
                'the image digest it runs (default true; section 7.3).', **BOOL},
         program={'description': '[D] For a client in a pod: a lasting grant holds only for '
                  'the program measured (default false; section 7.3).', **BOOL},
+        imageSigner={'description': '[D] For a client in a pod whose image the node service '
+                     'found signed (podSigner): a lasting grant holds for any image that '
+                     'Sigstore signer signs, not one digest (section 6.31).', **BOOL},
         pick={'description': '[B] The entryId picked at a helper\'s pick prompt.', **STR},
         store={'description': '[C] The vault a new passkey is kept in, picked at a '
                'passkeyCreate prompt that names no home (section 5.8).', **STR})
@@ -1511,6 +1514,9 @@ message('approvals.watch.answer', 'admin', 'a2s', 'A',
                'the image digest it runs (default true; section 7.3).', **BOOL},
         program={'description': '[D] For a client in a pod: a lasting grant holds only for '
                  'the program measured (default false; section 7.3).', **BOOL},
+        imageSigner={'description': '[D] For a client in a pod whose image the node service '
+                     'found signed (podSigner): a lasting grant holds for any image that '
+                     'Sigstore signer signs, not one digest (section 6.31).', **BOOL},
         forGroup={'description': '[D] A lasting grant holds for every member of the '
                   'host\'s server group (section 6.28), written into the group key file; '
                   'pinned by the program\'s hash.', **BOOL})
@@ -1750,6 +1756,8 @@ message('approval_needed', 'admin', 's2a', 'A', 'A request needs an approval.',
                 'type': 'object', 'required': ['kind', 'value', 'label'],
                 'properties': {'kind': {'enum': ['macos-dr', 'authenticode', 'sigstore']},
                                'value': STR, 'label': STR}},
+        podSigner={'description': '[D] For a client in a pod: the verified Sigstore signer '
+                   'of its image, <identity>|<issuer> (section 6.31).', **STR},
         pinned={'description': '[D] A server group member\'s request: the pinned state of '
                 'each file of the program as measured, by path, which an approver writes as '
                 'the group grant\'s pin (section 6.31).',

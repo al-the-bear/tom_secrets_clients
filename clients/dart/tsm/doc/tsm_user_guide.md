@@ -1218,7 +1218,7 @@ tsm allow <host> <subject> <reference|'store NAME'|all> [--never]
 | Option | Meaning |
 | --- | --- |
 | `--never` | A never grant: refused without asking. |
-| `--pin` | `hash` binds the grant to the program file as it is now; `off` does not; `signer:macos-dr:<requirement>` (macOS) or `signer:authenticode:<subject>;root=<sha1>` (Windows) covers every build that signer signed, the signature checked by the service at each request. |
+| `--pin` | `hash` binds the grant to the program file as it is now; `off` does not; `signer:macos-dr:<requirement>` (macOS) or `signer:authenticode:<subject>;root=<sha1>` (Windows) covers every build that signer signed, the signature checked by the service at each request; on a `k8s` subject `signer:sigstore:<identity>|<issuer>` covers every image that Sigstore signer signed (a node service with a trust root, protocol.md 6.31). |
 | `--unit` | Linux: the grant holds only while the program runs in this systemd system unit; started outside it, the program is refused (`denied`, reason `unit`). |
 | `--expires` | When the grant ends: a number of days (`30d`) or an ISO 8601 time, within a year (default a year). |
 

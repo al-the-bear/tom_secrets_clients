@@ -4368,10 +4368,28 @@ keeps it:
   checked on Windows with `WinVerifyTrust`
   (`WINTRUST_ACTION_GENERIC_VERIFY_V2`, revocation checked along the
   chain but the root): the signature valid and trusted, the signer's
-  subject and root the pin's. `sigstore` (an image signature's identity
-  and issuer, checked against its Rekor entry) is named for the services
-  that check it; a service that cannot check a kind never lets its pin
-  hold. A prompt for a validly signed program
+  subject and root the pin's. `sigstore` is `<identity>|<issuer>` (a
+  keyless signature's certificate identity, its first URI or e-mail
+  subject alternative name, and its OIDC issuer, Fulcio's extension
+  `1.3.6.1.4.1.57264.1.8`, else `.1.1`), only on a pod's grant: the
+  subject `k8s ... signer <identity>|<issuer>`, or the pin
+  `signer:sigstore:<identity>|<issuer>` on a `k8s` subject, the same. A
+  node service with a trust root (`TSM_SIGSTORE_TRUST_ROOT`, a JSON file
+  `{fulcio: [PEM], rekor: [PEM]}`; without one such a grant never holds)
+  fetches the pod image's cosign signature from its registry (the
+  `<repository>:sha256-<hex>.sig` artifact, an anonymous token where the
+  registry asks; plain HTTP only for the registries named in
+  `TSM_SIGSTORE_INSECURE_REGISTRIES`) and verifies it offline: the
+  certificate chain up to a Fulcio root, the signature over the
+  simple-signing payload naming the image's digest, the Rekor entry's
+  signed entry timestamp with a Rekor key, the entry (a `hashedrekord`)
+  binding this signature, payload and certificate, and every certificate
+  valid at the entry's integrated time. A pod whose image that signer
+  signed is served for any digest; another signer, an unsigned or an
+  unverifiable image is refused `image` without a prompt. A pod's prompt
+  names its image's verified signer (`podSigner`); a lasting answer with
+  `imageSigner` writes the `signer` subject. A service that cannot check a
+  kind never lets its pin hold. A prompt for a validly signed program
   (not ad hoc) names its `signer {kind, value, label}`; a lasting answer
   with `pin` `signer` (the app's "Any build signed by `<label>`") writes
   that signer's pin; on a server group member the published request
@@ -4659,7 +4677,7 @@ A **grant** of the allow list:
 | --- | --- |
 | `id` | the grant's id |
 | `host` | the host it holds on; a service applies only its own host's grants |
-| `subject` | `exe <path>`, `script <interpreter> <path>`, `interpreter <path>`, `folder <path> [interpreter]`, `exe-token <path> <tokenId>`, `tsm-run <tsm path> => <working directory> => <command path> => <arguments>` (`tsm run` of the service's own `tsm` in that folder, starting that command with those arguments), `tsm-get <launcher path or -> => <caller> => <tsm path>` (`tsm get` of the service's own `tsm`, called by that program, its script for an interpreter, which that launcher started; `-` when it could not be read), or **[B]** `exe-from <parent path> => <path>` (the executable started by that parent: `ssh` started by `git`), or **[B]** `exe-from-extension <family>:<id> <browser path> => <browser host path>` (the browser host started by that browser for that extension, 5.5), or `exe-from-chain <launcher path> => <parent path> => <path>` (a helper's call: the helper started by its tool, started by that launcher; an `exe-from` subject does not name a helper's call whose launcher was read), or **[D]** `k8s <cluster>/<namespace>/<serviceAccount>[ image <sha256 digest>][ exe <path in the container>[ sha256:<hex>]]` (a program in a pod of that service account, on a node service, 6.29; `sha256:<hex>` pins the program's file, so a program replaced in the container's writable layer is not covered), or **[D]** `gateway aws:<account>:<role>` / `gateway gcp:<project>:<email>` / `gateway azure:<tenant>:<objectId>` / `gateway k8s:<cluster>/<namespace>/<sa>` (a function at the network gateway with that platform identity, 6.30; it names nothing else, and nothing else names the function) |
+| `subject` | `exe <path>`, `script <interpreter> <path>`, `interpreter <path>`, `folder <path> [interpreter]`, `exe-token <path> <tokenId>`, `tsm-run <tsm path> => <working directory> => <command path> => <arguments>` (`tsm run` of the service's own `tsm` in that folder, starting that command with those arguments), `tsm-get <launcher path or -> => <caller> => <tsm path>` (`tsm get` of the service's own `tsm`, called by that program, its script for an interpreter, which that launcher started; `-` when it could not be read), or **[B]** `exe-from <parent path> => <path>` (the executable started by that parent: `ssh` started by `git`), or **[B]** `exe-from-extension <family>:<id> <browser path> => <browser host path>` (the browser host started by that browser for that extension, 5.5), or `exe-from-chain <launcher path> => <parent path> => <path>` (a helper's call: the helper started by its tool, started by that launcher; an `exe-from` subject does not name a helper's call whose launcher was read), or **[D]** `k8s <cluster>/<namespace>/<serviceAccount>[ image <sha256 digest> \| signer <identity>\|<issuer>][ exe <path in the container>[ sha256:<hex>]]` (a program in a pod of that service account, on a node service, 6.29; `sha256:<hex>` pins the program's file, so a program replaced in the container's writable layer is not covered; `signer` any image a Sigstore signature of that identity and OIDC issuer signs, 6.31), or **[D]** `gateway aws:<account>:<role>` / `gateway gcp:<project>:<email>` / `gateway azure:<tenant>:<objectId>` / `gateway k8s:<cluster>/<namespace>/<sa>` (a function at the network gateway with that platform identity, 6.30; it names nothing else, and nothing else names the function) |
 | `secret` | a canonical reference (4.5), `store <name>` or `all`; **[B]** for the ssh-agent `ssh-key [host <fingerprint>[,<fingerprint>…]] [forward] <target>` (7.6) |
 | `decision` | `allow`, `never` or `confirm` (allowed, each use confirmed: a value request it decides asks `approval_needed` with `confirmOnly`; a service that knows only `allow` and `never` refuses it) |
 | `created`, `lastUsed` | times |
@@ -4691,7 +4709,7 @@ request is decided only by value grants and an ssh-agent request only by agent
 grants (`ssh-key …`, 7.6); a service that does not know a subject or secret
 form never matches it. A service accepts a grant only when its signatures
 verify against an approver key it recorded at pairing (section 9), and applies
-it until its `expires`. An `allow` or `confirm` grant naming a `unit` holds only while the program runs in that unit: the same program outside it, or in another unit, is answered `error` `denied`, reason `unit`, and audited (`denied:unit`), without a prompt; the app preselects "Only when started by `<unit>`" for a program a unit started (`approve` `unit`), which the user may untick, and a pre-approval names it with `grants.add` (decision 82). **[D]** A `k8s` grant is never pinned to a file (`pin` `off`): its `image <digest>` part pins the pod's image, which the app's "Only for this image" (`approve` `image`, default true) writes and "Only for this program in the pod" (`approve` `program`) narrows to the program; a pod of a service account some grant names, whose request only a grant pinned to another image covers, is answered `denied`, reason `image`, and audited (`denied:image`), without a prompt. Root can move a process into the unit's cgroup; a process of the user cannot, since cgroup v2 asks for write access to the common ancestor's `cgroup.procs`, which is root's. A grant of its own host that was used and ends within
+it until its `expires`. An `allow` or `confirm` grant naming a `unit` holds only while the program runs in that unit: the same program outside it, or in another unit, is answered `error` `denied`, reason `unit`, and audited (`denied:unit`), without a prompt; the app preselects "Only when started by `<unit>`" for a program a unit started (`approve` `unit`), which the user may untick, and a pre-approval names it with `grants.add` (decision 82). **[D]** A `k8s` grant is never pinned to a file (`pin` `off`): its `image <digest>` part pins the pod's image, which the app's "Only for this image" (`approve` `image`, default true) writes and "Only for this program in the pod" (`approve` `program`) narrows to the program; a pod of a service account some grant names, whose request only a grant pinned to another image (or to a Sigstore signer that did not sign its image, 6.31) covers, is answered `denied`, reason `image`, and audited (`denied:image`), without a prompt; "Any image signed by `<identity>`" (`approve` `imageSigner`, offered where the node service verified the image's signature) writes `signer <identity>|<issuer>` in place of the digest. Root can move a process into the unit's cgroup; a process of the user cannot, since cgroup v2 asks for write access to the common ancestor's `cgroup.procs`, which is root's. A grant of its own host that was used and ends within
 30 days is signed again by the host's own key for another 365 days (with
 `lastUsed` written); a revoked grant never is. The revocations a device has
 seen hold on it for good (6.8).
