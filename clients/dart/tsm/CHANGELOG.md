@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.2.85
+
+- `tsm grants prepare` (the next version approved ahead); `tsm release
+  keys` and `tsm release publish` with `--host` (a host outside a group);
+  `tsm release sign --digest` (an image release).
+
+## 0.2.84
+
+- `tsm groups pins <group>` and `tsm groups pin <group> <grant> <state> |
+  --remove` (protocol.md 6.31); an answer for every member of a server
+  group in the approval watch (`group`) and with `--answer --for-group`.
+
+## 0.2.83
+
+- State that survives a new image (protocol.md 6.31): `TSM_STATE_DIR` (the
+  data directory and the pins below one folder); `tsm doctor --state
+  [--ephemeral]` (a state on a container's own layer or in memory is a
+  finding); `tsm state seal|status`; `tsm start --state-from <store>`
+  (`TSM_STATE_FROM`, `--kms-endpoint`) restores a replaced instance's
+  sealed state through the service executable; `tsm groups policy
+  --sealed-state`.
+
+## 0.2.82
+
+- `tsm release` (protocol.md 6.31): `keygen` and `sign` in a program's
+  pipeline (the key made, the build hashed and the statement signed by the
+  service executable's helper mode), `keys add|remove|list` and `publish`
+  on an approver.
+
+## 0.2.81
+
+- `tsm sync --to aws-secrets-manager | aws-ssm | gcp-secret-manager |
+  azure-key-vault --name N` (L-D, protocol.md 6.30): the sync controller
+  into a cloud's secret store, through tom_core's writable providers with
+  the identity the environment describes (`--region`, `--project`,
+  `--vault`, `--endpoint`); each secret tagged `tom-writer:
+  tom-secrets-manager`, `tsm-version` and `tsm-reference` where the store
+  takes it; deletes what it tagged that no entry asks for, never another
+  writer's secret ([TsmCloudSync]).
+- `tsm bundle --refs FILE --kms aws:|gcp:|azure:KEY` (L-C, protocol.md
+  6.30): the values read in one request and sealed into a KMS-sealed deploy
+  bundle (`tom_secrets_provider`'s `bundle.dart`), `--expires` (default 30
+  days, at most a year), `--subject`, `--kms-endpoint`, `--kms-region`.
+- Depends on `tom_secrets_provider` ^0.4.0 and `tom_core_cloud_credentials`
+  ^1.5.0.
+
 ## 0.2.80
 
 - `tsm sync --to kubernetes --namespace NS` (K-D, protocol.md 6.29): the

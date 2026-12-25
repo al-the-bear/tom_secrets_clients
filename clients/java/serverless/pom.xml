@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Tom Secrets Manager secrets for serverless functions (protocol.md 6.30).
+     One dependency, Bouncy Castle (MIT), for ML-DSA-65 with a context (the
+     JDK's ML-DSA takes none); its tests run without a framework (README). -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>net.kyaw.tom</groupId>
+  <artifactId>tom-secrets-serverless</artifactId>
+  <version>0.1.0</version>
+  <packaging>jar</packaging>
+
+  <name>Tom Secrets Manager for serverless functions</name>
+  <description>Tom Secrets Manager secrets for serverless functions: the network gateway (a session checked against the group's approver keys and the member's composite ML-DSA-65 + Ed25519 signature, get and getMany over HTTPS) and KMS-sealed deploy bundles (AWS KMS, Google Cloud KMS, Azure Key Vault).</description>
+  <url>https://enterprise-flutter.dev</url>
+
+  <licenses>
+    <license>
+      <name>BSD-3-Clause</name>
+      <url>https://opensource.org/license/bsd-3-clause</url>
+    </license>
+  </licenses>
+
+  <developers>
+    <developer>
+      <id>al-the-bear</id>
+      <name>Peter Nicolai Alexis Kyaw</name>
+      <url>https://github.com/al-the-bear</url>
+    </developer>
+  </developers>
+
+  <scm>
+    <url>https://github.com/al-the-bear/tom_secrets_clients/tree/main/clients/java/serverless</url>
+    <connection>scm:git:https://github.com/al-the-bear/tom_secrets_clients.git</connection>
+    <developerConnection>scm:git:git@github.com:al-the-bear/tom_secrets_clients.git</developerConnection>
+    <tag>clients/java/serverless/v0.1.0</tag>
+  </scm>
+
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <!-- Records, HexFormat; the Lambda runtimes are Java 17, 21 and 25. -->
+    <maven.compiler.release>17</maven.compiler.release>
+    <!-- The tests are a plain main class, not a framework's: they run with
+         javac and java (README, Developing; the product's CI runs them). -->
+    <maven.test.skip>true</maven.test.skip>
+  </properties>
+
+  <dependencies>
+    <!-- ML-DSA-65 with a context (MLDSASigner, ParametersWithContext). An
+         exact version: dependencies.lock pins its SHA-256, which the
+         product's CI checks. -->
+    <dependency>
+      <groupId>org.bouncycastle</groupId>
+      <artifactId>bcprov-jdk18on</artifactId>
+      <version>1.87</version>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.16.0</version>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>3.4.2</version>
+        <configuration>
+          <archive>
+            <manifestEntries>
+              <Automatic-Module-Name>net.kyaw.tom.secrets.serverless</Automatic-Module-Name>
+            </manifestEntries>
+          </archive>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+
+  <!-- The release to Maven Central: `mvn -Prelease deploy` adds the sources
+       and javadoc jars, signs every file with GPG and uploads the bundle
+       through the Central Portal (server id `central` in settings.xml, the
+       portal's user token). `-Dgpg.skip` builds the bundle without signing,
+       to check it. -->
+  <profiles>
+    <profile>
+      <id>release</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-source-plugin</artifactId>
+            <version>3.4.0</version>
+            <executions>
+              <execution>
+                <id>attach-sources</id>
+                <goals>
+                  <goal>jar-no-fork</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-javadoc-plugin</artifactId>
+            <version>3.12.0</version>
+            <executions>
+              <execution>
+                <id>attach-javadocs</id>
+                <goals>
+                  <goal>jar</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-gpg-plugin</artifactId>
+            <version>3.2.8</version>
+            <executions>
+              <execution>
+                <id>sign-artifacts</id>
+                <phase>verify</phase>
+                <goals>
+                  <goal>sign</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.sonatype.central</groupId>
+            <artifactId>central-publishing-maven-plugin</artifactId>
+            <version>0.12.0</version>
+            <extensions>true</extensions>
+            <configuration>
+              <publishingServerId>central</publishingServerId>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+</project>

@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=../../../../../../../../../.tom/json-schema/buildkit/buildkit.schema.json
+# buildkit configuration of typescript_serverless
+
+project_id: SCRCRTSS
+name: tom_secrets_conformance_runner_typescript_serverless
+natures: [tom-framework]

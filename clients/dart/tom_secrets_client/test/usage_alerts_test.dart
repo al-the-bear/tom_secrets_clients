@@ -727,4 +727,92 @@ void main() {
       isEmpty,
     );
   });
+  test('[D] a member that replaced another (members as cattle) takes its '
+      'first uses: the group\'s program raises none on it; its enrollment '
+      'alert names the member it replaced', () {
+    final analyzer = TomSecretsUsageAnalyzer();
+    // The old member served the program under the group's grant.
+    final before = _feed(analyzer, [
+      _record(0, grantId: 'g-group'),
+    ], host: 'web-api-a');
+    expect(before.single.kind, TomSecretsUsageAlertKind.firstUse);
+    analyzer.inherit('web-api-b', 'web-api-a');
+    final after = _feed(analyzer, [
+      _record(
+        10,
+        script: null,
+        exe: 'service',
+        refs: const ['group:web-api', 'policy:pol-web-api-1'],
+        outcome: 'enrolled:policy',
+        grantId: null,
+      ),
+      _record(20, grantId: 'g-group'),
+    ], host: 'web-api-b');
+    // The enrollment alone, naming whom it replaced; no first use of the
+    // program.
+    expect(after.single.items.single.outcome, 'enrolled:policy');
+    expect(after.single.items.single.ref, contains('replaces: web-api-a'));
+    // Another program on the new member still raises one.
+    expect(
+      _feed(
+        analyzer,
+        [_record(30, script: '/srv/other.py', grantId: 'g-group')],
+        host: 'web-api-b',
+        first: 3,
+      ).single.kind,
+      TomSecretsUsageAlertKind.firstUse,
+    );
+  });
+  test('[D] a new build a release statement carried onto its grant raises '
+      'a first-use alert that names the release; one approved ahead says '
+      'so', () {
+    Map<String, Object?> served(int t, String hash) => {
+      ..._record(t, script: null, exe: '/opt/web-api/server', grantId: 'g7'),
+      'identity': {
+        'kind': 'exe',
+        'exe': '/opt/web-api/server',
+        'exeHash': hash,
+      },
+    };
+    final analyzer = TomSecretsUsageAnalyzer();
+    _feed(analyzer, [served(0, 'h1')], host: 'srv');
+    final released = _feed(
+      analyzer,
+      [
+        {
+          ..._record(
+            60,
+            script: null,
+            exe: '/opt/web-api/server',
+            grantId: 'g7',
+            outcome: 'release',
+            refs: const ['program: /opt/web-api/server', 'release: 2.0.0'],
+          ),
+        },
+        served(61, 'h2'),
+      ],
+      host: 'srv',
+      first: 2,
+    );
+    expect(released.single.kind, TomSecretsUsageAlertKind.firstUse);
+    expect(released.single.items.single.carried, 'release 2.0.0');
+    expect(released.single.message(), contains('carried by release 2.0.0'));
+    final prepared = _feed(
+      analyzer,
+      [
+        _record(
+          120,
+          script: null,
+          exe: '/opt/web-api/server',
+          grantId: 'g7',
+          outcome: 'next_version',
+          refs: const ['state: h3'],
+        ),
+        served(121, 'h3'),
+      ],
+      host: 'srv',
+      first: 4,
+    );
+    expect(prepared.single.message(), contains('approved ahead'));
+  });
 }

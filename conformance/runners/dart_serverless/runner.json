@@ -1,0 +1,14 @@
+{
+  "language": "dart",
+  "services": ["gateway"],
+  "toolchain": ["dart", "--version"],
+  "build": [
+    ["dart", "pub", "get", "--directory", "runners/dart_serverless"],
+    ["dart", "build", "cli", "-t", "runners/dart_serverless/bin/runner.dart",
+     "-p", "runners/dart_serverless/.dart_tool/package_config.json",
+     "--root-package", "tom_secrets_conformance_runner_dart_serverless",
+     "-o", "ztmp/bin/runner_dart_serverless"]
+  ],
+  "run": ["ztmp/bin/runner_dart_serverless/bundle/bin/runner{exe}"],
+  "actions": ["gateway", "bundle"]
+}

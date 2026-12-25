@@ -95,6 +95,14 @@
             "items": {
               "type": "string"
             }
+          },
+          "replacedBy": {
+            "description": "[D] A server group member replaced as cattle: the member a policy admitted after its audit last came (no lag alert then; section 6.28).",
+            "type": "string"
+          },
+          "replaces": {
+            "description": "[D] The member this one replaced (section 6.28).",
+            "type": "string"
           }
         }
       }

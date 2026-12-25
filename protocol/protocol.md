@@ -537,7 +537,7 @@ connection closed.
 | `dimensions` | values for dimensions, beside the reference: `{"env": "prod"}` |
 | `field` | the field, when the reference names none |
 | `wait` | whether to wait for an unlock or an approval, default `true` |
-| `timeoutMs` | how long to wait, capped by the service's approval timeout |
+| `timeoutMs` | how long to wait, capped by the service's approval timeout; **[D]** 0: not at all, a request no grant covers is answered at once with `denied` reason `approval_needed` (no prompt) |
 | `wantClientToken` | ask for a client token with an "always" approval (7.4) |
 | `command` | the real path of the program the client starts with the value: `tsm run` names the command it starts (7.3); the service believes it only from its own `tsm` and ignores it from any other client |
 
@@ -1180,8 +1180,8 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | **[C]** `device.compromised {id, device, rotate?, mark?, password}` | `deviceCompromised {id, report, markdown}`, or `error` `denied` (reason `password_needed`, `bad_password`, `cli_approvals_off`), `not_found` (no paired device), `malformed` (reason `device_change`: this device itself, `rotate` or `mark` no boolean), `locked` | "This device was compromised" (6.13): revokes `device` at once with its grants, approval links and waiting requests, reports what it served and what it could reach, and starts the rotations (`rotate`, `mark`, both true by default); `password` (the master password, sealed under the bundle key, 6.4) always, typed again whatever the connection proved; the revocation waits for another trusted device as `device.change` does (`report.state` `pending`, the rest as `device_compromised`); the manager app, or `tsm` where command-line approvals are on |
 | `server.switch {id, password?}` | `ok {id, hostKeys}`, then the service stops; or `error` `denied` (reason `server_mode` with `serverMode` `primary_mode`, `not_server`, `bootstrap`, `host_keys`, `identity_store`; reason `password_needed`, `bad_password`) | on a server that unlocked the primary and that an approver made a server: switch to server mode (6.11). The manager app, or `tsm` with `password` sealed under the bundle key (6.4) |
 | `grants.list {id, host?, filter?}` | `grantList {id, grants[]}`, or `error` `malformed` (reason `filter`) | the allow list of one host, or of every host, the grants `filter` selects (7.3, Grant maintenance); each grant with `kind` and, for this host's pinned grants used before, `pinHolds` |
-| `grants.add {id, grant{host, subject, secret, decision, pin?, unit?, expires?}}` | `ok`, or `error` `malformed` (reason `grant`, `expires`, `pin`, `unit`) | add a grant, for another host a pre-approval; **[D]** a pod's service account as `k8s <cluster>/<namespace>/<serviceAccount>[ image <digest>][ exe <path>[ sha256:<hex>]]` (7.3), the pre-approval a node service needs before it serves the pod; **[D]** a sync exception as `k8s-sync <cluster>/<namespace>` (6.29), one reference (never `all` or a store) and `allow`; `unit` a systemd unit (`<name>.service`) it holds in (7.3); `expires` when it ends, after now and within a year (default a year); the service fills in `id`, `created` and `approver` and signs it |
-| `sync.plan {id, to, cluster, namespaces, have?}` | `syncPlan {id, cluster, secrets, refused}`, or `error` `malformed` (reason `sync`), `locked` | **[D]** K-D (6.29): the Secrets a sync controller writes into `namespaces` (`to` `kubernetes`): every served entry whose `tsm.sync.kubernetes` names a Secret there; one outside a development vault only under a sync exception for its reference and namespace (else `refused` reason `production`); `have` the labelled Secrets the cluster holds (`<namespace>/<name>` to its version): one at its version comes `unchanged`, without `data`; written ones audited `synced`, a refusal `denied:<reason>` once; answered in server mode too (the controller is a group member) |
+| `grants.add {id, grant{host, subject, secret, decision, pin?, unit?, expires?}}` | `ok`, or `error` `malformed` (reason `grant`, `expires`, `pin`, `unit`) | add a grant, for another host a pre-approval; **[D]** a pod's service account as `k8s <cluster>/<namespace>/<serviceAccount>[ image <digest>][ exe <path>[ sha256:<hex>]]` (7.3), the pre-approval a node service needs before it serves the pod; **[D]** a sync exception as `k8s-sync <cluster>/<namespace>` (6.29) or `cloud-sync <store>/<name>` (6.30), one reference (never `all` or a store) and `allow`; **[D]** a gateway function as `gateway <subject>` (6.30); `unit` a systemd unit (`<name>.service`) it holds in (7.3); `expires` when it ends, after now and within a year (default a year); the service fills in `id`, `created` and `approver` and signs it |
+| `sync.plan {id, to, cluster?, namespaces?, name?, have?}` | `syncPlan {id, cluster?, name?, secrets, refused}`, or `error` `malformed` (reason `sync`), `locked` | **[D]** K-D (6.29) and L-D (6.30): what a sync controller writes. `to` `kubernetes` with `cluster` and `namespaces`: the Secrets of every served entry whose `tsm.sync.kubernetes` names one there; `to` `aws-secrets-manager`, `aws-ssm`, `gcp-secret-manager` or `azure-key-vault` with `name` (no namespaces): the secrets of every entry whose `tsm.sync.<to>` names one, each with `single` (the Password as the one value, without `tsm.sync.<to>.keys`). An entry outside a development vault only under a sync exception for its reference (`k8s-sync <cluster>/<namespace>`, `cloud-sync <to>/<name>`; else `refused` reason `production`); `have` what the target holds of the controller's (`<namespace>/<name>` or the cloud secret's name, to its version): one at its version comes `unchanged`, without `data`; written ones audited `synced`, a refusal `denied:<reason>` once per controller; answered in server mode too (the controller is a group member) |
 | `grants.revoke {id, host, grantId}` | `ok` | revoke a grant of any host |
 | `grants.revokeMany {id, grants[{host, grantId}]}` | `grantsRevoked {id, revoked[{host, grantId, delivered}]}` | revoke the grants named in one write of the primary (7.3, Grant maintenance); `delivered` when the host took it at once |
 | `grants.update {id, grants[{host, grantId}], decision?, expires?}` | `grantsUpdated {id, updated[{host, grantId, delivered}], refused[{host, grantId, reason}]}`, or `error` `malformed` | sign the grants named again: `decision` `confirm` turns an `allow` grant into one confirmed at each use, `expires` (after now, within 365 days) renews or shortens it; refused: `never` (a never grant with `decision`), `not_approver` (a host this device does not approve for), `not_found` |
@@ -1199,7 +1199,7 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | **[C]** `link.settings.get {id, host}` | `deviceSettings {id, host, device, cliApprovals, stores[]}`, or `error` `unavailable` (reason `link`: no session to `host`), the host's own error | the device settings of a paired host this device approves for, read over its approval link (9.7); the manager app only |
 | **[C]** `link.settings.set {id, host, device}` | `ok {id, nextUnlock[]}`, or `error` `unavailable` (reason `link`), the host's own error with `details.host` (e.g. `not_found`, reason `store`) | write a paired host's device settings over its approval link (9.7); the manager app only |
 | `audit.query {id, from, to, subject?, ref?}` | `auditRecords {id, records[{time, host, identity, refs, outcome, grantId?, approver?, entries?, ssh?}]}` | the audit log; `outcome` is `allowed`, `denied:<reason>`, an error kind, or for a lookup `matched` / `proposed`; `entries` the UUIDs of the entries decided; **[B]** `ssh` an ssh-agent signature's `{key, keyType, title?, host?, hostNames?, forwarded, purpose, namespace?}` (7.6); `derived` a derived credential's `{kind, expires, cached}` (5.2); this device's own records, those it keeps local included (7.7) |
-| **[C]** `audit.hosts {id}` | `auditHosts {id, hosts[{host, since, baseSeq, seq, hash, signedSeq, signedTime?, received?, unsignedSince?, brokenSeq?, brokenReason?, alert?{kind, message}, hardening?[]}]}` | the audit chains this device holds of the hosts it approves for (7.7): from which entry it holds the chain (`baseSeq`), how far it is verified (`seq`, `hash`), how far a signed head covers it (`signedSeq`, signed at `signedTime`), when anything last came, since when entries wait for a signature, where and why it broke (`gap`, `reordered`, `changed`, `bad_head`) and the alert now (`lag`, `broken`, `unsigned`); `hardening` the warnings a server recorded at its last unlock (6.11) |
+| **[C]** `audit.hosts {id}` | `auditHosts {id, hosts[{host, since, baseSeq, seq, hash, signedSeq, signedTime?, received?, unsignedSince?, brokenSeq?, brokenReason?, alert?{kind, message}, hardening?[], replacedBy?, replaces?}]}` | the audit chains this device holds of the hosts it approves for (7.7): from which entry it holds the chain (`baseSeq`), how far it is verified (`seq`, `hash`), how far a signed head covers it (`signedSeq`, signed at `signedTime`), when anything last came, since when entries wait for a signature, where and why it broke (`gap`, `reordered`, `changed`, `bad_head`) and the alert now (`lag`, `broken`, `unsigned`); `hardening` the warnings a server recorded at its last unlock (6.11); **[D]** `replacedBy` the member that took a gone group member's place and `replaces` the member a new one replaced (6.28) |
 | **[C]** `hosts.state {id}` | `hostsState {id, hosts[{host, received, connected, hostKeys?{state, reason?, version?, writer?, fetchedAt?}, control?, stores[{name, state, source, fetchedAt?, notPushed, rewritten?{head}, keyChanged?, reason?, rollback?{known, found}}]}]}` | the state the hosts this device approves for last sent over the approval link (`hostState`, 9.7): a server's key file (6.11: `offline` served from the copy held, read at `fetchedAt`; `refused` or `unavailable` with its `reason`) and every store's state as its `status` reports it; `received` when it came, `connected` whether the link is open now (else the state is as of `received`); a host that sent nothing yet is not listed. The app shows it on the Pairing screen's device line |
 | **[C]** `audit.host.query {id, host, from, to, subject?, ref?, outcome?}` | `auditRecords {id, host, records[{seq, time, ...}]}` | a host's records this device holds (7.7), from `from` to `to`, of a client whose identity names `subject`, of the reference `ref`, with an outcome starting with `outcome`; each with its `seq` in the host's chain |
 | **[D]** `audit.stores {id}` | `auditStores {id, stores[{audit, address?, server?, client?, serverRealm?, records, received?, problem?, connected, admin}]}` | the tsm server realms whose audit this client admin's device keeps (6.17): each by its audit id `<address>/<client>/<realm>`, how many records it holds (`records`, the last `seq`), when the last came, what a batch that did not check showed (`gap`, `reordered`, `changed`, `bad_head`; nothing after it is taken), whether its subscription is open and as client admin |
@@ -3849,7 +3849,7 @@ service makes a fresh proof every time it sends the request again.
 
 | `kind` | Evidence | Made from | Verified by | Shows | Binding |
 | --- | --- | --- | --- | --- | --- |
-| `aws-sts` | `request`: a SigV4-signed `sts:GetCallerIdentity` POST with the header `X-Tom-Server-Id: <binding>` among its signed headers | the machine's credentials (`AWS_ACCESS_KEY_ID`, IRSA's web identity, the container's or instance's role), signed for `TSM_ENROLL_AWS_REGION` (default `us-east-1`) | sending it to the STS endpoint of a region the rule names (`regions`, default `us-east-1`; no other host), once, within 5 minutes of its signing | `account`, `arn`, `role` (the assumed role's IAM ARN), `userId` | the signed header |
+| `aws-sts` | `request`: a SigV4-signed `sts:GetCallerIdentity` POST with the header `X-Tom-Server-Id: <binding>` among its signed headers, and `X-Tom-Nonce` (16 random bytes, base64url) so that two proofs signed in one second differ | the machine's credentials (`AWS_ACCESS_KEY_ID`, IRSA's web identity, the container's or instance's role), signed for `TSM_ENROLL_AWS_REGION` (default `us-east-1`) | sending it to the STS endpoint of a region the rule names (`regions`, default `us-east-1`; no other host), once, within 5 minutes of its signing | `account`, `arn`, `role` (the assumed role's IAM ARN), `userId` | the signed header |
 | `aws-iid` | `pkcs7`: the instance identity document's PKCS#7 signature (the document inside) | the instance metadata service (IMDSv2) | the AWS certificates the rule names (`certificates`) | `account`, `instanceId`, `region` | none: each instance enrolls once, within 10 minutes of the document's `pendingTime`, and never while it is a member |
 | `gcp` | `jwt`: the instance or workload identity token, audience `tsm-enroll:<binding>`, format full | the metadata server (`GCE_METADATA_HOST`) | Google's certificates; `aud`, `iss`, `exp` | `project`, `serviceAccount` (its e-mail), `instance`, `zone` | the audience |
 | `azure` | `jwt`: the managed identity token for `api://tsm-enroll` | the managed identity endpoint (`AZURE_CLIENT_ID` for a user-assigned one) | Entra ID's keys, the tenants the rules name; `aud`, `iss`, `exp` | `tenant`, `principal` (the object id), `subscription`, `resourceGroup`, `resourceId` | none: each token once, within its lifetime |
@@ -3928,7 +3928,10 @@ alone.
   `members` (each `{device, identity, approverKeyId, slotKey, slotKeyId,
   added, addedBy, state, versions, token?, byPolicy?}`, `byPolicy` how a
   policy admitted it, 6.27), the grants of
-  the group, `pins` (the program pins and signers of 6.31), `versionsSeen`
+  the group, `pins` (the program pins of its grants, each `{grant, state,
+  next?, by, at}` or `{grant, removed: true, next?, by, at}`, `next` a
+  version approved ahead (6.31), the newer write winning in a merge; a
+  server's key file holds `next` entries alone), `versionsSeen`
   (the highest version seen of each vault, 6.8), the enrollment policy,
   the release keys and the tokens' ids. It is signed by an approver; an
   enrollment agent signs only a version that adds members its policy
@@ -3948,7 +3951,33 @@ alone.
   their own requests, waiting lists and audit heads.
 - **A fresh member** takes the pins and the vault versions from the group
   file, never from its first use (6.8), so a new instance cannot be handed
-  an older vault or an unpinned program.
+  an older vault or an unpinned program: it raises its versions seen to
+  `versionsSeen` each time it reads the file, before its vaults open.
+- **The pins of the group's grants** are the approvers': an approver writes
+  a grant's pin when it answers a member's published request "for every
+  member" (the member's measured state of the file the grant pins, the
+  request's `pinned`, 7.5; a grant the group holds already for that
+  program, secret and decision gets the pin, not a twin), or by hand
+  (`group.pin.set {group, grantId, state?, remove?}`, answered `ok
+  {version}`; refused `malformed` reason `pin` for a grant the file does
+  not hold or a state that is not `<sha256>[ folder:<sha256>]`). A member
+  compares a group grant's pin with the group's pin as well as with one it
+  recorded itself (a release statement, 6.31); one holds and it holds. A
+  member never records a group grant's pin at its first use: on the
+  `production` profile a group grant without a pin from the group or the
+  member asks (its request is published with `pinned`); a development
+  profile keeps the first use.
+- **Members as cattle.** A member a policy admitted (E4) that is replaced
+  by a new one (a terminated instance, a deleted pod) is never pinned by
+  anybody: clients pin the group's approver keys (above), grants name the
+  group, pins and versions come from the group file. Its approvers show
+  the replacement, not a gap: `audit.hosts` names for an old member
+  `replacedBy`, the first active member a policy admitted after the old
+  one's audit last came whose own audit reaches the approver (then no lag
+  alert, 7.7), and for the new one `replaces`; its audit chain is its own
+  and starts at its enrollment record (`enrolled:policy`). The stale
+  member is removed and revoked after the policy's `staleAfter` (6.27).
+  A member declared compromised is never replaced this way.
 
 - **Pairing into a group (E1).** `pair.record` with `record.group` (and
   `serverMode`) adds the paired server to the group key file as an active
@@ -4001,12 +4030,18 @@ store?}`,
 `groupMembers`), `group.member.remove`, `group.policy.set`,
 `group.token.create`, `group.bundle` (answered `enrollBundle`),
 `group.enrollments` (answered `groupEnrollments`), `group.enroll.answer`,
-`group.releaseKey.set` (6.15's realm member applies),
+`group.releaseKey.set {group, keyId, key?, scope {programs, expires?}?,
+remove?}`, `group.pin.set {group, grantId, state?, remove?}` (above)
+and `group.release.publish {group, release}` (6.31; answered `ok
+{version}` and `ok {path}`; 6.15's realm member applies),
 `group.member.token.set {group, device, token?, allowWrite?, check?,
 clear?}` (the token sealed under the bundle key, 6.4; answered `ok
 {version?, repositories, readOnly, expires?, beyond?}`) and
 `group.control.move {group, control, layout}` (answered `ok {version}`).
-`groups` names per group its `layout`, `readOnly`, its tsm server
+`groups` names per group its `layout`, `readOnly`, whether its members
+may seal their state (`sealedState`, 6.31), its release keys
+(`releaseKeys [{keyId, programs, expires?, addedBy?}]`), its grants'
+pins (`pins [{grantId, state, by?, at?}]`), its tsm server
 (`store {server, client, realm}`, 6.27), the repositories a member's own
 token must reach (`tokenRepositories`) and a move in progress (`move
 {from, followed}`); `groupMembers` a member's own token's reach
@@ -4110,26 +4145,47 @@ each fits.
   gateway or the build derives it. No long-lived secret reaches the
   function.
 - **L-B, the network gateway.** A service in server mode, a member of a
-  group, exposes a **network client endpoint** on HTTPS inside the VPC.
-  A function first opens a session: `POST /v1/session` with
-  `gateway.auth {proof, nonce}`, `proof` a platform identity proof (6.27)
-  whose binding is the SHA-256 of `lps("tsm-gateway-v1") ||
-  lps(the gateway's group) || nonce`; the gateway verifies it, maps the
-  identity to a subject (`aws:<account>:<role>`, `gcp:<project>:<email>`,
+  group, exposes a **network client endpoint** on HTTPS inside the VPC
+  (`TSM_GATEWAY_LISTEN`; HTTP/2 and HTTP/1.1 by ALPN), beside its local
+  sockets. A function first opens a session: `POST /v1/session` with
+  `gateway.auth {proof, nonce}`, `proof` a platform identity proof (6.27;
+  `aws-sts`, `gcp`, `azure`, `kubernetes`) whose binding is the SHA-256
+  (hex) of `lps("tsm-gateway-v1") || lps(the gateway's group) || nonce`; the
+  gateway verifies it against its trust rules (`TSM_GATEWAY_TRUST`: rules
+  in an enrollment policy's form, the accounts, projects, tenants and
+  clusters it takes), maps the identity to a subject
+  (`aws:<account>:<role>`, `gcp:<project>:<email>`,
   `azure:<tenant>:<objectId>`, `k8s:<cluster>/<namespace>/<sa>`) and
-  answers `gateway.session {token, expires, subject, identity, group,
+  answers `gateway.session {token, expires, subject, identity, group, tls,
   signature}`: a session token (15 minutes), its own identity key, the
-  group's member statement and its composite signature, context
-  `tsm-gateway-v1`, over `nonce || lps(subject) || lps(token)`. The
-  function checks the statement against the group's approver keys it was
-  configured with (public keys, safe in a deploy configuration) and the
-  signature against the member's identity key. Then every `POST
+  approvers' member statement (`tsm-groupmembers-v1`, written with every
+  group key file, 6.28), `tls` the SHA-256 (hex) of the TLS certificate it
+  serves, and its composite signature, context `tsm-gateway-v1`, over
+  `nonce || lps(subject) || lps(token) || lps(tls)`. The function checks the
+  statement against the group's approver keys it was configured with
+  (public keys, safe in a deploy configuration), that it names the
+  signer's identity fingerprint as an active member, the signature against
+  that identity key, and that the connection's certificate is `tls`; from
+  then on it talks over no other certificate, so a man in the middle or a
+  load balancer ending TLS gets no token (a balancer passes TCP through;
+  several members serve one configured certificate). Then every `POST
   /v1/client` carries one client-endpoint request (`get`, `getMany`, 5.2,
   5.3, unchanged) with `Authorization: Tsm <token>` and is answered with
-  the message the client endpoint answers. Grants name the subject; every
-  call is audited with it. A warm session answers from memory; the target
-  for a cold function, from its first request to a value, is under 30 ms
-  inside the VPC (one TLS handshake and one platform verification).
+  the message the client endpoint answers, over a client session inside the
+  service whose identity is the subject: grants name it as `gateway
+  <subject>` (and such a grant names nothing else), the profiles,
+  development vaults, rate limits and audit are the client endpoint's. A
+  call no grant covers waits for an approval when the function asks to wait
+  (`wait: true`); otherwise it is sent with `timeoutMs` 0, which the client
+  endpoint answers at once with `denied` reason `approval_needed`, no
+  prompt. A replayed AWS proof or GCP token (both bound to the nonce) is
+  refused; an Azure or Kubernetes token, which the platform hands out again
+  for a while, may open several sessions until it ends. Errors are the
+  protocol's `error` with an HTTP status (400 `malformed`, 401 `denied`
+  reason `session`, 403 `denied` reason `identity`, 429 `rate_limited`, 503
+  `unavailable`). A warm session answers from memory; the target for a cold
+  function, from its first request to a value, is under 30 ms inside the
+  VPC (one TLS handshake and one platform verification).
 - **L-C, a sealed bundle at deploy.** At deploy time a program with a
   grant (a CI job's `tsm bundle`, with command-line approvals or a grant
   for its identity) reads the values and writes a **bundle**
@@ -4157,13 +4213,35 @@ each fits.
   key (one KMS call) and decrypts (`TomSecretsBundle.open`). The values are
   fixed at deploy: a rotation needs a new bundle and a redeploy, and an
   expired bundle is refused.
-- **L-D, sync to the cloud's secret store.** A group member writes chosen
-  values to AWS Secrets Manager, Google Secret Manager or Azure Key Vault,
-  where the function reads them with its role. The cloud account's
-  administrators read them too, and tsm's audit ends at the write.
+- **L-D, sync to the cloud's secret store.** A group member in server mode
+  runs `tsm sync --to aws-secrets-manager | aws-ssm | gcp-secret-manager |
+  azure-key-vault --name <name>` and writes chosen values into that store
+  through tom_core's writable providers, where the function reads them
+  with its role. As for K-D (6.29), nothing is synced unless an entry asks
+  (`tsm.sync.<store>` names the secret there; `tsm.sync.<store>.keys` makes
+  it a JSON object of fields, else it is the Password alone), the service
+  decides (`sync.plan`), and a production secret is synced only under a
+  sync exception, a grant `cloud-sync <store>/<name>` naming its one
+  reference, `allow`, with an expiry. Each secret written is tagged
+  `tom-writer: tom-secrets-manager` and `tsm-version` (the version in
+  milliseconds since the epoch) and, where the store's tags take it,
+  `tsm-reference`; the controller deletes the secrets it tagged that no
+  entry asks for, and never touches a secret of the same name another
+  writer put there. The cloud store's access control is then the guard:
+  the account's administrators read the values too, and tsm's audit ends
+  at the write (`synced`).
 
 `vectors/workloads.json` pins a bundle's and sealed state's header, what
 a reader takes from them, and headers that are refused.
+`vectors/serverless.json` is what a function's library in any language is
+checked against: a composite ML-DSA-65 + Ed25519 signature and the ones
+that must not verify, an approver's member statement, `gateway.session`
+answers with the outcome a function's check reaches (accepted, or refused
+for its reason: `format`, `group`, `member`, `signature`, `tls`,
+`expired`), an `aws-sts` proof as SigV4 writes it for fixed inputs, and a
+bundle of each KMS provider with the fake KMS's answer for its wrapped key
+(Azure: the frame the vault answers), the values it holds, a changed copy
+and the time after its expiry.
 
 ### 6.31 Updates without pairing again **[D]**
 
@@ -4173,41 +4251,162 @@ keeps it:
 
 **State.**
 
-- **A state volume** (the default for long-lived machines): the data
-  directory on a volume the new image mounts; nothing is lost.
-- **Sealed state** (replaced instances, offered only with an E4 policy):
-  at shutdown the service writes its data directory as sealed state, a
-  header line `{created, format: "tsm-sealed-state", id, kms {provider,
-  key}, member, nonce, stateVersion, version: 1, wrappedKey}` and the
-  AES-256-GCM sealed archive, the key wrapped by the cloud KMS bound to
-  `tsm-sealed-state:<member>` as a bundle's key is bound, the KMS key usable
-  only by the instance role; the next instance unwraps it at start.
+- **A state volume** (the default for long-lived machines): everything a
+  device keeps lies below one folder, `TSM_STATE_DIR` (`/var/lib/tsm` in
+  the images): the data directory (the bootstrap, the identity key file
+  where it is a file, the device container with the trust material and the
+  vault versions seen, the audit chain) and `tsm`'s pins (`config/`). A new
+  image that mounts it is the same device. `tsm doctor --state` refuses a
+  state directory on a container's own layer (overlay, aufs, the root of a
+  container) or in memory (tmpfs, ramfs), unless `--ephemeral` says that is
+  meant; the node image runs it before it starts.
+- **Sealed state** (an instance replaced as a whole, an autoscaling group
+  without volumes; offered only where an approver turned it on for the
+  group: the group key file's policy `sealedState: true`, set with an E4
+  policy): `state.seal {to, store, kmsEndpoint?, remove?}` (answered `ok
+  {bytes?}`; refused `denied` reason `sealed_state_off` where the group
+  does not allow it) seals the member's data directory now and again
+  whenever it changed (checked every 30 seconds, and once more at the lock
+  or stop), keeping the place in the data directory's `sealed-state.json`.
+  The file is a header line `{created, format: "tsm-sealed-state", id, kms
+  {provider, key}, member, nonce, stateVersion, version: 1, wrappedKey}`
+  (canonical JSON) and the AES-256-GCM sealed archive with the header line
+  as associated data, the data key wrapped by the cloud KMS bound to
+  `tsm-sealed-state:<member>` as a bundle's key is bound (6.30). The
+  archive is the canonical JSON `{files: [{path, mode, data}]}` of the
+  data directory without the offline cache, the service's logs and lock
+  files. Stores: `file:<path>`, `s3://<bucket>/<key>` (path style, SigV4),
+  `ssm:<name>` (Parameter Store, at most 8 KB) and
+  `k8s-secret:<namespace>/<name>` (at most 1 MB). `status.sealedState
+  {allowed, to, store, sealedAt?, bytes?, error?}`. The next instance
+  restores it at start into its empty data directory with its own cloud
+  identity (`tsm start --state-from <store>`, the service executable's
+  restore mode `{stateRestore: {dataDirectory, from, endpoint?}}`): never
+  over a data directory that holds a state, refused for another identity
+  (`kms`), a changed file (`sealed`) or a newer state (`state_version`).
 - **Cattle**: members that keep no state and enroll again by policy at
-  every start (E4); their old record is removed when the new one joins.
-- **A fresh member** takes pins and vault versions from the group file
-  (6.28).
+  every start (E4); the old member is removed after the policy's
+  `staleAfter`, and the approvers show it replaced, not silent (6.28).
+- **A fresh member** takes the pins of the group's grants and the vault
+  versions from the group file (6.28); it records no pin at its first use
+  on the `production` profile.
 
 **Program updates.**
 
 - **Release statements.** An approver registers a **release key** for a
-  group or host (`group.releaseKey.set {keyId, key, scope {programs,
-  expires}}`): an approver-key pair (9.2) kept by the release pipeline. A
-  release is the signed object `tsm-release-v1` `{id, scope, program,
-  platform, version, previousHash?, hash, released, releaseKey,
-  signatures}` (9.4), published into the group's control location
-  (`releases/<group>/<id>.json`) or the group key file. A member that
-  takes it, for a program in the key's scope, adds a pinned grant for
-  `hash` with the decision of the grant that pins `previousHash` (or the
-  program's grants), never more; a statement outside the scope or after
-  the key expired is refused (`denied`, reason `release_scope`).
+  group (`group.releaseKey.set {group, keyId, key, scope {programs,
+  expires?}}`, kept in the group key file's `releaseKeys` as `{keyId, key,
+  scope, added, addedBy}`): an approver-key pair (9.2) kept by the
+  release pipeline, `programs` the path patterns it may speak for (`*`
+  within a path segment, `**` across). A release is the signed object
+  `tsm-release-v1` `{id, scope?, program, platform, version,
+  previousHash?, hash, released, releaseKey, signatures}` (9.4): `program`
+  the deployed path (or a pattern inside the key's scope), `platform`
+  `<os>-<arch>` (`linux-x64`, `macos-arm64`, `windows-x64`), `hash` the
+  new version's pinned state as 7.3 records it (the file's SHA-256, or
+  `<sha256> folder:<sha256>` with its folder), `previousHash` the one it
+  follows (absent: any), `scope` informative (`group:<group>`). An
+  approver publishes it (`group.release.publish`, refused `denied` with
+  reason `release_scope`, `release_unknown_key`, `release_signature`,
+  `release_expired` or `release_format`) into the group's control location
+  (`releases/<group>/<id>.json`), where the members read it at each
+  refresh of their key file. A member takes a statement only when a
+  release key of its key file signed it with both algorithms, the key has
+  not expired and its scope covers the program; a refused one is logged
+  and audited (`release_refused:<reason>`). When a grant's pin no longer
+  holds (7.3), a taken statement for that program on this platform whose
+  `previousHash` (if any) is the recorded state's and whose `hash` is the
+  program as it is now carries the grant: the new state becomes the
+  grant's recorded pin, audited (`release`, refs `program`, `version`,
+  `release`, `releaseKey`), and the value is served. Where the folder is
+  pinned too (a folder the user can write), only a `hash` naming the
+  folder carries it. A release key cannot add a grant, widen one, or
+  speak for another program; removing it from the key file stops its
+  statements at the members' next refresh. `tsm release keygen` and
+  `tsm release sign` (the pipeline; the key made and the statement signed
+  by the service executable's helper mode) and `tsm release keys
+  add|remove|list` and `tsm release publish` (an approver) are the
+  command line.
+- **Image releases.** A statement with `platform` `oci` is an image
+  release: `program` the image repository (`registry.example/web-api`, or
+  a pattern the key's scope covers), `hash` the new image digest
+  (`sha256:<hex>`), `previousHash` the digest it follows, `images` the
+  further digests of the same build (the per-platform manifests of an
+  index). A pod's grant pinned to an image digest (`k8s ... image
+  <digest>`, 6.29) whose pod now runs another image is carried when a
+  taken image release of the pod image's repository names the grant's
+  digest (or the digest a release recorded before) as `previousHash` and
+  the new digest as `hash` or in `images`: the new digest becomes the
+  grant's image pin on that host, audited `release` (refs `image`,
+  `digest`, `version`, `release`, `releaseKey`), and the value is served;
+  otherwise the request is refused `image` as before.
+- **Hosts outside a group.** A server with a key file keeps its release
+  keys in its key file (`releaseKeys`) and reads its statements from
+  `releases/<host>/` in its control location; any other host (a desktop,
+  a host whose grants live in `tsm.grants/<host>`) has them in the primary
+  (`.tom-secrets/release-keys`, an entry per host holding the keys as a
+  group key file does) and reads `releases/<host>/` beside the primary, at
+  every unlock, refresh and save of the primary. An approver writes them
+  with `host.releaseKey.set {host, keyId, key?, scope {programs,
+  expires?}?, remove?}` (answered `ok {where}`, `key file` or `primary`;
+  a group member is refused: its group's keys hold) and
+  `host.release.publish {host, release}` (answered `ok {path}`; refused
+  `denied` with the reasons of `group.release.publish`). `releaseKeys.list` (answered `releaseKeys
+  {keys, published, taken}`) lists every release key the approver can read
+  (each naming its `group` or `host`) and the statements of the last 90
+  days: published from this device and taken by the hosts whose audit it
+  holds.
 - **Signer grants.** A grant's `pin` may be `signer:<kind>:<value>`
-  instead of a hash: `macos-dr` (a designated requirement, e.g. `anchor
-  apple generic and certificate leaf[subject.OU] = "76GL2352WM"`),
-  `authenticode` (the publisher's certificate subject and its chain),
-  `sigstore` (an image signature's identity and issuer, checked against
-  its Rekor entry). Any program so signed is covered.
-- **By hand**: approving the next version at its first request, as
-  today.
+  instead of a hash (7.3): any build of the program the signer signed is
+  covered, the signature checked by the service itself, nothing recorded.
+  `macos-dr` is a designated requirement (`anchor apple generic and
+  certificate leaf[subject.OU] = "76GL2352WM"`, or a self-signed
+  certificate's `certificate leaf = H"<sha1>"`), checked with
+  `SecStaticCodeCheckValidity` on macOS. `authenticode` is the publisher's
+  certificate subject (an X.500 name as `CertGetNameStringW` writes it)
+  and the SHA-1 thumbprint of the chain's root, `<subject>;root=<sha1>`,
+  checked on Windows with `WinVerifyTrust`
+  (`WINTRUST_ACTION_GENERIC_VERIFY_V2`, revocation checked along the
+  chain but the root): the signature valid and trusted, the signer's
+  subject and root the pin's. `sigstore` is `<identity>|<issuer>` (a
+  keyless signature's certificate identity, its first URI or e-mail
+  subject alternative name, and its OIDC issuer, Fulcio's extension
+  `1.3.6.1.4.1.57264.1.8`, else `.1.1`), only on a pod's grant: the
+  subject `k8s ... signer <identity>|<issuer>`, or the pin
+  `signer:sigstore:<identity>|<issuer>` on a `k8s` subject, the same. A
+  node service with a trust root (`TSM_SIGSTORE_TRUST_ROOT`, a JSON file
+  `{fulcio: [PEM], rekor: [PEM]}`; without one such a grant never holds)
+  fetches the pod image's cosign signature from its registry (the
+  `<repository>:sha256-<hex>.sig` artifact, an anonymous token where the
+  registry asks; plain HTTP only for the registries named in
+  `TSM_SIGSTORE_INSECURE_REGISTRIES`) and verifies it offline: the
+  certificate chain up to a Fulcio root, the signature over the
+  simple-signing payload naming the image's digest, the Rekor entry's
+  signed entry timestamp with a Rekor key, the entry (a `hashedrekord`)
+  binding this signature, payload and certificate, and every certificate
+  valid at the entry's integrated time. A pod whose image that signer
+  signed is served for any digest; another signer, an unsigned or an
+  unverifiable image is refused `image` without a prompt. A pod's prompt
+  names its image's verified signer (`podSigner`); a lasting answer with
+  `imageSigner` writes the `signer` subject. A service that cannot check a
+  kind never lets its pin hold. A prompt for a validly signed program
+  (not ad hoc) names its `signer {kind, value, label}`; a lasting answer
+  with `pin` `signer` (the app's "Any build signed by `<label>`") writes
+  that signer's pin; on a server group member the published request
+  carries the signer, and the approver's answer pins it.
+- **By hand, ahead of the deploy.** `grants.prepare {hash, grantId? |
+  program?, host?}` (answered `ok {grants}`) approves the next version of
+  pinned grants: `hash` its pinned state (`<sha256>[ folder:<sha256>]`)
+  or, for a pod's grant, its image digest; the grants by id, or every
+  pinned grant whose pinned file is `program`. This host's own are kept in
+  its trust material (`nextPins`), a server's or a group's are written
+  into its key file (`pins[].next`, 6.28), which the member reads; another
+  host keeps its own pins (refused `malformed`, reason `prepare`). At the
+  first request of that version the grant holds without a prompt, the
+  state becomes its recorded pin (an image digest its image pin), the
+  host's own entry goes, and the use is audited `next_version`. `tsm` needs
+  command-line approvals on. Otherwise a new version is approved at its
+  first request, as before.
 
 **Service upgrades.**
 
@@ -4478,12 +4677,12 @@ A **grant** of the allow list:
 | --- | --- |
 | `id` | the grant's id |
 | `host` | the host it holds on; a service applies only its own host's grants |
-| `subject` | `exe <path>`, `script <interpreter> <path>`, `interpreter <path>`, `folder <path> [interpreter]`, `exe-token <path> <tokenId>`, `tsm-run <tsm path> => <working directory> => <command path> => <arguments>` (`tsm run` of the service's own `tsm` in that folder, starting that command with those arguments), `tsm-get <launcher path or -> => <caller> => <tsm path>` (`tsm get` of the service's own `tsm`, called by that program, its script for an interpreter, which that launcher started; `-` when it could not be read), or **[B]** `exe-from <parent path> => <path>` (the executable started by that parent: `ssh` started by `git`), or **[B]** `exe-from-extension <family>:<id> <browser path> => <browser host path>` (the browser host started by that browser for that extension, 5.5), or `exe-from-chain <launcher path> => <parent path> => <path>` (a helper's call: the helper started by its tool, started by that launcher; an `exe-from` subject does not name a helper's call whose launcher was read), or **[D]** `k8s <cluster>/<namespace>/<serviceAccount>[ image <sha256 digest>][ exe <path in the container>[ sha256:<hex>]]` (a program in a pod of that service account, on a node service, 6.29; `sha256:<hex>` pins the program's file, so a program replaced in the container's writable layer is not covered) |
+| `subject` | `exe <path>`, `script <interpreter> <path>`, `interpreter <path>`, `folder <path> [interpreter]`, `exe-token <path> <tokenId>`, `tsm-run <tsm path> => <working directory> => <command path> => <arguments>` (`tsm run` of the service's own `tsm` in that folder, starting that command with those arguments), `tsm-get <launcher path or -> => <caller> => <tsm path>` (`tsm get` of the service's own `tsm`, called by that program, its script for an interpreter, which that launcher started; `-` when it could not be read), or **[B]** `exe-from <parent path> => <path>` (the executable started by that parent: `ssh` started by `git`), or **[B]** `exe-from-extension <family>:<id> <browser path> => <browser host path>` (the browser host started by that browser for that extension, 5.5), or `exe-from-chain <launcher path> => <parent path> => <path>` (a helper's call: the helper started by its tool, started by that launcher; an `exe-from` subject does not name a helper's call whose launcher was read), or **[D]** `k8s <cluster>/<namespace>/<serviceAccount>[ image <sha256 digest> \| signer <identity>\|<issuer>][ exe <path in the container>[ sha256:<hex>]]` (a program in a pod of that service account, on a node service, 6.29; `sha256:<hex>` pins the program's file, so a program replaced in the container's writable layer is not covered; `signer` any image a Sigstore signature of that identity and OIDC issuer signs, 6.31), or **[D]** `gateway aws:<account>:<role>` / `gateway gcp:<project>:<email>` / `gateway azure:<tenant>:<objectId>` / `gateway k8s:<cluster>/<namespace>/<sa>` (a function at the network gateway with that platform identity, 6.30; it names nothing else, and nothing else names the function) |
 | `secret` | a canonical reference (4.5), `store <name>` or `all`; **[B]** for the ssh-agent `ssh-key [host <fingerprint>[,<fingerprint>…]] [forward] <target>` (7.6) |
 | `decision` | `allow`, `never` or `confirm` (allowed, each use confirmed: a value request it decides asks `approval_needed` with `confirmOnly`; a service that knows only `allow` and `never` refuses it) |
 | `created`, `lastUsed` | times |
 | `expires` | when it ends (a time): 365 days after it is signed; a grant without one (signed before grants had one) does not end |
-| `pin` | `hash`, `off` or `{relaxedUntil}` |
+| `pin` | `hash`, `off`, `{relaxedUntil}` or **[D]** `signer:<kind>:<value>` (any build its signer signed, 6.31); an answer's `signer` takes the prompt's signer |
 | `unit` | Linux: the systemd unit the program must run in (`identity.unit`); a grant naming one is signed as `tsm-grant-v3` (9.3) |
 | `approver` | the trusted device that made it |
 | `signatures` | the signature list, items `{alg, keyId, sig}` (section 9) |
@@ -4510,7 +4709,7 @@ request is decided only by value grants and an ssh-agent request only by agent
 grants (`ssh-key …`, 7.6); a service that does not know a subject or secret
 form never matches it. A service accepts a grant only when its signatures
 verify against an approver key it recorded at pairing (section 9), and applies
-it until its `expires`. An `allow` or `confirm` grant naming a `unit` holds only while the program runs in that unit: the same program outside it, or in another unit, is answered `error` `denied`, reason `unit`, and audited (`denied:unit`), without a prompt; the app preselects "Only when started by `<unit>`" for a program a unit started (`approve` `unit`), which the user may untick, and a pre-approval names it with `grants.add` (decision 82). **[D]** A `k8s` grant is never pinned to a file (`pin` `off`): its `image <digest>` part pins the pod's image, which the app's "Only for this image" (`approve` `image`, default true) writes and "Only for this program in the pod" (`approve` `program`) narrows to the program; a pod of a service account some grant names, whose request only a grant pinned to another image covers, is answered `denied`, reason `image`, and audited (`denied:image`), without a prompt. Root can move a process into the unit's cgroup; a process of the user cannot, since cgroup v2 asks for write access to the common ancestor's `cgroup.procs`, which is root's. A grant of its own host that was used and ends within
+it until its `expires`. An `allow` or `confirm` grant naming a `unit` holds only while the program runs in that unit: the same program outside it, or in another unit, is answered `error` `denied`, reason `unit`, and audited (`denied:unit`), without a prompt; the app preselects "Only when started by `<unit>`" for a program a unit started (`approve` `unit`), which the user may untick, and a pre-approval names it with `grants.add` (decision 82). **[D]** A `k8s` grant is never pinned to a file (`pin` `off`): its `image <digest>` part pins the pod's image, which the app's "Only for this image" (`approve` `image`, default true) writes and "Only for this program in the pod" (`approve` `program`) narrows to the program; a pod of a service account some grant names, whose request only a grant pinned to another image (or to a Sigstore signer that did not sign its image, 6.31) covers, is answered `denied`, reason `image`, and audited (`denied:image`), without a prompt; "Any image signed by `<identity>`" (`approve` `imageSigner`, offered where the node service verified the image's signature) writes `signer <identity>|<issuer>` in place of the digest. Root can move a process into the unit's cgroup; a process of the user cannot, since cgroup v2 asks for write access to the common ancestor's `cgroup.procs`, which is root's. A grant of its own host that was used and ends within
 30 days is signed again by the host's own key for another 365 days (with
 `lastUsed` written); a revoked grant never is. The revocations a device has
 seen hold on it for good (6.8).
@@ -4638,7 +4837,8 @@ what waits, and a trusted device answers it through the vault repository:
   slot keys of the approvers it recorded at pairing (from their device
   records) and its own. Per request it holds `approvalId`,
   `approvalCode`, `since`, `expires`, the measured `identity`, `refs`
-  and `resolved`, never a value; at most 32 requests and 64 KiB, the
+  and `resolved`, and on a server group member `pinned` (the pinned state
+  of each file of the program by path, 6.28), never a value; at most 32 requests and 64 KiB, the
   oldest left out first. A choice of logins (`pick`), a passkey, a
   confirmation of a `confirm` grant and a browser's request are not
   published. Without an approver whose record names a slot key nothing is
@@ -4786,7 +4986,8 @@ device list and a notification):
   covers (the same words);
 - `lag`: nothing signed for more than 24 hours, 7 days for a host on a
   development profile (6.12), counted from the newest head, else from when
-  the approver began to hold the host.
+  the approver began to hold the host; none for a server group member
+  replaced as cattle (`replacedBy`, 6.28).
 
 **Profiles** (6.12): every record is shipped on every profile, except on a
 `dev-workstation` whose setting `security.auditShipDevelopment` is `false`:
@@ -5448,7 +5649,7 @@ are specified and not built yet.
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 339 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 347 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for
@@ -5480,6 +5681,10 @@ are specified and not built yet.
   exchange from [`vectors/invitation_kem.json`](vectors/invitation_kem.json),
   the channel and session keys and confirmations, the messages in order,
   and a wrong code.
+- **[D]** [`vectors/serverless.json`](vectors/serverless.json): what a
+  function's library checks and opens (6.30): the composite signature, the
+  member statement, gateway sessions accepted and refused, an `aws-sts`
+  proof, and a KMS-sealed bundle of each provider with its fake KMS.
 - **[D]** [`vectors/store.json`](vectors/store.json): one example of every
   store, tunnel and owner message (6.17, 6.18, 6.22, 6.26), valid against
   its schema.
@@ -5620,7 +5825,9 @@ part-service) leaves these open; this document fixes them:
     - a grant's signed members carry no hash: the hash a pinned grant holds
       is recorded by the host in its device settings, at the approval made
       there or at the first use of a grant that came from elsewhere, so no
-      one who can write the vault can move a pin;
+      one who can write the vault can move a pin; a server group's grant
+      takes the pin its approvers wrote into the group key file, and a
+      member on the `production` profile records none at first use (6.28);
     - a `never` at a prompt also writes a `never` grant; `rate_limited`
       answers carry `retryAfterMs`; a request waiting when the service locks
       ends `locked` (`approval_closed` `abandoned`);

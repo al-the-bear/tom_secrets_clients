@@ -192,6 +192,49 @@ final class TsmContext {
     );
   }
 
+  /// **[D]** One request of the service executable's helper mode answered
+  /// (`release.keygen`, `release.sign`, `release.hash`; protocol.md 6.31):
+  /// tsm links no post-quantum code and hashes no folder as the service
+  /// does. A process of its own, ended after the answer. Throws
+  /// [TsmFailure] for a refusal.
+  Future<Map<String, Object?>> helperAsk(Map<String, Object?> request) async {
+    final executable = serviceTrust.expected
+        .where((e) => File(e).existsSync())
+        .firstOrNull;
+    if (executable == null) {
+      throw TsmFailure(
+        TsmExit.of('unavailable'),
+        'no service executable beside tsm to sign with: name it in '
+        'TSM_SERVICE',
+      );
+    }
+    final process = await Process.start(
+      executable,
+      const [],
+      environment: io.environment,
+    );
+    final stderrDone = process.stderr.drain<void>();
+    process.stdin
+      ..writeln(jsonEncode({tomSecretsIdentityHelperHandover: 1}))
+      ..writeln(jsonEncode(request));
+    await process.stdin.close();
+    final lines = await process.stdout
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .toList();
+    await process.exitCode;
+    await stderrDone;
+    final answer = lines.isEmpty ? null : jsonDecode(lines.first);
+    if (answer is! Map || answer['error'] != null) {
+      throw TsmFailure(
+        TsmExit.of('unavailable'),
+        'the service executable refused ${request['op']}: '
+        '${answer is Map ? answer['error'] : 'no answer'}',
+      );
+    }
+    return answer.cast<String, Object?>();
+  }
+
   /// Ends what this invocation started (the identity helper).
   Future<void> close() async {
     await _helper?.close();

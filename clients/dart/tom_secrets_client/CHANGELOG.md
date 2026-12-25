@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.10
+
+- **[D]** The usage alerts: a first use under a grant a release statement
+  or a version approved ahead carried to a new build names it
+  (`TomSecretsUsageAlertItem.carried`, "a new build carried by release …").
+
+## 0.3.9
+
+- **[D]** `TomSecretsUsageAnalyzer.inherit`: a server group member that
+  replaced another (`audit.hosts`' `replaces`, protocol.md 6.28) takes
+  its first uses, so the group's programs raise no first-use alert on the
+  new member, and its enrollment alert names the member it replaced;
+  `TomSecretsUsageWatch` reads the replaced member first.
+
 ## 0.3.8
 
 - **[D]** A node service (`TSM_NODE_SERVICE=1`, K-A) answering from the

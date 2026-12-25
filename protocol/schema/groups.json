@@ -51,6 +51,32 @@
           "readOnly": {
             "type": "boolean"
           },
+          "pins": {
+            "description": "The pins the approvers wrote for the group's grants (section 6.31).",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "grantId",
+                "state"
+              ],
+              "properties": {
+                "grantId": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}( folder:[0-9a-f]{64})?$"
+                },
+                "by": {
+                  "type": "string"
+                },
+                "at": {
+                  "$ref": "common.json#/$defs/timestamp"
+                }
+              }
+            }
+          },
           "store": {
             "description": "The tsm server machines post their requests to (section 6.27).",
             "type": "object",

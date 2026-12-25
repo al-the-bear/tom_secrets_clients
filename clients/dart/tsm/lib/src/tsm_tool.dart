@@ -16,11 +16,13 @@ import 'package:tom_secrets_client/tom_secrets_client.dart'
 import 'commands.dart';
 import 'groups.dart';
 import 'helpers.dart';
+import 'release.dart';
+import 'state.dart';
 import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.80';
+const String tsmVersion = '0.2.85';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -337,9 +339,28 @@ final ToolDefinition tsmTool = ToolDefinition(
           'first asks to join the group (E3); the token never reaches the '
           'service\'s environment. With TSM_ENROLL_PROOF (aws-sts, aws-iid, '
           'gcp, azure, kubernetes) and the bundle it asks with its platform '
-          'identity instead (E4): no secret in the deployment.',
+          'identity instead (E4): no secret in the deployment. With '
+          '--state-from (or TSM_STATE_FROM) and an empty data directory, a '
+          'replaced instance first restores its predecessor\'s sealed state '
+          'and is the same device (protocol.md 6.31).',
       options: const [
         OptionDefinition.flag(name: 'unlock', description: 'Unlock it too.'),
+        OptionDefinition.option(
+          name: 'state-from',
+          description:
+              'Restore the sealed state there (file:, s3://, ssm:, '
+              'k8s-secret:) into an empty data directory first, with this '
+              'instance\'s cloud identity.',
+          valueName: 'store',
+        ),
+        OptionDefinition.option(
+          name: 'kms-endpoint',
+          description:
+              'With --state-from: another KMS endpoint (a VPC endpoint, an '
+              'emulator); default TSM_STATE_KMS_ENDPOINT, else the '
+              'provider\'s.',
+          valueName: 'url',
+        ),
         OptionDefinition.option(
           name: 'bundle',
           description:
@@ -776,6 +797,13 @@ final ToolDefinition tsmTool = ToolDefinition(
               'systemd unit the program runs in, where it runs in one) or '
               'off.',
         ),
+        OptionDefinition.flag(
+          name: 'for-group',
+          description:
+              'With --answer: the lasting grant holds on every member of '
+              'the host\'s server group, pinned by the program\'s measured '
+              'hash in the group key file.',
+        ),
       ],
     ),
     _command(
@@ -845,8 +873,34 @@ final ToolDefinition tsmTool = ToolDefinition(
           'confirm (each use confirmed) and expire --days N (renew or '
           'shorten) change them, one or several in one write; more than '
           'one only with --yes (else a dry run). grants revoke <host> '
-          '<grantId> revokes one.',
-      options: _grantFilters,
+          '<grantId> revokes one. grants prepare (--grant ID | --program '
+          'PATH) (--hash STATE | --file BUILD [--with-folder]) [--host H] '
+          'approves the next version ahead of the deploy.',
+      options: [
+        ..._grantFilters,
+        OptionDefinition.option(
+          name: 'grant',
+          description: 'prepare: the grant by its id.',
+          valueName: 'id',
+        ),
+        OptionDefinition.option(
+          name: 'hash',
+          description:
+              'prepare: the next version\'s pinned state (<sha256>[ '
+              'folder:<sha256>]), or an image digest for a pod\'s grant.',
+          valueName: 'state',
+        ),
+        OptionDefinition.option(
+          name: 'file',
+          description:
+              'prepare: the next build, hashed as the service pins it.',
+          valueName: 'build',
+        ),
+        OptionDefinition.flag(
+          name: 'with-folder',
+          description: 'prepare --file: with the build\'s folder.',
+        ),
+      ],
       examples: const [
         'tsm grants --kind tsm-get --unused-since 180d',
         'tsm grants revoke --hosts-in 10.8.0.0/24 --kind helper --yes',
@@ -918,26 +972,53 @@ final ToolDefinition tsmTool = ToolDefinition(
     ),
     _command(
       'sync',
-      'The sync controller (K-D): writes the Secrets the service plans '
-          '(entries with tsm.sync.kubernetes; a production secret only '
-          'under the approvers\' k8s-sync exception) into the namespaces, '
-          'labelled app.kubernetes.io/managed-by: tom-secrets-manager, and '
-          'removes those no entry asks for any more; in a Kubernetes pod.',
+      'The sync controller: writes what the service plans (entries with '
+          'tsm.sync.<target>; a production secret only under the approvers\' '
+          'k8s-sync or cloud-sync exception) into Kubernetes Secrets (K-D) or '
+          'a cloud\'s secret store (L-D), labelled as tom-secrets-manager\'s, '
+          'and removes what no entry asks for any more.',
       options: const [
         OptionDefinition.option(
           name: 'to',
-          description: 'The target: kubernetes.',
+          description:
+              'The target: kubernetes, aws-secrets-manager, aws-ssm, '
+              'gcp-secret-manager, azure-key-vault.',
         ),
         OptionDefinition.multi(
           name: 'namespace',
-          description: 'A namespace synced (repeatable).',
+          description: 'Kubernetes: a namespace synced (repeatable).',
           valueName: 'ns',
         ),
         OptionDefinition.option(
           name: 'cluster',
           description:
-              'The cluster\'s name in the exceptions (default '
+              'Kubernetes: the cluster\'s name in the exceptions (default '
               'TSM_KUBERNETES_CLUSTER).',
+        ),
+        OptionDefinition.option(
+          name: 'name',
+          description:
+              'A cloud store: its name in the exceptions (cloud-sync '
+              '<store>/<name>).',
+        ),
+        OptionDefinition.option(
+          name: 'region',
+          description: 'AWS: the region (default AWS_REGION).',
+        ),
+        OptionDefinition.option(
+          name: 'project',
+          description:
+              'Google Cloud: the project (default GOOGLE_CLOUD_PROJECT).',
+        ),
+        OptionDefinition.option(
+          name: 'vault',
+          description: 'Azure: the Key Vault URL (default AZURE_KEYVAULT_URL).',
+        ),
+        OptionDefinition.option(
+          name: 'endpoint',
+          description:
+              'A cloud store: its address instead of the public one (a VPC '
+              'endpoint, an emulator).',
         ),
         OptionDefinition.option(
           name: 'interval',
@@ -947,6 +1028,63 @@ final ToolDefinition tsmTool = ToolDefinition(
       ],
       examples: const [
         'tsm sync --to kubernetes --namespace apps --cluster prod-eu',
+        'tsm sync --to aws-secrets-manager --name prod --region eu-central-1',
+      ],
+    ),
+    _command(
+      'bundle',
+      'Seal values into a KMS-sealed deploy bundle (L-C) a serverless '
+          'function opens at cold start with its own cloud identity: read in '
+          'one request (one approval), encrypted under a data key the KMS key '
+          'wraps, expiring after --expires.',
+      options: const [
+        OptionDefinition.option(
+          name: 'refs',
+          description:
+              'A file of references, one a line (<reference>[#<field>]; # '
+              'lines skipped).',
+          valueName: 'path',
+        ),
+        OptionDefinition.multi(
+          name: 'ref',
+          description: 'A reference (<reference>[#<field>], repeatable).',
+          valueName: 'ref',
+        ),
+        OptionDefinition.option(
+          name: 'kms',
+          description:
+              'The KMS key: aws:<key>, gcp:projects/.../cryptoKeys/<k>, '
+              'azure:https://<vault>.vault.azure.net/keys/<name>.',
+        ),
+        OptionDefinition.option(
+          name: 'out',
+          description: 'The bundle file (default secrets.tsmb).',
+          valueName: 'path',
+        ),
+        OptionDefinition.option(
+          name: 'expires',
+          description:
+              'When it expires: days (30d, the default) or a time; at most a '
+              'year.',
+        ),
+        OptionDefinition.option(
+          name: 'subject',
+          description: 'Who it is for (the function), recorded inside.',
+        ),
+        OptionDefinition.option(
+          name: 'kms-endpoint',
+          description: 'The KMS address instead of the public one.',
+        ),
+        OptionDefinition.option(
+          name: 'kms-region',
+          description:
+              'AWS: the KMS region (default the ARN\'s or AWS_REGION).',
+        ),
+        _dim,
+      ],
+      examples: const [
+        'tsm bundle --refs function.refs --kms aws:arn:aws:kms:eu-central-1:'
+            '111122223333:key/web-api --out secrets.tsmb',
       ],
     ),
     _command(
@@ -1256,9 +1394,24 @@ final ToolDefinition tsmTool = ToolDefinition(
           'servers it approves for (a server whose control files are still '
           'beside the primary vault, a control location shared with a '
           'server that may write there); on a server, the warnings of its '
-          'own status. Exit 0 when nothing is found, 1 otherwise.',
+          'own status. With --state: where the state directory lies (a '
+          'container\'s own layer or memory is a finding). Exit 0 when '
+          'nothing is found, 1 otherwise.',
       options: const [
         _json,
+        OptionDefinition.flag(
+          name: 'state',
+          description:
+              'Check the state directory (TSM_STATE_DIR, TSM_DATA_DIR) '
+              'instead: on an overlay, aufs, tmpfs or ramfs, or the root of '
+              'a container, it is lost with the instance (Linux).',
+        ),
+        OptionDefinition.flag(
+          name: 'ephemeral',
+          description:
+              'With --state: a state that goes with the instance is meant '
+              '(sealed state, or members as cattle).',
+        ),
         OptionDefinition.option(
           name: 'image',
           description:
@@ -1274,6 +1427,167 @@ final ToolDefinition tsmTool = ToolDefinition(
         'tsm doctor --json',
         'tsm doctor --image ./rootfs',
         'tsm doctor --image ghcr.io/example/web-api:1.4.0',
+        'tsm doctor --state',
+      ],
+    ),
+    _command(
+      'state',
+      'State that survives a new image (protocol.md 6.31), on a server '
+          'group member whose group allows sealed state: state seal --to '
+          '<aws:|gcp:|azure:key> --store <file:|s3://|ssm:|k8s-secret:> '
+          '[--kms-endpoint URL] seals the data directory under the cloud '
+          'KMS key now and again after each change; state seal --remove '
+          'stops it; state status shows where and when. A replacement '
+          'restores it with tsm start --state-from.',
+      options: const [
+        _json,
+        OptionDefinition.option(
+          name: 'to',
+          description: 'seal: the KMS key (as a bundle names it).',
+          valueName: 'key',
+        ),
+        OptionDefinition.option(
+          name: 'store',
+          description: 'seal: where the sealed state is kept.',
+          valueName: 'store',
+        ),
+        OptionDefinition.option(
+          name: 'kms-endpoint',
+          description: 'seal: another KMS endpoint.',
+          valueName: 'url',
+        ),
+        OptionDefinition.flag(
+          name: 'remove',
+          description: 'seal: stop sealing (the sealed copy is left).',
+        ),
+      ],
+      examples: const [
+        'tsm state seal --to aws:arn:aws:kms:eu-central-1:111122223333:key/tsm-state --store s3://acme-tsm-state/web-api/web-api-7f3k.tsmstate',
+        'tsm state status',
+      ],
+    ),
+    _command(
+      'release',
+      'Release keys and release statements (protocol.md 6.31): a pinned '
+          'grant carried to a program\'s new build without a prompt. In the '
+          'pipeline: release keygen --out <file> [--public <file>]; release '
+          'sign --key <file> --file <build> --version V [--program <path as '
+          'deployed>] [--previous <state> | --previous-file <old build>] '
+          '[--platform <os-arch>] [--with-folder] [--id ID] [--group G] '
+          '[--out <file>]. On an approver: release keys add <group> --public '
+          '<file> --program PATTERN ... [--expires 365d]; release keys '
+          'remove <group> --key-id ID; release keys list <group>; release '
+          'publish <group> <statement file>; --host H in place of <group>: '
+          'a host outside a group (its key file, or the primary). An image: '
+          'release sign --digest sha256:<hex> ... --program <repository>. '
+          'Changes on an approver ask for '
+          'the master password. The key is made and the statement signed by '
+          'the service executable beside tsm.',
+      options: const [
+        _json,
+        OptionDefinition.option(
+          name: 'out',
+          description:
+              'keygen: the release key\'s file (never overwritten); sign: '
+              'the statement\'s file (default: printed).',
+          valueName: 'file',
+        ),
+        OptionDefinition.option(
+          name: 'public',
+          description:
+              'keygen: also write the public half there; keys add: the '
+              'public half to register.',
+          valueName: 'file',
+        ),
+        OptionDefinition.option(
+          name: 'key',
+          description: 'sign: the release key\'s file (from keygen).',
+          valueName: 'file',
+        ),
+        OptionDefinition.option(
+          name: 'file',
+          description: 'sign: the build of the program to sign for.',
+          valueName: 'path',
+        ),
+        OptionDefinition.option(
+          name: 'version',
+          description: 'sign: the version, as the pipeline names it.',
+          valueName: 'version',
+        ),
+        OptionDefinition.multi(
+          name: 'program',
+          description:
+              'sign: the program\'s path where it is deployed (default the '
+              'build\'s); keys add: a path pattern the key may speak for '
+              '(* within a segment, ** across; repeatable).',
+          valueName: 'path',
+        ),
+        OptionDefinition.option(
+          name: 'previous',
+          description:
+              'sign: the pinned state of the version it follows (default: '
+              'any).',
+          valueName: 'state',
+        ),
+        OptionDefinition.option(
+          name: 'previous-file',
+          description: 'sign: the build of the version it follows.',
+          valueName: 'path',
+        ),
+        OptionDefinition.option(
+          name: 'platform',
+          description: 'sign: <os>-<arch> (default this machine\'s).',
+          valueName: 'platform',
+        ),
+        OptionDefinition.flag(
+          name: 'with-folder',
+          description:
+              'sign: the build\'s folder too, for a program installed where '
+              'its user can write beside it.',
+        ),
+        OptionDefinition.option(
+          name: 'id',
+          description:
+              'sign: the statement\'s id (default <name>-<version>-'
+              '<platform>).',
+          valueName: 'id',
+        ),
+        OptionDefinition.option(
+          name: 'group',
+          description: 'sign: the group it is meant for (informative).',
+          valueName: 'group',
+        ),
+        OptionDefinition.option(
+          name: 'key-id',
+          description: 'keys remove: the release key\'s id.',
+          valueName: 'id',
+        ),
+        OptionDefinition.option(
+          name: 'host',
+          description:
+              'keys and publish: a host outside a group in place of <group> '
+              '(a server\'s key file, else the primary); sign: names it in '
+              'the statement\'s scope.',
+          valueName: 'host',
+        ),
+        OptionDefinition.multi(
+          name: 'digest',
+          description:
+              'sign: an image release\'s digest (sha256:<hex>; the first is '
+              'its hash, the others its further digests) instead of --file.',
+          valueName: 'digest',
+        ),
+        OptionDefinition.option(
+          name: 'expires',
+          description: 'keys add: how long the key counts (30d, 365d).',
+          valueName: 'ttl',
+        ),
+      ],
+      examples: const [
+        'tsm release keygen --out release-key.json --public release-key.pub.json',
+        'tsm release sign --key release-key.json --file build/server --program /opt/web-api/bin/server --version 2.0.0 --previous-file /opt/web-api/bin/server --out server-2.0.0.release.json',
+        'tsm release keys add web-api --public release-key.pub.json --program \'/opt/web-api/**\'',
+        'tsm release publish web-api server-2.0.0.release.json',
       ],
     ),
     _command(
@@ -1290,10 +1604,13 @@ final ToolDefinition tsmTool = ToolDefinition(
           'groups move <group> --control <locator> [--layout L] (its key '
           'file moved, the members following); groups policy <group> '
           '[--rule <platform>:<name>=<value>,... --max N] [--expires 30d] '
-          '[--confirm | --no-confirm] [--autoscaling] [--stale-after 24h] '
+          '[--confirm | --no-confirm] [--autoscaling] [--sealed-state] '
+          '[--stale-after 24h] '
           '[--tokens approve|auto] [--agent KEYID ...] [--aws-certificate '
           'FILE ...] [--jwks FILE] [--remove] (E4: machines join by their '
-          'platform identity). Changes ask for the master password.',
+          'platform identity); groups pins <group>; groups pin <group> '
+          '<grant> <state> | --remove (the pin its members compare a group '
+          'grant\'s program with). Changes ask for the master password.',
       options: const [
         _json,
         OptionDefinition.multi(
@@ -1442,6 +1759,12 @@ final ToolDefinition tsmTool = ToolDefinition(
               'With policy: the group scales by itself (no person confirms by '
               'default).',
         ),
+        OptionDefinition.flag(
+          name: 'sealed-state',
+          description:
+              'With policy: the group\'s members may seal their state under '
+              'a cloud KMS key (protocol.md 6.31).',
+        ),
         OptionDefinition.option(
           name: 'stale-after',
           description:
@@ -1479,7 +1802,8 @@ final ToolDefinition tsmTool = ToolDefinition(
         ),
         OptionDefinition.flag(
           name: 'remove',
-          description: 'With policy: remove the group\'s policy.',
+          description:
+              'With policy: remove the group\'s policy; with pin: the pin.',
         ),
       ],
       examples: const [
@@ -1627,6 +1951,7 @@ const Map<String, _Command> _commands = {
   'devices': tsmDevices,
   'allow': tsmAllow,
   'sync': tsmSync,
+  'bundle': tsmBundle,
   'audit': tsmAudit,
   'settings': tsmSettings,
   'vaults': tsmVaults,
@@ -1636,6 +1961,8 @@ const Map<String, _Command> _commands = {
   'server': tsmServer,
   'doctor': tsmDoctor,
   'groups': tsmGroups,
+  'release': tsmRelease,
+  'state': tsmState,
   'enroll': tsmEnroll,
   'resolve': tsmResolve,
   'compact': tsmCompact,

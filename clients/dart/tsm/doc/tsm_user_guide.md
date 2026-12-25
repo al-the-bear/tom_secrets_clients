@@ -21,7 +21,8 @@ the output; `[exit code N]` marks a command that failed.
 - [The service on a headless host](#the-service-on-a-headless-host)
 - [Approvals from the command line](#approvals-from-the-command-line)
 - [Pairing a headless host](#pairing-a-headless-host)
-- [Server groups and enrollment](#server-groups-and-enrollment)
+- [Server groups and enrollment](#server-groups-and-enrollment) (also
+  `tsm release`)
 - [Joining a tsm server by an invitation](#joining-a-tsm-server-by-an-invitation)
 - [Remote admin from the manager app](#remote-admin-from-the-manager-app)
 - [Installing the service](#installing-the-service)
@@ -501,6 +502,7 @@ answers in the runtime directory (`admin-key`).
 ```text
 tsm start [--unlock] [--bootstrap FILE] [--service EXE] [--key-file F]
           [--bundle FILE] [--device NAME]
+          [--state-from STORE [--kms-endpoint URL]]
 ```
 
 | Option | Meaning |
@@ -511,6 +513,8 @@ tsm start [--unlock] [--bootstrap FILE] [--service EXE] [--key-file F]
 | `--key-file` | The key file the primary vault is opened with, when this machine's keychain does not hold it. |
 | `--bundle` | With an enrollment token (E3, [Server groups and enrollment](#server-groups-and-enrollment)): the group's bundle (default: the file `TSM_ENROLL_BUNDLE_FILE` names). |
 | `--device` | With an enrollment token: this machine's name (default `<group>-<host name>`). |
+| `--state-from` | With an empty data directory: restore the sealed state there first (`file:`, `s3://`, `ssm:`, `k8s-secret:`; default `TSM_STATE_FROM`), see [`tsm state`](#tsm-state). |
+| `--kms-endpoint` | With `--state-from`: another KMS endpoint (default `TSM_STATE_KMS_ENDPOINT`, else the provider's). |
 
 **Joining a group at the first start (E3).** On a machine that is not set
 up yet, a token in `TSM_ENROLL_TOKEN` (or in the file
@@ -1071,6 +1075,7 @@ tsm approvals --watch --host H [--interval 15s] [--json]
 tsm approvals --once --host H [--json]
 tsm approvals --host H --answer ID --decision D [--secret S]
               [--folder PATH] [--pin hash|off] [--unit on|off]
+              [--for-group]
 ```
 
 | Option | Meaning |
@@ -1086,6 +1091,7 @@ tsm approvals --host H --answer ID --decision D [--secret S]
 | `--folder` | With `--answer` and `folder`: the folder the grant covers. |
 | `--pin` | With `--answer`: `hash` (the default: the program's file and its folder as they are now) or `off`. |
 | `--unit` | With `--answer`: `on` (the default: a lasting grant holds only while the program runs in the systemd unit it was measured in, where it runs in one) or `off`. |
+| `--for-group` | With `--answer`: the lasting grant holds on every member of the host's server group, pinned to the program's measured state in the group key file. |
 
 <!-- transcript approvals -->
 ```text
@@ -1110,7 +1116,7 @@ code and how long it waits:
 
 ```text
 $ tsm approvals --watch --host server1
-watching server1 every 15s; answer with N once|always|confirm|never [ref|store|all] [nopin] [nounit], N folder PATH, q to quit
+watching server1 every 15s; answer with N once|always|confirm|never [ref|store|all] [nopin] [nounit] [group], N folder PATH, q to quit
 /opt/app/bin/server (sha256 3f2a9c1be04d), started by /usr/lib/systemd/systemd, in app.service
   [1] fleet/Db/Main  (code K7QX2MBR4D, waiting since 10:00, until 10:15)
   [2] fleet/Api/Token  (code M4TQ8XWB2C, waiting since 10:00, until 10:15)
@@ -1129,8 +1135,12 @@ the program as it is now unless `nopin` follows; for a program a systemd
 unit started (`in app.service`), it holds only while the program runs in
 that unit unless `nounit` follows: the same program started outside it is
 refused (`denied`, reason `unit`). Root can move a process into a unit,
-a process of the user cannot. Folder and store are never chosen for you.
-The device signs the grant and an approval record
+a process of the user cannot. On a member of a server group, `group` (or
+`--for-group` with `--answer`) writes the grant for every member of the
+group, pinned to the program's measured state as the member published it:
+the pin goes into the group key file, and no member trusts the program at
+its first use ([`tsm groups pins`](#tsm-groups)). Folder and store are
+never chosen for you. The device signs the grant and an approval record
 into the primary vault, and the server answers its waiting request at its
 next fetch. Answering needs command-line approvals switched on on this
 device (manager app, Settings). The list is taken only when the server's
@@ -1208,7 +1218,7 @@ tsm allow <host> <subject> <reference|'store NAME'|all> [--never]
 | Option | Meaning |
 | --- | --- |
 | `--never` | A never grant: refused without asking. |
-| `--pin` | `hash` binds the grant to the program file as it is now; `off` does not. |
+| `--pin` | `hash` binds the grant to the program file as it is now; `off` does not; `signer:macos-dr:<requirement>` (macOS) or `signer:authenticode:<subject>;root=<sha1>` (Windows) covers every build that signer signed, the signature checked by the service at each request; on a `k8s` subject `signer:sigstore:<identity>|<issuer>` covers every image that Sigstore signer signed (a node service with a trust root, protocol.md 6.31). |
 | `--unit` | Linux: the grant holds only while the program runs in this systemd system unit; started outside it, the program is refused (`denied`, reason `unit`). |
 | `--expires` | When the grant ends: a number of days (`30d`) or an ISO 8601 time, within a year (default a year). |
 
@@ -1219,9 +1229,12 @@ tsm allow <host> <subject> <reference|'store NAME'|all> [--never]
   `"k8s <cluster>/<namespace>/<serviceAccount>"`, optionally with
   `image sha256:<digest>` after it (a node service serves a pod only once such a
   grant names its service account), or a sync exception as
-  `"k8s-sync <cluster>/<namespace>"` (one reference, with `--expires`): a sync
-  controller writes that production secret into that namespace
-  ([`tsm sync`](#tsm-sync)).
+  `"k8s-sync <cluster>/<namespace>"` or `"cloud-sync <store>/<name>"` (one
+  reference, with `--expires`): a sync controller writes that production
+  secret into that namespace or cloud store ([`tsm sync`](#tsm-sync)), or a
+  function at a network gateway as `"gateway <subject>"` (its platform
+  identity: `aws:<account>:<role>`, `gcp:<project>:<email>`,
+  `azure:<tenant>:<objectId>`, `k8s:<cluster>/<namespace>/<sa>`).
 - The secret is a reference in canonical form ([`tsm ref`](#tsm-ref)
   prints it), `'store <name>'` (one argument: quote it) or `all`.
 
@@ -1250,6 +1263,8 @@ tsm grants revoke [filters] [--dry-run | --yes] [--json]
 tsm grants confirm [filters] [--dry-run | --yes] [--json]
 tsm grants expire --days N [filters] [--dry-run | --yes] [--json]
 tsm grants revoke <host> <grantId>
+tsm grants prepare (--grant ID | --program PATH)
+                   (--hash STATE | --file BUILD [--with-folder]) [--host H]
 ```
 
 The filters select the grants; every filter given must hold, and a filter
@@ -1279,7 +1294,20 @@ given several times (or comma-separated) takes any of its values:
 | `--dry-run` | Show what would change, change nothing. |
 | `--yes` | Change more than one grant (without it, a dry run). |
 | `--days` N | `expire`: the grants end `N` days from now (1 to 365). |
+| `--grant` ID | `prepare`: the grant by its id. |
+| `--hash` STATE | `prepare`: the next version's pinned state (`<sha256>`, or `<sha256> folder:<sha256>` with a folder the user can write), or an image digest (`sha256:<hex>`) for a pod's grant. |
+| `--file` BUILD | `prepare`: the next build, hashed as the service pins it. |
+| `--with-folder` | `prepare --file`: with the build's folder. |
 | `--json` | Print JSON instead of lines. |
+
+`prepare` approves the next version of pinned grants ahead of the deploy:
+with `--program`, every pinned grant whose pinned file is that path. The
+first request of that version is served without a prompt, its state
+becomes the grant's pin and the use is audited (`next_version`). A grant
+of this host is kept here; with `--host` a server's or a server group
+member's grant is written into its key file (the group's for a member);
+another host keeps its own pins, so prepare it there. A version prepared
+by nobody still asks.
 
 Each line is the grant's id, host, decision, kind, subject, what it covers,
 when it was last used (or `never used`) and when it ends, then the count.
@@ -1392,38 +1420,56 @@ report written to laptop.md
 
 ### `tsm sync`
 
-The sync controller (K-D): in a Kubernetes pod beside the service (a group
-member in server mode), it writes the values whose entries ask for it into
-Kubernetes Secrets. The service decides what is written (`sync.plan`); `tsm`
-writes it with the pod's service account.
+The sync controller: beside the service (a group member in server mode), it
+writes the values whose entries ask for it into Kubernetes Secrets (K-D) or
+a cloud's secret store (L-D). The service decides what is written
+(`sync.plan`); `tsm` writes it with its own identity.
 
 ```text
 tsm sync --to kubernetes --namespace NS [--namespace NS ...] [--cluster C]
          [--interval SECONDS] [--once]
+tsm sync --to aws-secrets-manager|aws-ssm|gcp-secret-manager|azure-key-vault
+         --name NAME [--region R] [--project P] [--vault URL]
+         [--endpoint URL] [--interval SECONDS] [--once]
 ```
 
 | Option | Meaning |
 | --- | --- |
-| `--to` | The target: `kubernetes`. |
-| `--namespace` | A namespace whose Secrets it writes (repeatable). |
-| `--cluster` | The cluster's name in the sync exceptions (default `TSM_KUBERNETES_CLUSTER`). |
+| `--to` | The target: `kubernetes`, `aws-secrets-manager`, `aws-ssm` (Parameter Store, SecureString), `gcp-secret-manager`, `azure-key-vault`. |
+| `--namespace` | Kubernetes: a namespace whose Secrets it writes (repeatable). |
+| `--cluster` | Kubernetes: the cluster's name in the sync exceptions (default `TSM_KUBERNETES_CLUSTER`). |
+| `--name` | A cloud store: its name in the sync exceptions (`cloud-sync <store>/<name>`). |
+| `--region` | AWS: the region (default `AWS_REGION`). |
+| `--project` | Google Cloud: the project (default `GOOGLE_CLOUD_PROJECT`). |
+| `--vault` | Azure: the Key Vault URL (default `AZURE_KEYVAULT_URL`). |
+| `--endpoint` | A cloud store: its address instead of the public one (a VPC endpoint, an emulator). |
 | `--interval` | Seconds between passes (default 60, at least 5). |
-| `--once` | One pass; exit 1 when a Secret could not be written. |
+| `--once` | One pass; exit 1 when a secret could not be written. |
 
-- An entry asks with `tsm.sync.kubernetes` (`<namespace>/<name>`) and
-  optionally `tsm.sync.kubernetes.keys` (`key=Field,...`, default
-  `value=Password`).
+- An entry asks with `tsm.sync.kubernetes` (`<namespace>/<name>`) or
+  `tsm.sync.<store>` (the secret's name there), and optionally
+  `tsm.sync.<target>.keys` (`key=Field,...`): a Kubernetes Secret's keys
+  (default `value=Password`); in a cloud store a JSON object of those
+  fields instead of the Password alone. A binary value is not synced into a
+  cloud store.
 - An entry outside a development vault (a production secret) is refused
-  unless the approvers signed a sync exception for it and the namespace
-  ([`tsm allow`](#tsm-allow) with `"k8s-sync <cluster>/<namespace>"`).
-- Each Secret is labelled `app.kubernetes.io/managed-by:
-  tom-secrets-manager` and annotated with the reference and version; a
-  labelled Secret no entry asks for any more is removed; a Secret of that
-  name it did not write is never touched.
+  unless the approvers signed a sync exception for it ([`tsm allow`](#tsm-allow)
+  with `"k8s-sync <cluster>/<namespace>"` or `"cloud-sync <store>/<name>"`).
+- Each Kubernetes Secret is labelled `app.kubernetes.io/managed-by:
+  tom-secrets-manager` and annotated with the reference and version; each
+  cloud secret is tagged `tom-writer: tom-secrets-manager`, `tsm-version`
+  and, where the store's tags take it, `tsm-reference`. What it wrote that
+  no entry asks for any more is removed (a cloud secret for good); a secret
+  of that name it did not write is never touched.
+- The cloud store is reached with the identity the environment describes:
+  AWS static keys or the role it runs under, a Google service-account key
+  file or the metadata server, an Azure service principal or workload or
+  managed identity; the variables are in the configuration reference:
+  [configuration.md](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/configuration.md).
 - A service not serving yet (still enrolling) is waited for; a failed pass
   is printed and tried at the next one.
 
-A pass looks like this (an example; it runs only in a cluster):
+A pass looks like this (an example; it needs a cluster or a cloud store):
 
 ```text
 $ tsm sync --to kubernetes --namespace web --cluster prod-eu --once
@@ -1432,8 +1478,47 @@ sync: wrote 1, unchanged 0, removed 0, failed 0, refused 1
   refused team/Db/Main (production) -> web/db
 ```
 
-**Warning:** a synced value is then protected by etcd, its backups and the
-namespace's `get secrets` RBAC; tsm's audit ends at the write.
+**Warning:** a value synced into Kubernetes is then protected by etcd, its
+backups and the namespace's `get secrets` RBAC; one synced into a cloud
+store by that store's access control. tsm's audit ends at the write.
+
+### `tsm bundle`
+
+Seals values into a KMS-sealed deploy bundle (L-C) for a serverless
+function, which opens it at cold start with its own cloud identity
+(`tom_secrets_provider`'s `TomSecretsBundle.open`).
+
+```text
+tsm bundle --refs FILE | --ref REF [--ref REF ...]
+           --kms aws:KEY|gcp:KEY-NAME|azure:KEY-URL
+           [--out secrets.tsmb] [--expires 30d] [--subject S]
+           [--kms-endpoint URL] [--kms-region R] [--dim NAME=VALUE]
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--refs` | A file of references, one a line (`<reference>[#<field>]`; `#` lines and blank lines skipped). |
+| `--ref` | A reference (repeatable). |
+| `--kms` | The KMS key: `aws:<key id, ARN or alias>`, `gcp:projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>`, `azure:https://<vault>.vault.azure.net/keys/<name>[/<version>]`. |
+| `--out` | The bundle file (default `secrets.tsmb`). |
+| `--expires` | When it expires: days (`30d`, the default) or a time; at most a year. |
+| `--subject` | Who it is for, recorded inside (shown, not checked). |
+| `--kms-endpoint` | The KMS address instead of the public one. |
+| `--kms-region` | AWS: the KMS key's region (default the ARN's, else `AWS_REGION`). |
+| `--dim` | A dimension's value for the references (`NAME=VALUE`, repeatable), as for `tsm get`. |
+
+- The values are read in one request (one approval), as `tsm get` reads
+  them: in a pipeline, with a grant for it or command-line approvals.
+- The data key is wrapped by the KMS key with the identity the environment
+  describes, which needs encrypt permission; only the function's role
+  should be allowed to decrypt.
+- The values are those of the deploy: after a rotation seal and deploy
+  again; a function refuses the bundle once it expired.
+
+```text
+$ tsm bundle --refs function.refs --kms aws:arn:aws:kms:eu-central-1:111122223333:key/web-api --out secrets.tsmb
+bundle: 3 value(s) sealed into secrets.tsmb with aws:arn:aws:kms:eu-central-1:111122223333:key/web-api, expires 2027-01-23T18:00:00Z (id m7-5TDBRm3h64lx7zYWBNw)
+```
 
 ### `tsm audit`
 
@@ -1788,9 +1873,11 @@ tsm groups member-token <group> <device> [--token-env VAR] [--allow-write]
 tsm groups move <group> --control LOCATOR [--layout L]
 tsm groups policy <group> [--rule <platform>:<name>=<value>,... ...
                   --max N] [--expires 30d] [--confirm | --no-confirm]
-                  [--autoscaling] [--stale-after 24h]
+                  [--autoscaling] [--sealed-state] [--stale-after 24h]
                   [--tokens approve|auto] [--agent KEYID ...]
                   [--aws-certificate FILE ...] [--jwks FILE] [--remove]
+tsm groups pins <group>
+tsm groups pin <group> <grant> <state> | <grant> --remove
 ```
 
 | Option | Meaning |
@@ -1816,11 +1903,12 @@ tsm groups policy <group> [--rule <platform>:<name>=<value>,... ...
 | `--confirm`, `--no-confirm` | With `policy`: whether a person confirms each enrollment (default: no when every rule is Kubernetes or with `--autoscaling`, yes otherwise). |
 | `--autoscaling` | With `policy`: the group scales by itself. |
 | `--stale-after` | With `policy`: a member it admitted that sends no audit this long is removed (default `24h`, at least `1h`). |
+| `--sealed-state` | With `policy`: the group's members may seal their state under a cloud KMS key ([`tsm state`](#tsm-state)). |
 | `--tokens` | With `policy`: `approve` (a token's request waits for a person, the default) or `auto`. |
 | `--agent` | With `policy`: an approver key id that admits under it (default: this device's). |
 | `--aws-certificate` | With `policy`: AWS's PEM certificate for instance identity documents (`aws-iid`), added to the aws rules. |
 | `--jwks` | With `policy`: the cluster's key set (a JSON file) for an issuer that cannot be reached, added to the kubernetes rules. |
-| `--remove` | With `policy`: remove the group's policy. |
+| `--remove` | With `policy`: remove the group's policy; with `pin`: remove the grant's pin. |
 | `--json` | Print JSON. |
 
 `token` prints the token once (`tsmenroll1.<group>.<id>.<secret>`) with
@@ -1831,6 +1919,20 @@ used, expired or unknown token is refused, audited and alerted. `remove`
 is a device change: the member's slot leaves the group key file at once,
 or once another trusted device approved it. `requests` reads the
 mailboxes and lists the waiting requests with the machines' words.
+
+`pins` lists the pins of the group's grants, the state of the program
+each member compares the program asking with (the file's SHA-256, or
+`<sha256> folder:<sha256>` with a folder the user can write). They are
+the
+approvers': `tsm approvals --watch --host <member>` with an answer
+followed by `group` writes the member's measured state as the new
+grant's pin, and `pin` writes one by hand (from a build's `sha256sum`,
+or `tsm release sign`'s hash). A member never trusts a program at its
+first use: on the `production` profile a group grant without a pin asks
+again. Members may come and go as cattle: a new instance takes the pins
+and the vault versions seen from the group file, and its approvers show
+the old member replaced, not silent (the manager app's Pairing screen:
+"Replaced by …").
 
 `member-token` gives one member a fine-grained GitHub token of its own,
 named `tsm-<device>`: without `--token-env` it prints what the token must
@@ -1879,6 +1981,72 @@ tsm enroll --import FILE
 | `--service` | The service executable (default: `TSM_SERVICE`, else `tom_secrets_service` beside `tsm`). |
 
 A machine set up already is refused (`this machine is set up already`).
+
+### `tsm release`
+
+Carries pinned grants to a program's new build, or a pod's grants to a
+new image, without a prompt (protocol.md 6.31). The program's pipeline
+keeps a release key and signs a statement for each build; an approver
+registers the key for a group, or with `--host` for a host outside a
+group (a server's key file, else the primary), and publishes the
+statements, which the hosts read at each refresh.
+
+```text
+tsm release keygen --out FILE [--public FILE]
+tsm release sign --key FILE --file BUILD --version V [--program PATH]
+                 [--previous STATE | --previous-file OLD_BUILD]
+                 [--platform OS-ARCH] [--with-folder] [--id ID]
+                 [--group GROUP | --host HOST] [--out FILE]
+tsm release sign --key FILE --digest sha256:<hex> ... --program REPOSITORY
+                 --version V [--previous sha256:<hex>] [--id ID] [--out FILE]
+tsm release keys add (GROUP | --host HOST) --public FILE --program PATTERN ...
+                     [--expires 365d]
+tsm release keys remove (GROUP | --host HOST) --key-id ID
+tsm release keys list (GROUP | --host HOST)
+tsm release publish (GROUP | --host HOST) STATEMENT_FILE
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--out` | `keygen`: the release key's file, readable by its user alone, never overwritten. `sign`: the statement's file (default: printed). |
+| `--public` | `keygen`: also write the public half there. `keys add`: the public half to register. |
+| `--key` | `sign`: the release key's file. |
+| `--file` | `sign`: the build to sign for. |
+| `--version` | `sign`: the version, as the pipeline names it. |
+| `--program` | `sign`: the program's path where it is deployed (default the build's path). `keys add`: a path pattern the key may speak for, `*` within a path segment, `**` across (repeatable). |
+| `--previous`, `--previous-file` | `sign`: the version it follows, as a pinned state or as the old build (default: any version). |
+| `--platform` | `sign`: `<os>-<arch>`, e.g. `linux-x64` (default this machine's). |
+| `--with-folder` | `sign`: include the build's folder, for a program installed where its user can write beside it. |
+| `--id` | `sign`: the statement's id (default `<name>-<version>-<platform>`). |
+| `--group` | `sign`: the group the statement is meant for (written as its `scope`, informative). |
+| `--host` | `keys`, `publish`: a host outside a group in place of `GROUP`: its release keys in its key file (a server) or in the primary (any other host), the statements in `releases/<host>/` beside them. `sign`: written as the statement's `scope`. |
+| `--digest` | `sign`: an image release (platform `oci`) in place of `--file`: the image digest (`sha256:<hex>`; the first its hash, further ones the build's other per-platform manifests), `--program` the image repository, `--previous` the digest it follows. |
+| `--key-id` | `keys remove`: the key to remove. |
+| `--expires` | `keys add`: how long the key counts. |
+| `--json` | `keygen`: print the public half `{keyId, key}`; `keys list`: print `{group, releaseKeys}` (or `{host, releaseKeys}`). |
+
+The key is made and the statement signed by the service executable
+beside `tsm` (`--service`, `TSM_SERVICE`). `keys` and `publish` run on an
+approver and ask for the master password. A statement outside the key's
+scope, from another key or from an expired key is refused (`denied`, the
+reason `release_scope`, `release_unknown_key` or `release_expired`).
+
+On a host, a statement counts only for a grant that already exists,
+pinned to the build it follows, on its platform. The new build is served
+without a prompt and audited as `release`. An image release carries a
+pod's grant pinned to the image digest it follows to the new digest. The
+approvers' alerts report the new build's first use, naming the release
+that carried it. Removing the key stops its
+statements at the next refresh. The trade-off is in security.md.
+
+A pipeline step, signing and handing the statement to an approver:
+
+```text
+tsm release sign --key "$RELEASE_KEY_FILE" --file build/web-api \
+  --program /opt/web-api/bin/web-api --version "$VERSION" \
+  --previous-file /opt/web-api/bin/web-api --group web-api \
+  --out web-api-$VERSION.release.json
+```
 
 ## Joining a tsm server by an invitation
 
@@ -2587,7 +2755,16 @@ for servers it reads their device records; on a server, its own status.
 ```text
 tsm doctor [--json]
 tsm doctor --image <folder | image> [--json]
+tsm doctor --state [--ephemeral] [--json]
 ```
+
+`--state` checks where the state directory lies (`TSM_STATE_DIR`, else
+`TSM_DATA_DIR`; Linux, from `/proc/self/mountinfo`). On a container's own
+layer (overlay, aufs, the root of a container) or in memory (tmpfs,
+ramfs) it goes with the instance: a new image or a restart makes the
+machine a new device that must pair or enroll again (`state_ephemeral`).
+`--ephemeral` says that is meant, for members as cattle or sealed state
+(`state_meant`, a note). The node image runs it before it starts.
 
 `--image` checks a folder (an unpacked root file system) or a container
 image (Docker exports its file system into a scratch folder) for what must
@@ -2620,7 +2797,51 @@ control_beside_primary: bigbeast keeps its control files beside the primary vaul
 
 Exit 0 when nothing is found, 1 otherwise; `--json` prints
 `{findings: [{kind, host?, hosts?, message, fix}]}` (with `--image`
-`{findings: [{path, kind, fix}]}`).
+`{findings: [{path, kind, fix}]}`, with `--state` `{state, findings:
+[{kind, message, fix, note?}]}`).
+
+### `tsm state`
+
+Keeps a server group member the same device when its instance is replaced
+as a whole, by an image without a volume or an autoscaling group
+(protocol.md 6.31).
+
+```text
+tsm state seal --to KMS_KEY --store STORE [--kms-endpoint URL]
+tsm state seal --remove
+tsm state status [--json]
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--to` | The KMS key, as a bundle names it: `aws:<key id or ARN>`, `gcp:projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>`, `azure:https://<vault>/keys/<name>[/<version>]`. |
+| `--store` | Where the sealed state is kept: `file:<path>`, `s3://<bucket>/<key>`, `ssm:<name>` (Parameter Store, at most 8 KB), `k8s-secret:<namespace>/<name>` (at most 1 MB). |
+| `--kms-endpoint` | Another KMS endpoint (a VPC endpoint, an emulator). |
+| `--remove` | Stop sealing; the sealed copy in the store is left as it is. |
+| `--json` | `status`: print `{sealedState: {allowed, to, store, sealedAt?, bytes?, error?}}`. |
+
+`seal` asks the service to seal its data directory now. The data key is
+wrapped by the cloud KMS with the instance's identity, bound to this
+member. The service seals it again whenever it changed, and once more at
+its lock or stop. It is refused (`denied`, reason `sealed_state_off`)
+unless the member's group allows it: an approver sets
+`tsm groups policy <group> --sealed-state` with an enrollment policy. A
+replacement instance starts with `tsm start --state-from <store>` (or
+`TSM_STATE_FROM`). Into its empty data directory it restores the state
+with its own cloud identity, through the service executable, and is the
+same device: no pairing, no enrollment. A data directory that holds a
+state is never overwritten. The trade-off is in security.md.
+
+```text
+$ tsm state seal --to aws:arn:aws:kms:eu-central-1:111122223333:key/tsm-state \
+    --store s3://acme-tsm-state/web-api/web-api-7f3k.tsmstate
+this member's state is sealed into s3://acme-tsm-state/web-api/web-api-7f3k.tsmstate under aws:arn:aws:kms:eu-central-1:111122223333:key/tsm-state (6174 bytes); it is sealed again after each change
+```
+
+Where the state can live on a volume instead (a VM's disk, a node
+service's hostPath, a StatefulSet's claim), keep it there: set
+`TSM_STATE_DIR` to the volume. `tsm` then keeps the data directory there,
+and the pins in its `config/`.
 
 ### `tsm resolve`
 

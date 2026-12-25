@@ -1,0 +1,12 @@
+{
+  "language": "python",
+  "services": ["gateway"],
+  "toolchain": ["{python}", "-c", "import sys, venv; sys.exit(0 if sys.version_info >= (3, 11) else 1)"],
+  "build": [
+    ["{python}", "-m", "venv", "ztmp/venv/python_serverless"],
+    ["{venv:python_serverless}", "-m", "pip", "install", "-q", "--disable-pip-version-check", "--require-hashes", "--only-binary", ":all:", "-r", "../clients/python/serverless/requirements.lock"],
+    ["{venv:python_serverless}", "-m", "compileall", "-q", "../clients/python/serverless/src", "runners/python_serverless"]
+  ],
+  "run": ["{venv:python_serverless}", "-u", "runners/python_serverless/runner.py"],
+  "actions": ["gateway", "bundle"]
+}

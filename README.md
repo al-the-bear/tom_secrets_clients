@@ -49,7 +49,7 @@ To write a client in another language, start with the
 | Part | What it is |
 | --- | --- |
 | [`protocol/`](protocol/README.md) | the [protocol document](protocol/protocol.md) — framing, finding the service, the reference grammar, every client and admin message, the error kinds, versioning, the signed objects, the approval code and the approval link with its hybrid handshake — with a JSON Schema per message, the test vectors and the tools that write and check them (Python, Dart on `tom_pqc`, and a Go cross-check) |
-| [`conformance/`](conformance/README.md) | the suite every client library runs: the fake service (Dart), the case tables, a runner per language, the driver with its coverage and parity gates |
+| [`conformance/`](conformance/README.md) | the suite every client library runs: the fake service (Dart), the case tables, a runner per language, the driver with its coverage and parity gates; the function libraries (Dart, Go, Node.js, Python, Java) run its gateway table against a fake gateway and fake KMS |
 
 ## Client libraries and tools
 
@@ -101,8 +101,8 @@ They check that the protocol document, the schemas and the vectors agree
 (Python 3.9 or later with `jsonschema` and `referencing`); that the
 signatures and the approval link verify and run both ways in Dart; that Go's
 standard library computes the same signatures, codes, tokens and handshake
-(Go 1.27 or later); and that every client library passes the conformance
-suite. Each Dart package's own suite runs with `testkit :test` from its
+(Go 1.27 or later); and that every client library and function library
+passes the conformance suite. Each Dart package's own suite runs with `testkit :test` from its
 folder; the TypeScript package's with `npm test`; the Python package's with
 `PYTHONPATH=src python3 -m unittest discover -s tests` from its folder; the Go
 module's with `go test -race ./...` and the Rust crate's with
@@ -150,10 +150,13 @@ tom_secrets_clients/
                              vectors_dart/ and vectors_go/
   conformance/
     fake_service/            the fake service (Dart)
+    fake_gateway/            the fake gateway and KMS (Dart)
     cases/                   the case tables
     runners/                 one runner per language: dart, typescript,
                              javascript, python, go, rust, java, c,
-                             cpp
+                             cpp; and per function library: dart_serverless,
+                             go_serverless, typescript_serverless,
+                             python_serverless, java_serverless
     tool/                    the driver, run_all.sh, parity_gate.sh
   clients/
     dart/tom_secrets_client/ the Dart client and its admin library

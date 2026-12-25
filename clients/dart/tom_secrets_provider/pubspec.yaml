@@ -5,9 +5,13 @@ description: >-
   secrets service. A server that wants it adds this package and registers the
   provider; bundle.dart opens the KMS-sealed deploy bundles tsm bundle
   writes. License: BSD-3-Clause.
-version: 0.4.0
+version: 0.5.0
 homepage: https://enterprise-flutter.dev
 repository: https://github.com/al-the-bear/tom_secrets_clients
+
+# A throwaway self-signed key of the gateway client's test (no secret).
+false_secrets:
+  - /test/fixtures/gateway_demo_key.pem
 
 environment:
   sdk: ^3.10.0
@@ -31,8 +35,18 @@ dependencies:
   # server, workload or managed identity).
   cryptography: ^2.9.0
   tom_core_cloud_credentials: ^1.5.0
+  # The network gateway's client (gateway.dart): the session's format and
+  # check (tom_secrets_age), the member's composite identity signature
+  # (tom_core_pqc), the requests (http for the metadata servers, crypto for
+  # the certificate's hash).
+  tom_secrets_age: ^0.5.4
+  tom_core_pqc: ^0.3.0
+  crypto: ^3.0.6
+  http: ^1.2.0
 
 dev_dependencies:
+  # The fake gateway's identity key type (TomServerIdentitySigningKey).
+  tom_core_kernel: ^1.0.0
   lints: ^6.0.0
   test: ^1.25.6
   # The tenant key scenario: TomTenantKeyEncryption over the `tsm` kind.

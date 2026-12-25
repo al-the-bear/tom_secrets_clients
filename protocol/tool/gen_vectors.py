@@ -255,6 +255,17 @@ FRAMES = [
           'version': '2026-12-20T09:00:00.000Z', 'unchanged': True}],
       'refused': [{'reference': 'team/Db/Main', 'reason': 'production',
                    'target': 'apps/db-prod'}]}),
+    ('sync.plan to a cloud store (L-D)', 'admin',
+     {'op': 'sync.plan', 'id': 44, 'to': 'aws-secrets-manager', 'name': 'prod',
+      'have': {'prod/web/db-password': '2026-12-20T09:00:00.000Z'}}),
+    ('syncPlan of a cloud store (L-D)', 'admin',
+     {'op': 'syncPlan', 'id': 44, 'name': 'prod', 'secrets': [
+         {'name': 'prod/web/api-token', 'reference': 'team/Api/Token',
+          'version': '2026-12-24T10:00:00.000Z', 'single': True,
+          'data': {'value': {'value': 'demo-api-token', 'encoding': 'utf8'}}},
+         {'name': 'prod/web/db-password', 'reference': 'dev/Db/Main',
+          'version': '2026-12-20T09:00:00.000Z', 'single': True, 'unchanged': True}],
+      'refused': []}),
     ('keys', 'admin', {'op': 'keys', 'id': 32}),
     ('keyList', 'admin',
      {'op': 'keyList', 'id': 32, 'keys': [
@@ -1631,6 +1642,57 @@ FRAMES.extend([
       'key': {'ed25519': b64(derive('release ed25519 public')),
               'mlDsa65': b64(derive('release ml-dsa-65 public', 1952))},
       'scope': {'programs': ['web-api'], 'expires': '2027-12-16T00:00:00Z'}}),
+    ('grants.prepare (phase D)', 'admin',
+     {'op': 'grants.prepare', 'id': 343, 'program': '/opt/web-api/bin/server',
+      'hash': _hex('next build', 32)}),
+    ('host.releaseKey.set (phase D)', 'admin',
+     {'op': 'host.releaseKey.set', 'id': 344, 'host': 'bigbeast',
+      'keyId': _hex('release key id', 16),
+      'key': {'ed25519': b64(derive('release ed25519 public')),
+              'mlDsa65': b64(derive('release ml-dsa-65 public', 1952))},
+      'scope': {'programs': ['/opt/web-api/**']}}),
+    ('releaseKeys.list (phase D)', 'admin', {'op': 'releaseKeys.list', 'id': 345}),
+    ('releaseKeys (phase D)', 'admin',
+     {'op': 'releaseKeys', 'id': 345,
+      'keys': [{'host': 'bigbeast', 'keyId': _hex('release key id', 16),
+                'programs': ['/opt/web-api/**'], 'addedBy': 'mbp'}],
+      'published': [{'host': 'mbp', 'time': '2026-12-16T12:00:00Z',
+                     'release': '2.4.1', 'version': '2.4.1', 'target': 'bigbeast'}],
+      'taken': [{'host': 'bigbeast', 'time': '2026-12-16T12:05:00Z',
+                 'release': '2.4.1', 'grantId': 'g-7d2f'}]}),
+    ('host.release.publish (phase D)', 'admin',
+     {'op': 'host.release.publish', 'id': 346, 'host': 'bigbeast',
+      'release': {'id': 'web-api-image-1-5', 'program': 'registry.example/web-api',
+                  'platform': 'oci', 'version': '1.5',
+                  'previousHash': 'sha256:' + _hex('image a', 32),
+                  'hash': 'sha256:' + _hex('image b', 32),
+                  'images': ['sha256:' + _hex('image b arm64', 32)],
+                  'released': '2026-12-16T12:00:00Z',
+                  'releaseKey': _hex('release key id', 16),
+                  'signatures': [
+                      {'alg': 'ed25519', 'keyId': _hex('release key id', 16),
+                       'sig': b64(derive('image ed25519 signature', 64))},
+                      {'alg': 'ml-dsa-65', 'keyId': _hex('release key id', 16),
+                       'sig': b64(derive('image ml-dsa-65 signature', 3309))}]}}),
+    ('group.pin.set (phase D)', 'admin',
+     {'op': 'group.pin.set', 'id': 342, 'group': 'web-api', 'grantId': 'g-7d2f',
+      'state': _hex('group pin', 32)}),
+    ('state.seal (phase D)', 'admin',
+     {'op': 'state.seal', 'id': 341,
+      'to': 'aws:arn:aws:kms:eu-central-1:111122223333:key/tsm-state',
+      'store': 's3://acme-tsm-state/web-api/web-api-7f3k.tsmstate'}),
+    ('group.release.publish (phase D)', 'admin',
+     {'op': 'group.release.publish', 'id': 340, 'group': 'web-api',
+      'release': {'id': 'rel-web-api-2-4-1', 'scope': 'group:web-api',
+                  'program': '/opt/web-api/bin/web-api', 'platform': 'linux-x64',
+                  'version': '2.4.1', 'previousHash': _hex('release previous hash', 32),
+                  'hash': _hex('release hash', 32), 'released': '2026-12-16T12:00:00Z',
+                  'releaseKey': _hex('release key id', 16),
+                  'signatures': [
+                      {'alg': 'ed25519', 'keyId': _hex('release key id', 16),
+                       'sig': b64(derive('release ed25519 signature', 64))},
+                      {'alg': 'ml-dsa-65', 'keyId': _hex('release key id', 16),
+                       'sig': b64(derive('release ml-dsa-65 signature', 3309))}]}}),
     ('event enrollment_needed (phase D)', 'admin',
      {'op': 'enrollment_needed', 'group': 'web-api', 'request': 'enr-1',
       'device': 'web-api-7f3k', 'proof': 'token', 'covered': False}),
@@ -1740,6 +1802,7 @@ STORE_MESSAGES.extend([
      'expires': '2026-12-16T11:20:00Z', 'subject': 'k8s:prod/web/web-api',
      'identity': b64(derive('member identity public', 1984)),
      'group': {**GROUP_MEMBERS, 'signatures': _signatures('group members')},
+     'tls': hashlib.sha256(b'demo certificate').hexdigest(),
      'signature': b64(derive('gateway session signature', 3373))},
 ])
 
@@ -1747,6 +1810,18 @@ STORE_MESSAGES.extend([
 def _sealed_file(fields: dict) -> tuple:
     header = tp.sealed_header(fields)
     return header, tp.parse_sealed_header(header + derive('ciphertext', 48))
+
+
+def _gateway_vectors() -> dict:
+    """A gateway session's binding and signed bytes (6.30)."""
+    nonce = derive('gateway nonce')
+    binding = hashlib.sha256(tp.lps('tsm-gateway-v1') + tp.lps('web-api') + nonce).hexdigest()
+    tls = hashlib.sha256(b'demo certificate').hexdigest()
+    token = _b64url(derive('gateway session token'))
+    signed = nonce + tp.lps('k8s:prod/web/web-api') + tp.lps(token) + tp.lps(tls)
+    return {'group': 'web-api', 'nonce': b64(nonce), 'binding': binding,
+            'subject': 'k8s:prod/web/web-api', 'token': token, 'tls': tls,
+            'sessionBytesHex': signed.hex()}
 
 
 def workloads() -> dict:
@@ -1823,6 +1898,7 @@ def workloads() -> dict:
                                                                GROUP_MEMBERS).hex(),
         'release': RELEASE,
         'releaseSignedBytesHex': tp.document_signed_bytes('tsm-release-v1', RELEASE).hex(),
+        'gateway': _gateway_vectors(),
         'bundle': {'headerHex': bundle_header.hex(), 'parsed': bundle},
         'sealedState': {'headerHex': state_header.hex(), 'parsed': state},
         'refusedHeaders': bad_headers,
