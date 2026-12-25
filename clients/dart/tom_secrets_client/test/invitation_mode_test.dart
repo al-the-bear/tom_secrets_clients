@@ -138,11 +138,17 @@ void main() {
 
   test('the server pin file is beside the services\'', () {
     expect(
-      tomSecretsServerPinFile(environment: {'TSM_CONFIG_DIR': '/demo/cfg'}),
+      tomSecretsServerPinFile(
+        environment: {'TSM_CONFIG_DIR': '/demo/cfg'},
+        operatingSystem: 'linux',
+      ),
       '/demo/cfg/servers',
     );
     expect(
-      tomSecretsServerPinFile(environment: {'HOME': '/home/demo'}),
+      tomSecretsServerPinFile(
+        environment: {'HOME': '/home/demo'},
+        operatingSystem: 'linux',
+      ),
       '/home/demo/.config/tsm/servers',
     );
     expect(

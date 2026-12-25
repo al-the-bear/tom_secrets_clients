@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `tsm-lambda-extension` joins `TSM_BUNDLE` to the task root as a POSIX
+  path wherever it is built or tested.
+
 ## 0.1.0
 
 - `GatewayClient` (protocol.md 6.30, L-B): a session at a group's network

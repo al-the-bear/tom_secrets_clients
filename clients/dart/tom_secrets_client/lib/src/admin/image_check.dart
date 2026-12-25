@@ -64,7 +64,9 @@ Future<List<TomSecretsImageFinding>> tomSecretsCheckImageFolder(
   final base = Directory(root).absolute.path;
   String shown(String path) {
     final relative = path.startsWith(base) ? path.substring(base.length) : path;
-    return display == null ? path : '$display$relative';
+    // Why: a path inside an image is a Linux path, also when the image was
+    // unpacked on Windows.
+    return display == null ? path : '$display${relative.replaceAll(r'\', '/')}';
   }
 
   void found(String path, String kind) =>

@@ -2,6 +2,9 @@
 
 ## 0.3.10
 
+- `tomSecretsCheckImageFolder` names the files found inside an image with
+  `/`, also where the image was unpacked on Windows.
+
 - **[D]** The usage alerts: a first use under a grant a release statement
   or a version approved ahead carried to a new build names it
   (`TomSecretsUsageAlertItem.carried`, "a new build carried by release …").

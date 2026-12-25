@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -202,7 +203,7 @@ func TestExtensionReportsAnInitError(t *testing.T) {
 		"TSM_LAMBDA_TOKEN": "t", "AWS_LAMBDA_RUNTIME_API": strings.TrimPrefix(api.URL, "http://"),
 		"TSM_GATEWAY": fmt.Sprintf("https://127.0.0.1:%d", g.Port()), "TSM_GATEWAY_GROUP": "web-api",
 		"TSM_GROUP_APPROVERS": string(keys), "TSM_GATEWAY_PROOF": "kubernetes",
-		"TSM_GATEWAY_TOKEN_PATH": "/dev/null",
+		"TSM_GATEWAY_TOKEN_PATH": os.DevNull,
 	}
 	lookup := func(k string) string { return env[k] }
 	config, _ := ConfigFromEnvironment(lookup)

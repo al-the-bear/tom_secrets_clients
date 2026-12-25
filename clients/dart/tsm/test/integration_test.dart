@@ -764,7 +764,11 @@ void main() {
     expect(r.code, 0, reason: '$r');
     expect(r.text, contains('paired with mbp; it gave:\n'));
     expect(r.text, contains('  its key file $keyFile\n'));
-    expect(r.text, contains('set up (${demo.bootstrapPath})\n'));
+    // The pairing mode names the file with the OS's separator.
+    expect(
+      r.text.replaceAll(r'\', '/'),
+      contains('set up (${demo.bootstrapPath.replaceAll(r'\', '/')})\n'),
+    );
     expect(r.text, contains('unlocked\n'));
     expect(r.text, contains('keyfile  $keyFile  current  version 1'));
     final bootstrap = File(demo.bootstrapPath).readAsStringSync();

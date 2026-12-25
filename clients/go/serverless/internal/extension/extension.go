@@ -19,7 +19,7 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
+	"path"
 	"strings"
 	"sync"
 	"time"
@@ -84,12 +84,14 @@ func ConfigFromEnvironment(env func(string) string) (Config, error) {
 		return c, errors.New("TSM_LAMBDA_REFERENCES names no reference")
 	}
 	if b := env("TSM_BUNDLE"); b != "" {
-		if !filepath.IsAbs(b) {
+		// Why: Lambda runs on Linux; its task root is a POSIX path wherever
+		// the extension is built or tested.
+		if !path.IsAbs(b) {
 			root := env("LAMBDA_TASK_ROOT")
 			if root == "" {
 				root = "/var/task"
 			}
-			b = filepath.Join(root, b)
+			b = path.Join(root, b)
 		}
 		c.Bundle = b
 	}
