@@ -4362,11 +4362,16 @@ keeps it:
   `macos-dr` is a designated requirement (`anchor apple generic and
   certificate leaf[subject.OU] = "76GL2352WM"`, or a self-signed
   certificate's `certificate leaf = H"<sha1>"`), checked with
-  `SecStaticCodeCheckValidity` on macOS. `authenticode` (the publisher's
-  certificate subject and its chain, Windows) and `sigstore` (an image
-  signature's identity and issuer, checked against its Rekor entry) are
-  named for the services that check them; a service that cannot check a
-  kind never lets its pin hold. A prompt for a validly signed program
+  `SecStaticCodeCheckValidity` on macOS. `authenticode` is the publisher's
+  certificate subject (an X.500 name as `CertGetNameStringW` writes it)
+  and the SHA-1 thumbprint of the chain's root, `<subject>;root=<sha1>`,
+  checked on Windows with `WinVerifyTrust`
+  (`WINTRUST_ACTION_GENERIC_VERIFY_V2`, revocation checked along the
+  chain but the root): the signature valid and trusted, the signer's
+  subject and root the pin's. `sigstore` (an image signature's identity
+  and issuer, checked against its Rekor entry) is named for the services
+  that check it; a service that cannot check a kind never lets its pin
+  hold. A prompt for a validly signed program
   (not ad hoc) names its `signer {kind, value, label}`; a lasting answer
   with `pin` `signer` (the app's "Any build signed by `<label>`") writes
   that signer's pin; on a server group member the published request
