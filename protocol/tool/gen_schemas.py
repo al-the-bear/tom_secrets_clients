@@ -178,6 +178,21 @@ COMMON = {
                    'properties': {'repositories': {'type': 'array', 'items': STR},
                                   'readOnly': BOOL,
                                   'expires': {'$ref': '#/$defs/timestamp'}}},
+    'serviceVersions': {
+        'description': '[D] The versions a service runs (section 6.32): the service, the '
+                       'protocol, its features and the state versions it reads (6.31); an '
+                       'enrollment request from before names state as one integer for all.',
+        'type': 'object',
+        'properties': {
+            'service': {'type': 'string'},
+            'protocol': {'type': 'integer', 'minimum': 0},
+            'features': {'type': 'array', 'items': {'type': 'string'}},
+            'state': {'oneOf': [
+                {'type': 'integer', 'minimum': 0},
+                {'type': 'object',
+                 'properties': {'container': {'type': 'integer', 'minimum': 0},
+                                'hostKeys': {'type': 'integer', 'minimum': 0},
+                                'groupKeys': {'type': 'integer', 'minimum': 0}}}]}}},
     'controlState': {'description': 'A server\'s control location as its status reports it '
                                     '(section 6.14).',
                      'type': 'object',
@@ -650,6 +665,23 @@ message('statusReport', 'admin', 's2a', 'A', 'The answer to status.',
         protocol={'type': 'integer', 'minimum': 1},
         service={'type': 'object', 'required': ['version', 'start'],
                  'properties': {'version': STR, 'start': ref('epochMs')}},
+        versions={'description': '[D] The versions it runs (section 6.32).',
+                  **ref('serviceVersions')},
+        state={'description': '[D] Its state versions (section 6.31) and, after a migration '
+               'not yet confirmed by a good start, where it came from.',
+               'type': 'object', 'required': ['versions'],
+               'properties': {
+                   'versions': {'type': 'object',
+                                'additionalProperties': {'type': 'integer', 'minimum': 0}},
+                   'migratedFrom': {
+                       'type': 'object', 'required': ['service', 'stateVersion', 'backups',
+                                                      'olderReads', 'rollback'],
+                       'properties': {
+                           'service': STR,
+                           'stateVersion': {'type': 'object', 'additionalProperties':
+                                            {'type': 'integer', 'minimum': 0}},
+                           'at': ref('timestamp'), 'backups': INT0, 'olderReads': BOOL,
+                           'rollback': STR}}}},
         identity={'description': 'The service\'s identity key (section 6.1).',
                   'type': 'object', 'required': ['fingerprint', 'words', 'since'],
                   'properties': {'fingerprint': {'type': 'string',
@@ -2586,9 +2618,7 @@ COMMON['enrollRequest'] = {
                                 '$ref': '#/$defs/base64'},
                    'approverKey': {'$ref': '#/$defs/approverPublic'},
                    'slotKey': {'$ref': '#/$defs/base64'}, 'platform': STR,
-                   'versions': {'type': 'object', 'properties': {
-                       'service': STR, 'protocol': {'type': 'integer'},
-                       'state': {'type': 'integer'}}},
+                   'versions': {'$ref': '#/$defs/serviceVersions'},
                    'created': {'$ref': '#/$defs/timestamp'},
                    'nonce': {'$ref': '#/$defs/base64'},
                    'proof': {'$ref': '#/$defs/platformProof'},
@@ -2668,7 +2698,7 @@ MEMBER_ROW = {'type': 'object', 'required': ['device', 'identity', 'state'],
                              'approverKeyId': STR, 'slotKeyId': STR, 'added': ref('timestamp'),
                              'addedBy': STR,
                              'state': {'enum': ['active', 'removed', 'compromised']},
-                             'versions': {'type': 'object'},
+                             'versions': ref('serviceVersions'),
                              'byPolicy': {'description': 'The policy that admitted it.',
                                           'type': 'object',
                                           'required': ['policy', 'proof', 'principal'],
@@ -2754,7 +2784,7 @@ message('groupEnrollments', 'admin', 's2a', 'D', 'The answer to group.enrollment
                            'received': ref('timestamp'),
                            'via': {'enum': ['mailbox', 'file', 'answer', 'store',
                                             'control']},
-                           'words': STR, 'versions': {'type': 'object'},
+                           'words': STR, 'versions': ref('serviceVersions'),
                            'identity': {'description': 'What its platform proof showed.',
                                         'type': 'object', 'additionalProperties': STR},
                            'policy': {'description': 'The policy that covers it.', **STR}}}})

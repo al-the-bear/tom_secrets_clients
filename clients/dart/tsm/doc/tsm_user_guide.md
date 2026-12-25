@@ -607,8 +607,11 @@ unit without the credential (steps 2 and 3 below say what to leave out).
    ```sh
    mkdir -p /etc/tsm && chmod 700 /etc/tsm
    systemd-creds has-tpm2
-   systemd-ask-password -n | systemd-creds encrypt --name=tsm-master --with-key=tpm2 - /etc/tsm/tsm-master.cred
+   systemd-ask-password -n | systemd-creds encrypt --name=tsm-master --with-key=tpm2 --tpm2-pcrs= - /etc/tsm/tsm-master.cred
    ```
+
+   `--tpm2-pcrs=` (empty) binds it to the TPM alone, so no update stops
+   the unattended start (below); `tsm doctor` says what it is bound to.
 
    A server in server mode skips this step: it unlocks without a
    password.
@@ -672,24 +675,36 @@ does not open the sealed file, nor does another user, and sealed to the
 TPM another machine does not either. Root and the service's user still
 can, as they can read the unlocked service's memory anyway.
 
-Sealed to the TPM, the credential is bound to PCR 7 as well (systemd's
-default): the Secure Boot state, its keys and its revocation list. After
-a change there (Secure Boot turned on or off, a firmware update, a
-revocation-list update from `fwupd`) it no longer opens: the unit fails
-at boot, and the service stays locked until the password is sealed again
-(step 2) and the unit started.
-`--tpm2-pcrs=` (empty) seals it to the TPM alone, so no update stops the
-start, but whatever runs as root on that machine opens it, a system
-booted with Secure Boot off included; keep the default unless updates
-without a person at hand matter more.
+**What the seal binds.** Without `--tpm2-pcrs=` systemd binds the
+credential to the TPM and to the value of PCR 7: the Secure Boot state,
+its keys and its revocation list. After a change there (Secure Boot turned
+on or off, a firmware update, a revocation-list update from `fwupd`) it no
+longer opens: the unit fails at boot and the service stays locked until a
+person seals the password again. An unattended server is therefore sealed
+to the TPM alone (`--tpm2-pcrs=`, step 2): the file opens on this machine's
+TPM and no other, whatever is updated; whatever runs as root on that
+machine opens it too, a system booted with Secure Boot off included. Where
+the boot chain is measured into a signed policy (a unified kernel image
+whose PCR 11 policy is signed), bind it to that policy instead
+(`--tpm2-public-key=<key.pem> --tpm2-signature=<signature.json>`): an
+update signed with the same key keeps it opening. Never bind an unattended
+server to raw PCR values. `tsm doctor` reads each credential's header and
+reports one bound to PCR values (`seal_pcrs`). To seal it again (after
+`tsm doctor` names it, or to move off PCR 7):
+
+```sh
+systemd-ask-password -n | systemd-creds encrypt --name=tsm-master --with-key=tpm2 --tpm2-pcrs= - /etc/tsm/tsm-master.cred
+systemctl restart tsm-unlock-<user>.service
+```
 
 `tom_secrets_build`'s `:credential` stage runs these steps on a real
 systemd (257) with the host key, and
 `tool/sealed_credential_tpm2_check.sh` runs them with `--with-key=tpm2`
 on Ubuntu 24.04 (systemd 255) in two virtual machines with a TPM 2.0
-each: started and unlocked at the first start, after a reboot and after a
-power cycle, the sealed file refused on the other machine and after a
-change of PCR 7.
+each: started and unlocked at the first start, after a reboot, after a
+change of PCR 7 and after a power cycle, the sealed file refused on the
+other machine; systemd's default seal (PCR 7) no longer opens after that
+change, and `tsm doctor` reports what each seal is bound to.
 
 **Process hardening a server needs.** A server (`tsm pair --server`) on
 the `production` profile refuses to unlock while core dumps are on or
@@ -1218,7 +1233,7 @@ tsm allow <host> <subject> <reference|'store NAME'|all> [--never]
 | Option | Meaning |
 | --- | --- |
 | `--never` | A never grant: refused without asking. |
-| `--pin` | `hash` binds the grant to the program file as it is now; `off` does not; `signer:macos-dr:<requirement>` (macOS) or `signer:authenticode:<subject>;root=<sha1>` (Windows) covers every build that signer signed, the signature checked by the service at each request; on a `k8s` subject `signer:sigstore:<identity>|<issuer>` covers every image that Sigstore signer signed (a node service with a trust root, protocol.md 6.31). |
+| `--pin` | `hash` binds the grant to the program file as it is now; `off` does not; `signer:macos-dr:<requirement>` (macOS) or `signer:authenticode:<subject>;root=<sha1>` (Windows) covers every build that signer signed, the signature checked by the service at each request; on a `k8s` subject `signer:sigstore:<identity>\|<issuer>` covers every image that Sigstore signer signed (a node service with a trust root, protocol.md 6.31). |
 | `--unit` | Linux: the grant holds only while the program runs in this systemd system unit; started outside it, the program is refused (`denied`, reason `unit`). |
 | `--expires` | When the grant ends: a number of days (`30d`) or an ISO 8601 time, within a year (default a year). |
 
@@ -2753,10 +2768,32 @@ Says what to fix about this machine's setup. On a desktop that approves
 for servers it reads their device records; on a server, its own status.
 
 ```text
-tsm doctor [--json]
+tsm doctor [--credential FILE ...] [--json]
+tsm doctor --update [--to SERVICE] [--credential FILE ...] [--json]
 tsm doctor --image <folder | image> [--json]
 tsm doctor --state [--ephemeral] [--json]
 ```
+
+It also says what each sealed systemd credential is bound to (every
+`*.cred` in `/etc/tsm`, or the files named with `--credential`), read from
+its header without opening it: the TPM alone, a signed PCR policy, the
+values of PCRs, the host key. One bound to PCR values is a finding
+(`seal_pcrs`, with the command to seal it again), one not sealed at all
+too (`seal_none`). A Windows system install's identity key is sealed to
+the TPM by a non-exportable key of its account, bound to no PCR.
+
+`--update` says what an update of this machine would stop at, the service
+running or not:
+
+- `adhoc_signature`: the service executable is ad-hoc signed (macOS). Its
+  keychain item trusts that one build, so the updated service asks once
+  at the screen; on a headless Mac (nobody of this user at the console,
+  or `tsm` over SSH) nobody answers and the update stops there.
+- `seal_pcrs`: a sealed credential bound to PCR values.
+- `state_newer`: this machine's state (`state.json`) is newer than the
+  release named with `--to` (its service executable) reads: it would not
+  start. While the backups of the last migration are there, `tsm state
+  rollback` goes back first.
 
 `--state` checks where the state directory lies (`TSM_STATE_DIR`, else
 `TSM_DATA_DIR`; Linux, from `/proc/self/mountinfo`). On a container's own
@@ -2788,6 +2825,8 @@ a device settings container (device keys): ./rootfs/srv/tsm/device-settings.kdbx
 | `control_beside_primary` | A server keeps its control files beside the primary vault (L0): its token reaches the primary's repository. Move them with `tsm server move-control`. |
 | `control_shared_with_writable` | Several servers share a control location and one of them may write there: its token can delete the others' files. |
 | `token_reaches_primary`, `token_writes` | A server's own status warns that its token reaches the primary's repository, or that a read-only server's token can write. |
+| `seal_pcrs`, `seal_none` | A sealed credential is bound to PCR values (an update stops an unattended restart), or not sealed at all. |
+| `adhoc_signature`, `state_newer` | With `--update`: an ad-hoc signed service on macOS; a state newer than the release about to be installed reads. |
 
 ```text
 $ tsm doctor
@@ -2796,7 +2835,8 @@ control_beside_primary: bigbeast keeps its control files beside the primary vaul
 ```
 
 Exit 0 when nothing is found, 1 otherwise; `--json` prints
-`{findings: [{kind, host?, hosts?, message, fix}]}` (with `--image`
+`{seals: [{file, boundTo, error?}], findings: [{kind, host?, hosts?,
+message, fix}]}` (with `--image`
 `{findings: [{path, kind, fix}]}`, with `--state` `{state, findings:
 [{kind, message, fix, note?}]}`).
 
@@ -2810,7 +2850,22 @@ as a whole, by an image without a volume or an autoscaling group
 tsm state seal --to KMS_KEY --store STORE [--kms-endpoint URL]
 tsm state seal --remove
 tsm state status [--json]
+tsm state versions [--json]
+tsm state rollback
 ```
+
+`versions` and `rollback` are about the state versions of this machine's
+data directory (any service, not only a group member's). `versions` shows
+the format versions the service executable reads and the ones the data
+directory's `state.json` records, and a migration not confirmed by a good
+start yet. `rollback`, with the service stopped (`unavailable` while one
+runs), puts back the files the last migration kept as `<file>.v<n>.bak` and
+returns `state.json` to the versions before, so the service version before
+the update reads the data directory again; it says which version that is.
+After the next start of the new version that unlocks, the backups are gone
+and there is nothing to roll back to (`not_found`). A service that finds a
+state newer than it reads does not start: `tsm start` exits `unsupported`
+with the component and this command.
 
 | Option | Meaning |
 | --- | --- |

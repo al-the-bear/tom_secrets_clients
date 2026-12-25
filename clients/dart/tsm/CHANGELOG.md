@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.86
+
+- **[D]** Service upgrades (protocol.md 6.31): `tsm state versions` and
+  `tsm state rollback`; `tsm doctor` says what each sealed systemd
+  credential is bound to (`--credential`, default `/etc/tsm/*.cred`) and
+  reports one bound to PCR values; `tsm doctor --update [--to SERVICE]`
+  (an ad-hoc signed service on macOS, a seal bound to PCR values, a state
+  newer than the release reads); `tsm status` names a migration not yet
+  confirmed; `tsm start` exits `unsupported` on a newer state.
+
 ## 0.2.85
 
 - `tsm grants prepare` (the next version approved ahead); `tsm release
