@@ -4,7 +4,8 @@
 /// A reference is `secret:local:<tsm reference>[#<field>]`, the tsm reference
 /// as the Tom Secrets Manager writes it — a key (`telegram.bot_token`), a path
 /// (`fleet/Cloud/AWS/root`), qualifiers in front (`[env:prod]db.main`):
-/// `secret:local:[env:prod]db.main#UserName`. `TomSecretReference.parse`
+/// `secret:local:[env:prod]db.main#UserName`, a realm in front
+/// (`secret:local:acme:db.main`, protocol.md 4.8). `TomSecretReference.parse`
 /// splits provider from path at the first colon only, so the colons inside
 /// the brackets stay in the path, and takes the field after the last `#`; the
 /// provider joins path and field again and asks the service for exactly that

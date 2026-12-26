@@ -2,6 +2,10 @@
 
 ## 0.5.1
 
+- **[D]** Realms (protocol.md 4.8): `secret:local:acme:fleet/Db/main#field`
+  reads `acme:fleet/Db/main#field`, the realm passed through to the
+  service; on `tom_secrets_client` 0.4.0. A service without the feature
+  `realms` refuses it as `unsupported` before anything is sent.
 - **[D]** `TomSecretsGatewayClient.retryWindow` (protocol.md 6.31,
   default 10 seconds): a request whose connection the gateway refuses or
   drops is tried again, waiting 100 ms, then twice as long up to a second;

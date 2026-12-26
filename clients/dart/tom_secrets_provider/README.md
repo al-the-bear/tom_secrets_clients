@@ -94,10 +94,13 @@ takes it — a key, a path in a store, an entry's UUID, with qualifiers in front
 | `secret:local:demo/Cloud/AWS/root#UserName` | the entry `root` in group `Cloud/AWS` of the store `demo`, field `UserName` |
 | `secret:local:[env:prod]db.main` | the key `db.main` with the dimension `env` bound to `prod` |
 | `secret:local:demo/~0f3c2a1b4d5e6f708192a3b4c5d6e7f8#totp` | an entry by its UUID, which survives renames and moves, field `totp` |
+| `secret:local:acme:fleet/Db/main#UserName` | the path `fleet/Db/main` in the realm `acme` (a device holding several primaries, protocol.md 4.8), field `UserName`; without a realm, the device's default realm |
 
 A reference splits provider from path at the **first** colon, so the colons
-inside the brackets stay in the path, and takes the field after the **last**
-`#`. A reserved character inside a name is percent-encoded as `tsm` writes it
+inside the brackets and after a realm stay in the path, and takes the field
+after the **last** `#`. A realm reaches only a service that offers realms;
+another refuses it before anything is sent (`secrets.fetch.failed`, kind
+`unsupported`). A reserved character inside a name is percent-encoded as `tsm` writes it
 (`demo/Mail/a%2Fb%23c`).
 
 ## Quick start

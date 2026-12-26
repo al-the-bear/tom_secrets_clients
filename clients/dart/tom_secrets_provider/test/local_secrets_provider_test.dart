@@ -31,6 +31,9 @@ final class _Service {
   /// Every message received.
   final List<Map<String, Object?>> received = [];
 
+  /// The features its `welcome` offers.
+  List<String> features = const [];
+
   /// The answer to a `get` (its id is filled in).
   Map<String, Object?> Function(Map<String, Object?> request) answer = (r) =>
       _value('demo-password');
@@ -79,7 +82,7 @@ final class _Service {
                 'op': 'welcome',
                 'protocol': 1,
                 'service': {'version': '0.1.0'},
-                'features': <String>[],
+                'features': features,
                 'host': 'demo-host',
                 'platform': 'linux',
               }),
@@ -178,6 +181,33 @@ void main() {
     expect(get['timeoutMs'], 7000);
     final hello = service.received.first;
     expect((hello['client']! as Map)['name'], 'demo-server');
+    await local.close();
+  });
+
+  test('a realm passes through: secret:local:acme:fleet/Db/main#UserName '
+      'asks for acme:fleet/Db/main#UserName (protocol.md 4.8)', () async {
+    service.features = const ['realms'];
+    final local = provider();
+    final payload = await local.fetch(
+      TomSecretReference.parse('secret:local:acme:fleet/Db/main#UserName'),
+    );
+    expect(payload.data, 'demo-password');
+    expect(service.received.last['ref'], 'acme:fleet/Db/main#UserName');
+    await local.close();
+  });
+
+  test('a realm to a service without the feature: secrets.fetch.failed, '
+      'kind unsupported, nothing asked', () async {
+    final local = provider();
+    await expectLater(
+      local.fetch(TomSecretReference.parse('secret:local:acme:db.main')),
+      throwsA(
+        isA<TomSecretsException>()
+            .having((e) => e.key, 'key', 'secrets.fetch.failed')
+            .having((e) => e.parameters?['kind'], 'kind', 'unsupported'),
+      ),
+    );
+    expect(service.received.where((m) => m['op'] == 'get'), isEmpty);
     await local.close();
   });
 

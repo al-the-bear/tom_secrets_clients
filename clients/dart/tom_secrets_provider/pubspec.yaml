@@ -24,7 +24,7 @@ dependencies:
   tom_core_secrets: ^1.0.0
   # The secrets service's client protocol (get, the frames, finding it) and
   # the tenant key service's client (tenant_keys.dart).
-  tom_secrets_client: ^0.3.8
+  tom_secrets_client: ^0.4.0
   # The key importer the tenant key service's import implements, and the
   # tenant key generation that calls it (tenant_keys.dart).
   tom_core_secrets_providers: ^1.7.0
