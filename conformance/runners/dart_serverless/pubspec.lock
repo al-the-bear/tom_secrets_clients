@@ -261,10 +261,10 @@ packages:
     dependency: transitive
     description:
       name: tom_core_kernel
-      sha256: "188160ac5257b4ccb950dff1d470639cf1626b390b22935e5c16db1852b33bfb"
+      sha256: "01a32c8c4d559a1295948d091583967414c42db03d51b320be9baba090e17040"
       url: "https://pub.dev"
     source: hosted
-    version: "1.26.0"
+    version: "1.26.1"
   tom_core_kernel_base:
     dependency: transitive
     description:
@@ -293,18 +293,18 @@ packages:
     dependency: transitive
     description:
       name: tom_core_secrets_providers
-      sha256: d3b224446ead317c3bab341a44bc097664c924fb3f49ec07e66b263e9d373ca7
+      sha256: ebfde4b13fc27d19872fd389ed8fc6b90f7ee3234799dc44767b46cd81a26d62
       url: "https://pub.dev"
     source: hosted
-    version: "1.8.0"
+    version: "1.8.1"
   tom_crypto:
     dependency: transitive
     description:
       name: tom_crypto
-      sha256: c78fe1d24613fcb0291963f20cb0d1268211339dc569eed46514b9571da7b4bf
+      sha256: dd607a8a44854cf2a4d4e95167e15d8868e9cdf7c747efca3034c86b4825d5b4
       url: "https://pub.dev"
     source: hosted
-    version: "1.17.0"
+    version: "1.18.0"
   tom_local_service:
     dependency: transitive
     description:
@@ -333,10 +333,10 @@ packages:
     dependency: transitive
     description:
       name: tom_secrets_age
-      sha256: "300e03d6dfbaa97cc6df1edc12c8982eda2aa5e3f8df6a07cb10a123faf63c9d"
+      sha256: "3f840229f0f2a7d01a94d5082bb130a55a7598d9e7dbd3b89d645ba8b486d243"
       url: "https://pub.dev"
     source: hosted
-    version: "0.5.4"
+    version: "0.5.5"
   tom_secrets_client:
     dependency: transitive
     description:
@@ -356,10 +356,10 @@ packages:
     dependency: transitive
     description:
       name: tom_secure_link
-      sha256: bc9f3bf30ff02ae71764afa38e7b3cae67f2ef21ecaab2671059ca0f566abe50
+      sha256: "97155a717e8377487880d8f44a479ee28ff0f3748360955652ac95d176db6738"
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.1"
+    version: "0.2.2"
   typed_data:
     dependency: transitive
     description:
