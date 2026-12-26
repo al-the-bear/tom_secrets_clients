@@ -5266,7 +5266,10 @@ records before it are learnt from and never alerted, so a new approver
 does not alert the past), the alerts told (30 days) and the decisions by
 alert id. It names hosts, alert ids and times, never a program or a
 secret; the records are read again from the held audit at every start, so
-the same alerts come out with the same ids.
+the same alerts come out with the same ids. **[D]** A device with several
+realms (6.15) watches each unlocked realm on its own, its requests naming
+the realm, each realm's state beside the default realm's
+(`alerts.<realm>.json`).
 
 **Not seen:** what a host never recorded (a host under an attacker's
 control records lies from then on, 7.7), a secret read through a broad
