@@ -2898,6 +2898,11 @@ service's hostPath, a StatefulSet's claim), keep it there: set
 `TSM_STATE_DIR` to the volume. `tsm` then keeps the data directory there,
 and the pins in its `config/`.
 
+How each deployment is updated (a new image, a new service version, a new
+program version), with the commands of this guide each step takes and the
+trade-off of its way, is in
+[the scenarios' operations](https://github.com/al-the-bear/tom_secrets_manager/blob/main/doc/scenarios/operations.md#updating).
+
 ### `tsm resolve`
 
 Answers a vault that waits for you, on a machine without the manager app:

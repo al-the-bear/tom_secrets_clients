@@ -4414,8 +4414,10 @@ keeps it:
 **Service upgrades.**
 
 - The OS trust follows the signature, not the file: the macOS keychain
-  item trusts the team's designated requirement once the service is
-  team-signed; Windows DPAPI is per account.
+  item trusts the service's code signature (an ad-hoc signed service's
+  item that one build, so an update asks once at the screen; a
+  team-signed service's the team's designated requirement, which every
+  build keeps); Windows DPAPI is per account.
 - A TPM seal (a systemd credential, 6.11) of an unattended server is
   bound to the TPM alone (`--tpm2-pcrs=`) or to a signed PCR policy
   (`--tpm2-public-key`), never to raw PCR values (systemd's default binds
