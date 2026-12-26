@@ -858,7 +858,7 @@ packages:
     source: hosted
     version: "0.1.1"
   tom_pqc:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       name: tom_pqc
       sha256: bae18e3ffe05844018e7990cba6c4f83516a646931697961818b34462f9653d0
@@ -885,10 +885,10 @@ packages:
     dependency: "direct main"
     description:
       name: tom_secrets_client
-      sha256: "83293cc5c77f7d276787a23af06ae26690a41b9149a6d719d00f14670d06cdf6"
+      sha256: ad3e65316b30fb9da6812a833f253ca712ce0b1120414de0360dffd9d0e6027a
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.2"
+    version: "0.4.3"
   tom_secrets_core:
     dependency: "direct dev"
     description:
