@@ -141,6 +141,7 @@ An authenticated admin connection: requests by id and the pushed events.
 | `events` | `Stream<Map<String, Object?>>` | The pushed events, after a `subscribe` request |
 | `isClosed` | `bool` | Whether the connection has ended |
 | `sendsChunked` | `bool` | Whether the service offered chunked members (protocol.md 2.7): a request over the request limit is then sent chunked |
+| `realm` | `String?` | **[D]** The realm every request of this connection names when it names none itself (protocol.md 6.15): a further realm's requests go to its engine; null the default realm; settable |
 | `claimed` | `bool` | Whether this connection claimed the service: the master password was proved at the claim, and it has no bundle key (sends no sealed fields) |
 
 #### Methods

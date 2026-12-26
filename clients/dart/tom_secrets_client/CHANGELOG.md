@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.3
+
+- **[D]** `TomSecretsAdminClient.realm`: the realm every request of the
+  connection names when it names none itself (protocol.md 6.15).
+
 ## 0.4.2
 
 - **[D]** `TomSecretsAdminClient.realmPair` (`realm.pair`: a pairing

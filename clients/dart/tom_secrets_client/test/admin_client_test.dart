@@ -244,6 +244,36 @@ void main() {
     expect(e.requests[1]['outerKey'], 'rk');
   });
 
+  test('a connection in a realm names it on every request that names '
+      'none (protocol.md 6.15)', () async {
+    final e = await _Endpoint.start(
+      dir,
+      adminKey,
+      onRequest: (e, socket, m) =>
+          socket.add(tomSecretsJsonFrame({'op': 'ok', 'id': m['id']})),
+    );
+    addTearDown(e.server.close);
+    final admin = await TomSecretsAdminClient.connect(
+      e.runtime,
+      adminKey,
+      trust: _trusted,
+    );
+    addTearDown(admin.close);
+    await admin.request('status');
+    admin.realm = 'work';
+    await admin.request('status');
+    await admin.unlock('pw');
+    await admin.realmRename('home', 'house');
+    admin.realm = null;
+    await admin.request('vaultKeys');
+    expect(e.requests[0].containsKey('realm'), isFalse);
+    expect(e.requests[1]['realm'], 'work');
+    expect(e.requests[2]['realm'], 'work');
+    // A request naming its own realm keeps it.
+    expect(e.requests[3]['realm'], 'home');
+    expect(e.requests[4].containsKey('realm'), isFalse);
+  });
+
   test('a service without the feature is sent whole messages', () async {
     final e = await _Endpoint.start(
       dir,

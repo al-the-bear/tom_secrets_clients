@@ -668,6 +668,12 @@ final class TomSecretsAdminClient {
     }
   }
 
+  /// **[D]** The realm every request of this connection names when it names
+  /// none itself (protocol.md 6.15): a further realm's requests go to that
+  /// realm's engine, the device-wide ones are answered by the default
+  /// realm's service whatever realm they name. Null: the default realm.
+  String? realm;
+
   /// Sends the admin request [op] with [fields]; answers the answer, or
   /// throws [TomSecretsAdminException] for an `error`.
   ///
@@ -687,8 +693,14 @@ final class TomSecretsAdminClient {
     final id = _nextId++;
     final c = Completer<Map<String, Object?>>();
     _pending[id] = c;
+    final inRealm = realm;
     try {
-      _send({...fields, 'op': op, 'id': id}, onProgress: onProgress);
+      _send({
+        if (inRealm != null && !fields.containsKey('realm')) 'realm': inRealm,
+        ...fields,
+        'op': op,
+        'id': id,
+      }, onProgress: onProgress);
     } on TomSecretsFrameException catch (e) {
       _pending.remove(id);
       throw TomSecretsAdminException(
