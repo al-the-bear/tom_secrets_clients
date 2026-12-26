@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.4
+
+- `hello` names this version again (`tomSecretsClientVersion`, 0.4.3 sent
+  0.4.2).
+
 ## 0.4.3
 
 - **[D]** `TomSecretsAdminClient.realm`: the realm every request of the
