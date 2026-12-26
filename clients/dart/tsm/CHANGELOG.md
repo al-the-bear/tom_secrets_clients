@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.88
+
+- **[D]** `tsm pair --realm <name>` (protocol.md 6.15, 9.8): on a machine
+  set up already, the running service receives the pairing into a further
+  realm under that name (`realm.pair`); the realm's master password is
+  asked (none with `--server`, whose realm is unlocked once the other
+  machine wrote its key file). Takes `tom_secrets_client` 0.4.2.
+
 ## 0.2.87
 
 - **[D]** Realms (protocol.md 4.8): on `tom_secrets_client` 0.4.0, every

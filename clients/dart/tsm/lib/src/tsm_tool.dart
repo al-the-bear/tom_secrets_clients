@@ -22,7 +22,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.87';
+const String tsmVersion = '0.2.88';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -477,6 +477,14 @@ final ToolDefinition tsmTool = ToolDefinition(
               'without a password. On Linux after sudo tsm install --system.',
         ),
         OptionDefinition.option(
+          name: 'realm',
+          description:
+              'On a machine set up already: pair into a further realm of it, '
+              'under this local name (the running service receives it; its '
+              'other realms stay as they are).',
+          valueName: 'name',
+        ),
+        OptionDefinition.option(
           name: 'group',
           description:
               'With --server: join this server group (E1); the other machine '
@@ -495,6 +503,7 @@ final ToolDefinition tsmTool = ToolDefinition(
       examples: const [
         'tsm pair 192.168.1.20:47900 7-guitar-orbit',
         'tsm pair 10.8.0.7:47900 7-guitar-orbit --link 10.8.0.1:47731',
+        'tsm pair 10.8.0.7:47900 7-guitar-orbit --realm work',
         'tsm pair 42kqfm-guitar-orbit-maple --relay tsm:https://relay.example',
         'TSM_PAIR_TOKEN=github_pat_… tsm pair 42-guitar-orbit-maple '
             '--relay github:example-org/vaults --token-env TSM_PAIR_TOKEN',

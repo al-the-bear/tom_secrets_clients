@@ -1670,6 +1670,7 @@ tsm pair [<host:port>] <code> --relay RELAY [--token-env VAR]
 tsm pair --system [--user NAME] <host:port> <code> [...]
 tsm pair --server <host:port> <code> [...]
 tsm pair --server --group GROUP <host:port> <code> [...]
+tsm pair <host:port> <code> --realm NAME [--server] [...]
 ```
 
 | Option | Meaning |
@@ -1684,6 +1685,7 @@ tsm pair --server --group GROUP <host:port> <code> [...]
 | `--system` | Windows: set up the system-installed service ([`tsm install --system`](#tsm-install)), as an administrator, with the installed `tsm`. |
 | `--user` | Windows, with `--system`: the user whose service it is (default: you). |
 | `--server` | Pair as a **server in server mode**: no vault and no master password, only the location of its key file, which the desktop writes with the vaults chosen there; the service is started and unlocked without a password. On Linux after `sudo tsm install --system`. |
+| `--realm` | On a machine set up already: pair into a further realm of it under this local name. The running service receives the pairing (`realm.pair`); the machine's other realms stay as they are. With `--server`, the realm is in server mode. |
 | `--group` | With `--server`: join this server group (E1). On the desktop's Pairing screen choose the same group for the server; its key file is then the group's key file. Paired without the group there, the machine is refused nothing but joins no group: pair it again. |
 
 **To pair on the LAN or over the VPN:**
@@ -1744,6 +1746,28 @@ started
 unlocked
 keyfile  github:example-org/fleet-vault/hosts/server1.tsmx  current  version 1
 ```
+
+**To join a further realm** on a machine that is set up already, add
+`--realm` with the name this machine gives the realm. On the desktop, pair
+from that realm (its Pairing screen names it); the bundle carries that
+realm's vaults only. `tsm` asks for the realm's master password and the
+running service adds the realm:
+
+```sh
+tsm pair 10.0.0.5:47900 7-guitar-orbit --realm work
+```
+
+```text
+paired with desktop1 into the realm work
+  primary
+```
+
+A realm that lives on a tsm server joins this machine to the desktop's
+client there: the desktop lists this machine's own keys in the realm, and
+`tsm` prints the server (`on the tsm server https://tsm.example.org (client
+acme, realm main)`). The service's admin request `realm.leave` leaves a
+realm: it deletes the realm's keys here and asks its approvers to revoke
+this machine there.
 
 **To switch the approval link on** (so the desktop answers this machine's
 prompts), add `--link` with an address of this machine the desktop

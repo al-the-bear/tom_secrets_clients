@@ -983,6 +983,21 @@ Future<int> tsmPair(TsmContext c, TsmArgs a) async {
     final problem = tomSecretsApprovalLinkProblem(link);
     if (problem != null) throw TsmFailure.usage(problem);
   }
+  // [D] Into a further realm of a device set up already (protocol.md 6.15,
+  // 9.8): the running service receives it (realm.pair).
+  if (a.option('realm') case final realm?) {
+    if (a.flag('system') || a.option('group') != null) {
+      throw TsmFailure.usage('--realm goes without --system and --group');
+    }
+    return _pairIntoRealm(c, a, realm.trim(), (
+      address: address,
+      relay: relay,
+      code: code,
+      link: link,
+      token: token,
+      relayApi: relayApi,
+    ));
+  }
   // Windows system install: the service's own setup, in its data folder.
   final system = a.flag('system') ? _windowsPairTarget(c, a) : null;
   if (system != null) {
@@ -1213,6 +1228,73 @@ Future<int> _pairWith(
         'the other machine has written it',
       );
     }
+    return TsmExit.ok;
+  });
+}
+
+/// `tsm pair --realm <name>` (protocol.md 6.15, 9.8): the pairing received
+/// by the running service into the further realm [realm] (`realm.pair`):
+/// the realm's master password asked (none with --server); a server realm
+/// unlocked once the other machine has written its key file.
+Future<int> _pairIntoRealm(
+  TsmContext c,
+  TsmArgs a,
+  String realm,
+  _PairArgs p,
+) async {
+  if (!RegExp(r'^[a-z][a-z0-9_-]{0,63}$').hasMatch(realm)) {
+    throw TsmFailure.usage(
+      'a realm name is a-z, then a-z, 0-9, _ and -: $realm',
+    );
+  }
+  final server = a.flag('server');
+  return _withAdmin(c, (admin) async {
+    c.io.err.writeln(switch ((p.address, p.relay)) {
+      ((final at?, _)) => 'tsm: pairing with ${at.$1}:${at.$2} into $realm',
+      _ => 'tsm: pairing through ${p.relay} into $realm',
+    });
+    final answer = await admin.realmPair(
+      p.code.trim(),
+      name: realm,
+      address: p.address?.$1,
+      port: p.address?.$2,
+      relay: p.relay,
+      relayToken: p.token,
+      relayApi: p.relayApi,
+      password: server ? null : await c.password(),
+      approvalLink: p.link,
+      server: server,
+    );
+    c.io.outln(
+      'paired with ${answer['giver']} into the realm ${answer['realm']}',
+    );
+    for (final v in (answer['vaults'] as List? ?? const [])) {
+      c.io.outln('  $v');
+    }
+    if (answer['serverRealm'] case final Map r) {
+      c.io.outln(
+        '  on the tsm server ${r['address']} (client ${r['client']}, realm '
+        '${r['realm']})',
+      );
+    }
+    if (!server) return TsmExit.ok;
+    // Server mode in that realm: the other machine writes the key file once
+    // the pairing is done; it is fetched again for a while.
+    Map? keys;
+    for (var i = 0; i < tsmServerKeyFileTries; i++) {
+      try {
+        await admin.unlockServer(realm: realm);
+        await admin.request('reload', {'realm': realm});
+        keys =
+            (await admin.request('status', {'realm': realm}))['hostKeys']
+                as Map?;
+        if (keys?['state'] == 'current') break;
+      } on TomSecretsAdminException {
+        // Not written yet.
+      }
+      await Future<void>.delayed(tsmServerKeyFilePause);
+    }
+    if (keys != null) c.io.outln(tsmHostKeysLine(keys));
     return TsmExit.ok;
   });
 }
