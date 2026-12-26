@@ -8,7 +8,7 @@ publish_to: none
 version: 0.1.0
 
 environment:
-  sdk: ^3.10.0
+  sdk: ^3.13.0
 
 dependencies:
   # ML-DSA-65 and ML-KEM-768 (FIPS 204, FIPS 203).
