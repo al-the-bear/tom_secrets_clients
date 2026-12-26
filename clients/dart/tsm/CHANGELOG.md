@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.90
+
+- On `tom_secrets_client` 0.4.4.
+
 ## 0.2.89
 
 - **[D]** The device's realms (protocol.md 6.15): `tsm realms [list]` with

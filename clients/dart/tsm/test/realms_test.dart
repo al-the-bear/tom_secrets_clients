@@ -180,7 +180,8 @@ void main() {
     expect(r.text, contains('the realm acme is added beside the primary'));
     expect(r.text, contains(client));
     expect(service.realmEngines['acme']!.isLocked, isFalse);
-    // The machine's own realm goes on.
-    expect(service.isLocked, isFalse);
+    // The machine's own realm stays the default, beside the new one.
+    expect(service.realmName, 'default');
+    expect(service.realmEngines.keys, ['acme']);
   }, timeout: const Timeout(Duration(minutes: 4)));
 }
