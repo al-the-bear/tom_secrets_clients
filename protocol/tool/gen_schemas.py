@@ -631,6 +631,10 @@ message('statusReport', 'admin', 's2a', 'A', 'The answer to status.',
         ['id', 'locked', 'lockMode', 'protocol', 'service', 'mode', 'stores', 'admins',
          'hardening'],
         id=ref('id'), locked=BOOL, lockMode={'enum': ['a', 'b', 'c']},
+        realm={'description': '[D] The realm reported (section 6.15).', **ref('realmName')},
+        realms={'description': '[D] Every realm of the device, from the default realm\'s '
+                'status only (section 6.15).',
+                'type': 'array', 'items': ref('realmInfo')},
         mode={'description': 'primary, or server in server mode (section 6.11).',
               'enum': ['primary', 'server']},
         notReady={'description': 'Why the service does not serve yet (sections 6.31, '
@@ -1954,7 +1958,8 @@ COMMON['realmInfo'] = {
                    'uid': {'type': 'string', 'pattern': r'^[a-z2-7]{26}$'},
                    'kind': {'enum': ['github', 'file', 'tsm']}, 'locator': STR,
                    'server': STR, 'client': STR, 'realmId': STR,
-                   'default': BOOL, 'locked': BOOL, 'primary': STR}}
+                   'default': BOOL, 'locked': BOOL, 'primary': STR,
+                   'serverMode': BOOL}}
 FINGERPRINT = {'description': 'A server identity key\'s fingerprint (section 6.1).',
                'type': 'string', 'pattern': r'^[0-9a-f]{64}$'}
 BLOB = {'description': 'A blob\'s SHA-256, lower-case hex (section 6.17).',
@@ -3058,12 +3063,22 @@ message('gateway.session', 'store', 's2d', 'D', 'The answer to gateway.auth.',
         signature=ref('compositeSignature'))
 
 
+# The answers of the admin authentication (section 6.2): no events.
+AUTH_ANSWERS = {'challenge', 'authed', 'claimed', 'identity'}
+
+
 def schema_for(op, endpoint, direction, phase, description, required, also, properties):
     props = {'op': {'const': op}, **properties}
     if endpoint == 'admin' and direction == 'a2s' and 'id' in props and 'realm' not in props:
         # [D] Every admin request may name the realm it concerns (section 6.15).
         props['realm'] = {'description': '[D] The realm (its local name); default the '
                           'device\'s default realm (section 6.15).', **ref('realmName')}
+    if (endpoint == 'admin' and direction == 's2a' and 'id' not in props
+            and 'realm' not in props and op not in AUTH_ANSWERS):
+        # [D] An event of a further realm names it (section 6.15).
+        props['realm'] = {'description': '[D] The realm the event is of: always named by a '
+                          'further realm\'s events, and by unlock_needed (section 6.15).',
+                          **ref('realmName')}
     return {
         '$schema': DRAFT,
         '$id': BASE + f'{op}.json',

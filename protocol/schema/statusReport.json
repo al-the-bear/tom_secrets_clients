@@ -33,6 +33,17 @@
         "c"
       ]
     },
+    "realm": {
+      "description": "[D] The realm reported (section 6.15).",
+      "$ref": "common.json#/$defs/realmName"
+    },
+    "realms": {
+      "description": "[D] Every realm of the device, from the default realm's status only (section 6.15).",
+      "type": "array",
+      "items": {
+        "$ref": "common.json#/$defs/realmInfo"
+      }
+    },
     "mode": {
       "description": "primary, or server in server mode (section 6.11).",
       "enum": [

@@ -788,6 +788,9 @@
         },
         "primary": {
           "type": "string"
+        },
+        "serverMode": {
+          "type": "boolean"
         }
       }
     },
