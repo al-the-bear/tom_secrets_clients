@@ -280,6 +280,81 @@
    }
   },
   {
+   "name": "a gateway restarting: its refused port tried again within the window, the values read before kept, the session opened again",
+   "script": {
+    "restartAfterCalls": 1,
+    "downMs": 1500
+   },
+   "action": {
+    "do": "gateway",
+    "calls": [
+     {
+      "get": "team/Api/Token"
+     },
+     {
+      "get": "team/Api/Token"
+     },
+     {
+      "get": "team/Db/Main",
+      "field": "UserName"
+     }
+    ]
+   },
+   "expect": {
+    "result": {
+     "results": [
+      {
+       "text": "demo-api-token",
+       "version": "2026-12-24T10:00:00Z r1"
+      },
+      {
+       "text": "demo-api-token",
+       "version": "2026-12-24T10:00:00Z r1"
+      },
+      {
+       "text": "demo-user",
+       "version": "2026-12-20T08:00:00Z r2"
+      }
+     ]
+    },
+    "sent": [
+     {
+      "op": "gateway.auth",
+      "proof": {
+       "kind": "kubernetes"
+      },
+      "nonce": "$any"
+     },
+     {
+      "op": "get",
+      "ref": "team/Api/Token",
+      "wait": false,
+      "field": "$absent"
+     },
+     {
+      "op": "get",
+      "ref": "team/Db/Main",
+      "wait": false,
+      "field": "UserName"
+     },
+     {
+      "op": "gateway.auth",
+      "proof": {
+       "kind": "kubernetes"
+      },
+      "nonce": "$any"
+     },
+     {
+      "op": "get",
+      "ref": "team/Db/Main",
+      "wait": false,
+      "field": "UserName"
+     }
+    ],
+    "connections": 2
+   }
+  },
+  {
    "name": "refused: the member statement is unsigned",
    "script": {
     "statement": "unsigned"

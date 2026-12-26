@@ -54,8 +54,11 @@ struct tsm_client {
     char *os;
     char *language;
     int connect_timeout_ms;
+    long long retry_window_ms;
     tsm_mutex mu;
     connection *conn;
+    /* Raised by tsm_close (under mu): a call it ended is not tried again. */
+    unsigned long closes;
 };
 
 static void connection_free(connection *c) {
@@ -523,6 +526,8 @@ tsm_error_kind tsm_client_new(tsm_client **out, const tsm_client_options *option
     c->os = tsm_strdup(options && options->operating_system ? options->operating_system
                                                             : tsm_current_operating_system());
     c->connect_timeout_ms = options && options->connect_timeout_ms > 0 ? options->connect_timeout_ms : 10000;
+    c->retry_window_ms =
+        options && options->retry_window_ms >= 0 ? options->retry_window_ms : TSM_DEFAULT_RETRY_WINDOW_MS;
     c->language = tsm_strdup(options && options->client_language ? options->client_language : "c");
     if (!c->name || !c->os || !c->language || (options && options->client_token && !c->token) ||
         (options && options->runtime_dir && !c->runtime_dir)) {
@@ -732,9 +737,70 @@ static tsm_error_kind ensure(tsm_client *client, connection **out) {
     return rc;
 }
 
+/* ---- trying again (protocol.md 6.31) --------------------------------- */
+
+#define RETRY_FIRST_WAIT_MS 100
+#define RETRY_MAX_WAIT_MS 1000
+
+/* One call's trying again: its deadline (0 before the first failure), the
+ * next wait, and tsm_close's count when the call began. */
+typedef struct retry_state {
+    long long deadline;
+    long long wait;
+    unsigned long closes;
+} retry_state;
+
+static unsigned long closes_of(tsm_client *client) {
+    unsigned long closes;
+    tsm_mutex_lock(&client->mu);
+    closes = client->closes;
+    tsm_mutex_unlock(&client->mu);
+    return closes;
+}
+
+static void retry_begin(tsm_client *client, retry_state *r) {
+    r->deadline = 0;
+    r->wait = RETRY_FIRST_WAIT_MS;
+    r->closes = closes_of(client);
+}
+
+/* Whether a call that failed with rc is tried again: only
+ * TSM_ERR_NOT_RUNNING, not after tsm_close, and while the retry window,
+ * counted from the call's first failure, has not passed. Waits before it
+ * answers 1 (never past the deadline); the calling thread's last error
+ * stays rc's. */
+static int retry_again(tsm_client *client, retry_state *r, tsm_error_kind rc) {
+    long long now, left;
+    if (rc != TSM_ERR_NOT_RUNNING || client->retry_window_ms <= 0 || closes_of(client) != r->closes) {
+        return 0;
+    }
+    now = tsm_monotonic_ms();
+    if (r->deadline == 0) {
+        r->deadline = now + client->retry_window_ms;
+    }
+    left = r->deadline - now;
+    if (left <= 0) {
+        return 0;
+    }
+    tsm_sleep_ms(r->wait < left ? r->wait : left);
+    r->wait = r->wait * 2 > RETRY_MAX_WAIT_MS ? RETRY_MAX_WAIT_MS : r->wait * 2;
+    return closes_of(client) == r->closes;
+}
+
+/* The open connection, tried again within the retry window. */
+static tsm_error_kind ensure_retrying(tsm_client *client, connection **out) {
+    retry_state r;
+    tsm_error_kind rc;
+    retry_begin(client, &r);
+    do {
+        rc = ensure(client, out);
+    } while (rc != TSM_OK && retry_again(client, &r, rc));
+    return rc;
+}
+
 tsm_error_kind tsm_open(tsm_client *client) {
     connection *c;
-    tsm_error_kind rc = ensure(client, &c);
+    tsm_error_kind rc = ensure_retrying(client, &c);
     if (rc == TSM_OK) {
         connection_release(c);
     }
@@ -749,6 +815,7 @@ void tsm_close(tsm_client *client) {
     tsm_mutex_lock(&client->mu);
     c = client->conn;
     client->conn = NULL;
+    client->closes++;
     tsm_mutex_unlock(&client->mu);
     if (c) {
         /* The caller's last error stays as it was. */
@@ -849,19 +916,26 @@ static int add_waiting(tsm_json *request, int no_wait, long long timeout_ms) {
            (timeout_ms < 0 || tsm_json_set(request, "timeoutMs", tsm_json_int(timeout_ms)));
 }
 
-/* Sends request, waiting out rate limits when asked; *out the answer. */
+/* Sends request, waiting out rate limits when asked; *out the answer. A
+ * request that finds the service not running, or whose connection drops
+ * while it waits, is sent again on a new connection within the retry
+ * window (every request is a read). */
 static tsm_error_kind run_request(tsm_client *client, tsm_json *request, tsm_progress_fn fn, void *context,
                                   int wait_on_rate_limit, pending **out) {
     for (;;) {
-        connection *c;
-        pending *p;
+        pending *p = NULL;
         const char *op;
-        tsm_error_kind rc = ensure(client, &c);
-        if (rc != TSM_OK) {
-            return rc;
-        }
-        rc = connection_send(c, request, fn, context, &p);
-        connection_release(c);
+        retry_state r;
+        tsm_error_kind rc;
+        retry_begin(client, &r);
+        do {
+            connection *c;
+            rc = ensure(client, &c);
+            if (rc == TSM_OK) {
+                rc = connection_send(c, request, fn, context, &p);
+                connection_release(c);
+            }
+        } while (rc != TSM_OK && retry_again(client, &r, rc));
         if (rc != TSM_OK) {
             return rc;
         }
@@ -1040,7 +1114,7 @@ tsm_error_kind tsm_get_file(tsm_client *client, const char *ref, const tsm_get_o
     if (rc != TSM_OK) {
         return rc;
     }
-    rc = ensure(client, &c);
+    rc = ensure_retrying(client, &c);
     if (rc != TSM_OK) {
         tsm_json_free(request);
         return rc;
@@ -1157,7 +1231,7 @@ int tsm_base64url_decode(const char *text, unsigned char **out, size_t *out_len)
 static tsm_error_kind require_feature(tsm_client *client, const char *op, const char *feature) {
     connection *c;
     int has;
-    tsm_error_kind rc = ensure(client, &c);
+    tsm_error_kind rc = ensure_retrying(client, &c);
     if (rc != TSM_OK) {
         return rc;
     }

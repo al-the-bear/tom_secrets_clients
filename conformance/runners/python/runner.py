@@ -60,11 +60,15 @@ def main():
 def run_case(runtime_dir, action, environment):
     options = action.get("client") or {}
     token = options.get("clientToken")
+    window = options.get("retryWindowMs")
     client = tsm.Client(
         client_name="conformance-runner",
         client_token=token if isinstance(token, str) else None,
         environment={**os.environ, "TSM_RUNTIME_DIR": runtime_dir, **environment},
         connect_timeout=5.0,
+        retry_window=window / 1000
+        if isinstance(window, int) and not isinstance(window, bool)
+        else tsm.DEFAULT_RETRY_WINDOW,
     )
     try:
         return run(client, action)

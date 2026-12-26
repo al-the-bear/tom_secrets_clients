@@ -5,8 +5,8 @@ package tsm
 
 // The client against a small service in the test, on a Unix socket: hello
 // and welcome, get with progress and a rate limit, getMany, getFile over
-// binary frames, a cancelled context, a dropped connection, values that
-// never print. The full behaviour is the conformance suite's
+// binary frames, a cancelled context, a dropped connection, the retry
+// across a restart, values that never print. The full behaviour is the conformance suite's
 // (conformance/README.md).
 
 import (
@@ -33,10 +33,11 @@ type fakeService struct {
 	listener net.Listener
 	features []string
 
-	mu      sync.Mutex
-	hellos  []object
-	limited int
-	conns   []net.Conn
+	mu        sync.Mutex
+	hellos    []object
+	limited   int
+	restarted int
+	conns     []net.Conn
 }
 
 func newFakeService(t *testing.T, features ...string) *fakeService {
@@ -49,23 +50,57 @@ func newFakeService(t *testing.T, features ...string) *fakeService {
 	if err != nil {
 		t.Fatal(err)
 	}
-	listener, err := net.Listen("unix", filepath.Join(dir, "client.sock"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The socket is the user's alone, as the service makes it (protocol.md
-	// 3.2), whatever the umask.
-	if err := os.Chmod(filepath.Join(dir, "client.sock"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	s := &fakeService{t: t, dir: dir, listener: listener, features: features}
+	s := &fakeService{t: t, dir: dir, features: features}
+	s.listen()
 	t.Cleanup(func() {
-		listener.Close()
+		s.mu.Lock()
+		s.listener.Close()
+		s.mu.Unlock()
 		s.dropAll()
 		os.RemoveAll(dir)
 	})
-	go s.accept()
 	return s
+}
+
+// listen opens client.sock and accepts on it.
+func (s *fakeService) listen() {
+	// The socket is the user's alone, as the service makes it (protocol.md
+	// 3.2), whatever the umask, before a client can see it: bound under
+	// another name, its mode set, then renamed into place (a client retrying
+	// across a restart would otherwise meet it open to others for a moment
+	// and refuse it as service_untrusted).
+	path := filepath.Join(s.dir, "client.sock")
+	listener, err := net.Listen("unix", path+".new")
+	if err != nil {
+		s.t.Error(err)
+		return
+	}
+	if err := os.Chmod(path+".new", 0o600); err != nil {
+		s.t.Error(err)
+	}
+	if err := os.Rename(path+".new", path); err != nil {
+		s.t.Error(err)
+	}
+	s.mu.Lock()
+	s.listener = listener
+	s.mu.Unlock()
+	go s.accept(listener)
+}
+
+// stop closes the listener and every connection; client.sock is gone
+// until listen.
+func (s *fakeService) stop() {
+	s.mu.Lock()
+	s.listener.Close()
+	s.mu.Unlock()
+	s.dropAll()
+	os.Remove(filepath.Join(s.dir, "client.sock"))
+}
+
+func (s *fakeService) hellosSeen() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.hellos)
 }
 
 func (s *fakeService) client(options ...Option) *Client {
@@ -85,9 +120,9 @@ func (s *fakeService) dropAll() {
 	s.conns = nil
 }
 
-func (s *fakeService) accept() {
+func (s *fakeService) accept(listener net.Listener) {
 	for {
-		conn, err := s.listener.Accept()
+		conn, err := listener.Accept()
 		if err != nil {
 			return
 		}
@@ -174,6 +209,18 @@ func (s *fakeService) answer(m message, sendJSON func(object), send func(byte, [
 			// never answered
 		case "drop.entry":
 			s.dropAll()
+		case "restart.entry":
+			// The first one: the service restarts, down for 300 ms.
+			s.mu.Lock()
+			s.restarted++
+			first := s.restarted == 1
+			s.mu.Unlock()
+			if !first {
+				sendJSON(valueMessage(id, "secret-of-"+ref))
+				return
+			}
+			s.stop()
+			time.AfterFunc(300*time.Millisecond, s.listen)
 		default:
 			v := valueMessage(id, "secret-of-"+ref)
 			if field, ok := m["field"].(string); ok {
@@ -384,7 +431,7 @@ func TestCancelledContext(t *testing.T) {
 
 func TestDroppedConnection(t *testing.T) {
 	s := newFakeService(t)
-	c := s.client()
+	c := s.client(WithRetryWindow(0))
 	if _, err := c.Get(context.Background(), "drop.entry"); KindOf(err) != KindNotRunning {
 		t.Errorf("%v", err)
 	}
@@ -411,15 +458,112 @@ func TestNotRunning(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		layout = "windows"
 	}
-	c := New(WithEnvironment(map[string]string{"TSM_RUNTIME_DIR": dir}), WithOperatingSystem(layout))
-	if _, err := Connect(context.Background(), WithEnvironment(map[string]string{"TSM_RUNTIME_DIR": dir})); KindOf(err) != KindNotRunning {
+	c := New(WithEnvironment(map[string]string{"TSM_RUNTIME_DIR": dir}), WithOperatingSystem(layout),
+		WithRetryWindow(0))
+	if _, err := Connect(context.Background(), WithEnvironment(map[string]string{"TSM_RUNTIME_DIR": dir}),
+		WithRetryWindow(0)); KindOf(err) != KindNotRunning {
 		t.Errorf("%v", err)
 	}
 	if _, err := c.Get(context.Background(), "db.main"); KindOf(err) != KindNotRunning {
 		t.Errorf("%v", err)
 	}
-	empty := New(WithOperatingSystem("windows"), WithEnvironment(map[string]string{}))
+	empty := New(WithOperatingSystem("windows"), WithEnvironment(map[string]string{}), WithRetryWindow(0))
 	if err := empty.Open(context.Background()); KindOf(err) != KindNotRunning {
 		t.Errorf("%v", err)
+	}
+}
+
+func TestRetryAcrossRestart(t *testing.T) {
+	s := newFakeService(t)
+	c := s.client()
+	// Two requests wait when the service restarts: both are sent again on
+	// the one new connection.
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	for i, ref := range []string{"restart.entry", "hang.entry"} {
+		wg.Add(1)
+		go func(i int, ref string) {
+			defer wg.Done()
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			_, errs[i] = c.Get(ctx, ref)
+		}(i, ref)
+	}
+	wg.Wait()
+	if errs[0] != nil {
+		t.Errorf("restart.entry: %v", errs[0])
+	}
+	// hang.entry is never answered: it was sent again and timed out there.
+	if !errors.Is(errs[1], context.DeadlineExceeded) {
+		t.Errorf("hang.entry: %v", errs[1])
+	}
+	if n := s.hellosSeen(); n != 2 {
+		t.Errorf("%d hellos", n)
+	}
+}
+
+func TestRetryServiceDownForAWhile(t *testing.T) {
+	s := newFakeService(t)
+	s.stop()
+	time.AfterFunc(400*time.Millisecond, s.listen)
+	c := s.client()
+	started := time.Now()
+	v, err := c.Get(context.Background(), "late.entry")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.Close()
+	if elapsed := time.Since(started); elapsed < 400*time.Millisecond {
+		t.Errorf("answered after %v", elapsed)
+	}
+}
+
+func TestRetryWindowEnds(t *testing.T) {
+	s := newFakeService(t)
+	s.stop()
+	c := s.client(WithRetryWindow(300 * time.Millisecond))
+	started := time.Now()
+	err := c.Open(context.Background())
+	elapsed := time.Since(started)
+	if KindOf(err) != KindNotRunning {
+		t.Errorf("%v", err)
+	}
+	if elapsed < 300*time.Millisecond || elapsed > 3*time.Second {
+		t.Errorf("not_running after %v", elapsed)
+	}
+}
+
+func TestRetryEndsWithContextAndClose(t *testing.T) {
+	s := newFakeService(t)
+	s.stop()
+	c := s.client()
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(100*time.Millisecond, cancel)
+	started := time.Now()
+	if _, err := c.Get(ctx, "db.main"); !errors.Is(err, context.Canceled) {
+		t.Errorf("%v", err)
+	}
+	if elapsed := time.Since(started); elapsed > 2*time.Second {
+		t.Errorf("cancelled after %v", elapsed)
+	}
+	time.AfterFunc(100*time.Millisecond, func() { c.Close() })
+	started = time.Now()
+	if _, err := c.Get(context.Background(), "db.main"); KindOf(err) != KindNotRunning {
+		t.Errorf("%v", err)
+	}
+	if elapsed := time.Since(started); elapsed > 2*time.Second {
+		t.Errorf("closed after %v", elapsed)
+	}
+}
+
+func TestRetryNotForServiceErrors(t *testing.T) {
+	s := newFakeService(t)
+	c := s.client()
+	started := time.Now()
+	if _, err := c.Get(context.Background(), "missing.entry"); KindOf(err) != KindNotFound {
+		t.Errorf("%v", err)
+	}
+	if elapsed := time.Since(started); elapsed > time.Second {
+		t.Errorf("answered after %v", elapsed)
 	}
 }

@@ -8,6 +8,11 @@
   the group's approver keys (the member statement), the member's composite
   ML-DSA-65 + Ed25519 signature and the TLS certificate; `get`, `getMany`,
   values kept with their versions; a forgotten session opened again.
+- A gateway restarting fails no call (protocol.md 6.31): a request whose
+  connection is refused, reset or closed before an answer is tried again
+  until the option `retryWindowMs` (default 10000 ms, `0` never) has passed
+  since its first failure, waiting 100 ms, then twice as long up to 1 s;
+  the values kept and the session survive it. `defaultRetryWindowMs`.
 - `TomSecretsBundle.open()` (L-C): `.tsmb` bundles opened with AWS KMS,
   Google Cloud KMS or Azure Key Vault, the data key bound to
   `tsm-bundle:<id>`.

@@ -269,6 +269,15 @@ statement naming the gateway and the gateway signed the TLS certificate the
 connection shows, so a man in the middle gets no token. The approver keys
 are in `tsm groups bundle <group>`'s output (`approvers`).
 
+A request whose connection the gateway refuses or drops (a member
+restarted in a rolling update) is tried again until `retryWindow` (the
+protocol's `retryWindowMs`, 10
+seconds by default, `Duration.zero` never) has passed since its first
+failure, waiting 100 ms, then twice as long up to a second (protocol.md
+6.31). The values the client holds stay through it, and a session the
+restarted gateway forgot is opened again. `TomLocalSecretsProvider`'s
+client retries a call the same way from `tom_secrets_client` 0.3.10 on.
+
 ## Limits
 
 - **One machine.** `TomLocalSecretsProvider` reads the service of the machine the server

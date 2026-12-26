@@ -66,12 +66,14 @@ function value(v: ServerlessValue): Json {
 }
 
 /** The calls in order on one client, with a Kubernetes proof whose token carries the session's binding. */
-async function gateway(action: { calls: Call[] }, g: Gateway): Promise<Json> {
+async function gateway(action: { calls: Call[]; client?: { retryWindowMs?: unknown } }, g: Gateway): Promise<Json> {
+  const retryWindowMs = action.client?.retryWindowMs;
   const client = new GatewayClient({
     url: g.url,
     group: g.group,
     approvers: parseApproverKeys(JSON.stringify(g.approvers)),
     proof: async (binding) => ({ kind: 'kubernetes', jwt: `demo.${binding}` }),
+    ...(typeof retryWindowMs === 'number' ? { retryWindowMs } : {}),
   });
   const results: Json[] = [];
   try {

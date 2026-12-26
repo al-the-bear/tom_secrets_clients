@@ -105,7 +105,20 @@ Client options (keyword-only):
 | `environment` | `os.environ` | Where `TSM_RUNTIME_DIR` and the OS variables are read from. |
 | `operating_system` | this process's | `linux`, `macos` or `windows`. |
 | `connect_timeout` | `10.0` | Seconds connecting and the service's `welcome` may take. |
+| `retry_window` | `10.0` (`tsm.DEFAULT_RETRY_WINDOW`) | Seconds a call is tried again after `not_running` or a dropped connection (protocol.md 6.31 `retryWindowMs`); `0` never. |
 | `inspector` | the OS's | A `tsm.trust.Inspector` measuring who answers; tests replace it. |
+
+A call (`get`, `get_many`, `get_file`, `open`, `connect`) that finds the
+service not running (no runtime directory, no socket or port file, a
+refused connection, no `welcome` within `connect_timeout`) or whose
+connection drops before its answer is tried again on a new connection, so a
+service restarting in a rolling update fails no request. The waits between
+attempts are 100 ms, then twice as long each time up to a second; after
+`retry_window` seconds since the call's first failure it raises
+`NOT_RUNNING`. An error the service sent, `SERVICE_UNTRUSTED`, a protocol
+violation, a local `MALFORMED` and a call ended by `close()` are never
+tried again. Concurrent calls each retry on their own and share the new
+connection.
 
 Request options (keyword-only):
 

@@ -70,6 +70,16 @@ an approval on the approver side (a cold start wants the default,
 service parses it. A `Value` never shows its value in `str`, `repr` or a
 format string. The client is thread-safe.
 
+A request whose connection is refused, reset or closed before an answer (a
+gateway member restarting in a rolling update; never an HTTP status) is
+tried again for `retry_window` seconds (`GatewayClient(...,
+retry_window=...)` or the attribute of the same name; default `10.0`,
+`tsm_serverless.DEFAULT_RETRY_WINDOW`; `0` never; protocol.md 6.31
+`retryWindowMs`), waiting 100 ms, then twice as long each time up to a
+second; then it is a `ServerlessError` with `kind` `transport`. The values
+kept and the session survive it; a session the restarted gateway forgot is
+opened again. `timeout` (default `30.0` seconds) bounds one request.
+
 ## From a bundle
 
 ```python

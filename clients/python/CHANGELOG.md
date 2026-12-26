@@ -2,6 +2,12 @@
 
 ## 0.3.0
 
+- A call that finds the service not running or whose connection drops
+  before its answer is tried again on a new connection for
+  `retry_window` seconds (protocol.md 6.31 `retryWindowMs`; default 10,
+  `0` never), waiting 100 ms, then twice as long up to a second; a call
+  ended by `close()` is not. `tsm.DEFAULT_RETRY_WINDOW`; the option
+  `retry_window` of `tsm.Client` and `tsm.aio.Client`.
 - A Kubernetes node service (`TSM_NODE_SERVICE=1`, protocol section 3.3):
   the runtime directory and `client.sock` are root's (the directory
   writable by root alone, the socket any mode) and the process answering

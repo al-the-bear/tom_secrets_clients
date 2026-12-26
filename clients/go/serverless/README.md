@@ -69,6 +69,17 @@ value kept; `Wait: true` waits for an approval on the approver side (a cold
 start wants the default, `approval_needed` at once). A `Value` never prints
 its value, in any `fmt` verb or as JSON.
 
+A request whose connection is refused, reset or closed before an answer is
+tried again until `RetryWindow` (the protocol's `retryWindowMs`) has
+passed since its first failure: a
+gateway member restarted in a rolling update fails no call (protocol.md
+6.31). The waits start at 100 ms and double up to a second; a cancelled
+`ctx` ends them at once. An HTTP status is never tried again. The session
+and the values kept survive it; a session the restarted gateway forgot is
+opened again. `NewGatewayClient` and `GatewayClientFromEnvironment` set
+`RetryWindow` to `DefaultRetryWindow` (10 s); `0` never tries again.
+`Timeout` (default 30 s) bounds each attempt.
+
 ## From a bundle
 
 ```go
@@ -103,8 +114,10 @@ other endpoints (`AWSEndpoint`, `GCPEndpoint`, `AzureEndpoint`), and
 `cmd/tsm-lambda-extension` reads `TSM_LAMBDA_REFERENCES` at INIT, from the
 gateway or from `TSM_BUNDLE`, and serves them on
 `http://127.0.0.1:2774/v1/value?ref=<ref>` to a request carrying
-`X-Tsm-Token` (`TSM_LAMBDA_TOKEN`, default `AWS_SESSION_TOKEN`). Build it
-static into a layer's `extensions/` folder:
+`X-Tsm-Token` (`TSM_LAMBDA_TOKEN`, default `AWS_SESSION_TOKEN`). While a
+gateway member restarts, it keeps serving the values it holds; a read at
+INIT or a `refresh=1` waits out the restart within the gateway client's
+retry window. Build it static into a layer's `extensions/` folder:
 
 ```bash
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags=-s \

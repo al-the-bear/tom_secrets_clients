@@ -7,16 +7,20 @@ opened with the function's proof and taken; a value is kept with its version
 and read again only on refresh; get_many answers values and errors in place;
 a statement no trusted approver signed, a session signed for another
 certificate and a removed member are refused with no request after; a
-session the gateway forgot is opened again; the client from the
-environment. Demo keys and values only."""
+session the gateway forgot is opened again; a gateway restarting is waited
+out within the retry window, the values kept and the session opened again,
+and one down longer than the window is a transport error; the client from
+the environment. Demo keys and values only."""
 
 import base64
 import hashlib
 import json
 import os
 import secrets
+import socket
 import ssl
 import threading
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -96,12 +100,18 @@ class FakeGateway:
             "team/Db/Main#UserName": ("demo-user", "2026-12-20T08:00:00Z", "r2"),
         }
         fake = self
+        self._handler = None
+        self.connections = []
 
         class Handler(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
 
             def log_message(self, *args):
                 pass
+
+            def setup(self):
+                super().setup()
+                fake.connections.append(self.connection)
 
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -126,16 +136,45 @@ class FakeGateway:
                 self.end_headers()
                 self.wfile.write(data)
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self._handler = Handler
+        self._listen(0)
+        self.url = f"https://127.0.0.1:{self.server.server_address[1]}"
+
+    def _listen(self, port):
+        self.server = ThreadingHTTPServer(("127.0.0.1", port), self._handler)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(_CERT, _KEY)
         self.server.socket = context.wrap_socket(self.server.socket, server_side=True)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        self.url = f"https://127.0.0.1:{self.server.server_address[1]}"
 
     def close(self):
         self.server.shutdown()
         self.server.server_close()
+
+    def stop(self):
+        """Stops listening (the port refuses), drops the open connections and
+        forgets every session."""
+        self.close()
+        for connection in self.connections:
+            try:
+                connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+        self.connections.clear()
+        self.tokens.clear()
+
+    def restart(self, down):
+        """Stops listening for ``down`` seconds, forgetting every session,
+        then listens again on the same port: a member restarted in a
+        rolling update."""
+        port = self.server.server_address[1]
+        self.stop()
+
+        def listen():
+            time.sleep(down)
+            self._listen(port)
+
+        threading.Thread(target=listen, daemon=True).start()
 
     def session(self, body):
         self.sessions += 1
@@ -176,12 +215,13 @@ class FakeGateway:
 
 
 class GatewayTest(unittest.TestCase):
-    def start(self, trusted=None):
+    def start(self, trusted=None, retry_window=t.DEFAULT_RETRY_WINDOW):
         gateway = FakeGateway()
-        self.addCleanup(gateway.close)
+        self.addCleanup(lambda: gateway.close())
         client = t.GatewayClient(
             gateway.url, "web-api", t.parse_approver_keys([(trusted or gateway.approver).json]),
             lambda b: {"kind": "kubernetes", "jwt": f"demo.{b}"},
+            retry_window=retry_window,
         )
         self.addCleanup(client.close)
         return client, gateway
@@ -226,6 +266,33 @@ class GatewayTest(unittest.TestCase):
         gateway.tokens.clear()
         self.assertEqual(client.get("team/Api/Token", refresh=True).text, "demo-api-token")
         self.assertEqual(gateway.sessions, 2)
+
+    def test_restart_waited_out_within_the_window(self):
+        client, gateway = self.start()
+        client.get("team/Api/Token")
+        gateway.restart(0.6)
+        began = time.monotonic()
+        self.assertEqual(client.get("team/Db/Main", "UserName").text, "demo-user")
+        self.assertGreaterEqual(time.monotonic() - began, 0.5)
+        # The read refused for the forgotten session, then read again.
+        self.assertEqual((gateway.sessions, gateway.client_calls), (2, 3))
+        self.assertEqual(client.get("team/Api/Token").text, "demo-api-token")
+        self.assertEqual(gateway.client_calls, 3, "the value read before is kept")
+
+    def test_down_longer_than_the_window(self):
+        for window in (0.0, 0.3):
+            with self.subTest(window):
+                client, gateway = self.start(retry_window=window)
+                client.get("team/Api/Token")
+                gateway.stop()
+                began = time.monotonic()
+                with self.assertRaises(t.ServerlessError) as e:
+                    client.get("team/Db/Main", "UserName")
+                elapsed = time.monotonic() - began
+                self.assertEqual(e.exception.kind, "transport")
+                self.assertGreaterEqual(elapsed, window)
+                self.assertLess(elapsed, window + 2)
+                self.assertEqual(client.get("team/Api/Token").text, "demo-api-token")
 
     def test_from_environment(self):
         a = Approver()

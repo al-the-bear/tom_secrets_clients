@@ -16,7 +16,18 @@ import dataclasses
 import hashlib
 import os
 import sys
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Set
+from typing import (
+    Any,
+    Awaitable,
+    Callable,
+    Dict,
+    List,
+    Mapping,
+    Optional,
+    Sequence,
+    Set,
+    TypeVar,
+)
 
 from . import discovery, trust
 from ._frames import (
@@ -50,6 +61,13 @@ MAX_GET_MANY = 256
 #: The optional features this library takes (section 8): binary frames and
 #: ``getFile``.
 CLIENT_FEATURES = ("binary", "getFile")
+#: How long a call is tried again after ``not_running`` or a dropped
+#: connection by default, in seconds (protocol.md 6.31 ``retryWindowMs``).
+DEFAULT_RETRY_WINDOW = 10.0
+#: The longest wait between two attempts, in seconds.
+_MAX_RETRY_WAIT = 1.0
+
+_T = TypeVar("_T")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -300,7 +318,10 @@ class Client:
 
     One connection, opened by the first call (or :meth:`open`); after
     ``not_running`` or a dropped connection the next call connects again.
-    Calls may overlap. The library logs nothing: no value, token or payload.
+    A call that finds the service not running, or whose connection drops
+    while it waits, is tried again for ``retry_window`` (protocol.md 6.31:
+    a service restarting in a rolling update fails no request). Calls may
+    overlap. The library logs nothing: no value, token or payload.
 
     ``client_name`` is shown in approval prompts, never trusted (default the
     script's name); ``client_token`` is a token the program was given before
@@ -308,7 +329,10 @@ class Client:
     ``TSM_RUNTIME_DIR`` names the directory for containers and tests) and
     ``operating_system`` (``linux``, ``macos`` or ``windows``) say where the
     service is; ``connect_timeout`` (seconds) bounds connecting and the
-    ``welcome``; ``inspector`` measures who answers (protocol.md 3.3,
+    ``welcome``; ``retry_window`` (seconds, default 10, 0: never) is how
+    long a call is tried again after ``not_running`` or a dropped
+    connection, waiting 100 ms, then twice as long each time up to a
+    second; ``inspector`` measures who answers (protocol.md 3.3,
     default :class:`tsm.trust.SystemInspector`; tests replace it).
 
     Before it sends anything, ``hello`` included, every connect checks that
@@ -325,12 +349,14 @@ class Client:
         environment: Optional[Mapping[str, str]] = None,
         operating_system: Optional[str] = None,
         connect_timeout: float = 10.0,
+        retry_window: float = DEFAULT_RETRY_WINDOW,
         inspector: Optional[trust.Inspector] = None,
     ) -> None:
         self.client_name = client_name or _script_name()
         self._inspector = inspector if inspector is not None else trust.SystemInspector()
         self.client_token = client_token
         self.connect_timeout = connect_timeout
+        self.retry_window = retry_window
         self._environment: Mapping[str, str] = (
             environment if environment is not None else os.environ
         )
@@ -339,6 +365,11 @@ class Client:
         )
         self._connection: Optional[_Connection] = None
         self._connecting: Optional[asyncio.Future] = None
+        # Raised by close(): a call the caller's close ended is not tried
+        # again.
+        self._closes = 0
+        # The waits of the calls being tried again; close() ends them.
+        self._waits: Set[asyncio.Future] = set()
 
     @classmethod
     async def connect(cls, **options: Any) -> "Client":
@@ -362,10 +393,15 @@ class Client:
 
     async def open(self) -> None:
         """Connects, unless a connection is open."""
-        await self._ensure_connection()
+        await self._retried_connection()
 
     def close(self) -> None:
         """Closes the connection; a later call connects again."""
+        self._closes += 1
+        waits, self._waits = self._waits, set()
+        for wait in waits:
+            if not wait.done():
+                wait.set_result(None)
         connection, self._connection = self._connection, None
         if connection is not None:
             connection.close()
@@ -457,7 +493,7 @@ class Client:
         ``UNSUPPORTED`` when the service does not offer the features
         ``binary`` and ``getFile``."""
         item = _request_item(ref, field, dimensions)
-        connection = await self._ensure_connection()
+        connection = await self._retried_connection()
         offered: Set[str] = set(connection.welcome.features if connection.welcome else ())
         missing = [f for f in CLIENT_FEATURES if f not in offered]
         if missing:
@@ -492,9 +528,12 @@ class Client:
         on_progress: Optional[ProgressCallback],
         wait_on_rate_limit: bool,
     ) -> Message:
-        while True:
+        async def attempt() -> Message:
             connection = await self._ensure_connection()
-            answer = await connection.send(request, on_progress)
+            return await connection.send(request, on_progress)
+
+        while True:
+            answer = await self._retrying(attempt)
             if answer.get("op") != "error":
                 return answer
             error = SecretsError.from_error(answer)
@@ -504,6 +543,51 @@ class Client:
                 await asyncio.sleep((ms if valid else 1000) / 1000)
                 continue
             raise error
+
+    async def _retried_connection(self) -> _Connection:
+        """A connection, tried again within ``retry_window``."""
+        return await self._retrying(self._ensure_connection)
+
+    async def _retrying(self, attempt: Callable[[], Awaitable[_T]]) -> _T:
+        """``attempt``, tried again while it fails as ``not_running`` (no
+        service, a refused or dropped connection) until ``retry_window`` has
+        passed since the first failure, waiting 100 ms, then twice as long
+        each time up to a second (protocol.md 6.31). An error the service
+        sent is never ``not_running``; a call the caller's :meth:`close`
+        ended is not tried again."""
+        closes = self._closes
+        loop = asyncio.get_running_loop()
+        deadline: Optional[float] = None
+        wait = 0.1
+        while True:
+            try:
+                return await attempt()
+            except SecretsError as e:
+                if e.kind is not ErrorKind.NOT_RUNNING or closes != self._closes:
+                    raise
+                now = loop.time()
+                if deadline is None:
+                    deadline = now + max(self.retry_window, 0.0)
+                if now >= deadline:
+                    raise
+                await self._wait(min(wait, deadline - now))
+                if closes != self._closes:
+                    raise
+                wait = min(wait * 2, _MAX_RETRY_WAIT)
+
+    async def _wait(self, seconds: float) -> None:
+        """Sleeps ``seconds``, or until :meth:`close`."""
+        loop = asyncio.get_running_loop()
+        done = loop.create_future()
+        self._waits.add(done)
+        timer = loop.call_later(
+            seconds, lambda: done.done() or done.set_result(None)
+        )
+        try:
+            await done
+        finally:
+            timer.cancel()
+            self._waits.discard(done)
 
     async def _ensure_connection(self) -> _Connection:
         connection = self._connection

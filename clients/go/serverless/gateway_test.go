@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/al-the-bear/tom_secrets_clients/clients/go/serverless"
 	"github.com/al-the-bear/tom_secrets_clients/clients/go/serverless/internal/fakegateway"
@@ -169,5 +170,60 @@ func TestGatewayClientFromEnvironment(t *testing.T) {
 		return map[string]string{"TSM_GATEWAY": "http://gateway.internal", "TSM_GATEWAY_GROUP": "g", "TSM_GROUP_APPROVERS": "[]"}[k]
 	}); err == nil {
 		t.Fatal("http:// or no keys taken")
+	}
+}
+
+func TestGatewayRestartTriedAgain(t *testing.T) {
+	c, g := start(t, nil)
+	ctx := context.Background()
+	if _, err := c.Get(ctx, "team/Api/Token", serverless.GetOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	g.Restart(400 * time.Millisecond)
+	// Kept through the restart: no request.
+	if v, err := c.Get(ctx, "team/Api/Token", serverless.GetOptions{}); err != nil || v.Text() != "demo-api-token" {
+		t.Fatalf("kept: %v", err)
+	}
+	started := time.Now()
+	v, err := c.Get(ctx, "team/Db/Main", serverless.GetOptions{Field: "UserName"})
+	if err != nil || v.Text() != "demo-user" {
+		t.Fatalf("after the restart: %v", err)
+	}
+	if elapsed := time.Since(started); elapsed < 300*time.Millisecond {
+		t.Fatalf("answered after %v", elapsed)
+	}
+	// The restarted gateway forgot the session: opened again.
+	if sessions, calls := g.Counts(); sessions != 2 || calls != 3 {
+		t.Fatalf("%d sessions, %d calls", sessions, calls)
+	}
+}
+
+func TestGatewayRetryWindowEnds(t *testing.T) {
+	c, g := start(t, nil)
+	ctx := context.Background()
+	if _, err := c.Get(ctx, "team/Api/Token", serverless.GetOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	g.Restart(time.Hour)
+	c.RetryWindow = 300 * time.Millisecond
+	started := time.Now()
+	_, err := c.Get(ctx, "team/Api/Token", serverless.GetOptions{Refresh: true})
+	var e *serverless.Error
+	if !errors.As(err, &e) || e.Kind != "transport" {
+		t.Fatalf("%v", err)
+	}
+	if elapsed := time.Since(started); elapsed < 300*time.Millisecond || elapsed > 5*time.Second {
+		t.Fatalf("transport after %v", elapsed)
+	}
+	// A cancelled context ends the waits at once.
+	c.RetryWindow = serverless.DefaultRetryWindow
+	cancelled, cancel := context.WithCancel(ctx)
+	time.AfterFunc(100*time.Millisecond, cancel)
+	started = time.Now()
+	if _, err := c.Get(cancelled, "team/Api/Token", serverless.GetOptions{Refresh: true}); !errors.As(err, &e) || e.Kind != "transport" {
+		t.Fatalf("%v", err)
+	}
+	if elapsed := time.Since(started); elapsed > 2*time.Second {
+		t.Fatalf("cancelled after %v", elapsed)
 	}
 }

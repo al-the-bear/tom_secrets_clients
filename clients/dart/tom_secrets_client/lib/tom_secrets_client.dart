@@ -18,6 +18,7 @@ export 'src/client.dart'
         TomSecretsProgressCallback,
         TomSecretsWelcome,
         tomSecretsClientFeatures,
+        tomSecretsDefaultRetryWindow,
         tomSecretsMaxGetMany,
         tomSecretsProtocol;
 export 'src/discovery.dart';

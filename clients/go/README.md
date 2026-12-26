@@ -94,6 +94,17 @@ device.
 - A `Client` is safe for concurrent use; calls from several goroutines
   overlap on its one connection.
 - After `not_running` or a dropped connection, the next call connects again.
+- A call that finds the service not running (no runtime directory, no
+  socket or port file, a refused connection, no `welcome`) or whose
+  connection drops while it waits for its answer is tried again, on a new
+  connection, until the retry window (`WithRetryWindow`, the protocol's
+  `retryWindowMs`, default 10 s) has passed since its first failure: a
+  service restarted in a rolling update fails no request (protocol.md
+  6.31). The waits start at 100 ms and double
+  up to a second; then the call fails with `not_running`. Errors the
+  service sends, `service_untrusted`, protocol violations, `malformed` and
+  a call ended by `Close` are never tried again; a cancelled `ctx` ends the
+  waits at once.
 - A cancelled or expired `ctx` ends the call with `ctx.Err()`; the
   connection stays open, and the late answer is dropped.
 
@@ -106,6 +117,7 @@ Client options:
 | `WithEnvironment(map)` | the process's environment | Where `TSM_RUNTIME_DIR` and the OS variables are read from. |
 | `WithOperatingSystem(name)` | this process's | `linux`, `macos` or `windows`. |
 | `WithConnectTimeout(d)` | 10 s | How long connecting and the service's `welcome` may take. |
+| `WithRetryWindow(d)` | 10 s (`DefaultRetryWindow`) | How long a call is tried again after `not_running` or a dropped connection; 0 never tries again. |
 | `WithInspector(i)` | `SystemInspector()` | What is measured of the endpoint before anything is sent (see [Who answers](#who-answers)); for tests. |
 
 Request options:
@@ -293,7 +305,7 @@ go test -race ./...
 
 ## Status
 
-Version 0.3.0, protocol version 1 with the features `binary` and `getFile`.
+Version 0.4.0, protocol version 1 with the features `binary` and `getFile`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames), the
 checks of who answers against recorded facts and real endpoints of the OS,

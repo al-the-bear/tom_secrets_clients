@@ -5,8 +5,9 @@
 // reference vectors through tsm::Reference, the error mapping, and the
 // client against a small service on a Unix socket (not on Windows): values,
 // get_many, get_file, progress, rate limits, errors as exceptions, RAII,
-// moves, and who answers (a runtime directory open to others is refused). The protocol itself is the C library's tests' and the conformance
-// suite's.
+// moves, trying again across a dropped connection (protocol.md 6.31), and
+// who answers (a runtime directory open to others is refused). The protocol
+// itself is the C library's tests' and the conformance suite's.
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -152,15 +153,23 @@ static void test_errors() {
     CHECK(std::string(tsm::to_string(tsm::ErrorKind::ServiceUntrusted)) == "service_untrusted" &&
               tsm_error_kind_from_wire("service_untrusted") == TSM_ERR_INTERNAL,
           "service_untrusted is never read from the wire");
-    tsm::Client c(tsm::ClientOptions{std::nullopt, std::nullopt, std::string("/nonexistent/tsm-cpp"), std::string("linux")});
+    // Tried again for the window, then NotRunning.
+    tsm::Client c(tsm::ClientOptions{std::nullopt, std::nullopt, std::string("/nonexistent/tsm-cpp"), std::string("linux"),
+                                     std::chrono::milliseconds(10000), std::chrono::milliseconds(200)});
+    auto started = std::chrono::steady_clock::now();
     auto e = raises([&] { (void)c.get("db.main"); });
+    auto took = std::chrono::steady_clock::now() - started;
     CHECK(e && e->kind() == tsm::ErrorKind::NotRunning, "not running");
+    CHECK(took >= std::chrono::milliseconds(200) && took < std::chrono::milliseconds(3000), "the window was kept");
     auto m = raises([&] { (void)c.get("Bad Key"); });
     CHECK(m && m->kind() == tsm::ErrorKind::Malformed && m->reason() == std::string("bad_key"), "malformed locally");
     auto none = raises([&] { (void)c.get_many({}); });
     CHECK(none && none->kind() == tsm::ErrorKind::InvalidArgument, "get_many of none");
     CHECK(!c.welcome(), "no welcome without a connection");
-    auto conn = raises([] { (void)tsm::Client::connect({std::nullopt, std::nullopt, std::string("/nonexistent/x"), std::string("linux")}); });
+    auto conn = raises([] {
+        (void)tsm::Client::connect({std::nullopt, std::nullopt, std::string("/nonexistent/x"), std::string("linux"),
+                                    std::chrono::milliseconds(10000), std::chrono::milliseconds(0)});
+    });
     CHECK(conn && conn->kind() == tsm::ErrorKind::NotRunning, "connect");
 }
 
@@ -176,6 +185,7 @@ struct Service {
     int hellos = 0;
     std::string language;
     std::atomic<int> limited{0};
+    std::atomic<int> dropped{0};
     std::vector<int> peers;
     std::vector<std::thread> threads;
 
@@ -283,6 +293,13 @@ struct Service {
                         send_raw(fd, w, "{\"op\":\"progress\",\"id\":" + std::to_string(id) +
                                             ",\"pending\":\"approval\",\"approvalCode\":\"123-456\"}");
                         send_raw(fd, w, value_json(id, "slow-secret"));
+                    } else if (ref == "drop-once.entry") {
+                        // The first request's connection drops; then answered.
+                        if (++dropped == 1) {
+                            drop_all();
+                        } else {
+                            send_raw(fd, w, value_json(id, "after-the-restart"));
+                        }
                     } else if (ref == "limited.entry") {
                         if (++limited == 1) {
                             send_raw(fd, w, "{\"op\":\"error\",\"id\":" + std::to_string(id) +
@@ -410,6 +427,14 @@ static void test_client() {
     }
 }
 
+static void test_retry() {
+    Service s("[]");
+    tsm::Client c(s.options());
+    CHECK(c.get("drop-once.entry").text() == std::string_view("after-the-restart"), "a dropped request is sent again");
+    std::lock_guard<std::mutex> lock(s.mu);
+    CHECK(s.hellos == 2, "the retry connected again");
+}
+
 static void test_trust() {
     Service s("[]");
     chmod(s.dir.c_str(), 0755);
@@ -432,6 +457,7 @@ int main() {
     test_errors();
 #ifndef _WIN32
     test_client();
+    test_retry();
     test_trust();
 #endif
     std::printf("%d checks, %d failed\n", checks, failures);

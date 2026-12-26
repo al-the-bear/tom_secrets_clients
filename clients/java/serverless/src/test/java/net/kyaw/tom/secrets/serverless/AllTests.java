@@ -22,6 +22,7 @@ import java.security.Signature;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
 import java.security.spec.PKCS8EncodedKeySpec;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -462,7 +463,9 @@ public final class AllTests {
     }
 
     static final class FakeGateway implements AutoCloseable {
-        final HttpsServer server;
+        volatile HttpsServer server;
+        final SSLContext context;
+        final int port;
         final Identity2 identity = new Identity2();
         final Approver approver = new Approver();
         final String certHash;
@@ -489,16 +492,38 @@ public final class AllTests {
             store.setKeyEntry("gateway", key, new char[0], new Certificate[] {cert});
             KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
             kmf.init(store, new char[0]);
-            SSLContext context = SSLContext.getInstance("TLS");
+            context = SSLContext.getInstance("TLS");
             context.init(kmf.getKeyManagers(), null, null);
-            server = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-            server.setHttpsConfigurator(new HttpsConfigurator(context));
-            server.createContext("/", this::handle);
-            server.start();
+            server = listen(0);
+            port = server.getAddress().getPort();
+        }
+
+        private HttpsServer listen(int on) throws IOException {
+            HttpsServer s = HttpsServer.create(new InetSocketAddress("127.0.0.1", on), 0);
+            s.setHttpsConfigurator(new HttpsConfigurator(context));
+            s.createContext("/", this::handle);
+            s.start();
+            return s;
+        }
+
+        /** Stops it now and starts it again on its port after {@code downMs}, its sessions forgotten. */
+        Thread restart(long downMs) {
+            server.stop(0);
+            tokens.clear();
+            Thread t = new Thread(() -> {
+                try {
+                    Thread.sleep(downMs);
+                    server = listen(port);
+                } catch (InterruptedException | IOException e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            t.start();
+            return t;
         }
 
         String url() {
-            return "https://127.0.0.1:" + server.getAddress().getPort();
+            return "https://127.0.0.1:" + port;
         }
 
         private void handle(HttpExchange x) throws IOException {
@@ -645,6 +670,30 @@ public final class AllTests {
                 g.tokens.clear();
                 equal(c.get("team/Api/Token", null, true, false).text(), "demo-api-token", "text");
                 equal(g.sessions.get(), 2, "two sessions");
+            }
+        });
+        test("gateway: a restarting gateway is tried again; the values kept and a new session", () -> {
+            try (FakeGateway g = new FakeGateway(); GatewayClient c = client(g, null)) {
+                equal(c.get("team/Api/Token").text(), "demo-api-token", "before");
+                Thread up = g.restart(600);
+                equal(c.get("team/Db/Main", "UserName", false, false).text(), "demo-user", "after");
+                up.join();
+                equal(c.get("team/Api/Token").text(), "demo-api-token", "kept");
+                equal(g.clientCalls.get(), 3, "the forgotten session's call, then the new one's");
+                equal(g.sessions.get(), 2, "two sessions");
+            }
+        });
+        test("gateway: no retry window, a refused connection fails at once", () -> {
+            try (FakeGateway g = new FakeGateway(); GatewayClient c = new GatewayClient(g.url(), "web-api",
+                    Signatures.parseApproverKeys("[" + g.approver.json() + "]"),
+                    binding -> new TreeMap<>(Map.of("kind", "kubernetes", "jwt", "demo." + binding)),
+                    Duration.ofSeconds(30), Duration.ZERO, Instant::now)) {
+                c.get("team/Api/Token");
+                Thread up = g.restart(1500);
+                long start = System.nanoTime();
+                refused(() -> c.get("team/Db/Main", "UserName", false, false), "transport", null, "refused");
+                check((System.nanoTime() - start) / 1_000_000 < 1000, "at once");
+                up.join();
             }
         });
         test("gateway: from the environment, the approvers as keys or as the bundle's entries", () -> {

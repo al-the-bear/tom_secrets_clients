@@ -39,6 +39,7 @@ async function runCase(runtimeDir, action, environment) {
     clientToken: options.clientToken ?? undefined,
     environment: { ...process.env, TSM_RUNTIME_DIR: runtimeDir, ...environment },
     connectTimeoutMs: 5000,
+    retryWindowMs: typeof options.retryWindowMs === 'number' ? options.retryWindowMs : undefined,
   });
   try {
     return await run(client, action);

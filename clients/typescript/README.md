@@ -98,10 +98,21 @@ Everything below is exported from the package root.
 | `open()` | Connects, unless a connection is open. |
 | `close()` | Closes the connection; a later call connects again. |
 | `welcome` | The service's `welcome` on the current connection (`protocol`, `serviceVersion`, `features`, `host`, `platform`), or `undefined`. |
-| `clientName`, `clientToken`, `connectTimeoutMs` | The options the client was made with. |
+| `clientName`, `clientToken`, `connectTimeoutMs`, `retryWindowMs` | The options the client was made with. |
 
 After `not_running` or a dropped connection, the next call connects again.
 Calls may overlap on the one connection.
+
+A call that finds the service not running (no runtime directory, no
+socket or port file, a refused connection, no `welcome` in time) or whose
+connection drops while it waits for its answer is tried again until
+`retryWindowMs` has passed since its first failure: a service restarting in
+a rolling update fails no request. The request is sent again on a new
+connection, which calls waiting together share. The waits between attempts
+start at 100 ms and double up to 1 s; when the window has passed, the call
+fails with `not_running`. An error the service sent, `service_untrusted`, a
+broken protocol, a local `malformed` and a call ended by `close()` are never
+tried again.
 
 `ClientOptions`:
 
@@ -112,6 +123,7 @@ Calls may overlap on the one connection.
 | `environment` | `process.env` | Where `TSM_RUNTIME_DIR` and the OS variables are read from. |
 | `operatingSystem` | this process's | `linux`, `macos` or `windows`. |
 | `connectTimeoutMs` | `10000` | How long connecting and the service's `welcome` may take. |
+| `retryWindowMs` | `10000` | How long a call is tried again after `not_running` or a dropped connection, in ms; `0` never tries again. |
 | `inspector` | this OS's | What is measured of the endpoint (Who answers). |
 
 `GetOptions` (for `get`), `GetFileOptions` (for `getFile`) and

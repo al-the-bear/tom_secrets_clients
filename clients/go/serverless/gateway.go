@@ -15,13 +15,20 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 )
+
+// DefaultRetryWindow is the RetryWindow NewGatewayClient gives a client
+// (protocol.md 6.31 retryWindowMs).
+const DefaultRetryWindow = 10 * time.Second
 
 // Value is a value read through the gateway or from a bundle: its bytes,
 // whether it is text, and the entry's version (`<modified> <revision>`).
@@ -76,7 +83,10 @@ type Result struct {
 // that member signed it for the TLS certificate the connection shows, and
 // then reads values; the connection takes no other certificate from then
 // on. The session is opened again when it ends or the gateway forgot it.
-// Values are kept per process with their versions until a refresh or
+// A request whose connection is refused, reset or closed before an answer
+// is tried again within RetryWindow (a gateway member restarted in a
+// rolling update fails no call); the session and the values kept survive
+// it. Values are kept per process with their versions until a refresh or
 // Clear. Safe for concurrent use.
 type GatewayClient struct {
 	URL       *url.URL
@@ -85,6 +95,14 @@ type GatewayClient struct {
 	Proof     Proof
 	// Timeout bounds one call (default 30 s).
 	Timeout time.Duration
+	// RetryWindow is how long a request whose connection is refused, reset
+	// or closed before an answer is tried again, counted from its first
+	// failure (protocol.md 6.31 retryWindowMs; never for an HTTP status).
+	// The waits start at 100 ms and double up to a second; a cancelled
+	// context ends them at once. NewGatewayClient (and so
+	// GatewayClientFromEnvironment) sets [DefaultRetryWindow], 10 seconds;
+	// 0 never tries again.
+	RetryWindow time.Duration
 	// Now is the clock (default time.Now).
 	Now func() time.Time
 
@@ -107,7 +125,7 @@ func NewGatewayClient(gateway, group string, approvers []ApproverKey, proof Proo
 	if group == "" || len(approvers) == 0 || proof == nil {
 		return nil, errorf("malformed", "", "a gateway client needs its group, the approver keys and a proof")
 	}
-	return &GatewayClient{URL: u, Group: group, Approvers: approvers, Proof: proof}, nil
+	return &GatewayClient{URL: u, Group: group, Approvers: approvers, Proof: proof, RetryWindow: DefaultRetryWindow}, nil
 }
 
 // GatewayClientFromEnvironment is a client from env (nil: the process's):
@@ -186,7 +204,77 @@ func certificateHash(der []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
+const (
+	firstRetryWait = 100 * time.Millisecond
+	maxRetryWait   = time.Second
+)
+
+// post is postOnce, tried again while the connection is refused, reset or
+// closed before an answer (never for an HTTP status) until RetryWindow has
+// passed since the first failure, waiting 100 ms, then twice as long each
+// time up to a second, never past the window's end; after the last wait it
+// is tried once more (protocol.md 6.31). A cancelled or expired ctx ends
+// the waits at once. The session and the values kept are left as they are.
 func (c *GatewayClient) post(ctx context.Context, client *http.Client, path string, body map[string]any, token string) (map[string]any, string, error) {
+	var deadline time.Time
+	wait := firstRetryWait
+	for {
+		answer, hash, err := c.postOnce(ctx, client, path, body, token)
+		var d *droppedError
+		if !errors.As(err, &d) {
+			return answer, hash, err
+		}
+		failed := errorf("transport", "", "the gateway cannot be reached: %v", d.cause)
+		now := time.Now()
+		if deadline.IsZero() {
+			deadline = now.Add(c.RetryWindow)
+		}
+		left := deadline.Sub(now)
+		if left <= 0 || ctx.Err() != nil {
+			return nil, "", failed
+		}
+		timer := time.NewTimer(min(wait, left))
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, "", failed
+		case <-timer.C:
+		}
+		wait = min(2*wait, maxRetryWait)
+	}
+}
+
+// droppedError is a POST whose connection was refused, reset or closed
+// before an answer: tried again.
+type droppedError struct{ cause error }
+
+func (e *droppedError) Error() string { return e.cause.Error() }
+
+// dropped says whether err is a connection refused, reset or closed before
+// an answer: not a timeout, a cancelled context, a name that does not
+// resolve or a certificate the check refused.
+func dropped(err error) bool {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	var timeout interface{ Timeout() bool }
+	if errors.As(err, &timeout) && timeout.Timeout() {
+		return false
+	}
+	var dns *net.DNSError
+	if errors.As(err, &dns) {
+		return false
+	}
+	var op *net.OpError
+	if errors.As(err, &op) && op.Op == "dial" {
+		return true
+	}
+	return errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ECONNRESET) ||
+		errors.Is(err, syscall.EPIPE) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		strings.Contains(err.Error(), "server closed idle connection")
+}
+
+func (c *GatewayClient) postOnce(ctx context.Context, client *http.Client, path string, body map[string]any, token string) (map[string]any, string, error) {
 	data, _ := json.Marshal(body)
 	target := *c.URL
 	target.Path = path
@@ -200,11 +288,17 @@ func (c *GatewayClient) post(ctx context.Context, client *http.Client, path stri
 	}
 	resp, err := client.Do(req)
 	if err != nil {
+		if dropped(err) {
+			return nil, "", &droppedError{err}
+		}
 		return nil, "", errorf("transport", "", "the gateway cannot be reached: %v", err)
 	}
 	defer resp.Body.Close()
 	text, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 	if err != nil {
+		if dropped(err) {
+			return nil, "", &droppedError{err}
+		}
 		return nil, "", errorf("transport", "", "the gateway's answer: %v", err)
 	}
 	var answer map[string]any

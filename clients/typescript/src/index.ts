@@ -14,6 +14,7 @@
 export {
   SecretsClient,
   clientFeatures,
+  defaultRetryWindowMs,
   maxGetMany,
   protocolVersion,
   type ClientOptions,

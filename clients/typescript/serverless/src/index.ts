@@ -17,7 +17,7 @@
 export { awsCredentialsFromEnvironment, awsIdentityProof, sigV4, type AwsCredentials } from './aws.js';
 export { TomSecretsBundle, bundleFormat, readBundleHeader, type BundleHeader, type OpenOptions } from './bundle.js';
 export { ServerlessError } from './errors.js';
-export { GatewayClient, type GatewayClientOptions, type GetOptions, type Ref } from './gateway.js';
+export { defaultRetryWindowMs, GatewayClient, type GatewayClientOptions, type GetOptions, type Ref } from './gateway.js';
 export { environmentOf, processEnvironment, type Environment } from './http.js';
 export { kmsUnwrapper, unframeAzure, type KmsOptions, type Unwrapper } from './kms.js';
 export { proofFromEnvironment, type Proof, type ProofKind } from './proof.js';

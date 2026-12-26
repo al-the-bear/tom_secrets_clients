@@ -31,7 +31,13 @@ import 'package:tom_secrets_provider/gateway.dart';
 /// A fake gateway: it takes any proof of kind `kubernetes`, answers sessions
 /// as [mode] says, and serves `team/Api/Token` and `team/Db/Main#UserName`.
 final class _FakeGateway {
-  _FakeGateway._(this.server, this.identity, this.statementBy, this.tls);
+  _FakeGateway._(
+    this.server,
+    this.identity,
+    this.statementBy,
+    this.tls,
+    this._context,
+  );
 
   static Future<_FakeGateway> start({
     required TomServerIdentitySigningKey identity,
@@ -57,12 +63,14 @@ final class _FakeGateway {
       identity,
       statementBy,
       crypto.sha256.convert(der).toString(),
+      context,
     );
     server.listen(gateway._handle);
     return gateway;
   }
 
-  final HttpServer server;
+  HttpServer server;
+  final SecurityContext _context;
   final TomServerIdentitySigningKey identity;
   final TomSecretsApproverKey statementBy;
   final String tls;
@@ -74,6 +82,21 @@ final class _FakeGateway {
   final List<Map<String, Object?>> proofs = [];
 
   Uri get url => Uri.parse('https://127.0.0.1:${server.port}');
+
+  /// A restart: nothing listens on its port for [down], its sessions are
+  /// forgotten, then it listens again on the same port.
+  Future<void> restart(Duration down) async {
+    final port = server.port;
+    await server.close(force: true);
+    tokens.clear();
+    await Future<void>.delayed(down);
+    server = await HttpServer.bindSecure(
+      InternetAddress.loopbackIPv4,
+      port,
+      _context,
+    );
+    server.listen(_handle);
+  }
 
   Future<void> _handle(HttpRequest request) async {
     final body =
@@ -305,6 +328,20 @@ void main() {
     await client.get('team/Api/Token');
     gateway.tokens.clear();
     final v = await client.get('team/Api/Token', refresh: true);
+    expect(v.text, 'demo-api-token');
+    expect(gateway.sessions, 2);
+  });
+
+  test('a restarted gateway: its refused port tried again within the retry '
+      'window, the values read kept, the session opened again', () async {
+    final (client, gateway) = await start();
+    expect(client.retryWindow, const Duration(seconds: 10));
+    await client.get('team/Api/Token');
+    final restarted = gateway.restart(const Duration(milliseconds: 800));
+    // Kept: no request while it is down.
+    expect((await client.get('team/Api/Token')).text, 'demo-api-token');
+    final v = await client.get('team/Api/Token', refresh: true);
+    await restarted;
     expect(v.text, 'demo-api-token');
     expect(gateway.sessions, 2);
   });

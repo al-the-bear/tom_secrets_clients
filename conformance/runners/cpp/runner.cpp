@@ -405,6 +405,10 @@ int main() {
         options.runtime_dir = get_str(request, "runtimeDir");
         options.connect_timeout = std::chrono::milliseconds(5000);
         if (client) options.client_token = opt_str(client, "clientToken");
+        long long retry_window_ms = 0;
+        if (client && tsm_json_get_int(client, "retryWindowMs", &retry_window_ms)) {
+            options.retry_window = std::chrono::milliseconds(retry_window_ms);
+        }
         Json answer = obj();
         set(answer, "case", tsm_json_clone(tsm_json_get(request, "case")));
         {

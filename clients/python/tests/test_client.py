@@ -1,8 +1,9 @@
 # Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 # SPDX-License-Identifier: BSD-3-Clause
 """The blocking and asyncio clients against a small service in the test:
-hello and welcome, get, a service that is not there, and a fork, after
-which the child opens a connection of its own. The full behaviour is the
+hello and welcome, get, a service that is not there, a service restarting
+or down for a while (the call tried again within the retry window), and a
+fork, after which the child opens a connection of its own. The full behaviour is the
 conformance suite's (conformance/README.md)."""
 
 import asyncio
@@ -12,6 +13,7 @@ import socket
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import warnings
 
@@ -36,7 +38,8 @@ class FakeService:
     """Answers hello with welcome and every get with _VALUE; counts the
     connections and the processes that opened them."""
 
-    def __init__(self, directory):
+    def __init__(self, directory, drop_gets=0):
+        self.drop_gets = drop_gets
         self.path = os.path.join(directory, "client.sock")
         self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.listener.bind(self.path)
@@ -73,6 +76,10 @@ class FakeService:
                             "platform": "macos",
                             "features": [],
                         }
+                    elif m["op"] == "get" and self.drop_gets > 0:
+                        # A restart while the request waits: no answer.
+                        self.drop_gets -= 1
+                        return
                     elif m["op"] == "get":
                         answer = dict(_VALUE, id=m["id"], value=f"{_VALUE['value']}:{os.getpid()}")
                     else:
@@ -126,10 +133,67 @@ class Clients(unittest.TestCase):
     def test_not_running(self):
         empty = tempfile.mkdtemp(prefix="tsm-test-")
         try:
-            with tsm.Client(environment={"TSM_RUNTIME_DIR": empty}) as c:
-                with self.assertRaises(tsm.SecretsError) as caught:
-                    c.get("db.main")
+            for window in (0.0, 0.3):
+                with self.subTest(window):
+                    env = {"TSM_RUNTIME_DIR": empty}
+                    with tsm.Client(environment=env, retry_window=window) as c:
+                        began = time.monotonic()
+                        with self.assertRaises(tsm.SecretsError) as caught:
+                            c.get("db.main")
+                        elapsed = time.monotonic() - began
+                    self.assertIs(caught.exception.kind, tsm.ErrorKind.NOT_RUNNING)
+                    self.assertGreaterEqual(elapsed, window)
+                    self.assertLess(elapsed, window + 1)
+        finally:
+            shutil.rmtree(empty)
+
+    def test_restart_mid_request_sent_again(self):
+        self.service.drop_gets = 1
+
+        async def run():
+            async with tsm.aio.Client(environment=self.env) as c:
+                values = await asyncio.gather(c.get("a"), c.get("b"))
+                return [v.text for v in values]
+
+        texts = asyncio.run(run())
+        self.assertTrue(all(t.startswith("demo-secret:") for t in texts))
+        # The first connection dropped; both requests shared the new one.
+        self.assertEqual(len(self.service.hellos), 2)
+
+    def test_service_down_for_a_while(self):
+        later = tempfile.mkdtemp(prefix="tsm-test-")
+        started = []
+
+        def start():
+            time.sleep(0.5)
+            started.append(FakeService(later))
+
+        threading.Thread(target=start, daemon=True).start()
+        try:
+            with tsm.Client(environment={"TSM_RUNTIME_DIR": later}) as c:
+                with c.get("db.main") as v:
+                    self.assertTrue(v.text.startswith("demo-secret:"))
+        finally:
+            for service in started:
+                service.close()
+            shutil.rmtree(later, ignore_errors=True)
+
+    def test_close_ends_the_retry(self):
+        empty = tempfile.mkdtemp(prefix="tsm-test-")
+
+        async def run():
+            c = tsm.aio.Client(environment={"TSM_RUNTIME_DIR": empty})
+            call = asyncio.ensure_future(c.get("db.main"))
+            await asyncio.sleep(0.3)
+            c.close()
+            began = time.monotonic()
+            with self.assertRaises(tsm.SecretsError) as caught:
+                await call
+            self.assertLess(time.monotonic() - began, 0.5)
             self.assertIs(caught.exception.kind, tsm.ErrorKind.NOT_RUNNING)
+
+        try:
+            asyncio.run(run())
         finally:
             shutil.rmtree(empty)
 

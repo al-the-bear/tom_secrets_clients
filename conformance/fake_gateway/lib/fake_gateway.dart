@@ -81,6 +81,10 @@ const fakeBundleSubject = 'pipeline:demo/deploy';
 ///   token);
 /// - `forgetAfterCalls`: after that many client calls answered, the gateway
 ///   forgets every session (as after a restart);
+/// - `restartAfterCalls` (with `downMs`, default 1000): after that many
+///   client calls answered, the gateway stops listening for `downMs` (its
+///   port refuses), forgets every session and listens again on the same
+///   port, as a member restarted in a rolling update (protocol.md 6.31);
 /// - `bundles`: `[{file, provider (aws|gcp|azure), expiresIn (seconds,
 ///   negative: expired), tamper}]`, sealed into the runtime directory;
 /// - `kmsRefuse`: the KMS refuses every unwrap.
@@ -89,7 +93,8 @@ final class FakeGateway {
 
   final Map<String, Object?> _script;
   final String _directory;
-  late final HttpServer _gateway;
+  late HttpServer _gateway;
+  late final SecurityContext _context;
   late final HttpServer _kms;
   late final TomPqcIdentitySigningKey _identity;
   late final TomSecretsApproverKey _approver;
@@ -132,6 +137,7 @@ final class FakeGateway {
       ).firstMatch(cert)!.group(1)!.replaceAll(RegExp(r'\s'), ''),
     );
     g._tls = crypto.sha256.convert(der).toString();
+    g._context = context;
     g._gateway = await HttpServer.bindSecure(
       InternetAddress.loopbackIPv4,
       0,
@@ -174,6 +180,23 @@ final class FakeGateway {
     'kms': _kmsCalls,
   };
 
+  /// Stops listening for the script's `downMs`, forgets every session and
+  /// listens again on the same port.
+  Future<void> _restart() async {
+    final port = _gateway.port;
+    await _gateway.close();
+    _tokens.clear();
+    await Future<void>.delayed(
+      Duration(milliseconds: _script['downMs'] as int? ?? 1000),
+    );
+    _gateway = await HttpServer.bindSecure(
+      InternetAddress.loopbackIPv4,
+      port,
+      _context,
+    );
+    _gateway.listen(_handleGateway);
+  }
+
   Future<void> stop() async {
     await _gateway.close(force: true);
     await _kms.close(force: true);
@@ -210,6 +233,13 @@ final class FakeGateway {
       (status, answer) = await _session(body);
     } else if (path == '/v1/client' && request.method == 'POST') {
       (status, answer) = _client(body, request.headers.value('authorization'));
+      final restart = _script['restartAfterCalls'];
+      if (restart is int && _clientCalls == restart && status == 200) {
+        // The answer goes out on a connection that is not kept; then the
+        // gateway restarts.
+        request.response.persistentConnection = false;
+        request.response.done.then((_) => _restart()).ignore();
+      }
     } else {
       status = 404;
       answer = _error('malformed', 'no such path', 'path');

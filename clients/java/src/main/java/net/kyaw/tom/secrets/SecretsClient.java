@@ -25,6 +25,8 @@ import java.util.OptionalInt;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 /**
@@ -41,6 +43,9 @@ import java.util.function.Consumer;
  *
  * <p>One connection, opened by the first call (or {@link #open}); after
  * {@code NOT_RUNNING} or a dropped connection the next call connects again.
+ * A call that finds the service not running, or whose connection drops
+ * while it waits, is tried again for the options' {@code retryWindow}
+ * (protocol.md 6.31: a service restarting fails no request).
  * Before it sends anything it checks who answers (protocol.md 3.3): what is
  * not this user's service fails as {@code SERVICE_UNTRUSTED}.
  * It is thread-safe: calls from several threads overlap on the one
@@ -55,15 +60,25 @@ public final class SecretsClient implements AutoCloseable {
     public static final String CLIENT_VERSION = "0.3.0";
     /** The optional features (section 8) this library takes: binary frames and {@code getFile}. */
     public static final List<String> CLIENT_FEATURES = List.of("binary", "getFile");
+    /**
+     * How long a call is tried again after {@code NOT_RUNNING} by default
+     * (protocol.md 6.31 {@code retryWindowMs}).
+     */
+    public static final Duration DEFAULT_RETRY_WINDOW = Duration.ofSeconds(10);
+    private static final long FIRST_RETRY_WAIT_MS = 100;
+    private static final long MAX_RETRY_WAIT_MS = 1000;
 
     private final String clientName;
     private final String clientToken;
     private final Map<String, String> environment;
     private final String operatingSystem;
     private final Duration connectTimeout;
+    private final Duration retryWindow;
     private final PeerCheck.Inspector inspector;
     private final Object connecting = new Object();
     private volatile Connection connection;
+    // Raised by close(): a call the caller's close ended is not tried again.
+    private final AtomicInteger closes = new AtomicInteger();
 
     /** A client with {@code options} that connects on its first call. */
     public SecretsClient(ClientOptions options) {
@@ -72,6 +87,7 @@ public final class SecretsClient implements AutoCloseable {
         environment = options.environment != null ? options.environment : System.getenv();
         operatingSystem = options.operatingSystem != null ? options.operatingSystem : Discovery.currentOperatingSystem();
         connectTimeout = options.connectTimeout != null ? options.connectTimeout : Duration.ofSeconds(10);
+        retryWindow = options.retryWindow != null ? options.retryWindow : DEFAULT_RETRY_WINDOW;
         inspector = options.inspector != null ? options.inspector : PeerCheck.SYSTEM;
     }
 
@@ -113,12 +129,13 @@ public final class SecretsClient implements AutoCloseable {
 
     /** Connects, unless a connection is open. */
     public void open() throws SecretsException {
-        ensure();
+        retrying(this::ensure);
     }
 
     /** Closes the connection; a later call connects again. */
     @Override
     public void close() {
+        closes.incrementAndGet();
         Connection c;
         synchronized (connecting) {
             c = connection;
@@ -206,7 +223,7 @@ public final class SecretsClient implements AutoCloseable {
      */
     public SecretFile getFile(String ref, GetOptions options) throws SecretsException {
         Map<String, Object> request = requestItem(ref, options.field, options.dimensions);
-        Connection c = ensure();
+        Connection c = retrying(this::ensure);
         List<Object> missing = new ArrayList<>();
         for (String f : CLIENT_FEATURES) {
             if (c.welcome == null || !c.welcome.offers(f)) {
@@ -275,8 +292,7 @@ public final class SecretsClient implements AutoCloseable {
 
     private Answer request(Map<String, Object> request, RequestOptions options) throws SecretsException {
         while (true) {
-            Connection c = ensure();
-            Answer answer = c.send(new TreeMap<>(request), options.onProgress);
+            Answer answer = retrying(() -> ensure().send(new TreeMap<>(request), options.onProgress));
             if (!"error".equals(answer.message.get("op"))) {
                 return answer;
             }
@@ -290,6 +306,57 @@ public final class SecretsClient implements AutoCloseable {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw SecretsException.notRunning("interrupted while waiting out a rate limit");
+            }
+        }
+    }
+
+    /** One try of a call. */
+    private interface Attempt<T> {
+        T run() throws SecretsException;
+    }
+
+    /**
+     * {@code attempt}, tried again while it fails as {@code NOT_RUNNING} (no
+     * service, a refused or dropped connection) until the retry window has
+     * passed since its first failure, waiting 100 ms, then twice as long each
+     * time up to a second, never past the deadline (protocol.md 6.31). Not
+     * tried again: an error the service sent, a call the caller's {@link
+     * #close} ended, an interrupted thread.
+     */
+    private <T> T retrying(Attempt<T> attempt) throws SecretsException {
+        int closesAtStart = closes.get();
+        long deadline = 0;
+        boolean failed = false;
+        long wait = FIRST_RETRY_WAIT_MS;
+        while (true) {
+            try {
+                return attempt.run();
+            } catch (SecretsException e) {
+                // An error the service sent is never NOT_RUNNING: the wire's
+                // not_running reads as INTERNAL.
+                if (e.kind() != SecretsException.Kind.NOT_RUNNING || closes.get() != closesAtStart
+                        || Thread.currentThread().isInterrupted()) {
+                    throw e;
+                }
+                long now = System.nanoTime();
+                if (!failed) {
+                    failed = true;
+                    deadline = now + retryWindow.toNanos();
+                }
+                long left = deadline - now;
+                if (left <= 0) {
+                    throw e;
+                }
+                try {
+                    TimeUnit.NANOSECONDS.sleep(Math.min(TimeUnit.MILLISECONDS.toNanos(wait), left));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+                if (closes.get() != closesAtStart) {
+                    throw e;
+                }
+                wait = Math.min(wait * 2, MAX_RETRY_WAIT_MS);
             }
         }
     }

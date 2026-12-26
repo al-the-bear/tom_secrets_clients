@@ -210,6 +210,46 @@ void main() {
         },
       );
 
+      test('a restart with a down time: nothing listens for that long, '
+          'then a new start answers', () async {
+        final service = await FakeService.start(
+          directory: _dir,
+          transport: transport,
+          script: {
+            'rules': [
+              {
+                'match': {'op': 'get'},
+                'times': 1,
+                'reply': [
+                  {
+                    'restart': {'downMs': 600},
+                  },
+                ],
+              },
+            ],
+          },
+        );
+        final raw = await _Raw.connect(service);
+        raw.send({'op': 'hello', 'protocol': 1});
+        await raw.message();
+        raw.send({'op': 'get', 'id': 1, 'ref': 'x'});
+        expect(await raw.frame(), isNull, reason: 'the restart dropped it');
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        await expectLater(
+          _Raw.connect(service),
+          throwsA(isA<SocketException>()),
+          reason: 'nothing listens while it is down',
+        );
+        for (var i = 0; i < 100 && service.starts < 2; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect(service.starts, 2);
+        final again = await _Raw.connect(service);
+        again.send({'op': 'hello', 'protocol': 1});
+        expect((await again.message())!['op'], 'welcome');
+        await service.stop();
+      });
+
       test('a file: binary chunks only when both sides named binary', () async {
         final content = List.generate(2500, (i) => i % 256);
         final script = {

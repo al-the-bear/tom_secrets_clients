@@ -224,6 +224,7 @@ final class TomSecretsGatewayClient {
     required List<TomSecretsApproverPublicKey> approvers,
     required this.proof,
     this.timeout = const Duration(seconds: 30),
+    this.retryWindow = const Duration(seconds: 10),
     DateTime Function()? clock,
   }) : approvers = List.unmodifiable(approvers),
        _clock = clock ?? (() => DateTime.now().toUtc()) {
@@ -293,6 +294,11 @@ final class TomSecretsGatewayClient {
   /// How long one call may take.
   final Duration timeout;
 
+  /// How long a request whose connection is refused or dropped is tried
+  /// again (protocol.md 6.31 `retryWindowMs`: a gateway member restarted in
+  /// a rolling update fails no call); the values read keep through it.
+  final Duration retryWindow;
+
   final DateTime Function() _clock;
   TomSecretsGatewaySession? _session;
   String? _sessionTls;
@@ -314,7 +320,39 @@ final class TomSecretsGatewayClient {
       _sessionTls == null ||
       crypto.sha256.convert(cert.der).toString() == _sessionTls;
 
+  /// [_postOnce], tried again while the connection is refused or drops
+  /// (a `SocketException` or an `HttpException`) until [retryWindow] has
+  /// passed since the first failure, waiting 100 ms, then twice as long up
+  /// to a second (protocol.md 6.31).
   Future<(Map<String, Object?>, String)> _post(
+    String path,
+    Map<String, Object?> body, {
+    String? token,
+  }) async {
+    DateTime? deadline;
+    var wait = const Duration(milliseconds: 100);
+    while (true) {
+      try {
+        return await _postOnce(path, body, token: token);
+      } on _Refused catch (refused) {
+        final now = DateTime.now();
+        deadline ??= now.add(retryWindow);
+        if (!now.isBefore(deadline)) {
+          throw TomSecretsGatewayException(
+            'transport',
+            'the gateway cannot be reached: ${refused.cause}',
+          );
+        }
+        final left = deadline.difference(now);
+        await Future<void>.delayed(wait < left ? wait : left);
+        wait = wait * 2 > const Duration(seconds: 1)
+            ? const Duration(seconds: 1)
+            : wait * 2;
+      }
+    }
+  }
+
+  Future<(Map<String, Object?>, String)> _postOnce(
     String path,
     Map<String, Object?> body, {
     String? token,
@@ -344,6 +382,10 @@ final class TomSecretsGatewayClient {
       );
     } on TomSecretsGatewayException {
       rethrow;
+    } on SocketException catch (e) {
+      throw _Refused(e);
+    } on HttpException catch (e) {
+      throw _Refused(e);
     } on Object catch (e) {
       throw TomSecretsGatewayException(
         'transport',
@@ -540,4 +582,10 @@ final class TomSecretsGatewayClient {
     _http?.close(force: true);
     _http = null;
   }
+}
+
+/// A connection to the gateway refused or dropped: tried again.
+final class _Refused implements Exception {
+  _Refused(this.cause);
+  final Object cause;
 }

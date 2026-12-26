@@ -18,7 +18,9 @@ released only when its runner passes every table.
 
 - the connection: finding the service in the runtime directory, `hello` and
   `welcome`, the Windows client token, a service that restarts or drops the
-  connection;
+  connection, and a call tried again within the retry window across a
+  restart, a service down for a while and a dropped connection (protocol.md
+  6.31);
 - who answers (protocol.md 3.3): a runtime directory or `client.sock` that
   is open to others, a link, no socket or another user's, and a service
   answering as another user, each refused as `service_untrusted` before
@@ -190,7 +192,9 @@ and a `getFile` case asks only that `features` names `binary` and
 A step is one of: `{send: message}`, where `"$id"` becomes the request's id
 and `"$ref"` its reference; `{raw: hex}`, bytes as they are; `{delayMs: n}`;
 `{close: true}`, this connection; `{restart: true}`, every connection dropped,
-a new socket or port and a new client token, as at a service start; `{file:
+a new socket or port and a new client token, as at a service start;
+`{restart: {downMs: n}}`, the same after n ms in which nothing listens (no
+socket, the old port refused), as while a service is updated; `{file:
 {name, contentHex, chunkSize?, sha256?}}`, a `getFile` answer (`file`, binary
 chunks when both sides named `binary`, `end` with the SHA-256 of the content
 unless `sha256` overrides it). On TCP the client token of start `n` is the
@@ -206,6 +210,7 @@ base64 of the 32 bytes `(31·n + 7·i) mod 256`.
 | `signature` | `own` (default) or `other`: the identity signed another token |
 | `session` | `valid` (default) or `expired` |
 | `forgetAfterCalls` | after that many client calls answered, every session is forgotten |
+| `restartAfterCalls` | after that many client calls answered, the gateway stops listening for `downMs` (default 1000), forgets every session and listens again on the same port |
 | `bundles` | `[{file, provider (aws, gcp, azure), expiresIn (seconds, negative: expired), tamper}]`, sealed into the runtime directory |
 | `kmsRefuse` | `true`: the KMS refuses every unwrap |
 
@@ -231,8 +236,9 @@ seeds.
 | `gateway` | `calls: [{get, field?, refresh?} or {getMany: [{ref, field?}], refresh?}]` | `{results: [...]}`: per call **G** or `{values: [G...]}`, on one client from the case's `gateway` with a `kubernetes` proof `demo.<binding>` |
 | `bundle` | `file`, `refs` | `{subject, values: [G...]}` or `{error: E}`: the bundle in the runtime directory opened with the KMS endpoints and environment of `gateway` |
 
-`client` is `{clientToken?}`, the client's options. Every runner names its
-client `conformance-runner`.
+`client` is `{clientToken?, retryWindowMs?}`, the client's options (without
+`retryWindowMs` the library's default, 10,000). Every runner names its client
+`conformance-runner`.
 
 ### Results
 
@@ -255,8 +261,8 @@ breaks the protocol (an answer frame over 1 MiB, an unknown frame type, a
 malformed payload, an `error` without `id`, a file failing its SHA-256) is
 `internal`; a reference that does not parse, two different fields, and a
 request over 64 KiB are refused locally as `malformed` with the reasons
-`<rule of 4.6>`, `field_twice` and `frame`; a dropped connection is
-`not_running`.
+`<rule of 4.6>`, `field_twice` and `frame`; a dropped connection is tried
+again within the retry window and then `not_running`.
 
 ## Gates
 

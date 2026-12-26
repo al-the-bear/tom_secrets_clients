@@ -8,7 +8,9 @@
 #include "tsm/tsm.hpp"
 
 int main() {
-    tsm::Client c({.runtime_dir = "/nonexistent/tsm-cpp-test", .operating_system = "linux"});
+    tsm::Client c({.runtime_dir = "/nonexistent/tsm-cpp-test",
+                   .operating_system = "linux",
+                   .retry_window = std::chrono::milliseconds(0)});
     try {
         auto v = c.get("[env:prod]db.main", {.field = "UserName"});
         std::printf("FAIL a value without a service\n");

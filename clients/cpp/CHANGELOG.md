@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0
+
+- Over the C client 0.5.0: a call that fails as `NotRunning` (no service,
+  a refused connection, no `welcome` in time, a connection that drops
+  while the request waits) is tried again for
+  `ClientOptions::retry_window` (default 10 s, zero never) from its first
+  failure (protocol.md 6.31). Errors the service sent, `ServiceUntrusted`,
+  protocol violations, `Malformed` and calls ended by `close()` are not
+  tried again.
+
 ## 0.3.0
 
 - Over the C client 0.4.0: a Kubernetes node service

@@ -196,6 +196,13 @@ struct ClientOptions {
     std::optional<std::string> operating_system{};
     /// How long connecting and the welcome may take.
     std::chrono::milliseconds connect_timeout{10000};
+    /// How long a call that fails as NotRunning (no service, a refused
+    /// connection, no welcome, a connection dropped while the request waits)
+    /// is tried again, from its first failure (protocol.md 6.31
+    /// retryWindowMs). An error the service sent, ServiceUntrusted, a
+    /// protocol violation, Malformed and a call ended by close() are never
+    /// tried again. Zero: never.
+    std::chrono::milliseconds retry_window{TSM_DEFAULT_RETRY_WINDOW_MS};
 };
 
 /// The entry a value was read from.
@@ -427,6 +434,7 @@ public:
         o.runtime_dir = options.runtime_dir ? options.runtime_dir->c_str() : nullptr;
         o.operating_system = options.operating_system ? options.operating_system->c_str() : nullptr;
         o.connect_timeout_ms = static_cast<int>(options.connect_timeout.count());
+        o.retry_window_ms = static_cast<long long>(options.retry_window.count());
         o.client_language = "cpp";
         tsm_client *c = nullptr;
         detail::check(tsm_client_new(&c, &o));

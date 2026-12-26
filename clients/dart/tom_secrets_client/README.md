@@ -646,6 +646,22 @@ arguments, so a caller or a test can name them instead of the process's.
 On Windows the client token is re-read at every connect, because it changes
 with every service start.
 
+### The retry window
+
+A call is tried again while it fails as `not_running`: no runtime
+directory or socket, a refused connection, one closed before `welcome`, or
+a connection that drops while the request waits (the request is then sent
+again on a new connection). It tries until `retryWindow` (the protocol's
+`retryWindowMs`, 10 seconds by default, `Duration.zero` never) has passed
+since the call's first failure, waiting 100 ms, then twice as long each
+time up to a second, so a service restarted in a rolling update fails no
+request (protocol.md 6.31). An error the service sent, `service_untrusted`,
+a broken protocol and a call ended by `close()` are never tried again.
+
+```dart
+final client = TomSecretsClient(retryWindow: const Duration(seconds: 30));
+```
+
 ## Limits
 
 | Limit | Value |
@@ -655,6 +671,7 @@ with every service start.
 | Reference length | 1024 bytes of UTF-8 (`tomSecretsMaxReferenceBytes`) |
 | References per `getMany` | 1 to 256 (`tomSecretsMaxGetMany`) |
 | Connect and `welcome` | 10 seconds by default (`connectTimeout`) |
+| Retry after `not_running` | 10 seconds by default (`retryWindow`) |
 | Unix socket path | About 100 bytes, set by the OS |
 | Admin authentication delay | 0, then 1 s, 2 s, 4 s, ... up to 60 s after failed attempts (`tomSecretsAuthDelay`) |
 

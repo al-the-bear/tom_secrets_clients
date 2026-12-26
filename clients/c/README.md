@@ -109,8 +109,8 @@ Every call that can fail returns a `tsm_error_kind` (`TSM_OK` on success).
 | `tsm_get(c, ref, options, &v)` | Reads one secret into a `tsm_value`; `options` may be NULL. |
 | `tsm_get_many(c, requests, count, options, &results)` | Reads 1 to 256 secrets under one approval prompt; `results` is an array of `count` `tsm_result`s in request order (`value`, or `kind`, `message`, `reason`); free it with `tsm_results_free`. |
 | `tsm_get_file(c, ref, options, &f)` | Reads an attachment or a typed key as bytes, checked against its size and SHA-256. `TSM_ERR_UNSUPPORTED` when the service does not offer the features `binary` and `getFile`. |
-| `tsm_open(c)` | Connects, unless a connection is open. |
-| `tsm_close(c)` | Closes the connection; a later call connects again. |
+| `tsm_open(c)` | Connects, unless a connection is open (tried again within the retry window). |
+| `tsm_close(c)` | Closes the connection; a later call connects again. A call it ends is not tried again. |
 | `tsm_client_free(c)` | Closes and frees the client; no call may run on it then. |
 | `tsm_welcome_get(c, &w)` | The service's `welcome` on the current connection (`protocol`, `service_version`, `host`, `platform`, `features`, `feature_count`); 0 when there is none. |
 
@@ -118,6 +118,17 @@ Every call that can fail returns a `tsm_error_kind` (`TSM_OK` on success).
   connection (a reader thread takes the answers).
 - After `TSM_ERR_NOT_RUNNING` or a dropped connection, the next call
   connects again.
+- A call that fails as `TSM_ERR_NOT_RUNNING` is tried again for
+  `retry_window_ms` (default 10 s) from its first failure, so a service
+  restarting in an update fails no request (protocol.md 6.31): no runtime
+  directory or socket, a refused connection, no `welcome` in time, or a
+  connection that drops while the request waits (the request is sent
+  again on a new connection). It waits 100 ms, then twice as long each
+  time up to one second, and tries once more at the deadline. An error
+  the service sent, `TSM_ERR_SERVICE_UNTRUSTED`, a protocol violation
+  (`TSM_ERR_INTERNAL`), `TSM_ERR_MALFORMED` and a call ended by
+  `tsm_close` are never tried again. Calls running at the same time each
+  try again on their own and share the one new connection.
 
 `tsm_client_options` (start from `TSM_CLIENT_OPTIONS_INIT`):
 
@@ -129,6 +140,7 @@ Every call that can fail returns a `tsm_error_kind` (`TSM_OK` on success).
 | `operating_system` | this platform's | `linux`, `macos` or `windows`. |
 | `connect_timeout_ms` | 10000 | How long connecting and the service's `welcome` may take. |
 | `client_language` | `c` | The language `hello` names for the library; the C++ client sets `cpp`. |
+| `retry_window_ms` | 10000 | How long a call that fails as `TSM_ERR_NOT_RUNNING` is tried again, in ms (protocol.md 6.31 `retryWindowMs`); 0: never; negative: the default. |
 
 `tsm_get_options` (start from `TSM_GET_OPTIONS_INIT`):
 
@@ -337,8 +349,9 @@ deep in the file system, with a build folder below it, can exceed that
 
 ## Status
 
-Version 0.4.0, protocol version 1 with the features `binary`, `getFile`
-and `passkey`; it checks who answers before it sends anything.
+Version 0.5.0, protocol version 1 with the features `binary`, `getFile`
+and `passkey`; it checks who answers before it sends anything and tries a
+call again across a service restart.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames), the
 checks of who answers on recorded facts and on a real runtime directory

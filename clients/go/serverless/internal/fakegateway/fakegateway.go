@@ -22,6 +22,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"math/big"
 	"net"
@@ -204,6 +205,9 @@ type Gateway struct {
 	// Sessions and ClientCalls count the requests.
 	Sessions, ClientCalls int
 	tokens                map[string]bool
+	tlsConfig             *tls.Config
+	port                  int
+	closed                bool
 }
 
 // Start starts a gateway listening on address (e.g. 127.0.0.1:0 or
@@ -213,7 +217,8 @@ func Start(address string) (*Gateway, error) {
 	if err != nil {
 		return nil, err
 	}
-	l, err := tls.Listen("tcp", address, &tls.Config{Certificates: []tls.Certificate{cert}, NextProtos: []string{"h2", "http/1.1"}})
+	config := &tls.Config{Certificates: []tls.Certificate{cert}, NextProtos: []string{"h2", "http/1.1"}}
+	l, err := tls.Listen("tcp", address, config)
 	if err != nil {
 		return nil, err
 	}
@@ -222,6 +227,7 @@ func Start(address string) (*Gateway, error) {
 		Listener: l, Identity: NewIdentity(), Approver: NewApprover(), Group: "web-api",
 		Subject: "aws:111122223333:fn-web-api", TLS: hex.EncodeToString(sum[:]),
 		Values: map[string]Value{}, MemberState: "active", tokens: map[string]bool{},
+		tlsConfig: config, port: l.Addr().(*net.TCPAddr).Port,
 	}
 	g.Server = &http.Server{Handler: g, ReadHeaderTimeout: 10 * time.Second}
 	go g.Server.Serve(l)
@@ -229,10 +235,44 @@ func Start(address string) (*Gateway, error) {
 }
 
 // Port is the port it listens on.
-func (g *Gateway) Port() int { return g.Listener.Addr().(*net.TCPAddr).Port }
+func (g *Gateway) Port() int { return g.port }
 
 // Close stops it.
-func (g *Gateway) Close() { g.Server.Close() }
+func (g *Gateway) Close() {
+	g.mu.Lock()
+	server := g.Server
+	g.closed = true
+	g.mu.Unlock()
+	server.Close()
+}
+
+// Restart stops listening at once (the port refuses, every connection is
+// closed), forgets every session and listens again on the same port with
+// the same certificate after down: a member restarted in a rolling update
+// (protocol.md 6.31). It returns at once.
+func (g *Gateway) Restart(down time.Duration) {
+	g.mu.Lock()
+	server := g.Server
+	g.tokens = map[string]bool{}
+	g.mu.Unlock()
+	server.Close()
+	time.AfterFunc(down, func() {
+		l, err := tls.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", g.port), g.tlsConfig)
+		if err != nil {
+			return
+		}
+		next := &http.Server{Handler: g, ReadHeaderTimeout: 10 * time.Second}
+		g.mu.Lock()
+		if g.closed {
+			g.mu.Unlock()
+			l.Close()
+			return
+		}
+		g.Server, g.Listener = next, l
+		g.mu.Unlock()
+		go next.Serve(l)
+	})
+}
 
 // Forget forgets every session (a restart).
 func (g *Gateway) Forget() {

@@ -162,7 +162,10 @@
     }
    ],
    "action": {
-    "do": "connect"
+    "do": "connect",
+    "client": {
+     "retryWindowMs": 300
+    }
    },
    "expect": {
     "result": {

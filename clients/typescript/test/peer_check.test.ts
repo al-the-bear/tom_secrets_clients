@@ -671,7 +671,7 @@ test('a real endpoint: a link in the runtime directory\'s place and a file in th
   );
   rmSync(real, { recursive: true });
   await assert.rejects(
-    new SecretsClient({ environment: { TSM_RUNTIME_DIR: real } }).open(),
+    new SecretsClient({ environment: { TSM_RUNTIME_DIR: real }, retryWindowMs: 0 }).open(),
     (e: unknown) => e instanceof SecretsError && e.kind === 'not_running',
   );
 });

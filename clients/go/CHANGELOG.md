@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0
+
+- A call that finds the service not running, or whose connection drops
+  while it waits for its answer, is tried again on a new connection until
+  the retry window has passed since its first failure (protocol.md 6.31
+  `retryWindowMs`): waits of 100 ms doubling up to a second, ended at once
+  by a cancelled context. `WithRetryWindow` (default `DefaultRetryWindow`,
+  10 seconds; 0 never tries again). Errors the service sends,
+  `service_untrusted`, protocol violations, `malformed` and a call ended
+  by `Close` are not tried again. `ClientVersion` 0.4.0.
+
 ## 0.3.0
 
 - A Kubernetes node service (`TSM_NODE_SERVICE=1`, protocol.md 3.3): the

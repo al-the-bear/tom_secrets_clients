@@ -1,5 +1,5 @@
 {
- "note": "Connecting: hello and welcome, the client token, not_running, unsupported protocols, refused connections, reconnects after a restart.",
+ "note": "Connecting: hello and welcome, the client token, not_running, unsupported protocols, refused connections, reconnects after a restart, requests tried again across a restart within the retry window (protocol.md 6.31).",
  "cases": [
   {
    "name": "hello names the client; welcome is read",
@@ -95,11 +95,14 @@
    }
   },
   {
-   "name": "no service: not_running",
+   "name": "no service: tried again within the window, then not_running",
    "noService": true,
    "action": {
     "do": "get",
-    "ref": "db.main"
+    "ref": "db.main",
+    "client": {
+     "retryWindowMs": 300
+    }
    },
    "expect": {
     "result": {
@@ -191,7 +194,7 @@
    }
   },
   {
-   "name": "a connection dropped while a request waits: not_running",
+   "name": "a connection dropped while a request waits: tried again within the window, then not_running",
    "script": {
     "rules": [
      {
@@ -208,7 +211,10 @@
    },
    "action": {
     "do": "get",
-    "ref": "db.main"
+    "ref": "db.main",
+    "client": {
+     "retryWindowMs": 300
+    }
    },
    "expect": {
     "result": {
@@ -307,6 +313,384 @@
    "expect": {
     "result": {
      "steps": [
+      {
+       "value": {
+        "encoding": "utf8",
+        "base64": "Y29ubi12YWx1ZQ==",
+        "entry": {
+         "store": "fleet",
+         "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+         "source": "github",
+         "fetchedAtMs": 1794560370000
+        },
+        "bound": {
+         "env": "prod"
+        },
+        "version": {
+         "modifiedMs": 1793534400000,
+         "revision": "b1946ac9"
+        },
+        "masked": true,
+        "text": "conn-value"
+       }
+      },
+      {
+       "value": {
+        "encoding": "utf8",
+        "base64": "Y29ubi12YWx1ZQ==",
+        "entry": {
+         "store": "fleet",
+         "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+         "source": "github",
+         "fetchedAtMs": 1794560370000
+        },
+        "bound": {
+         "env": "prod"
+        },
+        "version": {
+         "modifiedMs": 1793534400000,
+         "revision": "b1946ac9"
+        },
+        "masked": true,
+        "text": "conn-value"
+       }
+      }
+     ]
+    },
+    "connections": 2
+   }
+  },
+  {
+   "name": "a service restarting mid-request: the request is sent again to the new start and answered",
+   "script": {
+    "rules": [
+     {
+      "match": {
+       "op": "get"
+      },
+      "times": 1,
+      "reply": [
+       {
+        "restart": true
+       }
+      ]
+     },
+     {
+      "match": {
+       "op": "get"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "value",
+         "id": "$id",
+         "value": "conn-value",
+         "encoding": "utf8",
+         "entry": {
+          "store": "fleet",
+          "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+          "source": "github",
+          "fetchedAt": "2026-11-13T08:59:30Z"
+         },
+         "bound": {
+          "env": "prod"
+         },
+         "version": {
+          "modified": "2026-11-01T12:00:00Z",
+          "revision": "b1946ac9"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "get",
+    "ref": "db.main"
+   },
+   "expect": {
+    "result": {
+     "value": {
+      "encoding": "utf8",
+      "base64": "Y29ubi12YWx1ZQ==",
+      "entry": {
+       "store": "fleet",
+       "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+       "source": "github",
+       "fetchedAtMs": 1794560370000
+      },
+      "bound": {
+       "env": "prod"
+      },
+      "version": {
+       "modifiedMs": 1793534400000,
+       "revision": "b1946ac9"
+      },
+      "masked": true,
+      "text": "conn-value"
+     }
+    },
+    "sent": [
+     {
+      "op": "hello",
+      "protocol": 1,
+      "client": {
+       "name": "conformance-runner",
+       "version": "$any",
+       "language": "$any"
+      }
+     },
+     {
+      "op": "get",
+      "ref": "db.main"
+     },
+     {
+      "op": "hello",
+      "protocol": 1,
+      "client": {
+       "name": "conformance-runner",
+       "version": "$any",
+       "language": "$any"
+      }
+     },
+     {
+      "op": "get",
+      "ref": "db.main"
+     }
+    ],
+    "connections": 2
+   }
+  },
+  {
+   "name": "a service down for a while: the request waits it out within the window and is answered",
+   "script": {
+    "rules": [
+     {
+      "match": {
+       "op": "get"
+      },
+      "times": 1,
+      "reply": [
+       {
+        "restart": {
+         "downMs": 1500
+        }
+       }
+      ]
+     },
+     {
+      "match": {
+       "op": "get"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "value",
+         "id": "$id",
+         "value": "conn-value",
+         "encoding": "utf8",
+         "entry": {
+          "store": "fleet",
+          "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+          "source": "github",
+          "fetchedAt": "2026-11-13T08:59:30Z"
+         },
+         "bound": {
+          "env": "prod"
+         },
+         "version": {
+          "modified": "2026-11-01T12:00:00Z",
+          "revision": "b1946ac9"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "get",
+    "ref": "db.main"
+   },
+   "expect": {
+    "result": {
+     "value": {
+      "encoding": "utf8",
+      "base64": "Y29ubi12YWx1ZQ==",
+      "entry": {
+       "store": "fleet",
+       "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+       "source": "github",
+       "fetchedAtMs": 1794560370000
+      },
+      "bound": {
+       "env": "prod"
+      },
+      "version": {
+       "modifiedMs": 1793534400000,
+       "revision": "b1946ac9"
+      },
+      "masked": true,
+      "text": "conn-value"
+     }
+    },
+    "sent": [
+     {
+      "op": "hello",
+      "protocol": 1,
+      "client": {
+       "name": "conformance-runner",
+       "version": "$any",
+       "language": "$any"
+      }
+     },
+     {
+      "op": "get",
+      "ref": "db.main"
+     },
+     {
+      "op": "hello",
+      "protocol": 1,
+      "client": {
+       "name": "conformance-runner",
+       "version": "$any",
+       "language": "$any"
+      }
+     },
+     {
+      "op": "get",
+      "ref": "db.main"
+     }
+    ],
+    "connections": 2
+   }
+  },
+  {
+   "name": "a service down longer than the window: not_running",
+   "script": {
+    "rules": [
+     {
+      "match": {
+       "op": "get"
+      },
+      "times": 1,
+      "reply": [
+       {
+        "restart": {
+         "downMs": 4000
+        }
+       }
+      ]
+     },
+     {
+      "match": {
+       "op": "get"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "value",
+         "id": "$id",
+         "value": "conn-value",
+         "encoding": "utf8",
+         "entry": {
+          "store": "fleet",
+          "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+          "source": "github",
+          "fetchedAt": "2026-11-13T08:59:30Z"
+         },
+         "bound": {
+          "env": "prod"
+         },
+         "version": {
+          "modified": "2026-11-01T12:00:00Z",
+          "revision": "b1946ac9"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "get",
+    "ref": "db.main",
+    "client": {
+     "retryWindowMs": 800
+    }
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "not_running"
+     }
+    },
+    "connections": 1
+   }
+  },
+  {
+   "name": "two requests waiting when the connection drops are both sent again and answered",
+   "script": {
+    "rules": [
+     {
+      "match": {
+       "op": "get"
+      },
+      "times": 2,
+      "holdUntil": 2,
+      "reply": [
+       {
+        "close": true
+       }
+      ]
+     },
+     {
+      "match": {
+       "op": "get"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "value",
+         "id": "$id",
+         "value": "conn-value",
+         "encoding": "utf8",
+         "entry": {
+          "store": "fleet",
+          "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+          "source": "github",
+          "fetchedAt": "2026-11-13T08:59:30Z"
+         },
+         "bound": {
+          "env": "prod"
+         },
+         "version": {
+          "modified": "2026-11-01T12:00:00Z",
+          "revision": "b1946ac9"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "concurrent",
+    "actions": [
+     {
+      "do": "get",
+      "ref": "db.main"
+     },
+     {
+      "do": "get",
+      "ref": "db.other"
+     }
+    ]
+   },
+   "expect": {
+    "result": {
+     "results": [
       {
        "value": {
         "encoding": "utf8",

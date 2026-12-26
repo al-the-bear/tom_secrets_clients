@@ -21,7 +21,13 @@ library.
 
 from . import aio, trust
 from ._version import __version__
-from .aio import CLIENT_FEATURES, MAX_GET_MANY, PROTOCOL_VERSION, Welcome
+from .aio import (
+    CLIENT_FEATURES,
+    DEFAULT_RETRY_WINDOW,
+    MAX_GET_MANY,
+    PROTOCOL_VERSION,
+    Welcome,
+)
 from .client import Client
 from .discovery import Endpoints, NoRuntimeDirectory, discover
 from .errors import ErrorKind, SecretsError
@@ -47,6 +53,7 @@ __all__ = [
     "CLIENT_FEATURES",
     "Client",
     "DEFAULT_FIELD",
+    "DEFAULT_RETRY_WINDOW",
     "Endpoints",
     "ErrorKind",
     "KeyTarget",

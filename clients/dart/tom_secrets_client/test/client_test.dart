@@ -42,14 +42,24 @@ void main() {
   late FakeService service;
   late TomSecretsClient client;
 
-  Future<void> startWith(FakeHandler handler) async {
+  /// The fake service answering with [handler]; the client tries a call
+  /// again for [retryWindow] (zero by default here: the cases that are
+  /// about the retry name theirs).
+  Future<void> startWith(
+    FakeHandler handler, {
+    Duration retryWindow = Duration.zero,
+  }) async {
     // Windows has no Unix sockets: there the service is a localhost port.
     service = await FakeService.start(
       _root,
       onRequest: handler,
       windows: Platform.isWindows,
     );
-    client = TomSecretsClient(clientName: 'deploy.sh', environment: _env);
+    client = TomSecretsClient(
+      clientName: 'deploy.sh',
+      environment: _env,
+      retryWindow: retryWindow,
+    );
   }
 
   tearDown(() async {
@@ -170,6 +180,94 @@ void main() {
         client.get('db.main'),
         _fails(TomSecretsErrorKind.notRunning),
       );
+    });
+
+    group('the retry window (protocol.md 6.31)', () {
+      test('the default is 10 seconds', () {
+        expect(
+          TomSecretsClient(environment: _env).retryWindow,
+          const Duration(seconds: 10),
+        );
+      });
+
+      test('a connection dropped while the request waits: sent again on a '
+          'new connection and answered', () async {
+        var calls = 0;
+        await startWith((c, r) {
+          if (++calls == 1) return c.close();
+          c.send(fakeValue(r['id']! as int, 'v'));
+        }, retryWindow: const Duration(seconds: 5));
+        expect((await client.get('db.main')).text, 'v');
+        expect(service.connections, 2);
+        expect(service.received.where((m) => m['op'] == 'get'), hasLength(2));
+      });
+
+      test('a service down for a while: the call waits it out and is '
+          'answered by the new start', () async {
+        await startWith(
+          (c, r) => c.send(fakeValue(r['id']! as int, 'first')),
+          retryWindow: const Duration(seconds: 5),
+        );
+        await service.stop();
+        final answer = client.get('db.main');
+        await Future<void>.delayed(const Duration(milliseconds: 800));
+        service = await FakeService.start(
+          _root,
+          onRequest: (c, r) => c.send(fakeValue(r['id']! as int, 'second')),
+          windows: Platform.isWindows,
+        );
+        expect((await answer).text, 'second');
+      });
+
+      test(
+        'a service down longer than the window: not_running after it',
+        () async {
+          await startWith(
+            (_, _) {},
+            retryWindow: const Duration(milliseconds: 600),
+          );
+          await service.stop();
+          final watch = Stopwatch()..start();
+          await expectLater(
+            client.get('db.main'),
+            _fails(TomSecretsErrorKind.notRunning),
+          );
+          expect(
+            watch.elapsed,
+            greaterThanOrEqualTo(const Duration(milliseconds: 600)),
+          );
+          expect(watch.elapsed, lessThan(const Duration(seconds: 3)));
+        },
+      );
+
+      test('an error the service sent is not tried again', () async {
+        await startWith(
+          (c, r) => c.send({
+            'op': 'error',
+            'id': r['id'],
+            'kind': 'unavailable',
+            'message': 'no copy',
+          }),
+          retryWindow: const Duration(seconds: 5),
+        );
+        await expectLater(
+          client.get('db.main'),
+          _fails(TomSecretsErrorKind.unavailable),
+        );
+        expect(service.received.where((m) => m['op'] == 'get'), hasLength(1));
+      });
+
+      test('a call the program ends by closing its client is not tried '
+          'again', () async {
+        await startWith((_, _) {}, retryWindow: const Duration(seconds: 30));
+        await service.stop();
+        final watch = Stopwatch()..start();
+        final answer = client.get('db.main');
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        await client.close();
+        await expectLater(answer, _fails(TomSecretsErrorKind.notRunning));
+        expect(watch.elapsed, lessThan(const Duration(seconds: 3)));
+      });
     });
 
     test(

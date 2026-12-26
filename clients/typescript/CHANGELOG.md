@@ -2,6 +2,15 @@
 
 ## 0.3.0
 
+- A service restarting fails no request (protocol.md 6.31): a call that
+  fails as `not_running` (no runtime directory, no socket or port file, a
+  refused connection, no `welcome` in time, a connection dropped while the
+  request waits) is tried again, on a new connection, until the new option
+  `retryWindowMs` (default 10000 ms, `0` never) has passed since its first
+  failure, waiting 100 ms, then twice as long up to 1 s. Errors the service
+  sent, `service_untrusted`, protocol violations, local `malformed` and a
+  call ended by `close()` are not retried. `defaultRetryWindowMs`.
+
 - A Kubernetes node service (`TSM_NODE_SERVICE=1`, protocol.md 3.3): the
   runtime directory and `client.sock` are root's (the directory writable
   by root alone, the socket any mode) and the process answering runs as

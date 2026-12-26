@@ -18,7 +18,9 @@
 /// its reference),
 /// `{raw: hex}`, `{delayMs: n}`, `{close: true}` (this connection),
 /// `{restart: true}` (every connection dropped, a new socket or port and a
-/// new client token, as at a service start) or `{file: {name, contentHex,
+/// new client token, as at a service start), `{restart: {downMs: n}}` (the
+/// same after n ms in which nothing listens: no socket, or the old port
+/// refused, as while a service is updated) or `{file: {name, contentHex,
 /// chunkSize?, sha256?}}` (a getFile answer: `file`, binary chunks, `end`).
 library;
 
@@ -138,12 +140,18 @@ final class FakeService {
   }
 
   /// A service start: every connection dropped, a new socket or port and a
-  /// new token.
-  Future<void> restart() async {
+  /// new token. With [down], nothing listens for that long first (the
+  /// socket removed; on tcp the old port refuses).
+  Future<void> restart({Duration down = Duration.zero}) async {
     for (final c in [..._open]) {
       c.close();
     }
     await _server?.close();
+    if (down > Duration.zero) {
+      final socket = File(_socketPath);
+      if (transport == 'unix' && socket.existsSync()) socket.deleteSync();
+      await Future<void>.delayed(down);
+    }
     await _bind();
   }
 
@@ -342,6 +350,8 @@ final class _Connection {
         close();
       } else if (step['restart'] == true) {
         await service.restart();
+      } else if (step['restart'] case {'downMs': final int ms}) {
+        await service.restart(down: Duration(milliseconds: ms));
       } else if (step['file'] case final Map file) {
         _sendFile(file.cast<String, Object?>(), request['id']! as int);
       } else {

@@ -26,12 +26,23 @@
 
 static int failures;
 static int checks;
+/* Guards the counts: the test services check from their own threads. */
+static tsm_mutex check_mu;
+
+/* Counts a check; 1 when it failed. */
+static int counted(int ok) {
+    tsm_mutex_lock(&check_mu);
+    checks++;
+    if (!ok) {
+        failures++;
+    }
+    tsm_mutex_unlock(&check_mu);
+    return !ok;
+}
 
 #define CHECK(cond, ...)                                                                                     \
     do {                                                                                                     \
-        checks++;                                                                                            \
-        if (!(cond)) {                                                                                       \
-            failures++;                                                                                      \
+        if (counted((cond) ? 1 : 0)) {                                                                       \
             printf("FAIL %s:%d: ", __FILE__, __LINE__);                                                      \
             printf(__VA_ARGS__);                                                                             \
             printf("\n");                                                                                    \
@@ -653,6 +664,8 @@ typedef struct service {
     tsm_mutex mu;
     int hellos;
     int limited;
+    int dropped_once;
+    int pair_waiting;
     int peers[64];
     int peer_count;
 } service;
@@ -760,6 +773,27 @@ static void serve(void *arg) {
                     }
                 } else if (!strcmp(ref, "drop.entry")) {
                     drop_all(p.s);
+                } else if (!strcmp(ref, "drop-once.entry") || !strcmp(ref, "pair.entry")) {
+                    /* drop-once: the first request's connection drops; pair:
+                     * the connection drops once two requests wait on it. */
+                    int drop, wait_more;
+                    tsm_mutex_lock(&p.s->mu);
+                    if (!strcmp(ref, "drop-once.entry")) {
+                        drop = ++p.s->dropped_once == 1;
+                        wait_more = 0;
+                    } else {
+                        p.s->pair_waiting++;
+                        drop = p.s->pair_waiting == 2;
+                        wait_more = p.s->pair_waiting < 2;
+                    }
+                    tsm_mutex_unlock(&p.s->mu);
+                    if (drop) {
+                        drop_all(p.s);
+                    } else if (!wait_more) {
+                        tsm_json *v = value_message(id, "after-the-restart");
+                        send_json(p.fd, &write_mu, v);
+                        tsm_json_free(v);
+                    }
                 } else {
                     char value[300];
                     tsm_json *v;
@@ -886,7 +920,8 @@ static void accept_loop(void *arg) {
  * ending when a test moves on. */
 static service services[8];
 
-static service *service_start(const char *features) {
+/* A service in the runtime directory dir, or (NULL) a new one. */
+static service *service_start_in(const char *features, const char *in) {
     static int counter;
     service *s;
     struct sockaddr_un a;
@@ -901,7 +936,13 @@ static service *service_start(const char *features) {
         /* Both names from a local buffer: s->dir and s->path are parts of
          * one static object. */
         char dir[200];
-        snprintf(dir, sizeof dir, "%.150s/tsm-c-test-%d-%d", tmp && *tmp ? tmp : "/tmp", (int)getpid(), ++counter);
+        if (in) {
+            snprintf(dir, sizeof dir, "%s", in);
+            ++counter;
+        } else {
+            snprintf(dir, sizeof dir, "%.150s/tsm-c-test-%d-%d", tmp && *tmp ? tmp : "/tmp", (int)getpid(),
+                     ++counter);
+        }
         snprintf(s->dir, sizeof s->dir, "%s", dir);
         snprintf(s->path, sizeof s->path, "%s/client.sock", dir);
     }
@@ -929,6 +970,8 @@ static service *service_start(const char *features) {
     return s;
 }
 
+static service *service_start(const char *features) { return service_start_in(features, NULL); }
+
 static void service_stop(service *s) {
     shutdown(s->listener, SHUT_RDWR);
     close(s->listener);
@@ -937,15 +980,20 @@ static void service_stop(service *s) {
     rmdir(s->dir);
 }
 
-static tsm_client *client_of(service *s) {
+/* A client of the service in dir, trying again for retry_window_ms. */
+static tsm_client *client_in(const char *dir, long long retry_window_ms) {
     tsm_client_options o = TSM_CLIENT_OPTIONS_INIT;
     tsm_client *c;
     o.client_name = "unit-test";
-    o.runtime_dir = s->dir;
+    o.runtime_dir = dir;
     o.operating_system = "linux";
+    o.retry_window_ms = retry_window_ms;
     tsm_client_new(&c, &o);
     return c;
 }
+
+/* A client of s that never tries again. */
+static tsm_client *client_of(service *s) { return client_in(s->dir, 0); }
 
 typedef struct seen {
     int count;
@@ -972,6 +1020,165 @@ static void get_job(void *arg) {
     snprintf(want, sizeof want, "secret-of-%s", ref);
     j->ok = tsm_get(j->c, ref, NULL, &v) == TSM_OK && strcmp(tsm_value_text(v), want) == 0 ? 1 : -1;
     tsm_value_free(v);
+}
+
+static int service_count(service *s, int *connections);
+
+typedef struct named_job {
+    tsm_client *c;
+    const char *ref;
+    tsm_error_kind rc;
+    char text[64];
+    int done;
+    tsm_mutex mu;
+} named_job;
+
+static void named_get_job(void *arg) {
+    named_job *j = (named_job *)arg;
+    tsm_value *v = NULL;
+    tsm_error_kind rc = tsm_get(j->c, j->ref, NULL, &v);
+    tsm_mutex_lock(&j->mu);
+    j->rc = rc;
+    snprintf(j->text, sizeof j->text, "%s", v && tsm_value_text(v) ? tsm_value_text(v) : "");
+    j->done = 1;
+    tsm_mutex_unlock(&j->mu);
+    tsm_value_free(v);
+}
+
+static void named_job_start(named_job *j, tsm_client *c, const char *ref) {
+    j->c = c;
+    j->ref = ref;
+    j->rc = TSM_OK;
+    j->text[0] = 0;
+    j->done = 0;
+    tsm_mutex_init(&j->mu);
+    tsm_thread_start(named_get_job, j);
+}
+
+/* Waits for the job (at most 20 s); 0 when it did not end. */
+static int named_job_wait(named_job *j) {
+    long long until = tsm_monotonic_ms() + 20000;
+    for (;;) {
+        int done;
+        tsm_mutex_lock(&j->mu);
+        done = j->done;
+        tsm_mutex_unlock(&j->mu);
+        if (done) {
+            tsm_mutex_destroy(&j->mu);
+            return 1;
+        }
+        if (tsm_monotonic_ms() > until) {
+            return 0;
+        }
+        tsm_sleep_ms(5);
+    }
+}
+
+typedef struct later_start {
+    char dir[256];
+    long long after_ms;
+    service *s;
+    int done;
+    tsm_mutex mu;
+} later_start;
+
+static void start_later(void *arg) {
+    later_start *l = (later_start *)arg;
+    service *s;
+    tsm_sleep_ms(l->after_ms);
+    s = service_start_in("[]", l->dir);
+    tsm_mutex_lock(&l->mu);
+    l->s = s;
+    l->done = 1;
+    tsm_mutex_unlock(&l->mu);
+}
+
+/* Trying again across a service restart (protocol.md 6.31). */
+static void test_retry(void) {
+    service *s = service_start("[]");
+    tsm_client *c = client_in(s->dir, 5000);
+    tsm_value *v = NULL;
+    named_job a, b;
+    later_start later;
+    long long started, took;
+    int hellos, connections, done;
+    char dir[256];
+
+    /* The connection drops while the request waits: sent again on a new
+     * connection and answered. */
+    CHECK(tsm_get(c, "drop-once.entry", NULL, &v) == TSM_OK && !strcmp(tsm_value_text(v), "after-the-restart"),
+          "a dropped request is sent again: %s", tsm_last_error(NULL)->message);
+    tsm_value_free(v);
+    v = NULL;
+    hellos = service_count(s, &connections);
+    CHECK(hellos == 2, "the retry connected again: %d hellos", hellos);
+
+    /* Two requests waiting when the connection drops: each is sent again,
+     * on one new connection. */
+    named_job_start(&a, c, "pair.entry");
+    named_job_start(&b, c, "pair.entry");
+    CHECK(named_job_wait(&a) && named_job_wait(&b), "the pair ended");
+    CHECK(a.rc == TSM_OK && b.rc == TSM_OK && !strcmp(a.text, "after-the-restart") &&
+              !strcmp(b.text, "after-the-restart"),
+          "both requests answered: %s, %s", tsm_error_kind_name(a.rc), tsm_error_kind_name(b.rc));
+    hellos = service_count(s, &connections);
+    CHECK(hellos == 3, "one shared reconnect: %d hellos", hellos);
+
+    /* An error the service sends is not tried again. */
+    started = tsm_monotonic_ms();
+    CHECK(tsm_get(c, "missing.entry", NULL, &v) == TSM_ERR_NOT_FOUND && tsm_monotonic_ms() - started < 1000,
+          "a service error is answered at once");
+
+    /* The service down for a while: the request waits it out. */
+    snprintf(dir, sizeof dir, "%s", s->dir);
+    service_stop(s);
+    memset(&later, 0, sizeof later);
+    snprintf(later.dir, sizeof later.dir, "%s", dir);
+    later.after_ms = 400;
+    tsm_mutex_init(&later.mu);
+    tsm_thread_start(start_later, &later);
+    started = tsm_monotonic_ms();
+    CHECK(tsm_get(c, "back.entry", NULL, &v) == TSM_OK && !strcmp(tsm_value_text(v), "secret-of-back.entry"),
+          "waited out a restart: %s", tsm_last_error(NULL)->message);
+    took = tsm_monotonic_ms() - started;
+    CHECK(took >= 300, "it waited: %lld ms", took);
+    tsm_value_free(v);
+    v = NULL;
+    do {
+        tsm_sleep_ms(5);
+        tsm_mutex_lock(&later.mu);
+        done = later.done;
+        tsm_mutex_unlock(&later.mu);
+    } while (!done);
+    tsm_mutex_destroy(&later.mu);
+    tsm_client_free(c);
+    service_stop(later.s);
+
+    /* Down longer than the window: not_running once it has passed. */
+    c = client_in(dir, 300);
+    started = tsm_monotonic_ms();
+    CHECK(tsm_get(c, "db.main", NULL, &v) == TSM_ERR_NOT_RUNNING, "not running after the window");
+    took = tsm_monotonic_ms() - started;
+    CHECK(took >= 300 && took < 3000, "the window was kept: %lld ms", took);
+    tsm_client_free(c);
+
+    /* A window of 0: not_running at once. */
+    c = client_in(dir, 0);
+    started = tsm_monotonic_ms();
+    CHECK(tsm_get(c, "db.main", NULL, &v) == TSM_ERR_NOT_RUNNING && tsm_monotonic_ms() - started < 300,
+          "a window of 0 never tries again");
+    tsm_client_free(c);
+
+    /* tsm_close ends a call that is trying again. */
+    c = client_in(dir, 10000);
+    named_job_start(&a, c, "db.main");
+    tsm_sleep_ms(250);
+    started = tsm_monotonic_ms();
+    tsm_close(c);
+    CHECK(named_job_wait(&a) && a.rc == TSM_ERR_NOT_RUNNING, "the closed call failed");
+    took = tsm_monotonic_ms() - started;
+    CHECK(took < 2500, "tsm_close ended the retry: %lld ms", took);
+    tsm_client_free(c);
 }
 
 static void test_client(void) {
@@ -1093,6 +1300,7 @@ static void test_client(void) {
         tsm_client_options o2 = TSM_CLIENT_OPTIONS_INIT;
         o2.runtime_dir = "/nonexistent/tsm-c-test";
         o2.operating_system = "linux";
+        o2.retry_window_ms = 0;
         CHECK(tsm_connect(&c, &o2) == TSM_ERR_NOT_RUNNING && c == NULL, "not running");
     }
 }
@@ -1255,6 +1463,7 @@ static void test_trust(void) {
      * is no socket. */
     snprintf(missing, sizeof missing, "%.250s-none", s->dir);
     o.runtime_dir = missing;
+    o.retry_window_ms = 0;
     CHECK(tsm_connect(&c, &o) == TSM_ERR_NOT_RUNNING, "no directory");
     snprintf(file_dir, sizeof file_dir, "%.250s-file", s->dir);
     snprintf(file_sock, sizeof file_sock, "%s/client.sock", file_dir);
@@ -1300,6 +1509,8 @@ static void test_private_socket(void) {
 #endif
 
 int main(void) {
+    int failed;
+    tsm_mutex_init(&check_mu);
     test_references();
     test_discovery();
     test_frames();
@@ -1312,9 +1523,13 @@ int main(void) {
 #endif
 #ifndef _WIN32
     test_client();
+    test_retry();
     test_passkeys();
     test_trust();
 #endif
+    tsm_mutex_lock(&check_mu);
     printf("%d checks, %d failed\n", checks, failures);
-    return failures ? 1 : 0;
+    failed = failures != 0;
+    tsm_mutex_unlock(&check_mu);
+    return failed;
 }

@@ -97,6 +97,16 @@ device.
 - A `SecretsClient` is thread-safe: calls from several threads overlap on
   its one connection.
 - After `NOT_RUNNING` or a dropped connection, the next call connects again.
+- A call that fails as `NOT_RUNNING` is tried again for the retry window
+  (`retryWindow`, default 10 s), so a service that restarts fails no
+  request: no runtime directory, no socket or port file, a refused
+  connection, a connection closed before `welcome` or no `welcome` in time,
+  and a connection that drops while the request waits (the request is sent
+  again on a new connection). The waits are 100 ms, doubled up to 1 s,
+  counted from the call's first failure. An error the service sent, a
+  refused endpoint (`SERVICE_UNTRUSTED`), a protocol violation, a local
+  `MALFORMED` and a call ended by `close()` are never tried again.
+  Concurrent calls each retry on their own and share the new connection.
 
 `ClientOptions.builder()`:
 
@@ -107,6 +117,7 @@ device.
 | `environment(map)` | `System.getenv()` | Where `TSM_RUNTIME_DIR` and the OS variables are read from. |
 | `operatingSystem(name)` | this process's | `linux`, `macos` or `windows`. |
 | `connectTimeout(duration)` | 10 s | How long connecting and the service's `welcome` may take. |
+| `retryWindow(duration)` | 10 s (`SecretsClient.DEFAULT_RETRY_WINDOW`) | How long a call is tried again after `NOT_RUNNING` (protocol.md 6.31 `retryWindowMs`); `Duration.ZERO` never tries again. |
 
 `GetOptions.builder()`:
 

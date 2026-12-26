@@ -2,6 +2,15 @@
 
 ## 0.3.10
 
+- **[D]** The retry window (protocol.md 6.31): a call that fails as
+  `not_running` (no service, a refused connection, one closed before
+  `welcome`, a connection dropped while the request waits) is tried again
+  for `retryWindow` (default `tomSecretsDefaultRetryWindow`, 10 seconds)
+  since its first failure, waiting 100 ms, then twice as long up to a
+  second; the request is sent again on a new connection. Errors the
+  service sent, `service_untrusted`, protocol violations and a call ended
+  by `close()` are not tried again.
+
 - `tomSecretsCheckImageFolder` names the files found inside an image with
   `/`, also where the image was unpacked on Windows.
 

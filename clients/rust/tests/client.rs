@@ -3,8 +3,9 @@
 
 //! The client against a small service in the test, on a Unix socket:
 //! hello and welcome, get with progress and a rate limit, getMany, getFile
-//! over binary frames, a dropped connection, values that never print, and
-//! the tokio client. The full behaviour is the conformance suite's
+//! over binary frames, a dropped connection, a call tried again across a
+//! restart (protocol.md 6.31), values that never print, and the tokio
+//! client. The full behaviour is the conformance suite's
 //! (conformance/README.md).
 
 #![cfg(unix)]
@@ -14,7 +15,7 @@ use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use tom_secrets_client::frames::{
     decode_payload, encode_frame, FrameReader, FRAME_BINARY, FRAME_JSON, MAX_REQUEST_PAYLOAD,
@@ -60,7 +61,8 @@ fn value_message(id: &Json, value: &str) -> Object {
 }
 
 impl FakeService {
-    fn start(features: &[&str]) -> FakeService {
+    /// A runtime directory of its own, the user's alone, with no service.
+    fn new_dir() -> PathBuf {
         // The system's temporary folder: a Unix socket's path is short.
         // One directory per service: the tests run in parallel threads.
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -68,6 +70,15 @@ impl FakeService {
         let dir = std::env::temp_dir().join(format!("tsm-rs-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
+        chmod(&dir, 0o700);
+        dir
+    }
+
+    fn start(features: &[&str]) -> FakeService {
+        FakeService::start_in(FakeService::new_dir(), features)
+    }
+
+    fn start_in(dir: PathBuf, features: &[&str]) -> FakeService {
         let listener = UnixListener::bind(dir.join("client.sock")).unwrap();
         // The runtime directory and the socket are the user's alone, as the
         // client checks before it connects (protocol.md 3.3).
@@ -77,19 +88,20 @@ impl FakeService {
         let streams: Arc<Mutex<Vec<UnixStream>>> = Arc::default();
         let features: Vec<Json> = features.iter().map(|f| Json::from(*f)).collect();
         let limited = Arc::new(Mutex::new(0));
+        let restarts = Arc::new(Mutex::new(0));
         {
             let (hellos, streams) = (hellos.clone(), streams.clone());
             std::thread::spawn(move || {
                 for stream in listener.incoming() {
                     let Ok(stream) = stream else { return };
                     streams.lock().unwrap().push(stream.try_clone().unwrap());
-                    let (hellos, streams, features, limited) = (
-                        hellos.clone(),
-                        streams.clone(),
-                        features.clone(),
-                        limited.clone(),
-                    );
-                    std::thread::spawn(move || serve(stream, hellos, streams, features, limited));
+                    let counters = Counters {
+                        limited: limited.clone(),
+                        restarts: restarts.clone(),
+                    };
+                    let (hellos, streams, features) =
+                        (hellos.clone(), streams.clone(), features.clone());
+                    std::thread::spawn(move || serve(stream, hellos, streams, features, counters));
                 }
             });
         }
@@ -101,17 +113,30 @@ impl FakeService {
     }
 
     fn client(&self) -> Client {
-        let mut env = HashMap::new();
-        env.insert(
-            "TSM_RUNTIME_DIR".to_owned(),
-            self.dir.to_string_lossy().into_owned(),
-        );
-        Client::new(ClientOptions {
-            client_name: Some("unit-test".into()),
-            environment: Some(env),
-            ..ClientOptions::default()
-        })
+        client_for(&self.dir, None)
     }
+}
+
+/// A client of the service in `dir`, with `retry_window` (None: the
+/// default).
+fn client_for(dir: &std::path::Path, retry_window: Option<Duration>) -> Client {
+    let mut env = HashMap::new();
+    env.insert(
+        "TSM_RUNTIME_DIR".to_owned(),
+        dir.to_string_lossy().into_owned(),
+    );
+    Client::new(ClientOptions {
+        client_name: Some("unit-test".into()),
+        environment: Some(env),
+        retry_window,
+        ..ClientOptions::default()
+    })
+}
+
+/// What the connections of one service count together.
+struct Counters {
+    limited: Arc<Mutex<u32>>,
+    restarts: Arc<Mutex<u32>>,
 }
 
 fn serve(
@@ -119,7 +144,7 @@ fn serve(
     hellos: Arc<Mutex<Vec<Object>>>,
     streams: Arc<Mutex<Vec<UnixStream>>>,
     features: Vec<Json>,
-    limited: Arc<Mutex<u32>>,
+    counters: Counters,
 ) {
     let writer = Arc::new(Mutex::new(stream.try_clone().unwrap()));
     let send = move |frame_type: u8, payload: &[u8]| {
@@ -167,7 +192,7 @@ fn serve(
                     }
                     "limited.entry" => {
                         let first = {
-                            let mut l = limited.lock().unwrap();
+                            let mut l = counters.limited.lock().unwrap();
                             *l += 1;
                             *l == 1
                         };
@@ -181,6 +206,23 @@ fn serve(
                             send_json(value_message(&id, "limited-secret"));
                         }
                     }
+                    // The first request drops every connection, as a
+                    // service restarting does; the next is answered.
+                    "restart.entry" => {
+                        let first = {
+                            let mut r = counters.restarts.lock().unwrap();
+                            *r += 1;
+                            *r == 1
+                        };
+                        if first {
+                            for s in streams.lock().unwrap().iter() {
+                                let _ = s.shutdown(std::net::Shutdown::Both);
+                            }
+                        } else {
+                            send_json(value_message(&id, "restarted-secret"));
+                        }
+                    }
+                    "hang.entry" => {}
                     "drop.entry" => {
                         for s in streams.lock().unwrap().iter() {
                             let _ = s.shutdown(std::net::Shutdown::Both);
@@ -424,7 +466,7 @@ fn values_never_print() {
 #[test]
 fn dropped_connection_reconnects() {
     let s = FakeService::start(&[]);
-    let c = s.client();
+    let c = client_for(&s.dir, Some(Duration::ZERO));
     assert_eq!(
         c.get("drop.entry", GetOptions::default())
             .unwrap_err()
@@ -445,16 +487,23 @@ fn not_running() {
         "TSM_RUNTIME_DIR".to_owned(),
         dir.to_string_lossy().into_owned(),
     );
+    let started = Instant::now();
     let e = Client::connect_with(ClientOptions {
         environment: Some(env),
         operating_system: Some("linux".into()),
+        retry_window: Some(Duration::from_millis(300)),
         ..ClientOptions::default()
     })
     .unwrap_err();
     assert_eq!(e.kind(), Some(ErrorKind::NotRunning));
+    // Tried again for the window (100, 200 ms waits), then given up.
+    let took = started.elapsed();
+    assert!(took >= Duration::from_millis(300), "{took:?}");
+    assert!(took < Duration::from_secs(3), "{took:?}");
     let windows = Client::new(ClientOptions {
         environment: Some(HashMap::new()),
         operating_system: Some("windows".into()),
+        retry_window: Some(Duration::ZERO),
         ..ClientOptions::default()
     });
     assert_eq!(
@@ -462,6 +511,59 @@ fn not_running() {
         Some(ErrorKind::NotRunning)
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_restart_mid_request_is_tried_again() {
+    let s = FakeService::start(&[]);
+    let c = s.client();
+    let v = c.get("restart.entry", GetOptions::default()).unwrap();
+    assert_eq!(v.text(), Some("restarted-secret"));
+    // The request was sent again on a new connection.
+    assert_eq!(s.hellos.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn a_service_down_for_a_while_is_waited_out() {
+    let dir = FakeService::new_dir();
+    let starting = {
+        let dir = dir.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(400));
+            FakeService::start_in(dir, &[])
+        })
+    };
+    let c = client_for(&dir, Some(Duration::from_secs(5)));
+    let v = c.get("late.entry", GetOptions::default());
+    let s = starting.join().unwrap();
+    assert_eq!(v.unwrap().text(), Some("secret-of-late.entry"));
+    assert_eq!(s.hellos.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn errors_and_close_are_not_tried_again() {
+    let s = FakeService::start(&[]);
+    let c = Arc::new(s.client());
+    // An error the service sent ends the call at once.
+    let e = c.get("missing.entry", GetOptions::default()).unwrap_err();
+    assert_eq!(e.kind(), Some(ErrorKind::NotFound));
+    // A call the caller's close ended is not tried again.
+    let waiting = {
+        let c = c.clone();
+        std::thread::spawn(move || {
+            let started = Instant::now();
+            (
+                c.get("hang.entry", GetOptions::default()),
+                started.elapsed(),
+            )
+        })
+    };
+    std::thread::sleep(Duration::from_millis(200));
+    c.close();
+    let (result, took) = waiting.join().unwrap();
+    assert_eq!(result.unwrap_err().kind(), Some(ErrorKind::NotRunning));
+    assert!(took < Duration::from_secs(2), "{took:?}");
+    assert_eq!(s.hellos.lock().unwrap().len(), 1);
 }
 
 fn untrusted_reason(e: &Error) -> Option<&str> {
@@ -480,6 +582,8 @@ fn client_in(dir: &std::path::Path, inspector: Option<Arc<dyn Inspector>>) -> Cl
         environment: Some(env),
         operating_system: Some("macos".into()),
         inspector,
+        // The checks, not the retry: a missing socket fails at once.
+        retry_window: Some(Duration::ZERO),
         ..ClientOptions::default()
     })
 }
@@ -620,6 +724,10 @@ fn tokio_client() {
             .unwrap();
         assert!(many[0].is_ok());
         assert_eq!(s.hellos.lock().unwrap().len(), 1);
+        // A restart mid-request: sent again on a new connection.
+        let v = c.get("restart.entry", GetOptions::default()).await.unwrap();
+        assert_eq!(v.text(), Some("restarted-secret"));
+        assert_eq!(s.hellos.lock().unwrap().len(), 2);
         // The async client goes through the same check.
         chmod(&s.dir, 0o755);
         let mut env = HashMap::new();
@@ -634,6 +742,6 @@ fn tokio_client() {
         .await
         .unwrap_err();
         assert_eq!(untrusted_reason(&e), Some("mode"));
-        assert_eq!(s.hellos.lock().unwrap().len(), 1);
+        assert_eq!(s.hellos.lock().unwrap().len(), 2);
     });
 }

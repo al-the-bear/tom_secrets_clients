@@ -5,7 +5,7 @@ description: >-
   secrets service. A server that wants it adds this package and registers the
   provider; bundle.dart opens the KMS-sealed deploy bundles tsm bundle
   writes. License: BSD-3-Clause.
-version: 0.5.0
+version: 0.5.1
 homepage: https://enterprise-flutter.dev
 repository: https://github.com/al-the-bear/tom_secrets_clients
 

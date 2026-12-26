@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1
+
+- **[D]** `TomSecretsGatewayClient.retryWindow` (protocol.md 6.31,
+  default 10 seconds): a request whose connection the gateway refuses or
+  drops is tried again, waiting 100 ms, then twice as long up to a second;
+  the values held stay through it.
+
 ## 0.5.0
 
 - **The network gateway's client** (`gateway.dart`, new library; protocol.md

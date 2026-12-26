@@ -39,9 +39,12 @@ typedef struct tsm_client tsm_client;
 /* The protocol version this library speaks. */
 #define TSM_PROTOCOL_VERSION 1
 /* This library's version, sent in hello. */
-#define TSM_CLIENT_VERSION "0.4.0"
+#define TSM_CLIENT_VERSION "0.5.0"
 /* The most references one tsm_get_many carries. */
 #define TSM_MAX_GET_MANY 256
+/* How long a call is tried again after TSM_ERR_NOT_RUNNING by default, in
+ * ms (protocol.md 6.31 retryWindowMs). */
+#define TSM_DEFAULT_RETRY_WINDOW_MS 10000
 /* The field a reference without #field names. */
 #define TSM_DEFAULT_FIELD "Password"
 /* The longest reference, in bytes of UTF-8. */
@@ -167,7 +170,9 @@ typedef void (*tsm_progress_fn)(const tsm_progress *progress, void *context);
 /* The client                                                             */
 /* --------------------------------------------------------------------- */
 
-/* How a client finds and greets the service; every field may be 0/NULL. */
+/* How a client finds and greets the service. Initialise with
+ * TSM_CLIENT_OPTIONS_INIT, then set what differs; every field but
+ * retry_window_ms may be 0/NULL for its default. */
 typedef struct tsm_client_options {
     /* Shown in approval prompts, never trusted. Default "c". */
     const char *client_name;
@@ -183,9 +188,21 @@ typedef struct tsm_client_options {
     /* The language hello names for the library. Default "c"; a binding
      * over this library names its own ("cpp"). */
     const char *client_language;
+    /* How long a call that fails as TSM_ERR_NOT_RUNNING (no service, a
+     * refused connection, no welcome, a connection dropped while the
+     * request waits) is tried again, in ms from its first failure
+     * (protocol.md 6.31 retryWindowMs): waits of 100 ms, doubled up to
+     * 1 s, then one last attempt. An error the service sent,
+     * TSM_ERR_SERVICE_UNTRUSTED, a protocol violation, TSM_ERR_MALFORMED
+     * and a call ended by tsm_close are never tried again. Calls running
+     * at the same time each try again on their own and share the one new
+     * connection. 0: never.
+     * Negative, and in TSM_CLIENT_OPTIONS_INIT: TSM_DEFAULT_RETRY_WINDOW_MS
+     * (10000). */
+    long long retry_window_ms;
 } tsm_client_options;
 
-#define TSM_CLIENT_OPTIONS_INIT {NULL, NULL, NULL, NULL, 0, NULL}
+#define TSM_CLIENT_OPTIONS_INIT {NULL, NULL, NULL, NULL, 0, NULL, TSM_DEFAULT_RETRY_WINDOW_MS}
 
 /*
  * The options of one tsm_get or tsm_get_file. Initialise with
@@ -254,13 +271,16 @@ typedef struct tsm_welcome {
     size_t feature_count;
 } tsm_welcome;
 
-/* A client that connects on its first call. options may be NULL. */
+/* A client that connects on its first call. options may be NULL (the
+ * defaults of TSM_CLIENT_OPTIONS_INIT). */
 tsm_error_kind tsm_client_new(tsm_client **out, const tsm_client_options *options);
 /* A client connected at once, so a missing service shows right away. */
 tsm_error_kind tsm_connect(tsm_client **out, const tsm_client_options *options);
-/* Connects, unless a connection is open. */
+/* Connects, unless a connection is open (tried again within the retry
+ * window). */
 tsm_error_kind tsm_open(tsm_client *c);
-/* Closes the connection; a later call connects again. */
+/* Closes the connection; a later call connects again. A call it ends fails
+ * as TSM_ERR_NOT_RUNNING and is not tried again. */
 void tsm_close(tsm_client *c);
 /* Closes and frees the client. No call may run on it then. NULL allowed. */
 void tsm_client_free(tsm_client *c);

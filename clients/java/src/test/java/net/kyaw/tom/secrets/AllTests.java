@@ -14,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -22,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.TreeMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -373,10 +375,16 @@ public final class AllTests {
         final List<SocketChannel> peers = new ArrayList<>();
         final List<String> features;
         final AtomicInteger limited = new AtomicInteger();
+        final AtomicInteger drops = new AtomicInteger();
 
         FakeService(String... features) throws IOException {
             // The system's temporary folder: a Unix socket's path is short.
-            dir = Files.createTempDirectory("tsm-java-");
+            this(Files.createTempDirectory("tsm-java-"), features);
+        }
+
+        /** A service in {@code dir}, a runtime directory made before. */
+        FakeService(Path dir, String... features) throws IOException {
+            this.dir = dir;
             this.features = List.of(features);
             server = ServerSocketChannel.open(StandardProtocolFamily.UNIX);
             server.bind(UnixDomainSocketAddress.of(dir.resolve("client.sock")));
@@ -516,6 +524,15 @@ public final class AllTests {
                             break;
                         case "drop.entry":
                             dropAll();
+                            break;
+                        case "drop-once.entry":
+                            if (drops.incrementAndGet() == 1) {
+                                dropAll();
+                            } else {
+                                sendJson(peer, valueMessage(id, "after-the-drop"));
+                            }
+                            break;
+                        case "hang.entry":
                             break;
                         default:
                             String value = "secret-of-" + ref + (m.get("field") instanceof String ? "#" + m.get("field") : "");
@@ -669,7 +686,8 @@ public final class AllTests {
             }
         });
         test("client: a dropped connection, then a new one", () -> {
-            try (FakeService s = new FakeService(); SecretsClient c = s.client()) {
+            try (FakeService s = new FakeService();
+                    SecretsClient c = new SecretsClient(s.options().retryWindow(Duration.ZERO).build())) {
                 equal(raises(SecretsException.class, () -> c.get("drop.entry")).kind(),
                         SecretsException.Kind.NOT_RUNNING, "dropped");
                 c.get("again.entry").close();
@@ -680,14 +698,97 @@ public final class AllTests {
             Path empty = Files.createTempDirectory("tsm-java-empty-");
             try {
                 SecretsException e = raises(SecretsException.class, () -> SecretsClient.connect(ClientOptions.builder()
-                        .environment(Map.of("TSM_RUNTIME_DIR", empty.toString())).operatingSystem("linux").build()));
+                        .environment(Map.of("TSM_RUNTIME_DIR", empty.toString())).operatingSystem("linux")
+                        .retryWindow(Duration.ZERO).build()));
                 equal(e.kind(), SecretsException.Kind.NOT_RUNNING, "kind");
                 SecretsClient windows = new SecretsClient(ClientOptions.builder()
-                        .environment(Map.of()).operatingSystem("windows").build());
+                        .environment(Map.of()).operatingSystem("windows").retryWindow(Duration.ZERO).build());
                 equal(raises(SecretsException.class, windows::open).kind(), SecretsException.Kind.NOT_RUNNING, "windows");
             } finally {
                 Files.deleteIfExists(empty);
             }
         });
+        test("retry: a dropped connection is sent again on a new one", () -> {
+            try (FakeService s = new FakeService(); SecretsClient c = s.client()) {
+                try (SecretValue v = c.get("drop-once.entry")) {
+                    equal(v.text(), "after-the-drop", "text");
+                }
+                equal(s.hellos.size(), 2, "hellos");
+            }
+        });
+        test("retry: a service not there for a while is waited for", () -> {
+            Path dir = Files.createTempDirectory("tsm-java-late-");
+            SecretsClient c = new SecretsClient(ClientOptions.builder().clientName("unit-test")
+                    .environment(Map.of("TSM_RUNTIME_DIR", dir.toString())).build());
+            List<FakeService> started = new ArrayList<>();
+            Thread late = new Thread(() -> {
+                FakeService.sleep(400);
+                try {
+                    synchronized (started) {
+                        started.add(new FakeService(dir));
+                    }
+                } catch (IOException e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            late.start();
+            try {
+                try (SecretValue v = c.get("late.entry")) {
+                    equal(v.text(), "secret-of-late.entry", "text");
+                }
+            } finally {
+                c.close();
+                late.join();
+                synchronized (started) {
+                    for (FakeService s : started) {
+                        s.close();
+                    }
+                }
+                Files.deleteIfExists(dir);
+            }
+        });
+        test("retry: not running once the window has passed", () -> {
+            Path empty = Files.createTempDirectory("tsm-java-empty-");
+            try {
+                long start = System.nanoTime();
+                SecretsException e = raises(SecretsException.class, () -> SecretsClient.connect(ClientOptions.builder()
+                        .environment(Map.of("TSM_RUNTIME_DIR", empty.toString())).operatingSystem("linux")
+                        .retryWindow(Duration.ofMillis(300)).build()));
+                long ms = (System.nanoTime() - start) / 1_000_000;
+                equal(e.kind(), SecretsException.Kind.NOT_RUNNING, "kind");
+                check(ms >= 300 && ms < 3000, "took " + ms + " ms");
+            } finally {
+                Files.deleteIfExists(empty);
+            }
+        });
+        test("retry: a call the caller's close ended is not tried again", () -> {
+            try (FakeService s = new FakeService()) {
+                SecretsClient c = s.client();
+                c.open();
+                ExecutorService pool = Executors.newSingleThreadExecutor();
+                try {
+                    Future<SecretValue> waiting = pool.submit(() -> c.get("hang.entry"));
+                    FakeService.sleep(200);
+                    long start = System.nanoTime();
+                    c.close();
+                    ExecutionException e = raises(ExecutionException.class, waiting::get);
+                    long ms = (System.nanoTime() - start) / 1_000_000;
+                    equal(((SecretsException) e.getCause()).kind(), SecretsException.Kind.NOT_RUNNING, "kind");
+                    check(ms < 1000, "took " + ms + " ms");
+                    equal(s.hellos.size(), 1, "hellos");
+                } finally {
+                    pool.shutdownNow();
+                }
+            }
+        });
+        test("retry: an error the service sent is not tried again", () -> {
+            try (FakeService s = new FakeService(); SecretsClient c = s.client()) {
+                equal(raises(SecretsException.class, () -> c.get("missing.entry")).kind(),
+                        SecretsException.Kind.NOT_FOUND, "kind");
+                equal(s.hellos.size(), 1, "hellos");
+            }
+        });
+        test("retry: a negative window is refused", () ->
+                raises(IllegalArgumentException.class, () -> ClientOptions.builder().retryWindow(Duration.ofMillis(-1))));
     }
 }

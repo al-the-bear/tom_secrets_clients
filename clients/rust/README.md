@@ -96,6 +96,18 @@ device.
 - A `Client` is `Send` and `Sync`: calls from several threads overlap on its
   one connection.
 - After `NotRunning` or a dropped connection, the next call connects again.
+- A call that fails as `NotRunning` is tried again for `retry_window`
+  (default 10 s), counted from its first failure, so a service restarting
+  in a rolling update fails no request: no runtime directory, no socket or
+  port file, a refused connection, a connection closed before `welcome` or
+  no `welcome` within `connect_timeout`, and a connection that drops while
+  the request waits (the request is sent again on a new connection). The
+  waits are 100 ms, doubled each time up to 1 s; after the window the
+  `NotRunning` error is returned. An error the service sent,
+  `ServiceUntrusted`, a protocol violation (`Internal`), a local
+  `Malformed` and a call ended by `close()` are never tried again.
+  Concurrent calls each retry on their own and share the one new
+  connection.
 
 `ClientOptions` (every field optional):
 
@@ -106,6 +118,7 @@ device.
 | `environment` | the process's environment | Where `TSM_RUNTIME_DIR` and the OS variables are read from. |
 | `operating_system` | this process's | `linux`, `macos` or `windows`. |
 | `connect_timeout` | 10 s | How long connecting and the service's `welcome` may take. |
+| `retry_window` | 10 s (`DEFAULT_RETRY_WINDOW`) | How long a call that fails as `NotRunning` is tried again (protocol.md 6.31 `retryWindowMs`); `Duration::ZERO`: never. |
 | `inspector` | `SystemInspector` | Who answers ([below](#who-answers)). |
 
 `GetOptions` (fields, or the builder methods of the same names):
@@ -229,7 +242,7 @@ The library looks for the service in the runtime directory of the OS user:
 | Windows | `%LOCALAPPDATA%\TomSecretsManager\run\` (`client.port`, `client.token`) |
 
 - No socket or port file, an unreadable port file or a refused connection is
-  `NotRunning`.
+  `NotRunning`, once the call's `retry_window` has passed.
 - On Linux and macOS the endpoint is a Unix socket, whose path the OS limits
   to about 100 bytes: a `TSM_RUNTIME_DIR` may be relative to the working
   directory to stay under it.

@@ -37,6 +37,7 @@ Exit 0 when everything holds. Python 3.9+, with `jsonschema` (4.18+ uses
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import pathlib
@@ -241,6 +242,26 @@ class Lines:
             return None
 
 
+@contextlib.contextmanager
+def build_lock():
+    """Holds `ztmp/build.lock` while the fake service, the fake gateway or a
+    runner is built: drivers of several runners run at once, and one must not
+    start a binary another is still writing (no lock on Windows, where the
+    drivers run one at a time)."""
+    (ROOT / 'ztmp').mkdir(parents=True, exist_ok=True)
+    with open(ROOT / 'ztmp' / 'build.lock', 'w') as f:
+        try:
+            import fcntl
+        except ImportError:
+            yield
+            return
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
 _BUILT: dict[str, tuple[list[str], set[str], set[str]]] = {}
 _FAKE_BUILT = []
 _GATEWAY_BUILT = []
@@ -250,6 +271,11 @@ def build_gateway():
     """The fake gateway, built once per process with `dart build cli`."""
     if _GATEWAY_BUILT:
         return
+    with build_lock():
+        _build_gateway()
+
+
+def _build_gateway():
     for step in (['dart', 'pub', 'get', '--directory', 'fake_gateway'],):
         ok, out = run_quiet(step)
         if not ok:
@@ -271,6 +297,11 @@ def build(runners: list[str]) -> tuple[dict, list[str]]:
     {lang: (run command, supported actions, services)} and the not-measured
     notes."""
     (ROOT / 'ztmp' / 'bin').mkdir(parents=True, exist_ok=True)
+    with build_lock():
+        return _build(runners)
+
+
+def _build(runners: list[str]) -> tuple[dict, list[str]]:
     notes = []
     ok, out = run_quiet(['dart', '--version'])
     if not ok:
@@ -559,7 +590,10 @@ def cmd_run(args) -> int:
         summary.append(f'{lang}: {passed} passed, {failed} failed, {skipped} not for '
                        f'{PLATFORM}{"" if is_root() else " or not root"}, '
                        f'{unsupported} not offered by the library')
-    shutil.rmtree(ROOT / 'ztmp' / 'rt', ignore_errors=True)
+    # This driver's runtime directories only: the drivers of other runners
+    # may still be running cases in theirs.
+    for own in (ROOT / 'ztmp' / 'rt').glob(f'{os.getpid()}-*'):
+        shutil.rmtree(own, ignore_errors=True)
     for line in summary + notes:
         print(line)
     unmeasured = len(notes) > 0
@@ -732,6 +766,11 @@ DEFAULT_MUTATIONS = [
     ('gateway', r'"member": "removed"', '"member": "active"'),
     ('gateway', r'"forgetAfterCalls": 1', '"forgetAfterCalls": 2'),
     ('gateway', r'"tamper": true', '"tamper": false'),
+    # The restart (protocol.md 6.31): a service and a gateway down longer
+    # than the default retry window (10 s), so a library that retries for
+    # its window, and no longer, goes red.
+    ('client', r'"downMs": 1500', '"downMs": 12000'),
+    ('gateway', r'"downMs": 1500', '"downMs": 12000'),
 ]
 
 

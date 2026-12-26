@@ -48,6 +48,15 @@ import { clientVersion } from './version';
 /** The protocol version this library speaks. */
 export const protocolVersion = 1;
 
+/**
+ * How long a call is tried again after `not_running` or a dropped connection
+ * by default, in ms (protocol.md 6.31 `retryWindowMs`).
+ */
+export const defaultRetryWindowMs = 10000;
+
+/** The longest wait between two attempts of a call, in ms. */
+const maxRetryWaitMs = 1000;
+
 /** The most references one `getMany` carries. */
 export const maxGetMany = 256;
 
@@ -91,6 +100,12 @@ export interface ClientOptions {
   operatingSystem?: string;
   /** How long connecting and the `welcome` may take, in ms (default 10000). */
   connectTimeoutMs?: number;
+  /**
+   * How long a call is tried again after `not_running` or a dropped
+   * connection, in ms (protocol.md 6.31 `retryWindowMs`; default 10000;
+   * 0: never).
+   */
+  retryWindowMs?: number;
   /**
    * What the client measures of the endpoint before it sends anything
    * (protocol.md 3.3); default this OS's, a test replaces it.
@@ -158,7 +173,10 @@ function readText(file: string): string | undefined {
  * A client of the Tom Secrets Manager's secrets service.
  *
  * One connection, opened by the first call (or `open`); after `not_running`
- * or a dropped connection the next call connects again. Calls may overlap.
+ * or a dropped connection the next call connects again. A call that finds
+ * the service not running, or whose connection drops while it waits, is
+ * tried again for `retryWindowMs` (protocol.md 6.31: a service restarting in
+ * a rolling update fails no request). Calls may overlap.
  * The library logs nothing: no value, token or payload.
  */
 export class SecretsClient {
@@ -168,12 +186,19 @@ export class SecretsClient {
   readonly clientToken: string | undefined;
   /** How long connecting and the `welcome` may take, in ms. */
   readonly connectTimeoutMs: number;
+  /**
+   * How long a call is tried again after `not_running` or a dropped
+   * connection, in ms (protocol.md 6.31).
+   */
+  readonly retryWindowMs: number;
 
   readonly #environment: Readonly<Record<string, string | undefined>>;
   readonly #operatingSystem: string;
   readonly #inspector: ClientInspector;
   #connection: Connection | undefined;
   #connecting: Promise<Connection> | undefined;
+  /** Raised by `close`: a call the caller's close ended is not tried again. */
+  #closes = 0;
 
   static #shared: SecretsClient | undefined;
 
@@ -182,6 +207,7 @@ export class SecretsClient {
     this.clientName = options.clientName ?? scriptName();
     this.clientToken = options.clientToken;
     this.connectTimeoutMs = options.connectTimeoutMs ?? 10000;
+    this.retryWindowMs = options.retryWindowMs ?? defaultRetryWindowMs;
     this.#environment = options.environment ?? process.env;
     this.#operatingSystem = options.operatingSystem ?? currentOperatingSystem();
     this.#inspector = options.inspector ?? systemClientInspector;
@@ -207,11 +233,12 @@ export class SecretsClient {
 
   /** Connects, unless a connection is open. */
   async open(): Promise<void> {
-    await this.#ensureConnection();
+    await this.#connected();
   }
 
   /** Closes the connection; a later call connects again. */
   close(): void {
+    this.#closes++;
     const connection = this.#connection;
     this.#connection = undefined;
     connection?.close();
@@ -278,7 +305,7 @@ export class SecretsClient {
    */
   async getFile(ref: string, options: GetFileOptions = {}): Promise<SecretFile> {
     const item = requestItem(ref, options.field, options.dimensions);
-    const connection = await this.#ensureConnection();
+    const connection = await this.#connected();
     const missing = clientFeatures.filter((f) => !connection.welcome.features.has(f));
     if (missing.length > 0) {
       throw new SecretsError(
@@ -307,8 +334,10 @@ export class SecretsClient {
 
   async #request(request: Message, options: RequestOptions): Promise<Message> {
     for (;;) {
-      const connection = await this.#ensureConnection();
-      const answer = await connection.send(request, options.onProgress);
+      const answer = await this.#retrying(async () => {
+        const connection = await this.#ensureConnection();
+        return connection.send(request, options.onProgress);
+      });
       if (answer['op'] !== 'error') return answer;
       const error = SecretsError.fromError(answer);
       if (error.kind === 'rate_limited' && options.waitOnRateLimit === true) {
@@ -319,6 +348,40 @@ export class SecretsClient {
         continue;
       }
       throw error;
+    }
+  }
+
+  /** A connection, tried again within `retryWindowMs`. */
+  #connected(): Promise<Connection> {
+    return this.#retrying(() => this.#ensureConnection());
+  }
+
+  /**
+   * [attempt], tried again while it fails as `not_running` (no service, a
+   * refused or dropped connection) until `retryWindowMs` has passed since
+   * the first failure, waiting 100 ms, then twice as long each time up to a
+   * second (protocol.md 6.31). A call the caller's `close` ended is not
+   * tried again.
+   */
+  async #retrying<T>(attempt: () => Promise<T>): Promise<T> {
+    const closes = this.#closes;
+    let deadline: number | undefined;
+    let wait = 100;
+    for (;;) {
+      try {
+        return await attempt();
+      } catch (e) {
+        if (!(e instanceof SecretsError) || e.kind !== 'not_running' || closes !== this.#closes) {
+          throw e;
+        }
+        const now = Date.now();
+        deadline ??= now + this.retryWindowMs;
+        if (now >= deadline) throw e;
+        const left = deadline - now;
+        await new Promise((resolve) => setTimeout(resolve, Math.min(wait, left)));
+        if (closes !== this.#closes) throw e;
+        wait = Math.min(wait * 2, maxRetryWaitMs);
+      }
     }
   }
 

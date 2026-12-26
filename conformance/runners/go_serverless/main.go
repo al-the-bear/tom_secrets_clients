@@ -27,6 +27,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 
 	serverless "github.com/al-the-bear/tom_secrets_clients/clients/go/serverless"
 )
@@ -109,6 +110,12 @@ func gateway(r *request) any {
 		return errorResult(err)
 	}
 	defer client.Close()
+	// The action's client.retryWindowMs, else the library's default.
+	if options, ok := r.Action["client"].(map[string]any); ok {
+		if ms, ok := options["retryWindowMs"].(float64); ok {
+			client.RetryWindow = time.Duration(ms) * time.Millisecond
+		}
+	}
 	client.Proof = func(_ context.Context, binding string) (map[string]any, error) {
 		return map[string]any{"kind": "kubernetes", "jwt": "demo." + binding}, nil
 	}

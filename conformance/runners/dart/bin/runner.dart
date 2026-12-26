@@ -48,6 +48,9 @@ Future<Map<String, Object?>> _runCase(
       ...environment,
     },
     connectTimeout: const Duration(seconds: 5),
+    retryWindow: options['retryWindowMs'] is int
+        ? Duration(milliseconds: options['retryWindowMs']! as int)
+        : tomSecretsDefaultRetryWindow,
   );
   try {
     return await _run(client, action);

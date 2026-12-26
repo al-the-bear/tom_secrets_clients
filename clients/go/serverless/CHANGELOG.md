@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `GatewayClient` tries a request whose connection is refused, reset or
+  closed before an answer again until `RetryWindow` has passed since its
+  first failure (protocol.md 6.31 `retryWindowMs`): waits of 100 ms
+  doubling up to a second, ended at once by a cancelled context, never for
+  an HTTP status; the session and the values kept survive it.
+  `NewGatewayClient` sets `DefaultRetryWindow` (10 seconds); 0 never tries
+  again. `tsm-lambda-extension` serves the values it holds meanwhile.
 - `tsm-lambda-extension` joins `TSM_BUNDLE` to the task root as a POSIX
   path wherever it is built or tested.
 

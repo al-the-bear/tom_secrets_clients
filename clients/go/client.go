@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -25,7 +26,11 @@ const (
 	// MaxGetMany is the most references one GetMany carries.
 	MaxGetMany = 256
 	// ClientVersion is this library's version, sent in hello.
-	ClientVersion = "0.3.0"
+	ClientVersion = "0.4.0"
+	// DefaultRetryWindow is how long a call is tried again after
+	// not_running or a dropped connection unless [WithRetryWindow] says
+	// otherwise (protocol.md 6.31 retryWindowMs).
+	DefaultRetryWindow = 10 * time.Second
 )
 
 // ClientFeatures are the optional features (section 8) this library takes:
@@ -59,6 +64,7 @@ type clientOptions struct {
 	environment     map[string]string
 	operatingSystem string
 	connectTimeout  time.Duration
+	retryWindow     time.Duration
 	inspector       Inspector
 }
 
@@ -90,6 +96,18 @@ func WithOperatingSystem(name string) Option {
 // 10 seconds.
 func WithConnectTimeout(d time.Duration) Option {
 	return func(o *clientOptions) { o.connectTimeout = d }
+}
+
+// WithRetryWindow is how long a call that finds the service not running,
+// or whose connection drops while it waits for its answer, is tried again,
+// counted from its first failure (protocol.md 6.31 retryWindowMs: a service
+// restarted in a rolling update fails no request). The waits between the
+// attempts start at 100 ms and double up to a second; a cancelled context
+// ends them at once. Errors the service sends, service_untrusted, protocol
+// violations and malformed requests are never tried again. Default
+// [DefaultRetryWindow] (10 seconds); 0 never tries again.
+func WithRetryWindow(d time.Duration) Option {
+	return func(o *clientOptions) { o.retryWindow = d }
 }
 
 type requestOptions struct {
@@ -146,7 +164,9 @@ func WaitOnRateLimit() RequestOption { return func(o *requestOptions) { o.waitOn
 
 // Client is a client of the Tom Secrets Manager's secrets service: one
 // connection, opened by the first call (or Open); after not_running or a
-// dropped connection the next call connects again. It is safe for
+// dropped connection the next call connects again. A call that finds the
+// service not running, or whose connection drops while it waits, is tried
+// again within the retry window ([WithRetryWindow]). It is safe for
 // concurrent use, and calls overlap on the one connection. The library
 // logs nothing: no value, token or payload.
 type Client struct {
@@ -154,11 +174,14 @@ type Client struct {
 	mu        sync.Mutex
 	connectMu sync.Mutex
 	conn      *connection
+	// closes counts the calls of Close: a call Close ended is not tried
+	// again.
+	closes atomic.Uint64
 }
 
 // New is a client that connects on its first call.
 func New(options ...Option) *Client {
-	o := clientOptions{connectTimeout: 10 * time.Second}
+	o := clientOptions{connectTimeout: 10 * time.Second, retryWindow: DefaultRetryWindow}
 	for _, option := range options {
 		option(&o)
 	}
@@ -214,13 +237,14 @@ func (c *Client) Welcome() *Welcome {
 
 // Open connects, unless a connection is open.
 func (c *Client) Open(ctx context.Context) error {
-	_, err := c.ensure(ctx)
+	_, err := c.connected(ctx)
 	return err
 }
 
 // Close closes the connection; a later call connects again. It always
 // returns nil.
 func (c *Client) Close() error {
+	c.closes.Add(1)
 	c.mu.Lock()
 	conn := c.conn
 	c.conn = nil
@@ -321,7 +345,7 @@ func (c *Client) GetFile(ctx context.Context, ref string, options ...RequestOpti
 	if err != nil {
 		return nil, err
 	}
-	conn, err := c.ensure(ctx)
+	conn, err := c.connected(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -410,11 +434,13 @@ func valueOf(ref string, m message) (*Value, error) {
 
 func (c *Client) request(ctx context.Context, request message, o *requestOptions) (answer, error) {
 	for {
-		conn, err := c.ensure(ctx)
-		if err != nil {
-			return answer{}, err
-		}
-		a, err := conn.send(ctx, request, o.onProgress)
+		a, err := retrying(c, ctx, func() (answer, error) {
+			conn, err := c.ensure(ctx)
+			if err != nil {
+				return answer{}, err
+			}
+			return conn.send(ctx, request, o.onProgress)
+		})
 		if err != nil {
 			return answer{}, err
 		}
@@ -436,6 +462,60 @@ func (c *Client) request(ctx context.Context, request message, o *requestOptions
 			return answer{}, ctx.Err()
 		case <-timer.C:
 		}
+	}
+}
+
+// connected is a connection, tried again within the retry window.
+func (c *Client) connected(ctx context.Context) (*connection, error) {
+	return retrying(c, ctx, func() (*connection, error) { return c.ensure(ctx) })
+}
+
+const (
+	firstRetryWait = 100 * time.Millisecond
+	maxRetryWait   = time.Second
+)
+
+// retrying is attempt, tried again while it fails as not_running (no
+// service, a refused or dropped connection) until the retry window has
+// passed since its first failure, waiting 100 ms, then twice as long each
+// time up to a second, never past the window's end; after the last wait it
+// is tried once more (protocol.md 6.31). A call Close ended, and a
+// cancelled or expired context, are not tried again. Every client request
+// is a read, so a request whose connection dropped is sent again on a new
+// connection; concurrent calls share the reconnect (ensure).
+func retrying[T any](c *Client, ctx context.Context, attempt func() (T, error)) (T, error) {
+	closes := c.closes.Load()
+	var deadline time.Time
+	wait := firstRetryWait
+	for {
+		result, err := attempt()
+		if err == nil || KindOf(err) != KindNotRunning || c.closes.Load() != closes {
+			return result, err
+		}
+		// The call's context ended (during the attempt or before it): its
+		// error, as when it ends during a wait below.
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return result, ctxErr
+		}
+		now := time.Now()
+		if deadline.IsZero() {
+			deadline = now.Add(c.opts.retryWindow)
+		}
+		left := deadline.Sub(now)
+		if left <= 0 {
+			return result, err
+		}
+		timer := time.NewTimer(min(wait, left))
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return result, ctx.Err()
+		case <-timer.C:
+		}
+		if c.closes.Load() != closes {
+			return result, err
+		}
+		wait = min(2*wait, maxRetryWait)
 	}
 }
 

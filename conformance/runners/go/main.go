@@ -87,6 +87,10 @@ func runCase(runtimeDir string, extra object, action object) object {
 		if token, ok := client["clientToken"].(string); ok {
 			options = append(options, tsm.WithClientToken(token))
 		}
+		if ms, ok := client["retryWindowMs"].(json.Number); ok {
+			n, _ := ms.Int64()
+			options = append(options, tsm.WithRetryWindow(time.Duration(n)*time.Millisecond))
+		}
 	}
 	c := tsm.New(options...)
 	defer c.Close()

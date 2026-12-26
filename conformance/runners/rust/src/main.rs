@@ -72,11 +72,19 @@ fn run_case(runtime_dir: &str, extra: &[(String, String)], action: &Object) -> O
         .and_then(|c| c.get("clientToken"))
         .and_then(Json::as_str)
         .map(str::to_owned);
+    // The case's retry window (protocol.md 6.31); absent: the library's
+    // default.
+    let retry_window = action
+        .get("client")
+        .and_then(|c| c.get("retryWindowMs"))
+        .and_then(Json::as_i64)
+        .map(|ms| Duration::from_millis(ms.max(0) as u64));
     let client = Client::new(ClientOptions {
         client_name: Some("conformance-runner".into()),
         client_token: token,
         environment: Some(environment),
         connect_timeout: Some(Duration::from_secs(5)),
+        retry_window,
         ..ClientOptions::default()
     });
     let result = run(&client, action);

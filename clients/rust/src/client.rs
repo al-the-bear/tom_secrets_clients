@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::io::{Read, Write};
 use std::net::Shutdown;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
@@ -37,6 +38,11 @@ pub const CLIENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The optional features (section 8) this library takes: binary frames and
 /// `getFile`.
 pub const CLIENT_FEATURES: [&str; 2] = ["binary", "getFile"];
+/// How long a call is tried again after `not_running` or a dropped
+/// connection by default (protocol.md 6.31 `retryWindowMs`).
+pub const DEFAULT_RETRY_WINDOW: Duration = Duration::from_secs(10);
+/// The longest wait between two attempts of a call.
+const MAX_RETRY_WAIT: Duration = Duration::from_secs(1);
 
 /// Receives the progress notices of a waiting request. It is called on the
 /// connection's reader thread: it must return quickly.
@@ -84,6 +90,12 @@ pub struct ClientOptions {
     /// How long connecting and the service's `welcome` may take. Default
     /// 10 seconds.
     pub connect_timeout: Option<Duration>,
+    /// How long a call is tried again after it failed as `not_running` (no
+    /// service, a refused connection, no `welcome`, a connection that
+    /// dropped while the request waited), counted from its first failure
+    /// (protocol.md 6.31 `retryWindowMs`). Default
+    /// [`DEFAULT_RETRY_WINDOW`], 10 seconds; [`Duration::ZERO`]: never.
+    pub retry_window: Option<Duration>,
     /// What the client measures of the endpoint before it sends anything
     /// (protocol.md 3.3). Default: [`SystemInspector`], this OS's calls; a
     /// test passes recorded facts.
@@ -283,12 +295,16 @@ struct Resolved {
     environment: HashMap<String, String>,
     operating_system: String,
     connect_timeout: Duration,
+    retry_window: Duration,
     inspector: Arc<dyn Inspector>,
 }
 
 /// A blocking client of the Tom Secrets Manager's secrets service: one
 /// connection, opened by the first call (or [`Client::open`]); after
-/// `not_running` or a dropped connection the next call connects again. It
+/// `not_running` or a dropped connection the next call connects again. A
+/// call that finds the service not running, or whose connection drops while
+/// it waits, is tried again for [`ClientOptions::retry_window`] (protocol.md
+/// 6.31: a service restarting in a rolling update fails no request). It
 /// is `Send` and `Sync`: calls from several threads overlap on the one
 /// connection. Dropping it closes the connection. The library logs
 /// nothing: no value, token or payload.
@@ -296,6 +312,9 @@ pub struct Client {
     options: Resolved,
     connection: Mutex<Option<Arc<Connection>>>,
     connecting: Mutex<()>,
+    /// Raised by [`Client::close`]: a call the caller's close ended is not
+    /// tried again.
+    closes: AtomicU64,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -333,12 +352,14 @@ impl Client {
                     .operating_system
                     .unwrap_or_else(|| discovery::current_operating_system().to_owned()),
                 connect_timeout: options.connect_timeout.unwrap_or(Duration::from_secs(10)),
+                retry_window: options.retry_window.unwrap_or(DEFAULT_RETRY_WINDOW),
                 inspector: options
                     .inspector
                     .unwrap_or_else(|| Arc::new(SystemInspector)),
             },
             connection: Mutex::new(None),
             connecting: Mutex::new(()),
+            closes: AtomicU64::new(0),
         }
     }
 
@@ -373,11 +394,12 @@ impl Client {
 
     /// Connects, unless a connection is open.
     pub fn open(&self) -> Result<()> {
-        self.ensure().map(|_| ())
+        self.connected().map(|_| ())
     }
 
     /// Closes the connection; a later call connects again.
     pub fn close(&self) {
+        self.closes.fetch_add(1, Ordering::SeqCst);
         if let Some(connection) = lock(&self.connection).take() {
             connection.fail(Error::not_running("the client closed the connection"));
         }
@@ -467,7 +489,7 @@ impl Client {
     /// `binary` and `getFile` (`details.features` names the missing ones).
     pub fn get_file(&self, reference: &str, options: GetOptions) -> Result<File> {
         let mut request = request_item(reference, options.field.as_deref(), &options.dimensions)?;
-        let connection = self.ensure()?;
+        let connection = self.connected()?;
         let welcome = lock(&connection.shared)
             .welcome
             .clone()
@@ -532,8 +554,12 @@ impl Client {
 
     fn request(&self, request: Object, options: &RequestOptions) -> Result<Answer> {
         loop {
-            let connection = self.ensure()?;
-            let answer = connection.send(request.clone(), options.on_progress.clone())?;
+            // All client requests are reads: one whose connection dropped
+            // is sent again on a new connection.
+            let answer = self.retrying(|| {
+                self.ensure()?
+                    .send(request.clone(), options.on_progress.clone())
+            })?;
             if op(&answer.message) != "error" {
                 return Ok(answer);
             }
@@ -548,6 +574,43 @@ impl Client {
                 .filter(|ms| *ms > 0)
                 .unwrap_or(1000);
             thread::sleep(Duration::from_millis(ms as u64));
+        }
+    }
+
+    /// A connection, tried again within the retry window.
+    fn connected(&self) -> Result<Arc<Connection>> {
+        self.retrying(|| self.ensure())
+    }
+
+    /// `attempt`, tried again while it fails as `not_running` (no service, a
+    /// refused or dropped connection) until the retry window has passed
+    /// since the first failure, waiting 100 ms, then twice as long each
+    /// time up to a second, never past the deadline (protocol.md 6.31).
+    /// A call the caller's [`Client::close`] ended is not tried again.
+    fn retrying<T>(&self, mut attempt: impl FnMut() -> Result<T>) -> Result<T> {
+        let closes = self.closes.load(Ordering::SeqCst);
+        let mut deadline: Option<Instant> = None;
+        let mut wait = Duration::from_millis(100);
+        loop {
+            let error = match attempt() {
+                Ok(v) => return Ok(v),
+                Err(e) => e,
+            };
+            if error.kind() != Some(ErrorKind::NotRunning)
+                || closes != self.closes.load(Ordering::SeqCst)
+            {
+                return Err(error);
+            }
+            let now = Instant::now();
+            let end = *deadline.get_or_insert(now + self.options.retry_window);
+            if now >= end {
+                return Err(error);
+            }
+            thread::sleep(wait.min(end - now));
+            if closes != self.closes.load(Ordering::SeqCst) {
+                return Err(error);
+            }
+            wait = (wait * 2).min(MAX_RETRY_WAIT);
         }
     }
 

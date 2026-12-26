@@ -63,13 +63,20 @@ const List<String> tomSecretsClientFeatures = [
   'passkey',
 ];
 
+/// How long a call is tried again after `not_running` or a dropped
+/// connection by default (protocol.md 6.31 `retryWindowMs`).
+const Duration tomSecretsDefaultRetryWindow = Duration(seconds: 10);
+
 /// The most references one `getMany` carries.
 const int tomSecretsMaxGetMany = 256;
 
 /// A client of the Tom Secrets Manager's secrets service.
 ///
 /// One connection, opened by the first call (or [open]); after `not_running`
-/// or a dropped connection the next call connects again. Calls may overlap.
+/// or a dropped connection the next call connects again. A call that finds
+/// the service not running, or whose connection drops while it waits, is
+/// tried again for [retryWindow] (protocol.md 6.31: a service restarting
+/// in a rolling update fails no request). Calls may overlap.
 /// A Dart isolate has its own client; there is no `fork` to guard against.
 /// The library logs nothing: no value, token or payload.
 final class TomSecretsClient {
@@ -83,6 +90,9 @@ final class TomSecretsClient {
   ///   (default the process's; `TSM_RUNTIME_DIR` names the directory for
   ///   containers and tests).
   /// - [connectTimeout]: how long connecting and the `welcome` may take.
+  /// - [retryWindow]: how long a call is tried again after `not_running` or
+  ///   a dropped connection (protocol.md 6.31 `retryWindowMs`; default 10
+  ///   seconds; [Duration.zero]: never).
   /// - [inspector]: what the client measures of the endpoint before it sends
   ///   anything (protocol.md 3.3); default this OS's. For tests that run
   ///   another OS's layout ([operatingSystem]) on this one.
@@ -92,6 +102,7 @@ final class TomSecretsClient {
     Map<String, String>? environment,
     String? operatingSystem,
     this.connectTimeout = const Duration(seconds: 10),
+    this.retryWindow = tomSecretsDefaultRetryWindow,
     TomSecretsClientInspector? inspector,
   }) : clientName = clientName ?? _executableName(),
        _environment = environment ?? Platform.environment,
@@ -106,6 +117,7 @@ final class TomSecretsClient {
     Map<String, String>? environment,
     String? operatingSystem,
     Duration connectTimeout = const Duration(seconds: 10),
+    Duration retryWindow = tomSecretsDefaultRetryWindow,
     TomSecretsClientInspector? inspector,
   }) async {
     final client = TomSecretsClient(
@@ -114,6 +126,7 @@ final class TomSecretsClient {
       environment: environment,
       operatingSystem: operatingSystem,
       connectTimeout: connectTimeout,
+      retryWindow: retryWindow,
       inspector: inspector,
     );
     await client.open();
@@ -132,6 +145,10 @@ final class TomSecretsClient {
 
   /// How long connecting and the `welcome` may take.
   final Duration connectTimeout;
+
+  /// How long a call is tried again after `not_running` or a dropped
+  /// connection (protocol.md 6.31).
+  final Duration retryWindow;
   final Map<String, String> _environment;
   final String _operatingSystem;
   final TomSecretsClientInspector _inspector;
@@ -139,17 +156,21 @@ final class TomSecretsClient {
   _Connection? _connection;
   Future<_Connection>? _connecting;
 
+  /// Raised by [close]: a call the caller's close ended is not tried again.
+  int _closes = 0;
+
   /// The `welcome` of the current connection, or null when not connected.
   TomSecretsWelcome? get welcome =>
       _connection?.closed ?? true ? null : _connection!.welcome;
 
   /// Connects, unless a connection is open.
   Future<void> open() async {
-    await _ensureConnection();
+    await _connected();
   }
 
   /// Closes the connection; a later call connects again.
   Future<void> close() async {
+    _closes++;
     final connection = _connection;
     _connection = null;
     await connection?.close();
@@ -263,7 +284,7 @@ final class TomSecretsClient {
     String? command,
   }) async {
     final item = _item(reference, field, dimensions);
-    final connection = await _ensureConnection();
+    final connection = await _connected();
     _requireFeatures(connection, 'getFile', const ['binary', 'getFile']);
     final answer = await _request({
       'op': 'getFile',
@@ -324,7 +345,7 @@ final class TomSecretsClient {
     Duration? timeout,
     TomSecretsProgressCallback? onProgress,
   }) async {
-    _requireFeatures(await _ensureConnection(), 'match', const ['match']);
+    _requireFeatures(await _connected(), 'match', const ['match']);
     final answer = await _request({
       'op': 'match',
       'url': url,
@@ -356,7 +377,7 @@ final class TomSecretsClient {
     required String password,
     String? title,
   }) async {
-    _requireFeatures(await _ensureConnection(), 'propose', const ['propose']);
+    _requireFeatures(await _connected(), 'propose', const ['propose']);
     final answer = await _request({
       'op': 'propose',
       'url': url,
@@ -386,7 +407,7 @@ final class TomSecretsClient {
     Duration? timeout,
     TomSecretsProgressCallback? onProgress,
   }) async {
-    _requireFeatures(await _ensureConnection(), 'passkeys', const ['passkey']);
+    _requireFeatures(await _connected(), 'passkeys', const ['passkey']);
     final answer = await _request({
       'op': 'passkeys',
       'url': url,
@@ -416,9 +437,7 @@ final class TomSecretsClient {
     required String entryId,
     required List<int> clientDataHash,
   }) async {
-    _requireFeatures(await _ensureConnection(), 'passkeyGet', const [
-      'passkey',
-    ]);
+    _requireFeatures(await _connected(), 'passkeyGet', const ['passkey']);
     final answer = await _request({
       'op': 'passkeyGet',
       'url': url,
@@ -452,9 +471,7 @@ final class TomSecretsClient {
     Duration? timeout,
     TomSecretsProgressCallback? onProgress,
   }) async {
-    _requireFeatures(await _ensureConnection(), 'passkeyCreate', const [
-      'passkey',
-    ]);
+    _requireFeatures(await _connected(), 'passkeyCreate', const ['passkey']);
     final answer = await _request({
       'op': 'passkeyCreate',
       'url': url,
@@ -501,8 +518,10 @@ final class TomSecretsClient {
     bool waitOnRateLimit = false,
   }) async {
     while (true) {
-      final connection = await _ensureConnection();
-      final answer = await connection.send(request, onProgress);
+      final answer = await _retrying(() async {
+        final connection = await _ensureConnection();
+        return connection.send(request, onProgress);
+      });
       if (answer['op'] != 'error') return answer;
       final error = TomSecretsClientException.fromError(answer);
       if (error.kind == TomSecretsErrorKind.rateLimited && waitOnRateLimit) {
@@ -531,6 +550,38 @@ final class TomSecretsClient {
     }
     return TomSecretResult.value(_valueOf(reference, m));
   }
+
+  /// A connection, tried again within [retryWindow].
+  Future<_Connection> _connected() => _retrying(_ensureConnection);
+
+  /// [attempt], tried again while it fails as `not_running` (no service, a
+  /// refused or dropped connection) until [retryWindow] has passed since
+  /// the first failure, waiting 100 ms, then twice as long each time up to
+  /// a second (protocol.md 6.31). A call the caller's [close] ended is not
+  /// tried again.
+  Future<T> _retrying<T>(Future<T> Function() attempt) async {
+    final closes = _closes;
+    DateTime? deadline;
+    var wait = const Duration(milliseconds: 100);
+    while (true) {
+      try {
+        return await attempt();
+      } on TomSecretsClientException catch (e) {
+        if (e.kind != TomSecretsErrorKind.notRunning || closes != _closes) {
+          rethrow;
+        }
+        final now = DateTime.now();
+        deadline ??= now.add(retryWindow);
+        if (!now.isBefore(deadline)) rethrow;
+        final left = deadline.difference(now);
+        await Future<void>.delayed(wait < left ? wait : left);
+        if (closes != _closes) rethrow;
+        wait = wait * 2 > _maxRetryWait ? _maxRetryWait : wait * 2;
+      }
+    }
+  }
+
+  static const Duration _maxRetryWait = Duration(seconds: 1);
 
   Future<_Connection> _ensureConnection() async {
     final open = _connection;

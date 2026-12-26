@@ -83,6 +83,10 @@ public final class Runner {
         if (client instanceof Map && ((Map<String, Object>) client).get("clientToken") instanceof String) {
             options.clientToken((String) ((Map<String, Object>) client).get("clientToken"));
         }
+        // The case's retry window (protocol.md 6.31); absent: the library's default.
+        if (client instanceof Map && ((Map<String, Object>) client).get("retryWindowMs") instanceof Long) {
+            options.retryWindow(Duration.ofMillis((Long) ((Map<String, Object>) client).get("retryWindowMs")));
+        }
         try (SecretsClient c = new SecretsClient(options.build())) {
             return run(c, action);
         }

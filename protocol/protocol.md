@@ -123,7 +123,8 @@ members (2.7), under the feature `chunked`.
   `id`. An `error` without an `id` concerns the connection and is followed by
   the connection closing.
 - A connection stays open for as long as the client likes. A library keeps
-  one per process and reconnects after a dropped connection or `not_running`.
+  one per process and reconnects after a dropped connection or `not_running`,
+  trying a call again within its retry window (6.31).
 
 ### 2.7 Chunked members (admin endpoint)
 
@@ -4456,11 +4457,37 @@ keeps it:
   (the service executable's `stateVersions` mode answers the versions it
   reads and the data directory's `state.json`).
 
-**The restart.** Client libraries retry `not_running` and a refused
-connection for a short window (`retryWindowMs`, default 10,000, with
-backoff); `/ready` answers only after the unlock and the key file's first
-read; on `SIGTERM` the service stops taking connections and lets open
-requests finish for up to 10 seconds (the drain).
+**The restart.** A rolling update restarts services under running
+programs; no request fails for it:
+
+- **Clients retry.** Every client library tries a call again while it
+  fails as `not_running`: no runtime directory, socket or port file, a
+  refused connection, one reset or closed before `welcome`, no `welcome`
+  in time, or a connection that drops while the request waits (the
+  request is then sent again on a new connection; every client request is
+  a read). It tries until `retryWindowMs` (default 10,000; 0: never) has
+  passed since the call's first failure, waiting 100 ms, then twice as
+  long each time up to a second, and raises `not_running` after the last
+  try. An `error` the service sent, `service_untrusted`, a broken protocol
+  (`internal`) and a call the program ended by closing its client are
+  never tried again. The function libraries' gateway clients (6.30) try a
+  request whose connection is refused, reset or closed before an answer
+  the same way; the values they hold stay through it, and a session the
+  restarted gateway forgot is opened again (401).
+- **Readiness.** `tsm status --ready` (the node service's, the sidecar's
+  and the gateway's readiness probe) answers only after the unlock and, in
+  server mode, the key file's first read (`hostKeys` state `current`);
+  `/ready` (6.32) answers by the same rule.
+- **The drain.** On `SIGTERM` the service stops taking connections (every
+  endpoint closes) and lets the requests open on its connections finish
+  for up to 10 seconds, then stops; a second `SIGTERM` stops it at once.
+  `SIGINT` and `SIGHUP` stop it at once.
+- **Kubernetes.** The node service's DaemonSet updates one node at a time
+  (`maxUnavailable: 1`); its `preStop` removes the pods' socket first, so
+  their clients retry until the new service listens. The gateway's
+  Deployment updates one member at a time (`maxSurge: 1`,
+  `maxUnavailable: 0`); its `preStop` waits until the member left the
+  Service's endpoints. Both give the pod 30 seconds to end.
 
 ### 6.32 Operations **[D]**
 

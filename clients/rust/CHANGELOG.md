@@ -2,6 +2,15 @@
 
 ## 0.3.0
 
+- Calls tried again across a service restart (protocol.md 6.31): a call
+  that fails as `NotRunning` (no service, a refused connection, no
+  `welcome`, a connection dropped while the request waits) is tried again
+  until `ClientOptions::retry_window` (default `DEFAULT_RETRY_WINDOW`,
+  10 s; `Duration::ZERO`: never) has passed since its first failure,
+  waiting 100 ms, doubled up to 1 s. A request whose connection dropped is
+  sent again on a new connection. Errors the service sent,
+  `ServiceUntrusted`, `Internal`, `Malformed` and calls ended by `close()`
+  are not tried again. The tokio client takes the same option.
 - A Kubernetes node service (`TSM_NODE_SERVICE=1`, protocol.md 3.3): the
   runtime directory and `client.sock` are root's (the directory writable
   by root alone, the socket any mode) and the process answering runs as

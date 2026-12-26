@@ -87,6 +87,17 @@ options:
 A reference is sent as written; the gateway's service parses it. A `Value`
 never shows its value in `toString()`. The client is thread-safe.
 
+A request whose connection is refused, reset or closed before an answer is
+sent again for the retry window (protocol.md 6.31 `retryWindowMs`), so a
+gateway member that restarts fails no call. The waits are 100 ms, doubled
+up to 1 s, counted from the request's first failure; then it fails as
+`transport`. An HTTP status, a timeout and a refused certificate are never
+tried again. The values kept and the session survive it; a session the
+restarted gateway forgot is opened again. The window is the constructor's
+`retryWindow` (`new GatewayClient(url, group, approvers, proof, timeout,
+retryWindow, clock)`): default 10 s (`GatewayClient.DEFAULT_RETRY_WINDOW`),
+`Duration.ZERO` never tries again.
+
 ## From a bundle
 
 ```java

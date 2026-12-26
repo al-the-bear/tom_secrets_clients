@@ -88,7 +88,7 @@ test('Unix socket: hello names the client; get reads; a drop is not_running and 
   await service.listen({ path: join(dir, 'client.sock') });
   // The socket is the user's alone, as the service makes it (protocol.md 3.2).
   chmodSync(join(dir, 'client.sock'), 0o600);
-  const client = new SecretsClient({ clientName: 'demo', environment: { TSM_RUNTIME_DIR: dir }, operatingSystem: 'linux' });
+  const client = new SecretsClient({ clientName: 'demo', environment: { TSM_RUNTIME_DIR: dir }, operatingSystem: 'linux', retryWindowMs: 0 });
   try {
     const v = await client.get('demo/App/Login', { field: 'UserName' });
     assert.equal(v.text, 'demo-value');
@@ -148,7 +148,7 @@ test('no service: not_running; local refusals never reach a service', async () =
   // Linux's layout where its files can be measured; on Windows its own
   // (there lstat names no owner, which the file check refuses).
   const layout = process.platform === 'win32' ? 'windows' : 'linux';
-  const client = new SecretsClient({ environment: { TSM_RUNTIME_DIR: dir }, operatingSystem: layout });
+  const client = new SecretsClient({ environment: { TSM_RUNTIME_DIR: dir }, operatingSystem: layout, retryWindowMs: 0 });
   await assert.rejects(client.get('demo.key'), (e: unknown) => e instanceof SecretsError && e.kind === 'not_running');
   await assert.rejects(client.get('a//b'), (e: unknown) => e instanceof SecretsError && e.kind === 'malformed' && e.reason === 'empty_segment');
   await assert.rejects(
@@ -156,6 +156,73 @@ test('no service: not_running; local refusals never reach a service', async () =
     (e: unknown) => e instanceof SecretsError && e.reason === 'field_twice',
   );
   await assert.rejects(client.getMany([]), RangeError);
-  const windows = new SecretsClient({ environment: {}, operatingSystem: 'windows' });
+  const windows = new SecretsClient({ environment: {}, operatingSystem: 'windows', retryWindowMs: 0 });
   await assert.rejects(windows.get('demo.key'), (e: unknown) => e instanceof SecretsError && e.kind === 'not_running');
+});
+
+test('retry: a service not there for a while is waited for within the window', { skip: process.platform === 'win32' }, async () => {
+  const dir = scratch();
+  const client = new SecretsClient({ clientName: 'demo', environment: { TSM_RUNTIME_DIR: dir }, operatingSystem: 'linux', retryWindowMs: 5000 });
+  const service = new DemoService();
+  try {
+    const reading = client.get('demo/App/Login');
+    // The service starts 400 ms after the first attempt failed.
+    await new Promise((r) => setTimeout(r, 400));
+    await service.listen({ path: join(dir, 'client.sock') });
+    chmodSync(join(dir, 'client.sock'), 0o600);
+    assert.equal((await reading).text, 'demo-value');
+    assert.equal(service.received.filter((m) => m['op'] === 'hello').length, 1);
+  } finally {
+    client.close();
+    await service.close();
+  }
+});
+
+test('retry: requests waiting when the connection drops are sent again on one new connection', { skip: process.platform === 'win32' }, async () => {
+  const dir = scratch();
+  const service = new DemoService();
+  await service.listen({ path: join(dir, 'client.sock') });
+  chmodSync(join(dir, 'client.sock'), 0o600);
+  const client = new SecretsClient({ clientName: 'demo', environment: { TSM_RUNTIME_DIR: dir }, operatingSystem: 'linux', retryWindowMs: 5000 });
+  try {
+    await client.open();
+    // The first connection answers nothing; the second answers as usual.
+    service.received.length = 0;
+    const first = [...service.sockets][0]!;
+    first.removeAllListeners('data');
+    const a = client.get('demo/App/A');
+    const b = client.get('demo/App/B');
+    await new Promise((r) => setTimeout(r, 50));
+    service.drop();
+    assert.equal((await a).text, 'demo-value');
+    assert.equal((await b).text, 'demo-value');
+    assert.equal(service.received.filter((m) => m['op'] === 'hello').length, 1);
+    assert.deepEqual(service.received.filter((m) => m['op'] === 'get').map((m) => m['ref']).sort(), ['demo/App/A', 'demo/App/B']);
+  } finally {
+    client.close();
+    await service.close();
+  }
+});
+
+test('retry: the window ends in not_running; a close ends the call at once; 0 never retries', async () => {
+  const dir = scratch();
+  const layout = process.platform === 'win32' ? 'windows' : 'linux';
+  const windowed = new SecretsClient({ environment: { TSM_RUNTIME_DIR: dir }, operatingSystem: layout, retryWindowMs: 600 });
+  let started = Date.now();
+  await assert.rejects(windowed.get('demo.key'), (e: unknown) => e instanceof SecretsError && e.kind === 'not_running');
+  const took = Date.now() - started;
+  assert.ok(took >= 550 && took < 3000, `the window took ${took} ms`);
+
+  const closing = new SecretsClient({ environment: { TSM_RUNTIME_DIR: dir }, operatingSystem: layout });
+  assert.equal(closing.retryWindowMs, 10000);
+  started = Date.now();
+  const reading = closing.get('demo.key');
+  setTimeout(() => closing.close(), 150);
+  await assert.rejects(reading, (e: unknown) => e instanceof SecretsError && e.kind === 'not_running');
+  assert.ok(Date.now() - started < 2000);
+
+  const never = new SecretsClient({ environment: { TSM_RUNTIME_DIR: dir }, operatingSystem: layout, retryWindowMs: 0 });
+  started = Date.now();
+  await assert.rejects(never.get('demo.key'), (e: unknown) => e instanceof SecretsError && e.kind === 'not_running');
+  assert.ok(Date.now() - started < 300);
 });

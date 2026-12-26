@@ -9,6 +9,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -48,16 +50,27 @@ import net.kyaw.tom.secrets.serverless.Signatures.ApproverKey;
  * show the certificate the member signed (checked in the handshake, before
  * anything is sent on it). The session is opened again when it ends or the
  * gateway forgot it. Values are kept per process with their versions until a
- * refresh or {@link #clear()}. Thread-safe (calls run one at a time).
+ * refresh or {@link #clear()}. A request whose connection is refused or
+ * drops before an answer is sent again for the retry window (protocol.md
+ * 6.31: a gateway member restarting fails no call); the values kept and the
+ * session survive it. Thread-safe (calls run one at a time).
  */
 public final class GatewayClient implements AutoCloseable {
     private static final int MAX_REFERENCE_BYTES = 1024;
+    /**
+     * How long a request whose connection is refused or drops is tried again
+     * by default (protocol.md 6.31 {@code retryWindowMs}).
+     */
+    public static final Duration DEFAULT_RETRY_WINDOW = Duration.ofSeconds(10);
+    private static final long FIRST_RETRY_WAIT_MS = 100;
+    private static final long MAX_RETRY_WAIT_MS = 1000;
 
     private final URI url;
     private final String group;
     private final List<ApproverKey> approvers;
     private final Proof proof;
     private final Duration timeout;
+    private final Duration retryWindow;
     private final Supplier<Instant> clock;
     private final AtomicReference<String> pin = new AtomicReference<>();
     private final Map<String, Value> values = new HashMap<>();
@@ -73,6 +86,24 @@ public final class GatewayClient implements AutoCloseable {
     /** A client with its call timeout and clock. */
     public GatewayClient(String url, String group, List<ApproverKey> approvers, Proof proof, Duration timeout,
             Supplier<Instant> clock) throws ServerlessException {
+        this(url, group, approvers, proof, timeout, DEFAULT_RETRY_WINDOW, clock);
+    }
+
+    /**
+     * A client with its call timeout, its retry window and clock. {@code
+     * retryWindow}: how long a request whose connection is refused, reset or
+     * closed before an answer is sent again, counted from its first failure,
+     * waiting 100 ms, then twice as long up to 1 second (protocol.md 6.31
+     * {@code retryWindowMs}; an HTTP status is never tried again). Default
+     * 10 seconds; {@link Duration#ZERO}: never.
+     *
+     * @throws IllegalArgumentException for a negative window
+     */
+    public GatewayClient(String url, String group, List<ApproverKey> approvers, Proof proof, Duration timeout,
+            Duration retryWindow, Supplier<Instant> clock) throws ServerlessException {
+        if (retryWindow == null || retryWindow.isNegative()) {
+            throw new IllegalArgumentException("the retry window is null or negative: " + retryWindow);
+        }
         URI u;
         try {
             u = URI.create(url);
@@ -90,6 +121,7 @@ public final class GatewayClient implements AutoCloseable {
         this.approvers = List.copyOf(approvers);
         this.proof = Objects.requireNonNull(proof);
         this.timeout = timeout;
+        this.retryWindow = retryWindow;
         this.clock = clock;
     }
 
@@ -205,8 +237,69 @@ public final class GatewayClient implements AutoCloseable {
 
     private record Answer(Map<String, Object> body, String tls) {}
 
-    @SuppressWarnings("unchecked")
+    /** A connection to the gateway refused or dropped before an answer: tried again. */
+    private static final class Refused extends Exception {
+        private static final long serialVersionUID = 1L;
+
+        Refused(IOException cause) {
+            super(cause.getMessage(), cause);
+        }
+    }
+
+    /**
+     * {@link #postOnce}, tried again while the connection is refused or drops
+     * until the retry window has passed since the first failure, waiting 100
+     * ms, then twice as long up to a second, never past the deadline
+     * (protocol.md 6.31).
+     */
     private Answer post(String path, Map<String, Object> body, String token) throws ServerlessException {
+        long deadline = 0;
+        boolean failed = false;
+        long wait = FIRST_RETRY_WAIT_MS;
+        while (true) {
+            try {
+                return postOnce(path, body, token);
+            } catch (Refused refused) {
+                long now = System.nanoTime();
+                if (!failed) {
+                    failed = true;
+                    deadline = now + retryWindow.toNanos();
+                }
+                long left = deadline - now;
+                if (left <= 0) {
+                    throw new ServerlessException("transport",
+                            "the gateway cannot be reached: " + refused.getMessage());
+                }
+                try {
+                    TimeUnit.NANOSECONDS.sleep(Math.min(TimeUnit.MILLISECONDS.toNanos(wait), left));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new ServerlessException("transport", "interrupted");
+                }
+                wait = Math.min(wait * 2, MAX_RETRY_WAIT_MS);
+            }
+        }
+    }
+
+    /**
+     * Whether {@code e} is a refused, reset or closed connection: not a
+     * timeout and not a certificate the check refused.
+     */
+    private static boolean refused(IOException e) {
+        if (e instanceof HttpTimeoutException) {
+            return false;
+        }
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof CertificateException) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Answer postOnce(String path, Map<String, Object> body, String token)
+            throws ServerlessException, Refused {
         HttpRequest.Builder b = HttpRequest.newBuilder(url.resolve(path)).timeout(timeout)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(Json.write(body), StandardCharsets.UTF_8));
@@ -217,6 +310,9 @@ public final class GatewayClient implements AutoCloseable {
         try {
             response = http().send(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         } catch (IOException e) {
+            if (refused(e)) {
+                throw new Refused(e);
+            }
             throw new ServerlessException("transport", "the gateway cannot be reached: " + e.getMessage());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

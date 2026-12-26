@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.0
+
+- A call that fails as `TSM_ERR_NOT_RUNNING` (no runtime directory or
+  socket, a refused connection, no `welcome` in time, a connection that
+  drops while the request waits) is tried again until the new option
+  `retry_window_ms` of `tsm_client_options` (default 10000, 0 never) has
+  passed since its first failure, a dropped request sent again on a new
+  connection (protocol.md 6.31): waits of 100 ms, doubled up to 1 s.
+  Errors the service sent, `TSM_ERR_SERVICE_UNTRUSTED`, protocol
+  violations, `TSM_ERR_MALFORMED` and calls ended by `tsm_close` are not
+  tried again. `tsm_client_options` gains the field at its end (start from
+  `TSM_CLIENT_OPTIONS_INIT`, which sets the default).
+
 ## 0.4.0
 
 - A Kubernetes node service (`TSM_NODE_SERVICE=1`, protocol section 3.3):

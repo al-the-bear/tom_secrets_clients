@@ -8,6 +8,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -94,8 +95,14 @@ public final class Runner {
             p.put("jwt", "demo." + binding);
             return p;
         };
+        // The case's retry window (protocol.md 6.31); absent: the library's default.
+        Object options = action.get("client");
+        Object retryWindowMs = options instanceof Map ? ((Map<String, Object>) options).get("retryWindowMs") : null;
         GatewayClient client = new GatewayClient((String) gateway.get("url"), (String) gateway.get("group"),
-                Signatures.parseApproverKeys(Json.write(gateway.get("approvers"))), proof);
+                Signatures.parseApproverKeys(Json.write(gateway.get("approvers"))), proof, Duration.ofSeconds(30),
+                retryWindowMs instanceof Long ? Duration.ofMillis((Long) retryWindowMs)
+                        : GatewayClient.DEFAULT_RETRY_WINDOW,
+                Instant::now);
         List<Object> results = new ArrayList<>();
         try {
             for (Object raw : (List<Object>) action.get("calls")) {

@@ -28,7 +28,7 @@ from ._core import (
 )
 from ._version import __version__
 from .bundle import BUNDLE_FORMAT, Bundle, BundleHeader, KmsUnwrapper, Unwrapper, read_bundle_header, unframe_azure
-from .gateway import GatewayClient, Ref
+from .gateway import DEFAULT_RETRY_WINDOW, GatewayClient, Ref
 from .identity import (
     AwsCredentials,
     Environment,
@@ -47,6 +47,7 @@ __all__ = [
     "AwsCredentials",
     "BUNDLE_FORMAT",
     "Bundle",
+    "DEFAULT_RETRY_WINDOW",
     "BundleHeader",
     "Environment",
     "GATEWAY_CONTEXT",

@@ -133,6 +133,18 @@ class FakeGateway {
     this.server.close();
   }
 
+  /**
+   * Stops for [downMs] (its port refuses) and starts again on the same port,
+   * having forgotten its sessions, as a member restarted in a rolling update.
+   */
+  async restart(downMs: number): Promise<void> {
+    const port = (this.server.address() as AddressInfo).port;
+    this.close();
+    this.tokens.clear();
+    await new Promise((r) => setTimeout(r, downMs));
+    await new Promise<void>((r) => this.server.listen(port, '127.0.0.1', r));
+  }
+
   #session(body: Json): Json {
     this.sessions++;
     this.proofs.push(body['proof'] as Json);
@@ -181,7 +193,10 @@ class FakeGateway {
   }
 }
 
-async function start(trusted?: Approver): Promise<{ client: GatewayClient; gateway: FakeGateway; done: () => void }> {
+async function start(
+  trusted?: Approver,
+  retryWindowMs?: number,
+): Promise<{ client: GatewayClient; gateway: FakeGateway; done: () => void }> {
   const gateway = new FakeGateway();
   await gateway.start();
   const client = new GatewayClient({
@@ -189,6 +204,7 @@ async function start(trusted?: Approver): Promise<{ client: GatewayClient; gatew
     group: 'web-api',
     approvers: parseApproverKeys([(trusted ?? gateway.approver).json]),
     proof: async (b) => ({ kind: 'kubernetes', jwt: `demo.${b}` }),
+    ...(retryWindowMs === undefined ? {} : { retryWindowMs }),
   });
   return {
     client,
@@ -266,6 +282,43 @@ test('a session the gateway forgot is opened again', async () => {
     assert.equal(gateway.sessions, 2);
   } finally {
     done();
+  }
+});
+
+test('a gateway restarting: its refused port tried again, the values kept, the session opened again', async () => {
+  const { client, gateway, done } = await start();
+  try {
+    assert.equal(client.retryWindowMs, 10_000);
+    await client.get('team/Api/Token');
+    const restarted = gateway.restart(400);
+    // Sent while the port refuses: tried again until the gateway is back.
+    const user = await client.get('team/Db/Main', { field: 'UserName' });
+    await restarted;
+    assert.equal(user.text(), 'demo-user');
+    assert.equal((await client.get('team/Api/Token')).text(), 'demo-api-token');
+    assert.equal(gateway.sessions, 2, 'the forgotten session opened again');
+    assert.equal(gateway.clientCalls, 3, 'the kept value read from the cache');
+  } finally {
+    done();
+  }
+});
+
+test('a gateway down longer than the window: transport; 0 never retries', async () => {
+  for (const [windowMs, atLeast] of [[400, 350], [0, 0]] as const) {
+    const { client, gateway, done } = await start(undefined, windowMs);
+    try {
+      await client.get('team/Api/Token');
+      gateway.close();
+      const started = Date.now();
+      await assert.rejects(
+        client.get('team/Api/Token', { refresh: true }),
+        (e) => e instanceof ServerlessError && e.kind === 'transport',
+      );
+      const took = Date.now() - started;
+      assert.ok(took >= atLeast && took < atLeast + 2000, `took ${took} ms`);
+    } finally {
+      done();
+    }
   }
 });
 

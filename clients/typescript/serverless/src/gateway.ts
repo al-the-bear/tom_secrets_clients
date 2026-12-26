@@ -47,11 +47,30 @@ export interface GatewayClientOptions {
   readonly proof: Proof;
   /** How long one call may take, in milliseconds (default 30 s). */
   readonly timeoutMs?: number;
+  /**
+   * How long a request whose connection is refused, reset or closed before
+   * an answer is tried again, in milliseconds (protocol.md 6.31
+   * `retryWindowMs`; default 10 s; 0: never). The values kept and the
+   * session survive it.
+   */
+  readonly retryWindowMs?: number;
   /** The clock (default the system's). */
   readonly now?: () => Date;
 }
 
 const maxReferenceBytes = 1024;
+
+/** How long a refused or dropped request is tried again by default, in ms. */
+export const defaultRetryWindowMs = 10_000;
+
+/** The longest wait between two attempts of a request, in ms. */
+const maxRetryWaitMs = 1_000;
+
+/** The error codes of a connection refused, reset or closed before an answer. */
+const droppedCodes = new Set(['ECONNREFUSED', 'ECONNRESET', 'ECONNABORTED', 'EPIPE']);
+
+/** A connection to the gateway refused or dropped: tried again. */
+class Refused extends Error {}
 
 function key(r: Ref): string {
   return r.field ? `${r.ref}#${r.field}` : r.ref;
@@ -70,6 +89,16 @@ function failure(m: Record<string, unknown>): ServerlessError {
     typeof m['message'] === 'string' && m['message'] !== '' ? m['message'] : 'the gateway refused',
     typeof details?.['reason'] === 'string' ? details['reason'] : undefined,
   );
+}
+
+/**
+ * A {@link Refused} when [cause] is a connection refused, reset or closed
+ * before an answer, else a {@link ServerlessError} (`transport`).
+ */
+function transportError(message: string, cause: Error): Error {
+  const code = (cause as NodeJS.ErrnoException).code;
+  if (code !== undefined && droppedCodes.has(code)) return new Refused(cause.message);
+  return new ServerlessError('transport', message);
 }
 
 function valueOf(m: Record<string, unknown>): ServerlessValue {
@@ -94,7 +123,9 @@ function valueOf(m: Record<string, unknown>): ServerlessValue {
  * values. No root is trusted: once a session is open, a new connection must
  * show the certificate the member signed before anything is sent on it.
  * The session is opened again when it ends or the gateway forgot it.
- * Values are kept per process with their versions until a refresh or
+ * A request whose connection is refused, reset or closed before an answer
+ * is tried again for `retryWindowMs` (protocol.md 6.31: a gateway member
+ * restarted in a rolling update fails no call). Values are kept per process with their versions until a refresh or
  * {@link clear}.
  */
 export class GatewayClient {
@@ -103,6 +134,7 @@ export class GatewayClient {
   readonly approvers: readonly ApproverKey[];
   readonly proof: Proof;
   readonly timeoutMs: number;
+  readonly retryWindowMs: number;
   readonly #now: () => Date;
   #session: Session | undefined;
   #pin: string | undefined;
@@ -123,6 +155,7 @@ export class GatewayClient {
     this.approvers = options.approvers;
     this.proof = options.proof;
     this.timeoutMs = options.timeoutMs ?? 30_000;
+    this.retryWindowMs = options.retryWindowMs ?? defaultRetryWindowMs;
     this.#now = options.now ?? (() => new Date());
   }
 
@@ -185,7 +218,32 @@ export class GatewayClient {
     return agent;
   }
 
-  #post(path: string, body: unknown, token?: string): Promise<{ answer: Record<string, unknown>; tls: string }> {
+  /**
+   * {@link #postOnce}, tried again while the connection is refused, reset
+   * or closed before an answer (transport level only, never an HTTP status)
+   * until `retryWindowMs` has passed since the first failure, waiting
+   * 100 ms, then twice as long up to a second (protocol.md 6.31).
+   */
+  async #post(path: string, body: unknown, token?: string): Promise<{ answer: Record<string, unknown>; tls: string }> {
+    let deadline: number | undefined;
+    let wait = 100;
+    for (;;) {
+      try {
+        return await this.#postOnce(path, body, token);
+      } catch (e) {
+        if (!(e instanceof Refused)) throw e;
+        const now = Date.now();
+        deadline ??= now + this.retryWindowMs;
+        if (now >= deadline) {
+          throw new ServerlessError('transport', `the gateway cannot be reached: ${e.message}`);
+        }
+        await new Promise((resolve) => setTimeout(resolve, Math.min(wait, deadline! - now)));
+        wait = Math.min(wait * 2, maxRetryWaitMs);
+      }
+    }
+  }
+
+  #postOnce(path: string, body: unknown, token?: string): Promise<{ answer: Record<string, unknown>; tls: string }> {
     const data = Buffer.from(JSON.stringify(body));
     return new Promise((resolve, reject) => {
       const req = https.request(
@@ -221,11 +279,11 @@ export class GatewayClient {
             }
             resolve({ answer: answer as Record<string, unknown>, tls: hash });
           });
-          res.on('error', (e) => reject(new ServerlessError('transport', `the gateway's answer: ${e.message}`)));
+          res.on('error', (e) => reject(transportError(`the gateway's answer: ${e.message}`, e)));
         },
       );
       req.setTimeout(this.timeoutMs, () => req.destroy(new Error(`no answer within ${this.timeoutMs} ms`)));
-      req.on('error', (e) => reject(new ServerlessError('transport', `the gateway cannot be reached: ${e.message}`)));
+      req.on('error', (e) => reject(transportError(`the gateway cannot be reached: ${e.message}`, e)));
       req.end(data);
     });
   }

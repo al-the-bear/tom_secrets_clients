@@ -45,7 +45,7 @@ mod value;
 
 pub use client::{
     Client, ClientOptions, GetOptions, ProgressCallback, Request, RequestOptions, Welcome,
-    CLIENT_FEATURES, CLIENT_VERSION, MAX_GET_MANY, PROTOCOL_VERSION,
+    CLIENT_FEATURES, CLIENT_VERSION, DEFAULT_RETRY_WINDOW, MAX_GET_MANY, PROTOCOL_VERSION,
 };
 pub use discovery::{current_operating_system, discover, read_port_file, Endpoints};
 pub use error::{Error, ErrorInfo, ErrorKind, Result};

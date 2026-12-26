@@ -48,11 +48,13 @@ async function main(): Promise<void> {
 async function runCase(runtimeDir: string, action: Json, environment: Record<string, string>): Promise<Json> {
   const options = (action['client'] ?? {}) as Json;
   const clientToken = options['clientToken'];
+  const retryWindowMs = options['retryWindowMs'];
   const client = new SecretsClient({
     clientName: 'conformance-runner',
     ...(typeof clientToken === 'string' ? { clientToken } : {}),
     environment: { ...process.env, TSM_RUNTIME_DIR: runtimeDir, ...environment },
     connectTimeoutMs: 5000,
+    ...(typeof retryWindowMs === 'number' ? { retryWindowMs } : {}),
   });
   try {
     return await run(client, action);

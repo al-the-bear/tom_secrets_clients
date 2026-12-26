@@ -16,6 +16,7 @@ public final class ClientOptions {
     final Map<String, String> environment;
     final String operatingSystem;
     final Duration connectTimeout;
+    final Duration retryWindow;
     final PeerCheck.Inspector inspector;
 
     private ClientOptions(Builder b) {
@@ -24,6 +25,7 @@ public final class ClientOptions {
         environment = b.environment == null ? null : Map.copyOf(b.environment);
         operatingSystem = b.operatingSystem;
         connectTimeout = b.connectTimeout;
+        retryWindow = b.retryWindow;
         inspector = b.inspector;
     }
 
@@ -44,6 +46,7 @@ public final class ClientOptions {
         private Map<String, String> environment;
         private String operatingSystem;
         private Duration connectTimeout = Duration.ofSeconds(10);
+        private Duration retryWindow = SecretsClient.DEFAULT_RETRY_WINDOW;
         private PeerCheck.Inspector inspector;
 
         private Builder() {}
@@ -82,6 +85,24 @@ public final class ClientOptions {
         /** How long connecting and the service's {@code welcome} may take. Default 10 seconds. */
         public Builder connectTimeout(Duration timeout) {
             connectTimeout = timeout;
+            return this;
+        }
+
+        /**
+         * How long a call is tried again after {@code NOT_RUNNING}: no
+         * service, a refused connection, no {@code welcome}, or a connection
+         * that drops while the call waits (protocol.md 6.31 {@code
+         * retryWindowMs}). Counted from the call's first failure; waits of
+         * 100 ms, doubled up to 1 second. An error the service sent is never
+         * tried again. Default 10 seconds; {@link Duration#ZERO}: never.
+         *
+         * @throws IllegalArgumentException for a negative window
+         */
+        public Builder retryWindow(Duration window) {
+            if (window != null && window.isNegative()) {
+                throw new IllegalArgumentException("the retry window is negative: " + window);
+            }
+            retryWindow = window;
             return this;
         }
 

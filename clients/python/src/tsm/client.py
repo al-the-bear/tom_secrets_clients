@@ -43,6 +43,7 @@ class Client:
         environment: Optional[Mapping[str, str]] = None,
         operating_system: Optional[str] = None,
         connect_timeout: float = 10.0,
+        retry_window: float = aio.DEFAULT_RETRY_WINDOW,
         inspector: Optional[trust.Inspector] = None,
     ) -> None:
         self._options = dict(
@@ -51,6 +52,7 @@ class Client:
             environment=environment,
             operating_system=operating_system,
             connect_timeout=connect_timeout,
+            retry_window=retry_window,
             inspector=inspector,
         )
         self._lock = threading.Lock()
@@ -103,7 +105,10 @@ class Client:
 
         async def shut() -> None:
             client.close()
-            await asyncio.sleep(0)
+            # The calls the close ended (a request waiting, a call between
+            # two attempts) finish before the loop stops.
+            for _ in range(4):
+                await asyncio.sleep(0)
 
         asyncio.run_coroutine_threadsafe(shut(), loop).result()
         loop.call_soon_threadsafe(loop.stop)

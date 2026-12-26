@@ -96,11 +96,22 @@ Everything is in namespace `tsm`.
 - It is thread-safe: calls from several threads overlap on its one
   connection.
 - After `NotRunning` or a dropped connection, the next call connects again.
+- A call that fails as `NotRunning` is tried again for `retry_window`
+  (default 10 s) from its first failure, so a service restarting in an
+  update fails no request (protocol.md 6.31): no runtime directory or
+  socket, a refused connection, no `welcome` in time, or a connection that
+  drops while the request waits (the request is sent again on a new
+  connection). It waits 100 ms, then twice as long each time up to one
+  second. An error the service sent, `ServiceUntrusted`, a protocol
+  violation (`Internal`), `Malformed` and a call ended by `close()` are
+  never tried again. Calls running at the same time share the one new
+  connection.
 
 `ClientOptions` (every member optional): `client_name` (default the
 program's name), `client_token`, `runtime_dir` (instead of the
 environment's), `operating_system` (`linux`, `macos`, `windows`),
-`connect_timeout` (default 10 s).
+`connect_timeout` (default 10 s), `retry_window` (protocol.md 6.31
+`retryWindowMs`; default 10 s, zero: never).
 
 `GetOptions` (an aggregate):
 
@@ -231,14 +242,14 @@ one of them is compiled as C++20 to check the designated-initializer call.
 
 ## Status
 
-Version 0.3.0, over the C client in this repository (0.4.0; the release
-tag `clients/cpp/v0.3.0` pairs with `clients/c/v0.4.0`) (protocol version
+Version 0.4.0, over the C client in this repository (0.5.0; the release
+tag released last, `clients/cpp/v0.3.0`, pairs with `clients/c/v0.4.0`) (protocol version
 1, features `binary` and `getFile`); it checks who answers before it sends
 anything. The tests check the reference vectors through
 `tsm::Reference`, the error mapping, and the client against a small service
 on a local socket (values, `get_many`, `get_file`, progress, rate limits,
-moves, concurrency, a runtime directory open to others refused with
-nothing sent); they also pass under AddressSanitizer, UBSan and
+moves, concurrency, a request sent again after its connection dropped, a
+runtime directory open to others refused with nothing sent); they also pass under AddressSanitizer, UBSan and
 ThreadSanitizer. The conformance suite runs it against the fake service.
 It builds with warnings as errors and passes its tests and every
 conformance table on macOS (Apple clang), Linux (gcc 13 and clang 18) and

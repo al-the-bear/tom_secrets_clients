@@ -2,6 +2,12 @@
 
 ## 0.3.0
 
+- A call that fails as `NOT_RUNNING` (no service, a refused connection, no
+  `welcome`, a connection that drops while the request waits) is tried
+  again for `ClientOptions.retryWindow` (protocol.md 6.31 `retryWindowMs`,
+  default 10 seconds, `Duration.ZERO` off), waiting 100 ms, doubled up to
+  1 second; a dropped request is sent again on a new connection.
+  `SecretsClient.DEFAULT_RETRY_WINDOW`.
 - A Kubernetes node service (`TSM_NODE_SERVICE=1`, protocol section 3.3):
   the runtime directory and `client.sock` are root's (the directory
   writable by root alone, the socket any mode) and the process answering

@@ -547,6 +547,12 @@ int main(void) {
         options.runtime_dir = tsm_json_get_str(request, "runtimeDir");
         options.connect_timeout_ms = 5000;
         options.client_token = client_options ? tsm_json_get_str(client_options, "clientToken") : NULL;
+        if (client_options) {
+            long long retry_window_ms;
+            if (tsm_json_get_int(client_options, "retryWindowMs", &retry_window_ms)) {
+                options.retry_window_ms = retry_window_ms;
+            }
+        }
         set_environment(tsm_json_get(request, "environment"), &saved);
         if (tsm_client_new(&c, &options) != TSM_OK) {
             fprintf(stderr, "runner: no client\n");

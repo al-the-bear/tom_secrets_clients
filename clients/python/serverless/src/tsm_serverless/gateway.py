@@ -11,6 +11,7 @@ import json
 import secrets
 import ssl
 import threading
+import time
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
@@ -23,6 +24,27 @@ Ref = Tuple[str, Optional[str]]
 """One reference of a ``get_many``: the tsm reference and the field (or None)."""
 
 _MAX_REFERENCE_BYTES = 1024
+
+DEFAULT_RETRY_WINDOW = 10.0
+"""How long a request whose connection is refused or dropped is tried again
+by default, in seconds (protocol.md 6.31 ``retryWindowMs``)."""
+
+_MAX_RETRY_WAIT = 1.0
+
+# The connection was refused, reset or closed before an answer: a gateway
+# member restarting. A timeout, a name that does not resolve or a certificate
+# that does not match is no restart.
+_RESTARTING = (
+    ConnectionError,
+    http.client.RemoteDisconnected,
+    http.client.IncompleteRead,
+    ssl.SSLEOFError,
+    ssl.SSLZeroReturnError,
+)
+
+
+class _Refused(Exception):
+    """A connection to the gateway refused or dropped: tried again."""
 
 
 def _key(ref: str, field: Optional[str]) -> str:
@@ -60,11 +82,16 @@ class GatewayClient:
     trusted: a new connection's certificate is checked against the signed
     one before anything is sent on it. The session is opened again when it
     ends or the gateway forgot it. Values are kept per process with their
-    versions until a refresh or :meth:`clear`. Thread-safe (calls run one at
-    a time)."""
+    versions until a refresh or :meth:`clear`. A request whose connection is
+    refused, reset or closed before an answer is tried again for
+    ``retry_window`` seconds (protocol.md 6.31: a gateway member restarted
+    in a rolling update fails no call; default 10, 0: never), waiting 100
+    ms, then twice as long each time up to a second; the values kept and the
+    session survive it. Thread-safe (calls run one at a time)."""
 
     def __init__(self, url: str, group: str, approvers: Sequence[ApproverKey], proof: Proof,
-                 timeout: float = 30.0, now: Optional[Callable[[], datetime]] = None):
+                 timeout: float = 30.0, now: Optional[Callable[[], datetime]] = None,
+                 retry_window: float = DEFAULT_RETRY_WINDOW):
         parts = urllib.parse.urlsplit(url)
         if parts.scheme != "https" or not parts.hostname:
             raise ServerlessError("malformed", f"the gateway is https://host:port, not {url}")
@@ -75,6 +102,7 @@ class GatewayClient:
         self.approvers = list(approvers)
         self.proof = proof
         self.timeout = timeout
+        self.retry_window = retry_window
         self._host = parts.hostname
         self._port = parts.port or 443
         self._now = now or (lambda: datetime.now(timezone.utc))
@@ -115,6 +143,8 @@ class GatewayClient:
         conn = http.client.HTTPSConnection(self._host, self._port, timeout=self.timeout, context=context)
         try:
             conn.connect()
+        except _RESTARTING as e:
+            raise _Refused(e) from None
         except OSError as e:
             raise ServerlessError("transport", f"the gateway cannot be reached: {e}") from None
         if self._pin is not None and self._hash(conn) != self._pin:
@@ -129,6 +159,28 @@ class GatewayClient:
         return hashlib.sha256(der).hexdigest() if der else ""
 
     def _post(self, path: str, body: Dict[str, Any], token: Optional[str] = None) -> Tuple[Dict[str, Any], str]:
+        """:meth:`_post_once`, tried again while the connection is refused
+        or drops until ``retry_window`` has passed since the first failure,
+        waiting 100 ms, then twice as long up to a second (protocol.md
+        6.31). An HTTP status is an answer and never tried again."""
+        deadline: Optional[float] = None
+        wait = 0.1
+        while True:
+            try:
+                return self._post_once(path, body, token)
+            except _Refused as refused:
+                now = time.monotonic()
+                if deadline is None:
+                    deadline = now + max(self.retry_window, 0.0)
+                if now >= deadline:
+                    raise ServerlessError(
+                        "transport", f"the gateway cannot be reached: {refused.args[0]}"
+                    ) from None
+                time.sleep(min(wait, deadline - now))
+                wait = min(wait * 2, _MAX_RETRY_WAIT)
+
+    def _post_once(self, path: str, body: Dict[str, Any],
+                   token: Optional[str] = None) -> Tuple[Dict[str, Any], str]:
         data = json.dumps(body).encode("utf-8")
         headers = {"Content-Type": "application/json"}
         if token:
@@ -141,11 +193,12 @@ class GatewayClient:
                 response = conn.getresponse()
                 text = response.read()
                 break
-            except (http.client.RemoteDisconnected, BrokenPipeError, ConnectionResetError) as e:
-                # A kept connection the gateway closed: once more on a new one.
+            except _RESTARTING as e:
+                # A kept connection the gateway closed: once more on a new
+                # one; then the gateway is restarting.
                 self.close()
                 if attempt:
-                    raise ServerlessError("transport", f"the gateway cannot be reached: {e}") from None
+                    raise _Refused(e) from None
             except (OSError, http.client.HTTPException) as e:
                 self.close()
                 raise ServerlessError("transport", f"the gateway cannot be reached: {e}") from None

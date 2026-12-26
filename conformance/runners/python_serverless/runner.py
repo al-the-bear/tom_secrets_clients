@@ -44,9 +44,13 @@ def value(v):
 def gateway(action, g):
     """The calls in order on one client, with a Kubernetes proof whose token
     carries the session's binding."""
+    window = (action.get('client') or {}).get('retryWindowMs')
     client = ts.GatewayClient(
         g['url'], g['group'], ts.parse_approver_keys(json.dumps(g['approvers'])),
-        lambda binding: {'kind': 'kubernetes', 'jwt': f'demo.{binding}'})
+        lambda binding: {'kind': 'kubernetes', 'jwt': f'demo.{binding}'},
+        retry_window=window / 1000
+        if isinstance(window, int) and not isinstance(window, bool)
+        else ts.DEFAULT_RETRY_WINDOW)
     results = []
     try:
         for call in action['calls']:

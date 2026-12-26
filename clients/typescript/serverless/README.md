@@ -70,6 +70,15 @@ the value kept; `{ wait: true }` waits for an approval on the approver side
 sent as written; the gateway's service parses it. A `ServerlessValue`
 never shows its value in `String()`, `util.inspect` or `JSON.stringify`.
 
+A request whose connection is refused, reset or closed before an answer is
+tried again until the option `retryWindowMs` (`new GatewayClient({...})`,
+in milliseconds; default `10000`, `0` never) has passed since its first
+failure, waiting 100 ms, then twice as long up to 1 s; then it fails as
+`transport`. Only the transport is retried, never an HTTP status: a gateway
+member restarting in a rolling update fails no call. The values kept and
+the session survive it; a session the restarted gateway forgot is opened
+again. `timeoutMs` (default `30000`) bounds one call.
+
 ## From a bundle
 
 ```ts
