@@ -2472,7 +2472,9 @@ handshake, and the keychain names by uid are built in `tom_secrets_age`
 `tom_secrets_service` 0.104.0. The realm requests `realm.add`,
 `realm.create`, `realm.remove`, `realm.rename`, `realm.default` and
 `invite.*` are built in `tom_secrets_service` 0.105.0 and
-`tom_secrets_client` 0.4.1. The rest of the
+`tom_secrets_client` 0.4.1; pairing into a realm (also a client's realm on
+a tsm server), `realm.pair` and `realm.leave` in `tom_secrets_core` 0.6.16,
+`tom_secrets_service` 0.106.0 and `tom_secrets_client` 0.4.2. The rest of the
 deployment and workload sections is built as each section says; the vectors and schemas of section 12 carry
 it all.
 
@@ -2581,6 +2583,8 @@ realm); the schemas carry it on every admin request. The realm requests:
 | `realm.add {id, name, primary, password, keyFile?, repositoryKey?, token?}` | `ok {realm}` | add an existing direct-access primary as a realm: its locator, sealed password and keys (as the First run opens a primary) |
 | `realm.create {id, name, primary, password, kind?, token?}` | `ok {realm, uid}` | create a new empty primary (a plain KDBX file; `kind` `tsmx` is refused `unsupported`: the outer encryption is added later, `vault.move`) at a `github:` (with the repository's `token`) or `file:` locator, refused `exists` where a file is, with a new realm uid, and make it a realm of this device |
 | `realm.remove {id, realm, password}` | `ok` | forget a further realm on this device after its own master password: its engine stopped, its keychain items, data directory and offline cache deleted, its entry taken out of `bootstrap.yaml`; the primary itself stays where it is. The default realm is refused (`default_realm`) |
+| `realm.pair {id, code, name?, address?, port?, relay?, relayToken?, relayApi?, password?, approvalLink?, server?}` | `ok {realm, giver, vaults, uid?, serverMode?, serverRealm?}` | receive a pairing into a further realm of this device (9.8): fresh trust material for the realm, that realm's bundle only, set up in `realms/<name>/` as a First run sets a device up; `name` defaults to the giver's name for the realm; a server's bundle (`server`) makes a realm in server mode, left locked until the giver wrote its key file; the device's other realms untouched |
+| `realm.leave {id, realm, password}` | `ok` | leave a further realm after its master password: this device's revocation written into the realm's primary (approved by itself only, so it waits for an approver of the realm, who revokes the record), on a server realm the device taken off the device lists where it may, then the realm forgotten here as `realm.remove` does |
 | `realm.rename {id, realm, to}` | `ok` | change a further realm's local name: its folders renamed, its keys keep their names, it is started again locked; references naming the old name no longer resolve (the app says so) |
 | `realm.default {id, realm}` | `ok {restart, backup?}` | make a further realm the device's default (below); `restart` true: the service stops, to be started again |
 | `invite.redeem {id, link, code, name, password, create?{storage, repository?, realm?}, token?, address?}` | `ok {realm, client, server, words}` | redeem a server's invitation (6.19): the service runs the redemption, pins the server, joins the client's realm or creates its first one, under the local name `name`; a wrong code is `denied` reason `code` with `left`. `address`: where the server is reached when not at its public URL (a VPN, 6.22 R2; `https`, or `http` on loopback), kept for the realm |
@@ -2588,8 +2592,8 @@ realm); the schemas carry it on every admin request. The realm requests:
 | `invite.import {id, file, code, password, invitation?, name?, address?}` | `ok {realm, client, server, words}` | import the admission answer file (its text) with the code typed again, write the realm's primary and add the realm under the name its request kept (6.23); `invitation` where several requests wait |
 | `splitView.resolve {id, store, keep?, password?}` | `ok {store, revision}` | end the split view of `store` (6.21; for the whole realm, any of its stores) by keeping the head with blob `keep`, one of its heads, or without `keep` this device's copy (the last version it verified), after the user chose it: written over every other as a new version, writes go on; not from the app with the master password (sealed) |
 
-`link`, `invitation`, `code`, `password`, `token`, `keyFile` and
-`repositoryKey` are sealed under the bundle key (6.4) like a master
+`link`, `invitation`, `code`, `password`, `token`, `relayToken`, `keyFile`
+and `repositoryKey` are sealed under the bundle key (6.4) like a master
 password; a connection that claimed the service, which has no bundle key,
 sends them in the clear as `unlock` takes a password. The events:
 
@@ -2654,6 +2658,13 @@ edits `bootstrap.yaml` line by line, every other line and comment kept
   `default: true`. A device settings container outside the data directory
   (`device_container`) is refused. The service then stops; started again,
   it serves the new default as itself.
+- `realm.pair` and `realm.leave`: pairing into a realm and leaving one
+  (9.8, above). A realm's approvers reach only that realm's engine: their
+  approval links are bound to the realm's uid and its trust material, so
+  they cannot read or change another realm's device settings, grants or
+  vaults on a shared device; the settings that are not per realm (the
+  identity key, the remote admin, the bootstrap) are changed only through
+  the device's own admin connection.
 - A redeemed realm reached at an `address` other than its server's public
   URL keeps it in its folder (`server-reach.json`, each public URL with
   the address it is reached at): it connects there and still checks the
@@ -2871,9 +2882,10 @@ takes. Revoking a device is a new list without it; its sessions end at
 once. The admin list `tsm-store-admins-v1` `{server, client, version,
 admins, writer, issued, signatures}` (`admins` the JSON array of `{device,
 approverKey, approverKeyId}`) is changed the same way by a current admin;
-it never becomes empty. A device joins a server realm by the realm pairing
-(the design note's realm pairing todo): an admin writes it into the lists
-and the device authenticates with its new keys.
+it never becomes empty. A device joins a server realm by pairing (9.8): a
+client admin writes its own keys into the lists (into the admin list too
+when the admin chooses so) and the device authenticates with them;
+revoking it takes them out.
 
 **Files beside a vault.** A path `<vault>.beside/<name>` (its first
 segment ending in `.beside`; `<name>` relative to the vault's folder) is a
@@ -5702,6 +5714,43 @@ chosen (`host.keys.set`); the server takes it at its next refresh (`tsm
 pair --server` fetches it for half a minute). The approval link, relays
 and the watch work as for any paired host.
 
+**[D] Into a realm.** A device in several realms (6.15) gives from one
+of them: every request of its pairing names that realm (`pair.identity`,
+`vaultKeys`, `pair.record`, the device list), so the bundle carries that
+realm's vaults and keys only and the receiving device's record goes into
+that realm's primary alone. `giverKeys` add `realmName` (the giver's local
+name of the realm, which the receiving device proposes as its own) beside
+`realm`. A device that is already set up receives with `realm.pair` (6.15,
+`tsm pair --realm <name>`): fresh trust material for the new realm, set
+up in `realms/<name>/` as a First run sets a device up (a server's bundle
+in server mode), its realm entry added to `bootstrap.yaml`; its other
+realms are not touched. Each realm keeps its own device records, approver,
+link and slot keys, grants and approval links; the service identity key is
+the device's one, the same in every realm. Revoking a device ("This device
+was compromised" too) is a device change of that realm and touches no
+other.
+
+**[D] Into a client's realm on a tsm server.** When the giver's realm
+lives on a tsm server, `giverKeys.serverRealm` names it: `{address,
+identity, client, realm, reach?}`, the server's public address and its
+identity key, which the receiving device pins from the bundle without a
+separate comparison (the code proved the bundle), and where the giver
+reaches it when not at its public address (6.22 R2). The receiving device
+makes keys of its own for the store and answers with them in its keys
+(`storeKeys {approverKey, slotKey}`). The giving device, a client admin,
+then writes them into every device list of the realm with a signed write
+(`pair.record`'s `store`; into the client's admin list too when the giver
+chose `admin`, off by default), and the server serves the new device as a
+device of that same client. The receiving device keeps the server realm's
+record (with its own store keys) in its keychain and reads the primary
+through the server, waiting up to two minutes for the giver's write. The
+server owner is not involved. A device may pair, or redeem invitations
+(6.19), into realms of different clients and servers as often as it is
+given: each pairing adds one realm with keys of its own, so no server
+learns that two of its clients share a device. A revocation of the device
+in that realm takes its keys out of the realm's device lists (and the
+admin list): the server refuses it at once.
+
 **[C] Over the relay server.** The relay server (`tom_secrets_relay`,
 `tsm:<url>`) carries the pairing's bytes unchanged: the giving side
 allocates the nameplate (the code's number) and its join ticket (four
@@ -5852,7 +5901,7 @@ are specified and not built yet.
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 348 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 350 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for

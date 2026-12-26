@@ -144,6 +144,37 @@
         }
       }
     },
+    "store": {
+      "description": "[D] A device paired into a realm on a tsm server (section 9.8): its own store keys go into the realm's device lists, into the client's admin list when admin.",
+      "type": "object",
+      "required": [
+        "approverKey",
+        "slotKey"
+      ],
+      "properties": {
+        "approverKey": {
+          "type": "object",
+          "required": [
+            "ed25519",
+            "mlDsa65"
+          ],
+          "properties": {
+            "ed25519": {
+              "$ref": "common.json#/$defs/base64"
+            },
+            "mlDsa65": {
+              "$ref": "common.json#/$defs/base64"
+            }
+          }
+        },
+        "slotKey": {
+          "$ref": "common.json#/$defs/base64"
+        },
+        "admin": {
+          "type": "boolean"
+        }
+      }
+    },
     "realm": {
       "description": "[D] The realm (its local name); default the device's default realm (section 6.15).",
       "$ref": "common.json#/$defs/realmName"

@@ -85,6 +85,14 @@
       "description": "[D] The uid of the realm the new device pairs into (sections 6.15, 9.8), absent for a legacy realm: the bundle's giverKeys carry it.",
       "type": "string",
       "pattern": "^[a-z2-7]{26}$"
+    },
+    "realmName": {
+      "description": "[D] This device's local name of the realm (section 9.8): the new device proposes it as its own.",
+      "$ref": "common.json#/$defs/realmName"
+    },
+    "serverRealm": {
+      "description": "[D] The tsm server realm the realm lives in (section 9.8): the new device pins the server's identity key from it and answers with its own store keys.",
+      "$ref": "common.json#/$defs/pairingServerRealm"
     }
   },
   "x-tsm": {

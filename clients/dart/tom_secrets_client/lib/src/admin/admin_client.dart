@@ -923,6 +923,47 @@ final class TomSecretsAdminClient {
     return answer['restart'] == true;
   }
 
+  /// **[D]** Receives a pairing into a further realm of this device
+  /// (`realm.pair`, protocol.md 6.15, 9.8): through the giving device's
+  /// window at [address]:[port], or the [relay] (with this device's
+  /// [relayToken] for a GitHub relay, [relayApi] for GitHub Enterprise); the
+  /// realm named [name], else the giver's name for it; its primary opened
+  /// with the realm's [password] (none for a server's bundle, [server]: the
+  /// realm is then in server mode and stays locked until its key file is
+  /// written). [approvalLink]: where this device's link for the realm
+  /// listens. Answers `{realm, giver, vaults, uid?, serverMode?,
+  /// serverRealm?}`.
+  Future<Map<String, Object?>> realmPair(
+    String code, {
+    String? name,
+    String? address,
+    int? port,
+    String? relay,
+    String? relayToken,
+    String? relayApi,
+    String? password,
+    String? approvalLink,
+    bool server = false,
+  }) => _withSecrets(
+    'realm.pair',
+    {
+      'name': ?name,
+      'address': ?address,
+      'port': ?port,
+      'relay': ?relay,
+      'relayApi': ?relayApi,
+      'approvalLink': ?approvalLink,
+      if (server) 'server': true,
+    },
+    {'code': code, 'password': password, 'relayToken': relayToken},
+  );
+
+  /// **[D]** Leaves the further realm [realm] after its master password
+  /// (`realm.leave`): this device's revocation is written into the realm for
+  /// its approvers to confirm, and the realm is forgotten here.
+  Future<void> realmLeave(String realm, {required String password}) =>
+      _withSecrets('realm.leave', {'realm': realm}, {'password': password});
+
   /// **[D]** Redeems the invitation [link] with its [code] (`invite.redeem`,
   /// protocol.md 6.19) into the further realm [name], its new primary under
   /// [password]; [create] (`{storage, repository?, realm?}`) and [token]

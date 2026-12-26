@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/realm.pair.json",
+  "title": "realm.pair",
+  "description": "Receive a pairing into a further realm of this device (sections 6.15, 9.8). Endpoint: admin; direction: a2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "code"
+  ],
+  "properties": {
+    "op": {
+      "const": "realm.pair"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "name": {
+      "description": "The realm's local name; default the giver's name for it.",
+      "$ref": "common.json#/$defs/realmName"
+    },
+    "code": {
+      "description": "Sealed under the connection's bundle key like a bundle, the associated data naming the message and the field (section 6.4).",
+      "type": "object",
+      "required": [
+        "nonce",
+        "ciphertext"
+      ],
+      "properties": {
+        "nonce": {
+          "$ref": "common.json#/$defs/base64"
+        },
+        "ciphertext": {
+          "$ref": "common.json#/$defs/base64"
+        }
+      }
+    },
+    "address": {
+      "type": "string"
+    },
+    "port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "relay": {
+      "description": "A relay the pairing goes through (github:, tsm:, wormhole:).",
+      "type": "string"
+    },
+    "relayToken": {
+      "description": "Sealed under the connection's bundle key like a bundle, the associated data naming the message and the field (section 6.4).",
+      "type": "object",
+      "required": [
+        "nonce",
+        "ciphertext"
+      ],
+      "properties": {
+        "nonce": {
+          "$ref": "common.json#/$defs/base64"
+        },
+        "ciphertext": {
+          "$ref": "common.json#/$defs/base64"
+        }
+      }
+    },
+    "relayApi": {
+      "description": "GitHub Enterprise's API for a GitHub relay.",
+      "type": "string"
+    },
+    "password": {
+      "description": "Sealed under the connection's bundle key like a bundle, the associated data naming the message and the field (section 6.4).",
+      "type": "object",
+      "required": [
+        "nonce",
+        "ciphertext"
+      ],
+      "properties": {
+        "nonce": {
+          "$ref": "common.json#/$defs/base64"
+        },
+        "ciphertext": {
+          "$ref": "common.json#/$defs/base64"
+        }
+      }
+    },
+    "approvalLink": {
+      "description": "Where this device's approval link for the realm listens.",
+      "type": "string"
+    },
+    "server": {
+      "description": "Pair as a server in server mode in this realm.",
+      "type": "boolean"
+    },
+    "realm": {
+      "description": "[D] The realm (its local name); default the device's default realm (section 6.15).",
+      "$ref": "common.json#/$defs/realmName"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "D"
+  }
+}

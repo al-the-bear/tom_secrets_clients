@@ -86,6 +86,46 @@
       "description": "[D] invite.redeem, invite.import: the server identity key's words, to compare (section 6.1).",
       "type": "string"
     },
+    "giver": {
+      "description": "[D] realm.pair: the giving device.",
+      "type": "string"
+    },
+    "vaults": {
+      "description": "[D] realm.pair: the vaults the bundle carried.",
+      "type": "array",
+      "items": {
+        "$ref": "common.json#/$defs/storeName"
+      }
+    },
+    "serverMode": {
+      "description": "[D] realm.pair: the realm is in server mode (left locked until its key file is written).",
+      "type": "boolean"
+    },
+    "serverRealm": {
+      "description": "[D] realm.pair: the tsm server realm joined (section 9.8).",
+      "type": "object",
+      "required": [
+        "address",
+        "client",
+        "realm"
+      ],
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "client": {
+          "$ref": "common.json#/$defs/storeId"
+        },
+        "realm": {
+          "$ref": "common.json#/$defs/storeId"
+        }
+      }
+    },
+    "storeLists": {
+      "description": "[D] pair.record: the server realm's device lists the device went into (section 9.8).",
+      "type": "integer",
+      "minimum": 0
+    },
     "restart": {
       "description": "[D] realm.default: whether the service stops to be started again, serving the new default as itself (section 6.15).",
       "type": "boolean"

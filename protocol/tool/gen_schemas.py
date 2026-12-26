@@ -443,6 +443,17 @@ message('ok', 'admin', 's2a', 'A', 'An admin request succeeded; the members its 
                 'address (section 6.19).', **STR},
         words={'description': '[D] invite.redeem, invite.import: the server identity key\'s '
                'words, to compare (section 6.1).', **STR},
+        giver={'description': '[D] realm.pair: the giving device.', **STR},
+        vaults={'description': '[D] realm.pair: the vaults the bundle carried.',
+                'type': 'array', 'items': ref('storeName')},
+        serverMode={'description': '[D] realm.pair: the realm is in server mode (left locked '
+                    'until its key file is written).', **BOOL},
+        serverRealm={'description': '[D] realm.pair: the tsm server realm joined (section '
+                     '9.8).', 'type': 'object', 'required': ['address', 'client', 'realm'],
+                     'properties': {'address': STR, 'client': ref('storeId'),
+                                    'realm': ref('storeId')}},
+        storeLists={'description': '[D] pair.record: the server realm\'s device lists the '
+                    'device went into (section 9.8).', **INT0},
         restart={'description': '[D] realm.default: whether the service stops to be started '
                  'again, serving the new default as itself (section 6.15).', **BOOL},
         backup={'description': '[D] realm.default: the folder the states were copied to '
@@ -1133,7 +1144,26 @@ message('pairIdentity', 'admin', 's2a', 'A', 'The answer to pair.identity.',
                  **ref('base64')},
         realm={'description': '[D] The uid of the realm the new device pairs into '
                '(sections 6.15, 9.8), absent for a legacy realm: the bundle\'s giverKeys '
-               'carry it.', 'type': 'string', 'pattern': r'^[a-z2-7]{26}$'})
+               'carry it.', 'type': 'string', 'pattern': r'^[a-z2-7]{26}$'},
+        realmName={'description': '[D] This device\'s local name of the realm (section '
+                   '9.8): the new device proposes it as its own.', **ref('realmName')},
+        serverRealm={'description': '[D] The tsm server realm the realm lives in (section '
+                     '9.8): the new device pins the server\'s identity key from it and '
+                     'answers with its own store keys.', **ref('pairingServerRealm')})
+COMMON['pairingServerRealm'] = {
+    'description': '[D] A realm on a tsm server, as a pairing names it (section 9.8).',
+    'type': 'object', 'required': ['address', 'identity', 'client', 'realm'],
+    'properties': {'address': {'description': 'The server\'s public address (the origin its '
+                               'tsm: locators name).', **STR},
+                   'identity': {'description': 'Its identity key, base64.',
+                                **ref('base64')},
+                   'client': ref('storeId'), 'realm': ref('storeId'),
+                   'reach': {'description': 'Where the giving device reaches it when not at '
+                             'its public address (section 6.22 R2).', **STR}}}
+COMMON['pairingStoreKeys'] = {
+    'description': '[D] A receiving device\'s own keys for a server realm (section 9.8).',
+    'type': 'object', 'required': ['approverKey', 'slotKey'],
+    'properties': {'approverKey': APPROVER_KEY, 'slotKey': ref('base64')}}
 message('pair.record', 'admin', 'a2s', 'A',
         'Keep what a pairing gave (the manager app only).',
         ['id', 'device', 'tokenKey'], id=ref('id'), device=STR, tokenKey=ref('base64'),
@@ -1159,7 +1189,13 @@ message('pair.record', 'admin', 'a2s', 'A',
         link={'description': '[C] The relay link both sides of the pairing agreed on '
               '(section 9.8): kept with the host and the approver, a channel per direction.',
               'type': 'object', 'required': ['relay', 'linkId'], 'additionalProperties': False,
-              'properties': {'relay': LINK_RELAY, 'linkId': LINK_ID}})
+              'properties': {'relay': LINK_RELAY, 'linkId': LINK_ID}},
+        store={'description': '[D] A device paired into a realm on a tsm server (section '
+               '9.8): its own store keys go into the realm\'s device lists, into the '
+               'client\'s admin list when admin.', 'type': 'object',
+               'required': ['approverKey', 'slotKey'],
+               'properties': {'approverKey': APPROVER_KEY, 'slotKey': ref('base64'),
+                              'admin': BOOL}})
 message('keychain.take', 'admin', 'a2s', 'A',
         'Keep the secrets a First run made in the service\'s own keychain, by handle; only '
         'while locked (the manager app only).',
@@ -1861,7 +1897,9 @@ message('device_change', 'admin', 's2a', 'C',
         action={'enum': ['revoke', 'slot', 'forget']}, device=STR,
         state={'enum': ['pending', 'done', 'refused', 'failed']},
         approvers={'type': 'array', 'items': STR}, approver=STR,
-        rewritten={'type': 'array', 'items': ref('storeName')}, reason=STR)
+        rewritten={'type': 'array', 'items': ref('storeName')}, reason=STR,
+        storeLists={'description': '[D] A revocation on a server realm: the device lists '
+                    'it was taken out of (section 9.8).', **INT0})
 message('device_compromised', 'admin', 's2a', 'C',
         'A compromise declared here was carried out once its revocation was approved.',
         ['device', 'report'], device=STR, report=COMPROMISE_REPORT,
@@ -2136,6 +2174,28 @@ message('realm.create', 'admin', 'a2s', 'D',
 message('realm.remove', 'admin', 'a2s', 'D',
         'Forget a realm on this device; its primary stays where it is (section 6.15).',
         ['id', 'realm', 'password'], id=ref('id'), password={**SEALED})
+message('realm.pair', 'admin', 'a2s', 'D',
+        'Receive a pairing into a further realm of this device (sections 6.15, 9.8).',
+        ['id', 'code'], id=ref('id'),
+        name={'description': 'The realm\'s local name; default the giver\'s name for it.',
+              **ref('realmName')},
+        code={'description': 'The pairing code, sealed.', **SEALED},
+        address=STR, port={'type': 'integer', 'minimum': 1, 'maximum': 65535},
+        relay={'description': 'A relay the pairing goes through (github:, tsm:, wormhole:).',
+               **STR},
+        relayToken={'description': 'This device\'s token for a GitHub relay, sealed.',
+                    **SEALED},
+        relayApi={'description': 'GitHub Enterprise\'s API for a GitHub relay.', **STR},
+        password={'description': 'The realm\'s master password, sealed; none for a '
+                  'server\'s bundle.', **SEALED},
+        approvalLink={'description': 'Where this device\'s approval link for the realm '
+                      'listens.', **STR},
+        server={'description': 'Pair as a server in server mode in this realm.', **BOOL})
+message('realm.leave', 'admin', 'a2s', 'D',
+        'Leave a further realm: this device\'s revocation written for its approvers, the '
+        'realm forgotten here (section 6.15).',
+        ['id', 'realm', 'password'], id=ref('id'), realm=ref('realmName'),
+        password={'description': 'The realm\'s master password, sealed.', **SEALED})
 message('realm.rename', 'admin', 'a2s', 'D', 'Change a realm\'s local name (section 6.15).',
         ['id', 'realm', 'to'], id=ref('id'), to=ref('realmName'))
 message('realm.default', 'admin', 'a2s', 'D', 'Make a realm the device\'s default (section 6.15).',

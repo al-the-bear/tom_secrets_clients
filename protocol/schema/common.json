@@ -738,6 +738,64 @@
         }
       }
     },
+    "pairingServerRealm": {
+      "description": "[D] A realm on a tsm server, as a pairing names it (section 9.8).",
+      "type": "object",
+      "required": [
+        "address",
+        "identity",
+        "client",
+        "realm"
+      ],
+      "properties": {
+        "address": {
+          "description": "The server's public address (the origin its tsm: locators name).",
+          "type": "string"
+        },
+        "identity": {
+          "description": "Its identity key, base64.",
+          "$ref": "common.json#/$defs/base64"
+        },
+        "client": {
+          "$ref": "common.json#/$defs/storeId"
+        },
+        "realm": {
+          "$ref": "common.json#/$defs/storeId"
+        },
+        "reach": {
+          "description": "Where the giving device reaches it when not at its public address (section 6.22 R2).",
+          "type": "string"
+        }
+      }
+    },
+    "pairingStoreKeys": {
+      "description": "[D] A receiving device's own keys for a server realm (section 9.8).",
+      "type": "object",
+      "required": [
+        "approverKey",
+        "slotKey"
+      ],
+      "properties": {
+        "approverKey": {
+          "type": "object",
+          "required": [
+            "ed25519",
+            "mlDsa65"
+          ],
+          "properties": {
+            "ed25519": {
+              "$ref": "common.json#/$defs/base64"
+            },
+            "mlDsa65": {
+              "$ref": "common.json#/$defs/base64"
+            }
+          }
+        },
+        "slotKey": {
+          "$ref": "common.json#/$defs/base64"
+        }
+      }
+    },
     "realmName": {
       "description": "A realm's local name on the device (section 4.8).",
       "type": "string",

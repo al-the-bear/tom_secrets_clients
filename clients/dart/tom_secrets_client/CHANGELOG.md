@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2
+
+- **[D]** `TomSecretsAdminClient.realmPair` (`realm.pair`: a pairing
+  received into a further realm, protocol.md 6.15, 9.8) and `realmLeave`
+  (`realm.leave`).
+
 ## 0.4.1
 
 - **[D]** The realm requests (protocol.md 6.15) on `TomSecretsAdminClient`:
