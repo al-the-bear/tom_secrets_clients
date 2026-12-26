@@ -50,6 +50,32 @@ import 'package:tom_secrets_tsm/tom_secrets_tsm.dart'
 import 'support/demo.dart';
 
 void main() {
+  test('ready: the service\'s own notReady wins (protocol.md 6.32)', () {
+    expect(
+      tsmNotReady({'locked': false, 'notReady': 'draining'}),
+      'it is stopping',
+    );
+    expect(
+      tsmNotReady({
+        'locked': false,
+        'mode': 'server',
+        'notReady': 'no_route',
+        'hostKeys': {'state': 'current'},
+      }),
+      'it has no route for a waiting request',
+    );
+    expect(
+      tsmNotReady({
+        'locked': false,
+        'mode': 'server',
+        'notReady': 'key_file:refused',
+        'hostKeys': {'state': 'refused', 'reason': 'no_slot'},
+      }),
+      'its key file is refused (no_slot)',
+    );
+    expect(tsmNotReady({'locked': true, 'notReady': 'locked'}), 'locked');
+  });
+
   test('ready: unlocked, and in server mode its key file current', () {
     expect(tsmNotReady({'locked': true}), 'locked');
     expect(tsmNotReady({'locked': false}), isNull);

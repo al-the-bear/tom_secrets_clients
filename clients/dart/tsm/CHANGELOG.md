@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.87
+
+- **[D]** `tsm status --ready` answers by the service's `status.notReady`
+  where it reports one (protocol.md 6.31, 6.32: draining, locked, the key
+  file not current, no route for a waiting request), the rule `/ready`
+  answers by too.
+
 ## 0.2.86
 
 - **[D]** Service upgrades (protocol.md 6.31): `tsm state versions` and

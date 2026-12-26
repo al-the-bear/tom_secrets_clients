@@ -22,7 +22,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.86';
+const String tsmVersion = '0.2.87';
 
 const _json = OptionDefinition.flag(
   name: 'json',

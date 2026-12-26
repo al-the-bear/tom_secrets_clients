@@ -633,6 +633,10 @@ message('statusReport', 'admin', 's2a', 'A', 'The answer to status.',
         id=ref('id'), locked=BOOL, lockMode={'enum': ['a', 'b', 'c']},
         mode={'description': 'primary, or server in server mode (section 6.11).',
               'enum': ['primary', 'server']},
+        notReady={'description': 'Why the service does not serve yet (sections 6.31, '
+                  '6.32): draining, locked, in server mode key_file:<state> or no_route; '
+                  'absent when it is ready. tsm status --ready and /ready answer by it.',
+                  'type': 'string'},
         hostKeys={'description': 'Server mode: its key file (section 6.11), where it is and '
                   'its state.',
                   'type': 'object', 'required': ['locator'],

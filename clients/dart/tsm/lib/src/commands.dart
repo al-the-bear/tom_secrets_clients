@@ -1469,9 +1469,23 @@ String _rewrittenNote(Object? store) =>
     'its branch was rewritten: tsm resolve $store --keep | --take-remote';
 
 /// Why a service whose `status` is [report] does not serve yet, or null
-/// when it does: locked, or in server mode (protocol.md 6.11) its key file
-/// not current (a machine still enrolling, or one its key file refuses).
+/// when it does: the service's own `notReady` (protocol.md 6.31, 6.32:
+/// draining, locked, the key file not current, no route for a waiting
+/// request), which `/ready` answers by too; from a service that does not
+/// report it, locked, or in server mode (6.11) its key file not current (a
+/// machine still enrolling, or one its key file refuses).
 String? tsmNotReady(Map<String, Object?> report) {
+  if (report['notReady'] case final String why) {
+    return switch (why) {
+      'locked' => 'locked',
+      'draining' => 'it is stopping',
+      'no_route' => 'it has no route for a waiting request',
+      _ when why.startsWith('key_file:') =>
+        'its key file is ${why.substring('key_file:'.length)}'
+            '${_keyFileReason(report)}',
+      _ => why,
+    };
+  }
   if (report['locked'] != false) return 'locked';
   if (report['mode'] != 'server') return null;
   final keys = report['hostKeys'];
@@ -1480,6 +1494,12 @@ String? tsmNotReady(Map<String, Object?> report) {
   final reason = keys is Map ? keys['reason'] : null;
   return 'its key file is ${state ?? 'not read'}'
       '${reason == null ? '' : ' ($reason)'}';
+}
+
+String _keyFileReason(Map<String, Object?> report) {
+  final keys = report['hostKeys'];
+  final reason = keys is Map ? keys['reason'] : null;
+  return reason == null ? '' : ' ($reason)';
 }
 
 /// `tsm status [--json]`: the service, each store with its state, source
