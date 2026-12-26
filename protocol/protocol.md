@@ -2469,9 +2469,10 @@ reference prefix and `entry.realm`; `realm` on every admin request;
 Realm uids, the realm in the signed bytes and the approval link's
 handshake, and the keychain names by uid are built in `tom_secrets_age`
 0.5.5, `tom_secure_link` 0.2.2, `tom_secrets_core` 0.6.14 and
-`tom_secrets_service` 0.104.0. Not built yet: the requests `realm.add`,
-`realm.create`, `realm.remove`, `realm.rename` and `realm.default`, and
-`invite.*`. The rest of the
+`tom_secrets_service` 0.104.0. The realm requests `realm.add`,
+`realm.create`, `realm.remove`, `realm.rename`, `realm.default` and
+`invite.*` are built in `tom_secrets_service` 0.105.0 and
+`tom_secrets_client` 0.4.1. The rest of the
 deployment and workload sections is built as each section says; the vectors and schemas of section 12 carry
 it all.
 
@@ -2512,8 +2513,8 @@ clients on several servers and in direct-access realms at the same time.
   joins the realm and kept in its keychain under the realm: the default
   realm keeps today's names, with or without a uid; a further realm's
   handles are `tsm.realm.<uid>.<handle>` (`tsm.realm.<name>.<handle>` by
-  its local name until its uid is known; an item kept under the name is
-  moved to the uid's name the first time it is read after, so a rename
+  its local name until its uid is known; every item kept under the name
+  is moved to the uid's name as soon as the uid is known, so a rename
   keeps the keys). In a server realm (6.16) every device has an
   approver key, a phone too: the device list says what it may do. The
   service identity key (6.1) stays one per device.
@@ -2578,20 +2579,23 @@ realm); the schemas carry it on every admin request. The realm requests:
 | --- | --- | --- |
 | `realm.list {id}` | `realms {id, realms[{name, uid?, kind, locator, server?, client?, realmId?, default, locked, primary}]}` | the device's realms (`kind` `github`, `file`, `tsm`) |
 | `realm.add {id, name, primary, password, keyFile?, repositoryKey?, token?}` | `ok {realm}` | add an existing direct-access primary as a realm: its locator, sealed password and keys (as the First run opens a primary) |
-| `realm.create {id, name, primary, password, kind?}` | `ok {realm, uid}` | create a new empty primary at a `github:` or `file:` locator (as `vault.create`, 6.4) with a new realm uid and make it a realm of this device |
-| `realm.remove {id, realm, password}` | `ok` | forget a realm on this device: its keys, cache, grants copy and links; the primary itself stays where it is |
-| `realm.rename {id, realm, to}` | `ok` | change a realm's local name; references naming the old name no longer resolve (the app says so) |
-| `realm.default {id, realm}` | `ok` | make a realm the device's default |
-| `invite.redeem {id, link, code, name, password, create?{storage, repository?, token?}}` | `ok {realm, client, server, words}` | redeem a server's invitation (6.19): the service runs the redemption, pins the server, joins the client's realm or creates its first one, under the local name `name` |
-| `invite.admission {id, link, code, serverKey, name, create?}` | `admissionFile {id, file, name}` | write the admission request file of an invitation for a server this device cannot reach (6.23) |
-| `invite.import {id, file, password}` | `ok {realm, client, server}` | import the admission answer file and record the realm (6.23) |
+| `realm.create {id, name, primary, password, kind?, token?}` | `ok {realm, uid}` | create a new empty primary (a plain KDBX file; `kind` `tsmx` is refused `unsupported`: the outer encryption is added later, `vault.move`) at a `github:` (with the repository's `token`) or `file:` locator, refused `exists` where a file is, with a new realm uid, and make it a realm of this device |
+| `realm.remove {id, realm, password}` | `ok` | forget a further realm on this device after its own master password: its engine stopped, its keychain items, data directory and offline cache deleted, its entry taken out of `bootstrap.yaml`; the primary itself stays where it is. The default realm is refused (`default_realm`) |
+| `realm.rename {id, realm, to}` | `ok` | change a further realm's local name: its folders renamed, its keys keep their names, it is started again locked; references naming the old name no longer resolve (the app says so) |
+| `realm.default {id, realm}` | `ok {restart, backup?}` | make a further realm the device's default (below); `restart` true: the service stops, to be started again |
+| `invite.redeem {id, link, code, name, password, create?{storage, repository?, realm?}, token?, address?}` | `ok {realm, client, server, words}` | redeem a server's invitation (6.19): the service runs the redemption, pins the server, joins the client's realm or creates its first one, under the local name `name`; a wrong code is `denied` reason `code` with `left`. `address`: where the server is reached when not at its public URL (a VPN, 6.22 R2; `https`, or `http` on loopback), kept for the realm |
+| `invite.admission {id, invitation, code, name, create?, token?}` | `admissionFile {id, file, name, invitation, words?}` | write the admission request of the invitation file `invitation` (its text: link, server key statement and identity key, 6.23) for a server this device cannot reach; `file` the request's text, `name` its file name; the realm's local name `name` is kept for the import |
+| `invite.import {id, file, code, password, invitation?, name?, address?}` | `ok {realm, client, server, words}` | import the admission answer file (its text) with the code typed again, write the realm's primary and add the realm under the name its request kept (6.23); `invitation` where several requests wait |
 | `splitView.resolve {id, store, keep?, password?}` | `ok {store, revision}` | end the split view of `store` (6.21; for the whole realm, any of its stores) by keeping the head with blob `keep`, one of its heads, or without `keep` this device's copy (the last version it verified), after the user chose it: written over every other as a new version, writes go on; not from the app with the master password (sealed) |
 
-`link`, `code`, `password` and `token` are sealed under the bundle key
-(6.4) like a master password. The events:
+`link`, `invitation`, `code`, `password`, `token`, `keyFile` and
+`repositoryKey` are sealed under the bundle key (6.4) like a master
+password; a connection that claimed the service, which has no bundle key,
+sends them in the clear as `unlock` takes a password. The events:
 
 | Event | Members | When |
 | --- | --- | --- |
+| **[D]** `realms_changed` | `realms[]` | a realm was added, created, removed or renamed (`realm.list`'s rows) |
 | **[D]** `split_view` | `realm, server, client, serverRealm, vault, store?, held?, stores?[], reason, heads[], raised, resolved` | the heads a tsm server showed do not agree (6.21): `vault` the vault's path with its `store` and `held` the blob of the copy this device verified last, or `*` the whole realm (its tree heads) with its `stores`; `reason` `fork`, `inconsistent`, `missing` or `rolled_back`; `heads` the conflicting signed heads, write records or tree heads; `resolved` true when it ended |
 | **[D]** `store_alert` | `realm, kind, vault?, store?, message?, server?, address?, client?, serverRealm?, blob?, seen?, problem?, seq?, at?` | a tsm server's realm reports an `outside_write` in server-only mode (pushed to every client admin's device, 6.17, 6.20), a `suspended` client or a `migrating` realm (6.18); this device was taken off the realm's lists (`revoked`) or the realm's audit it receives does not check (`audit_broken`, `problem` and the record `seq`, 6.17); `realm` the service's realm, `server` / `address` / `client` / `serverRealm` the server's realm, `store` this device's store of `vault` |
 
@@ -2600,7 +2604,7 @@ its state is the data directory's own, as before realms. Every further
 realm runs as an engine of its own inside the service, with its own data
 directory `<data>/realms/<name>/` (device settings, trust material, audit
 chain, offline cache, state versions, log), its own keychain names
-(`tsm.realm.<name>.<handle>`), and the device's one identity key; it binds
+(`tsm.realm.<uid>.<handle>`, above), and the device's one identity key; it binds
 no endpoint and is reached through the default realm's. So everything per
 primary above is per realm by construction: the device settings too
 (`servedStores` and `servePrimary` are each realm's own), and a grant,
@@ -2617,6 +2621,43 @@ to its engine, authenticated as the admin is; `subscribe`, `lock`, `stop`,
 The default realm's lock timer locks every realm. A further realm's events
 reach the default realm's subscribers with `realm` added; `unlock_needed`
 always names its realm.
+
+**Managing realms.** The realm requests above are the device's: the
+default realm's service answers them whatever `realm` they name, and
+edits `bootstrap.yaml` line by line, every other line and comment kept
+(for a bootstrap given without a file it writes one).
+
+- `realm.add` starts the realm's engine, keeps its `token` (and an
+  invited realm's access record) in the realm's keychain, unlocks it with
+  the master password and writes the realm into `realms:`; nothing stays
+  when the unlock fails. `realm.create` writes the new primary first, then
+  adds it so. `invite.*` end the same way, in a realm on the server.
+- Each realm's keychain view keeps an index of the handles it holds
+  (`tsm.realm-index` under its prefix), so `realm.remove` deletes all of
+  them. Once a further realm's uid is known, every item still under its
+  local name moves to the uid's name at once, so a rename leaves none
+  behind; before that, a rename keeps the old name's prefix, written into
+  the realm's folder (`keychain-names`).
+- `realm.default` (all or nothing, every realm locked first): the realm
+  states of the data directory (its device settings container and key
+  file, trust material, audit chain and inbox, store heads, state
+  versions, sealed state, enrollment, log, uid, keychain names, server
+  reach) and of the realm's folder, and their offline caches, are copied
+  to `<data>/realm-default-backup/<time>/` and swapped: the new default's
+  state becomes the data directory's, the former default's goes to
+  `realms/<its name>/`. The device's own files (`bootstrap.yaml`, the
+  identity key, the install records, the remote admin, the invitations)
+  stay; an entry the service knows as neither stops the move
+  (`unknown_state`, naming it). Each realm keeps its keychain names with
+  its state (`keychain-names`), so no item moves. `bootstrap.yaml` lists
+  every realm under `realms:` with the new default marked
+  `default: true`. A device settings container outside the data directory
+  (`device_container`) is refused. The service then stops; started again,
+  it serves the new default as itself.
+- A redeemed realm reached at an `address` other than its server's public
+  URL keeps it in its folder (`server-reach.json`, each public URL with
+  the address it is reached at): it connects there and still checks the
+  challenge for the public URL (6.17).
 
 **Compatibility.** A device without realms is one legacy realm `default`.
 `bootstrap.yaml` keeps `primary:` (or in server mode `host_keys:`) for it
@@ -5811,7 +5852,7 @@ are specified and not built yet.
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 347 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 348 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for

@@ -8,7 +8,8 @@
     "op",
     "id",
     "file",
-    "name"
+    "name",
+    "invitation"
   ],
   "properties": {
     "op": {
@@ -18,11 +19,19 @@
       "$ref": "common.json#/$defs/id"
     },
     "file": {
-      "description": "The .tsm-admission file, base64.",
-      "$ref": "common.json#/$defs/base64"
+      "description": "The .tsm-admission file's text (armoured age).",
+      "type": "string"
     },
     "name": {
       "description": "Its file name, <invitation>.tsm-admission.",
+      "type": "string"
+    },
+    "invitation": {
+      "type": "string",
+      "pattern": "^[a-z2-7]{16}$"
+    },
+    "words": {
+      "description": "The server identity key's words, to compare.",
       "type": "string"
     }
   },

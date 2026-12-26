@@ -952,6 +952,11 @@ FRAMES.extend([
     ('realm.create (phase D)', 'admin',
      {'op': 'realm.create', 'id': 302, 'name': 'lab', 'primary': 'file:/demo/lab/primary.kdbx',
       'password': _sealed('sealed realm create password'), 'kind': 'kdbx'}),
+    ('ok of realm.create (phase D)', 'admin',
+     {'op': 'ok', 'id': 302, 'realm': 'lab', 'uid': 'b' * 26}),
+    ('ok of realm.default (phase D)', 'admin',
+     {'op': 'ok', 'id': 305, 'restart': True,
+      'backup': '/demo/data/realm-default-backup/20261226T120000Z'}),
     ('realm.remove (phase D)', 'admin',
      {'op': 'realm.remove', 'id': 303, 'realm': 'lab',
       'password': _sealed('sealed realm remove password')}),
@@ -962,7 +967,12 @@ FRAMES.extend([
      {'op': 'invite.redeem', 'id': 306, 'link': _sealed('sealed invite link', 120),
       'code': _sealed('sealed invite code', 8), 'name': 'acme',
       'password': _sealed('sealed invite password'),
-      'create': {'realm': 'main', 'storage': 'local'}}),
+      'create': {'realm': 'main', 'storage': 'local'},
+      'address': 'https://10.8.0.5:8443'}),
+    ('ok of invite.redeem (phase D)', 'admin',
+     {'op': 'ok', 'id': 306, 'realm': 'acme', 'client': 'acme',
+      'server': 'https://tsm.example.org',
+      'words': 'apple bridge cloud dance eagle fable grape harbor'}),
     ('splitView.resolve (phase D)', 'admin',
      {'op': 'splitView.resolve', 'id': 307, 'realm': 'acme', 'store': 'team',
       'keep': _hex('store blob 12')}),
@@ -1361,15 +1371,26 @@ SERVER_KEY = {'server': STORE_SERVER, 'key': b64(derive('server link key xwing p
 
 FRAMES.extend([
     ('invite.admission (phase D)', 'admin',
-     {'op': 'invite.admission', 'id': 311, 'link': _sealed('sealed admission link', 120),
-      'code': _sealed('sealed admission code', 8), 'serverKey': SERVER_KEY, 'name': 'acme',
+     {'op': 'invite.admission', 'id': 311,
+      'invitation': _sealed('sealed invitation file', 2400),
+      'code': _sealed('sealed admission code', 8), 'name': 'acme',
       'create': {'realm': 'main', 'storage': 'object'}}),
     ('admissionFile (phase D)', 'admin',
-     {'op': 'admissionFile', 'id': 311, 'file': b64(derive('admission file', 900)),
-      'name': INVITE_ID + '.tsm-admission'}),
+     {'op': 'admissionFile', 'id': 311,
+      'file': '-----BEGIN AGE ENCRYPTED FILE-----\n' + b64(derive('admission file', 900))
+      + '\n-----END AGE ENCRYPTED FILE-----\n',
+      'name': INVITE_ID + '.tsm-admission', 'invitation': INVITE_ID,
+      'words': 'apple bridge cloud dance eagle fable grape harbor'}),
     ('invite.import (phase D)', 'admin',
-     {'op': 'invite.import', 'id': 312, 'file': b64(derive('admitted file', 700)),
+     {'op': 'invite.import', 'id': 312,
+      'file': '-----BEGIN AGE ENCRYPTED FILE-----\n' + b64(derive('admitted file', 700))
+      + '\n-----END AGE ENCRYPTED FILE-----\n',
+      'code': _sealed('sealed import code', 8),
       'password': _sealed('sealed import password')}),
+    ('event realms_changed (phase D)', 'admin',
+     {'op': 'realms_changed', 'realms': [
+         {'name': 'default', 'kind': 'file', 'locator': 'file:/demo/primary.kdbx',
+          'default': True, 'locked': False, 'primary': 'primary'}]}),
 ])
 
 STORE_MESSAGES.extend([

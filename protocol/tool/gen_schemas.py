@@ -433,7 +433,20 @@ message('ok', 'admin', 's2a', 'A', 'An admin request succeeded; the members its 
         repository={'description': '[D] serverRealm.adopt, serverRealm.useServer, serverRealm.serverOnly: '
                     'the adopted repository, owner/name (section 6.20).', **STR},
         realm={'description': '[D] serverRealm.useServer: the realm, tsm:<server>/<client>/'
-               '<realm> (section 6.20).', **STR},
+               '<realm> (section 6.20); realm.add, realm.create, invite.redeem, '
+               'invite.import: the realm\'s local name (section 6.15).', **STR},
+        uid={'description': '[D] realm.create: the new realm\'s uid (section 6.15).',
+             'type': 'string', 'pattern': r'^[a-z2-7]{26}$'},
+        client={'description': '[D] invite.redeem, invite.import: the client on the server '
+                '(section 6.19).', **ref('storeId')},
+        server={'description': '[D] invite.redeem, invite.import: the server\'s public '
+                'address (section 6.19).', **STR},
+        words={'description': '[D] invite.redeem, invite.import: the server identity key\'s '
+               'words, to compare (section 6.1).', **STR},
+        restart={'description': '[D] realm.default: whether the service stops to be started '
+                 'again, serving the new default as itself (section 6.15).', **BOOL},
+        backup={'description': '[D] realm.default: the folder the states were copied to '
+                'first (section 6.15).', **STR},
         on={'description': '[D] serverRealm.useServer: whether this device uses the server now '
             '(section 6.20).', **BOOL},
         serverOnly={'description': '[D] serverRealm.serverOnly: whether the realm is server-only '
@@ -2115,8 +2128,11 @@ message('realm.create', 'admin', 'a2s', 'D',
         ['id', 'name', 'primary', 'password'], id=ref('id'), name=ref('realmName'),
         primary={'description': 'A github: or file: locator where it is written.', **STR},
         password={'description': 'The new master password.', **SEALED},
-        kind={'description': 'The primary\'s file kind; default kdbx.',
-              'enum': ['kdbx', 'tsmx']})
+        kind={'description': 'The primary\'s file kind; default kdbx. tsmx is refused '
+              '(unsupported): the outer encryption is added later (vault.move).',
+              'enum': ['kdbx', 'tsmx']},
+        token={'description': 'A GitHub token for a github: primary\'s repository, sealed.',
+               **SEALED})
 message('realm.remove', 'admin', 'a2s', 'D',
         'Forget a realm on this device; its primary stays where it is (section 6.15).',
         ['id', 'realm', 'password'], id=ref('id'), password={**SEALED})
@@ -2135,8 +2151,15 @@ message('invite.redeem', 'admin', 'a2s', 'D',
         create={'type': 'object', 'required': ['storage'],
                 'properties': {'realm': ref('storeId'),
                                'storage': {'enum': ['local', 'object', 'github']},
-                               'repository': STR,
-                               'token': {'description': 'Sealed.', **SEALED}}})
+                               'repository': STR}},
+        token={'description': 'With create github: the repository\'s token, sealed.',
+               **SEALED},
+        address={'description': 'Where the server is reached when not at its public URL '
+                 '(a VPN, section 6.22 R2): https, or http on loopback; the realm keeps '
+                 'reaching it there.', **STR})
+message('realms_changed', 'admin', 's2a', 'D', 'Event: a realm was added, created, removed '
+        'or renamed (section 6.15).', ['realms'],
+        realms={'type': 'array', 'items': ref('realmInfo')})
 message('splitView.resolve', 'admin', 'a2s', 'D',
         'End the split view of a store by keeping one of its heads: the head is fetched, '
         'written over every other as a new version, and writes go on (section 6.21). '
@@ -2575,23 +2598,34 @@ message('owner.admission', 'owner', 's2o', 'D', 'The answer to owner.admission.i
         file={'description': 'The .tsm-admitted file\'s bytes, base64.', **ref('base64')})
 message('invite.admission', 'admin', 'a2s', 'D', 'Write the admission request file of an '
         'invitation for a server the device cannot reach (section 6.23).',
-        ['id', 'link', 'code', 'serverKey', 'name'], id=ref('id'),
-        link={'description': 'The invitation link, sealed.', **SEALED},
+        ['id', 'invitation', 'code', 'name'], id=ref('id'),
+        invitation={'description': 'The text of the invitation file <invitation>.tsm-invite '
+                    '(its link, server link key statement and identity key), sealed.',
+                    **SEALED},
         code={'description': 'The verification code, sealed.', **SEALED},
-        serverKey=ref('serverKey'), name=ref('realmName'),
+        name=ref('realmName'),
         create={'type': 'object', 'required': ['storage'],
                 'properties': {'realm': ref('storeId'),
                                'storage': {'enum': ['local', 'object', 'github']},
-                               'repository': STR,
-                               'token': {'description': 'Sealed.', **SEALED}}})
+                               'repository': STR}},
+        token={'description': 'With create github: the repository\'s token, sealed.',
+               **SEALED})
 message('admissionFile', 'admin', 's2a', 'D', 'The answer to invite.admission.',
-        ['id', 'file', 'name'], id=ref('id'),
-        file={'description': 'The .tsm-admission file, base64.', **ref('base64')},
-        name={'description': 'Its file name, <invitation>.tsm-admission.', **STR})
+        ['id', 'file', 'name', 'invitation'], id=ref('id'),
+        file={'description': 'The .tsm-admission file\'s text (armoured age).', **STR},
+        name={'description': 'Its file name, <invitation>.tsm-admission.', **STR},
+        invitation={'type': 'string', 'pattern': r'^[a-z2-7]{16}$'},
+        words={'description': 'The server identity key\'s words, to compare.', **STR})
 message('invite.import', 'admin', 'a2s', 'D', 'Import an admission answer file (section 6.23).',
-        ['id', 'file', 'password'], id=ref('id'),
-        file={'description': 'The .tsm-admitted file, base64.', **ref('base64')},
-        password={'description': 'The master password of the realm to create.', **SEALED})
+        ['id', 'file', 'code', 'password'], id=ref('id'),
+        file={'description': 'The .tsm-admitted file\'s text (armoured age).', **STR},
+        code={'description': 'The verification code, typed again, sealed.', **SEALED},
+        password={'description': 'The master password of the realm to create.', **SEALED},
+        invitation={'description': 'The invitation, where several admission requests wait.',
+                    'type': 'string', 'pattern': r'^[a-z2-7]{16}$'},
+        name={'description': 'The realm\'s local name, when the request did not name it.',
+              **ref('realmName')},
+        address={'description': 'As invite.redeem\'s.', **STR})
 
 
 # ---- phase D: workload machines (sections 6.27-6.32) ---------------------

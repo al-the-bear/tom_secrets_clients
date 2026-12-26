@@ -66,7 +66,32 @@
       "type": "string"
     },
     "realm": {
-      "description": "[D] serverRealm.useServer: the realm, tsm:<server>/<client>/<realm> (section 6.20).",
+      "description": "[D] serverRealm.useServer: the realm, tsm:<server>/<client>/<realm> (section 6.20); realm.add, realm.create, invite.redeem, invite.import: the realm's local name (section 6.15).",
+      "type": "string"
+    },
+    "uid": {
+      "description": "[D] realm.create: the new realm's uid (section 6.15).",
+      "type": "string",
+      "pattern": "^[a-z2-7]{26}$"
+    },
+    "client": {
+      "description": "[D] invite.redeem, invite.import: the client on the server (section 6.19).",
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "server": {
+      "description": "[D] invite.redeem, invite.import: the server's public address (section 6.19).",
+      "type": "string"
+    },
+    "words": {
+      "description": "[D] invite.redeem, invite.import: the server identity key's words, to compare (section 6.1).",
+      "type": "string"
+    },
+    "restart": {
+      "description": "[D] realm.default: whether the service stops to be started again, serving the new default as itself (section 6.15).",
+      "type": "boolean"
+    },
+    "backup": {
+      "description": "[D] realm.default: the folder the states were copied to first (section 6.15).",
       "type": "string"
     },
     "on": {

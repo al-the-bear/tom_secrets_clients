@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.1
+
+- **[D]** The realm requests (protocol.md 6.15) on `TomSecretsAdminClient`:
+  `realms()`, `realmAdd`, `realmCreate`, `realmRemove`, `realmRename`,
+  `realmDefault`, `inviteRedeem`, `inviteAdmission` and `inviteImport`,
+  their master passwords, tokens, links and codes sealed under the bundle
+  key (in the clear on a connection that claimed the service, as `unlock`
+  sends a password); `unlock`, `unlockServer` and `unlockWithBundle` take a
+  `realm`.
+
 ## 0.4.0
 
 - **[D]** Realms in references (protocol.md 4.8, the feature `realms`,

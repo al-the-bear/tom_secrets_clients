@@ -7,9 +7,8 @@
   "required": [
     "op",
     "id",
-    "link",
+    "invitation",
     "code",
-    "serverKey",
     "name"
   ],
   "properties": {
@@ -19,7 +18,7 @@
     "id": {
       "$ref": "common.json#/$defs/id"
     },
-    "link": {
+    "invitation": {
       "description": "Sealed under the connection's bundle key like a bundle, the associated data naming the message and the field (section 6.4).",
       "type": "object",
       "required": [
@@ -51,9 +50,6 @@
         }
       }
     },
-    "serverKey": {
-      "$ref": "common.json#/$defs/serverKey"
-    },
     "name": {
       "$ref": "common.json#/$defs/realmName"
     },
@@ -75,22 +71,22 @@
         },
         "repository": {
           "type": "string"
+        }
+      }
+    },
+    "token": {
+      "description": "Sealed under the connection's bundle key like a bundle, the associated data naming the message and the field (section 6.4).",
+      "type": "object",
+      "required": [
+        "nonce",
+        "ciphertext"
+      ],
+      "properties": {
+        "nonce": {
+          "$ref": "common.json#/$defs/base64"
         },
-        "token": {
-          "description": "Sealed under the connection's bundle key like a bundle, the associated data naming the message and the field (section 6.4).",
-          "type": "object",
-          "required": [
-            "nonce",
-            "ciphertext"
-          ],
-          "properties": {
-            "nonce": {
-              "$ref": "common.json#/$defs/base64"
-            },
-            "ciphertext": {
-              "$ref": "common.json#/$defs/base64"
-            }
-          }
+        "ciphertext": {
+          "$ref": "common.json#/$defs/base64"
         }
       }
     },

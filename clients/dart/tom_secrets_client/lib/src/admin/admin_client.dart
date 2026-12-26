@@ -762,8 +762,9 @@ final class TomSecretsAdminClient {
 
   /// Unlocks a service in server mode (protocol.md 6.11, `status.mode`
   /// `server`): no master password; the service opens its key file with
-  /// its device key.
-  Future<void> unlockServer() => request('unlock');
+  /// its device key. [realm]: a further realm's (protocol.md 6.15).
+  Future<void> unlockServer({String? realm}) =>
+      request('unlock', {'realm': ?realm});
 
   /// Unlocks with the master password (and key file).
   ///
@@ -773,14 +774,18 @@ final class TomSecretsAdminClient {
   /// refused `denied` reason `needs_key`, `key` naming it (`keyFile`,
   /// `repositoryKey`). A key file and a format-1 repository key that
   /// opened the primary are kept in the keychain (protocol.md 6.4).
+  /// [realm] unlocks a further realm with its own master password
+  /// (protocol.md 6.15); default the device's default realm.
   Future<void> unlock(
     String password, {
     List<int>? keyFile,
     String? repositoryKey,
+    String? realm,
   }) => request('unlock', {
     'password': password,
     'keyFile': ?(keyFile == null ? null : base64.encode(keyFile)),
     'outerKey': ?repositoryKey,
+    'realm': ?realm,
   });
 
   /// Unlocks [vault] (a store's name as `status` lists it: the primary
@@ -788,11 +793,13 @@ final class TomSecretsAdminClient {
   /// service) with [bundle], the key material the OS unlock read (protocol.md
   /// 6.4): sealed under this connection's bundle key. A bundle that no
   /// longer opens the vault (re-keyed) answers `denied` reason
-  /// `bad_password`; one the service cannot open, `bad_bundle`.
+  /// `bad_password`; one the service cannot open, `bad_bundle`. [realm]: a
+  /// further realm's vault (protocol.md 6.15).
   Future<void> unlockWithBundle(
     String vault,
-    TomSecretsUnlockBundle bundle,
-  ) async {
+    TomSecretsUnlockBundle bundle, {
+    String? realm,
+  }) async {
     final key = _bundleKey;
     if (key == null) {
       throw TomSecretsAdminException(
@@ -812,8 +819,167 @@ final class TomSecretsAdminClient {
     } finally {
       plaintext.fillRange(0, plaintext.length, 0);
     }
-    await request('unlock', {'vault': vault, 'bundle': sealed});
+    await request('unlock', {
+      'vault': vault,
+      'bundle': sealed,
+      'realm': ?realm,
+    });
   }
+
+  /// **[D]** Sends [op] with [fields] and the secret fields [secrets]
+  /// (protocol.md 6.15): sealed under the bundle key, or on a connection
+  /// that claimed the service (no bundle key) in the clear, as `unlock`
+  /// sends a password. Null secrets are left out.
+  Future<Map<String, Object?>> _withSecrets(
+    String op,
+    Map<String, Object?> fields,
+    Map<String, String?> secrets,
+  ) {
+    final given = <String, String>{
+      for (final MapEntry(:key, :value) in secrets.entries) key: ?value,
+    };
+    if (claimed) return request(op, {...fields, ...given});
+    return requestSealed(
+      op,
+      fields: fields,
+      sealed: {
+        for (final MapEntry(:key, :value) in given.entries)
+          key: utf8.encode(value),
+      },
+    );
+  }
+
+  /// **[D]** The device's realms (protocol.md 6.15, `realm.list`): each
+  /// with its `name`, `uid` (absent for a legacy realm), `kind` (`file`,
+  /// `github`, `tsm`), `locator`, `default` and `locked`.
+  Future<List<Map<String, Object?>>> realms() async {
+    final answer = await request('realm.list');
+    return [
+      for (final r in (answer['realms'] as List? ?? const []))
+        (r as Map).cast<String, Object?>(),
+    ];
+  }
+
+  /// **[D]** Adds the existing `file:` or `github:` primary [primary] as the
+  /// further realm [name] (`realm.add`): unlocked with its [password] (and
+  /// [keyFile] and [repositoryKey] where this device does not hold them);
+  /// [token] the repository's for a `github:` primary. A taken name is
+  /// `denied` reason `exists`; a wrong password `bad_password`, and nothing
+  /// stays.
+  Future<void> realmAdd(
+    String name,
+    String primary, {
+    required String password,
+    List<int>? keyFile,
+    String? repositoryKey,
+    String? token,
+  }) => _withSecrets(
+    'realm.add',
+    {'name': name, 'primary': primary},
+    {
+      'password': password,
+      'keyFile': keyFile == null ? null : base64.encode(keyFile),
+      'repositoryKey': repositoryKey,
+      'token': token,
+    },
+  );
+
+  /// **[D]** Creates a new empty primary (a plain KDBX file) with a new
+  /// realm uid at the `file:` or `github:` locator [primary] and adds it as
+  /// the realm [name] (`realm.create`); answers the uid. [token]: the
+  /// repository's for a `github:` primary. A place taken is `denied` reason
+  /// `exists`.
+  Future<String> realmCreate(
+    String name,
+    String primary, {
+    required String password,
+    String? token,
+  }) async {
+    final answer = await _withSecrets(
+      'realm.create',
+      {'name': name, 'primary': primary},
+      {'password': password, 'token': token},
+    );
+    return answer['uid'] as String? ?? '';
+  }
+
+  /// **[D]** Forgets the further realm [realm] on this device after its
+  /// master password [password] (`realm.remove`): its keys, data and cache;
+  /// the primary stays where it is. The default realm cannot be removed.
+  Future<void> realmRemove(String realm, {required String password}) =>
+      _withSecrets('realm.remove', {'realm': realm}, {'password': password});
+
+  /// **[D]** Renames the further realm [realm] to [to] (`realm.rename`):
+  /// references naming the old name no longer resolve.
+  Future<void> realmRename(String realm, String to) =>
+      request('realm.rename', {'realm': realm, 'to': to});
+
+  /// **[D]** Makes [realm] the device's default realm (`realm.default`):
+  /// every realm is locked and the states move, with a backup; answers
+  /// whether the service stops to be started again (it does, unless
+  /// [realm] is the default already).
+  Future<bool> realmDefault(String realm) async {
+    final answer = await request('realm.default', {'realm': realm});
+    return answer['restart'] == true;
+  }
+
+  /// **[D]** Redeems the invitation [link] with its [code] (`invite.redeem`,
+  /// protocol.md 6.19) into the further realm [name], its new primary under
+  /// [password]; [create] (`{storage, repository?, realm?}`) and [token]
+  /// make the client's first realm. Answers `{realm, client, server,
+  /// words}`. A wrong code is `denied` reason `code` with `left`.
+  ///
+  /// [address]: where the server is reached when not at its public URL (a
+  /// VPN, protocol.md 6.22 R2; `http` on loopback only); the realm keeps
+  /// reaching it there.
+  Future<Map<String, Object?>> inviteRedeem(
+    String link, {
+    required String code,
+    required String name,
+    required String password,
+    Map<String, Object?>? create,
+    String? token,
+    String? address,
+  }) => _withSecrets(
+    'invite.redeem',
+    {'name': name, 'create': ?create, 'address': ?address},
+    {'link': link, 'code': code, 'password': password, 'token': token},
+  );
+
+  /// **[D]** Writes the admission request of the invitation file
+  /// [invitation] (its text) with its [code] for a server this device
+  /// cannot reach (`invite.admission`, protocol.md 6.23), the realm to be
+  /// added as [name]. Answers `{file, name, invitation, words}`: the
+  /// request's text and file name.
+  Future<Map<String, Object?>> inviteAdmission(
+    String invitation, {
+    required String code,
+    required String name,
+    Map<String, Object?>? create,
+    String? token,
+  }) => _withSecrets(
+    'invite.admission',
+    {'name': name, 'create': ?create},
+    {'invitation': invitation, 'code': code, 'token': token},
+  );
+
+  /// **[D]** Imports the admission answer [file] (its text) with the [code]
+  /// typed again (`invite.import`, protocol.md 6.23): the realm's primary
+  /// written under [password], the realm added under the name its request
+  /// gave. [invitation] names the request where several wait.
+  ///
+  /// [address]: as [inviteRedeem]'s.
+  Future<Map<String, Object?>> inviteImport(
+    String file, {
+    required String code,
+    required String password,
+    String? invitation,
+    String? address,
+  }) => _withSecrets(
+    'invite.import',
+    {'file': file, 'invitation': ?invitation, 'address': ?address},
+    {'code': code, 'password': password},
+  );
 
   /// Ends the connection.
   Future<void> close() async {
