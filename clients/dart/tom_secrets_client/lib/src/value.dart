@@ -320,6 +320,7 @@ final class TomSecretsLoginCandidate {
     required this.userName,
     required this.matchedUrl,
     required this.hasTotp,
+    this.realm,
   });
 
   /// From a `matches` candidate.
@@ -332,6 +333,7 @@ final class TomSecretsLoginCandidate {
             ? json['matchedUrl']! as String
             : '',
         hasTotp: json['hasTotp'] == true,
+        realm: json['realm'] is String ? json['realm']! as String : null,
       );
 
   /// The entry as a uuid reference (`store/~<32 hex>`): what a fill reads
@@ -349,6 +351,11 @@ final class TomSecretsLoginCandidate {
 
   /// Whether it carries a TOTP secret.
   final bool hasTotp;
+
+  /// **[D]** The realm of the entry on a device with further realms
+  /// (protocol.md 6.15), or null; a further realm's [entryId] names it
+  /// (`<realm>:<store>/~<uuid>`).
+  final String? realm;
 }
 
 /// **[C]** A passkey of a page (protocol.md 5.8 `passkeyCandidates`): its
@@ -360,6 +367,7 @@ final class TomSecretsPasskeyCandidate {
     required this.title,
     required this.userName,
     required this.credentialId,
+    this.realm,
   });
 
   /// From a `passkeyCandidates` candidate.
@@ -371,6 +379,7 @@ final class TomSecretsPasskeyCandidate {
         credentialId: json['credentialId'] is String
             ? json['credentialId']! as String
             : '',
+        realm: json['realm'] is String ? json['realm']! as String : null,
       );
 
   /// The entry as a uuid reference (`store/~<32 hex>`): what `passkeyGet`
@@ -385,6 +394,9 @@ final class TomSecretsPasskeyCandidate {
 
   /// The credential id (base64url, no padding).
   final String credentialId;
+
+  /// **[D]** The realm of the passkey (protocol.md 6.15), or null.
+  final String? realm;
 }
 
 /// **[C]** A sign-in signed with a passkey (protocol.md 5.8

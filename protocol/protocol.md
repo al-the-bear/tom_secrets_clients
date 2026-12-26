@@ -627,7 +627,7 @@ command line can show it.
 | Request | Answer | What |
 | --- | --- | --- |
 | **[B]** `getFile {id, ref, dimensions?, field?, wait?, timeoutMs?, command?}` | `file {id, name, size}`, binary chunks (2.5), `end {id, sha256}` | an attachment or a typed key as bytes, for the ssh-agent and `tsm run --file` |
-| **[B]** `match {id, url, frameUrl?, userName?, pick?, wait?, timeoutMs?}` | `matches {id, candidates[{entryId, title, userName, matchedUrl, hasTotp}]}` | the login entries matching a page, never a value; only for the browser host and the helpers, others get `denied` (reason `not_allowed_op`); `pick` (the helpers) asks for one login of the host; the browser host's match that no grant covers asks the approvers (a browser prompt); audited |
+| **[B]** `match {id, url, frameUrl?, userName?, pick?, wait?, timeoutMs?}` | `matches {id, candidates[{entryId, title, userName, matchedUrl, hasTotp, realm?}]}` | the login entries matching a page, never a value; only for the browser host and the helpers, others get `denied` (reason `not_allowed_op`); `pick` (the helpers) asks for one login of the host; the browser host's match that no grant covers asks the approvers (a browser prompt); audited |
 | **[B]** `propose {id, url, title?, userName, password, wait?, timeoutMs?}` | `accepted {id, known?}` | a login for the app to save, passed to the attached app as the event `proposal`; with no app attached `unavailable` (reason `no_app`); only for the browser host or a helper holding a grant; a helper's credential the vaults hold already is not passed on (`known`) |
 
 **`getFile`** is checked and decided as `get` is (5.6) and answered with the
@@ -728,6 +728,17 @@ or another value. Every `match` is audited (`refs` `match <host>`, the
 outcome and the candidates' entries). A locked service waits for an unlock
 as `get` does. With `userName` (a string) only that user's logins are
 answered.
+
+**[D] Across realms** (section 6.15): to a client that named the feature
+`realms`, `match` (without `pick`) and `passkeys` are answered by every
+realm of the device: the default realm (which waits for its unlock as
+above) and each further realm that is unlocked; a locked further realm is
+left out. Each realm decides its own part: its grants, its approvals (a
+browser prompt of a further realm names it) and its system vaults, which
+never fill. Each candidate names its `realm`; a further realm's `entryId`
+is prefixed `<realm>:` (`work:team/~<32 hex>`), so the fill (`getMany` of
+that reference, 4.8) and `passkeyGet` of that entry id go to its realm. A
+helper's `pick` and `passkeyCreate` stay the default realm's.
 
 **The browser prompt** (the browser host, DP-44): when the browser host's
 `match` finds no login a grant covers, but the personal and shared vaults
@@ -857,7 +868,7 @@ values are base64url without padding.
 
 | Request | Answer | What |
 | --- | --- | --- |
-| **[C]** `passkeys {id, url, rpId, allowCredentials?, wait?, timeoutMs?}` | `passkeyCandidates {id, candidates[{entryId, title, userName, credentialId}]}` | the page's passkeys a grant covers, never a key |
+| **[C]** `passkeys {id, url, rpId, allowCredentials?, wait?, timeoutMs?}` | `passkeyCandidates {id, candidates[{entryId, title, userName, credentialId, realm?}]}` | the page's passkeys a grant covers, never a key |
 | **[C]** `passkeyGet {id, url, rpId, entryId, clientDataHash}` | `passkeyAssertion {id, credentialId, authenticatorData, signature, userHandle?}` | a sign-in signed with the passkey picked |
 | **[C]** `passkeyCreate {id, url, rpId, userId, userName, displayName?, algorithms, excludeCredentials?, wait?, timeoutMs?}` | `passkeyCreated {id, credentialId, authenticatorData, attestationObject, publicKey, publicKeyAlgorithm}` | a new passkey, once the user confirms, kept in a vault |
 

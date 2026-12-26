@@ -39,6 +39,10 @@
           "credentialId": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]*$"
+          },
+          "realm": {
+            "description": "[D] The realm of the passkey (section 6.15), as in matches.",
+            "type": "string"
           }
         }
       }

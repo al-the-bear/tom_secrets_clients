@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.5
+
+- **[D]** `TomSecretsLoginCandidate.realm` and
+  `TomSecretsPasskeyCandidate.realm`: a lookup across realms names each
+  candidate's realm (protocol.md 5.5, 5.8, 6.15).
+
 ## 0.4.4
 
 - `hello` names this version again (`tomSecretsClientVersion`, 0.4.3 sent

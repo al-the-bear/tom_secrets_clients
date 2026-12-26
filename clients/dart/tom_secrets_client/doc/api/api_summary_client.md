@@ -449,7 +449,7 @@ A login entry `match` found for a page: never a value.
 #### Constructors
 
 ```dart
-const TomSecretsLoginCandidate({required String entryId, required String title, required String userName, required String matchedUrl, required bool hasTotp})
+const TomSecretsLoginCandidate({required String entryId, required String title, required String userName, required String matchedUrl, required bool hasTotp, String? realm})
 factory TomSecretsLoginCandidate.fromJson(Map<String, Object?> json)
 ```
 
@@ -462,6 +462,7 @@ factory TomSecretsLoginCandidate.fromJson(Map<String, Object?> json)
 | `userName` | `String` | Its user name |
 | `matchedUrl` | `String` | The entry URL that matched, as written |
 | `hasTotp` | `bool` | Whether it carries a TOTP secret |
+| `realm` | `String?` | **[D]** The realm of the entry on a device with further realms (protocol.md 6.15); a further realm's `entryId` is prefixed `<realm>:` |
 
 ---
 
@@ -472,7 +473,7 @@ factory TomSecretsLoginCandidate.fromJson(Map<String, Object?> json)
 #### Constructors
 
 ```dart
-const TomSecretsPasskeyCandidate({required String entryId, required String title, required String userName, required String credentialId})
+const TomSecretsPasskeyCandidate({required String entryId, required String title, required String userName, required String credentialId, String? realm})
 factory TomSecretsPasskeyCandidate.fromJson(Map<String, Object?> json)
 ```
 
@@ -484,6 +485,7 @@ factory TomSecretsPasskeyCandidate.fromJson(Map<String, Object?> json)
 | `title` | `String` | The entry's title |
 | `userName` | `String` | The passkey's user name |
 | `credentialId` | `String` | The credential id (base64url, no padding) |
+| `realm` | `String?` | **[D]** The realm of the passkey (protocol.md 6.15) |
 
 ---
 

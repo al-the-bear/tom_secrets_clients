@@ -327,7 +327,11 @@ message('matches', 'client', 's2c', 'B', 'The answer to match: candidates, never
         candidates={'type': 'array', 'items': {
             'type': 'object', 'required': ['entryId', 'title', 'userName', 'matchedUrl', 'hasTotp'],
             'properties': {'entryId': STR, 'title': STR, 'userName': STR, 'matchedUrl': STR,
-                           'hasTotp': BOOL}}})
+                           'hasTotp': BOOL,
+                           'realm': {'description': '[D] The realm of the entry, to a client '
+                                     'that named the feature realms on a device with further '
+                                     'realms (section 6.15); a further realm\'s entryId is '
+                                     'prefixed <realm>:.', **STR}}}})
 message('propose', 'client', 'c2s', 'B', 'A login for the app to save (browser host, helpers).',
         ['id', 'url', 'userName', 'password'], id=ref('id'), url=STR, title=STR,
         userName=STR, password=STR, wait=BOOL, timeoutMs=INT0)
@@ -345,7 +349,9 @@ message('passkeyCandidates', 'client', 's2c', 'C', 'The answer to passkeys: neve
         candidates={'type': 'array', 'items': {
             'type': 'object', 'required': ['entryId', 'title', 'userName', 'credentialId'],
             'properties': {'entryId': STR, 'title': STR, 'userName': STR,
-                           'credentialId': B64URL}}})
+                           'credentialId': B64URL,
+                           'realm': {'description': '[D] The realm of the passkey (section '
+                                     '6.15), as in matches.', **STR}}}})
 message('passkeyGet', 'client', 'c2s', 'C', 'A sign-in signed with the passkey picked.',
         ['id', 'url', 'rpId', 'entryId', 'clientDataHash'], id=ref('id'), url=STR, rpId=STR,
         entryId=STR, clientDataHash=B64URL)

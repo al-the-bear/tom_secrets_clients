@@ -42,6 +42,10 @@
           },
           "hasTotp": {
             "type": "boolean"
+          },
+          "realm": {
+            "description": "[D] The realm of the entry, to a client that named the feature realms on a device with further realms (section 6.15); a further realm's entryId is prefixed <realm>:.",
+            "type": "string"
           }
         }
       }
