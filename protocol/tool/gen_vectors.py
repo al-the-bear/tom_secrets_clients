@@ -132,6 +132,13 @@ FRAMES = [
      {'op': 'matches', 'id': 9, 'candidates': [
          {'entryId': f'fleet/~{UUID}', 'title': 'Example', 'userName': 'demo',
           'matchedUrl': 'https://example.org', 'hasTotp': True}]}),
+    ('matches across realms (realms)', 'client',
+     {'op': 'matches', 'id': 9, 'candidates': [
+         {'entryId': f'fleet/~{UUID}', 'title': 'Example', 'userName': 'demo',
+          'matchedUrl': 'https://example.org', 'hasTotp': True, 'realm': 'default'},
+         {'entryId': 'work:team/~00112233445566778899aabbccddeeff', 'title': 'Work',
+          'userName': 'demo-work', 'matchedUrl': 'https://example.org', 'hasTotp': False,
+          'realm': 'work'}]}),
     ('propose (phase B)', 'client', {'op': 'propose', 'id': 10, 'url': 'https://example.org',
                                      'userName': 'demo', 'password': 'demo-password-2'}),
     ('accepted (phase B)', 'client', {'op': 'accepted', 'id': 10}),
@@ -141,6 +148,10 @@ FRAMES = [
      {'op': 'passkeyCandidates', 'id': 11, 'candidates': [
          {'entryId': 'demo/~00112233445566778899aabbccddeeff', 'title': 'Example',
           'userName': 'demo-user', 'credentialId': 'ZGVtby1jcmVkZW50aWFs'}]}),
+    ('passkeyCandidates across realms (realms)', 'client',
+     {'op': 'passkeyCandidates', 'id': 11, 'candidates': [
+         {'entryId': 'work:demo/~00112233445566778899aabbccddeeff', 'title': 'Example',
+          'userName': 'demo-user', 'credentialId': 'ZGVtby1jcmVkZW50aWFs', 'realm': 'work'}]}),
     ('passkeyGet (phase C)', 'client',
      {'op': 'passkeyGet', 'id': 12, 'url': 'https://example.org/login', 'rpId': 'example.org',
       'entryId': 'demo/~00112233445566778899aabbccddeeff',
