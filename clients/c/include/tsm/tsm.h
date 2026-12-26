@@ -49,6 +49,8 @@ typedef struct tsm_client tsm_client;
 #define TSM_DEFAULT_FIELD "Password"
 /* The longest reference, in bytes of UTF-8. */
 #define TSM_MAX_REFERENCE_BYTES 1024
+/* The longest realm name, in bytes (protocol.md 4.8). */
+#define TSM_MAX_REALM_BYTES 64
 
 /*
  * What went wrong: TSM_OK, the protocol's kinds (protocol.md section 10),
@@ -129,6 +131,9 @@ const char *tsm_value_entry_store(const tsm_value *v);
 const char *tsm_value_entry_uuid(const tsm_value *v);
 const char *tsm_value_entry_source(const tsm_value *v);
 long long tsm_value_entry_fetched_at_ms(const tsm_value *v);
+/* The realm the value was read in (protocol.md 4.8), or NULL when the
+ * service named none. */
+const char *tsm_value_entry_realm(const tsm_value *v);
 /* The entry's version: its last modification (ms since the epoch) and the
  * store file revision; compare them to see a change. */
 long long tsm_value_version_modified_ms(const tsm_value *v);
@@ -398,7 +403,9 @@ typedef enum tsm_target_kind { TSM_TARGET_KEY, TSM_TARGET_PATH, TSM_TARGET_UUID 
 
 /* A parsed reference: the target (key; store and segments; store and
  * uuid), the bindings in the order written, the effective field and whether
- * one was written. */
+ * one was written, and the realm it names (protocol.md 4.8: a "<realm>:"
+ * prefix or a "[realm:<name>]" binding), NULL for the device's default
+ * realm. */
 typedef struct tsm_reference {
     tsm_target_kind kind;
     char *key;
@@ -411,14 +418,20 @@ typedef struct tsm_reference {
     size_t qualifier_count;
     char *field;
     int field_given;
+    char *realm;
 } tsm_reference;
 
-/* Parses a reference (protocol.md 4); a malformed one is TSM_ERR_MALFORMED
- * whose reason names the rule it broke. */
+/* Parses a reference (protocol.md 4) with the realm grammar of 4.8 (the
+ * feature "realms", which this library takes); a malformed one is
+ * TSM_ERR_MALFORMED whose reason names the rule it broke. */
 tsm_error_kind tsm_reference_parse(const char *text, tsm_reference **out);
-/* The canonical form (4.5), malloc'd; TSM_ERR_INVALID_ARGUMENT for a
- * reference that has none (a dimension bound twice, an empty segment).
- * field may be NULL for the default. */
+/* As tsm_reference_parse; realms 0 parses by 4.1 alone, without the realm
+ * grammar, as a service without the feature does. */
+tsm_error_kind tsm_reference_parse_ex(const char *text, int realms, tsm_reference **out);
+/* The canonical form (4.5), malloc'd, a realm as its prefix (4.8);
+ * TSM_ERR_INVALID_ARGUMENT for a reference that has none (a dimension bound
+ * twice, an empty segment, a realm that is no realm name). field may be
+ * NULL for the default. */
 tsm_error_kind tsm_reference_format(const tsm_reference *ref, char **out);
 void tsm_reference_free(tsm_reference *ref);
 

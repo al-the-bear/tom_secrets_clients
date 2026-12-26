@@ -58,8 +58,13 @@ public final class SecretsClient implements AutoCloseable {
     public static final int MAX_GET_MANY = 256;
     /** This library's version, sent in {@code hello}. */
     public static final String CLIENT_VERSION = "0.3.0";
-    /** The optional features (section 8) this library takes: binary frames and {@code getFile}. */
-    public static final List<String> CLIENT_FEATURES = List.of("binary", "getFile");
+    /**
+     * The optional features (section 8) this library takes: binary frames,
+     * {@code getFile} and realms in references (4.8).
+     */
+    public static final List<String> CLIENT_FEATURES = List.of("binary", "getFile", "realms");
+    /** What {@code getFile} needs the service to offer. */
+    private static final List<String> GET_FILE_FEATURES = List.of("binary", "getFile");
     /**
      * How long a call is tried again after {@code NOT_RUNNING} by default
      * (protocol.md 6.31 {@code retryWindowMs}).
@@ -158,6 +163,9 @@ public final class SecretsClient implements AutoCloseable {
      */
     public SecretValue get(String ref, GetOptions options) throws SecretsException {
         Map<String, Object> request = requestItem(ref, options.field, options.dimensions);
+        if (namesRealm(ref)) {
+            requireRealms();
+        }
         request.put("op", "get");
         addWaiting(request, options.waiting);
         if (options.wantClientToken) {
@@ -185,6 +193,12 @@ public final class SecretsClient implements AutoCloseable {
         List<Object> items = new ArrayList<>();
         for (SecretRequest r : requests) {
             items.add(requestItem(r.ref(), r.field(), r.dimensions()));
+        }
+        for (SecretRequest r : requests) {
+            if (namesRealm(r.ref())) {
+                requireRealms();
+                break;
+            }
         }
         Map<String, Object> request = new TreeMap<>();
         request.put("op", "getMany");
@@ -215,6 +229,25 @@ public final class SecretsClient implements AutoCloseable {
         return out;
     }
 
+    /** Whether {@code ref} (parsed already) names a realm (protocol.md 4.8). */
+    private static boolean namesRealm(String ref) throws SecretsException {
+        return SecretReference.parse(ref).realmGiven();
+    }
+
+    /**
+     * A reference naming a realm goes only to a service that offers the
+     * feature {@code realms} (protocol.md 4.8); to another it fails here as
+     * {@code UNSUPPORTED}, so it is never read in the default realm.
+     */
+    private void requireRealms() throws SecretsException {
+        Connection c = retrying(this::ensure);
+        if (c.welcome == null || !c.welcome.offers("realms")) {
+            throw new SecretsException(SecretsException.Kind.UNSUPPORTED,
+                    "the service does not offer realms: a reference naming a realm cannot be read there",
+                    Map.of("features", List.of("realms")));
+        }
+    }
+
     /**
      * Reads an attachment or a typed key as bytes (5.5), over binary frames,
      * checked against its size and SHA-256. Fails as {@code UNSUPPORTED}
@@ -223,9 +256,12 @@ public final class SecretsClient implements AutoCloseable {
      */
     public SecretFile getFile(String ref, GetOptions options) throws SecretsException {
         Map<String, Object> request = requestItem(ref, options.field, options.dimensions);
+        if (namesRealm(ref)) {
+            requireRealms();
+        }
         Connection c = retrying(this::ensure);
         List<Object> missing = new ArrayList<>();
-        for (String f : CLIENT_FEATURES) {
+        for (String f : GET_FILE_FEATURES) {
             if (c.welcome == null || !c.welcome.offers(f)) {
                 missing.add(f);
             }

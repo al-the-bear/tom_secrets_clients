@@ -2,6 +2,14 @@
 
 ## 0.4.0
 
+- Realms in references (protocol.md 4.8, the feature `realms`, which
+  `hello` now names): `ParseReference` reads a `<realm>:` prefix and a
+  `[realm:<name>]` binding (`Realm`, `RealmGiven`; reasons `bad_realm`,
+  `duplicate_realm`; the option `WithoutRealms()` parses without them,
+  `MaxRealmBytes`), the canonical form writes the realm as a prefix,
+  `Entry.Realm` is the realm a value was read in. A reference naming a
+  realm sent to a service without the feature fails as `KindUnsupported`
+  (`details.features` `["realms"]`) before anything is sent.
 - A call that finds the service not running, or whose connection drops
   while it waits for its answer, is tried again on a new connection until
   the retry window has passed since its first failure (protocol.md 6.31

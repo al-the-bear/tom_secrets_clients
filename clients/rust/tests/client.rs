@@ -322,7 +322,7 @@ fn get_and_hello() {
     );
     assert_eq!(
         hello.get("features").unwrap().to_json(),
-        r#"["binary","getFile"]"#
+        r#"["binary","getFile","realms"]"#
     );
 }
 

@@ -2,6 +2,14 @@
 
 ## 0.3.0
 
+- Realms in references (protocol.md 4.8, the feature `realms`, which
+  `hello` now names): `SecretReference.parse` reads a `<realm>:` prefix
+  and a `[realm:<name>]` binding (`realm`, `realmGiven`; reasons
+  `bad_realm`, `duplicate_realm`; `{ realms: false }` parses without them,
+  `maxRealmBytes`), the canonical form writes the realm as a prefix,
+  `SecretEntry.realm` is the realm a value was read in. A reference naming
+  a realm sent to a service without the feature fails as `unsupported`
+  (`details.features` `['realms']`) before anything is sent.
 - A service restarting fails no request (protocol.md 6.31): a call that
   fails as `not_running` (no runtime directory, no socket or port file, a
   refused connection, no `welcome` in time, a connection dropped while the

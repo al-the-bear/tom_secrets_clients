@@ -14,8 +14,8 @@ use tom_secrets_client::frames::{
 };
 use tom_secrets_client::json::{self, Object, Value as Json};
 use tom_secrets_client::{
-    discover, read_port_file, Binding, ErrorKind, Reference, Target, MAX_REFERENCE_BYTES,
-    PROTOCOL_VERSION,
+    discover, read_port_file, Binding, ErrorKind, Reference, Target, MAX_REALM_BYTES,
+    MAX_REFERENCE_BYTES, PROTOCOL_VERSION,
 };
 
 fn vectors(name: &str) -> Json {
@@ -76,6 +76,19 @@ fn shape(r: &Reference) -> Json {
     Json::Object(out)
 }
 
+/// `shape` with realm and realmGiven (references_realms.json).
+fn realm_shape(r: &Reference) -> Json {
+    let Json::Object(mut out) = shape(r) else {
+        unreachable!()
+    };
+    out.insert(
+        "realm".into(),
+        r.realm.clone().map_or(Json::Null, Json::from),
+    );
+    out.insert("realmGiven".into(), r.realm_given().into());
+    Json::Object(out)
+}
+
 fn reference_of(m: &Json) -> Reference {
     let t = m.get("target").unwrap();
     let target = match s(t, "kind") {
@@ -103,6 +116,7 @@ fn reference_of(m: &Json) -> Reference {
     if let Some(field) = m.get("field").and_then(Json::as_str) {
         r.field = field.into();
     }
+    r.realm = m.get("realm").and_then(Json::as_str).map(str::to_owned);
     r
 }
 
@@ -115,8 +129,49 @@ fn references() {
     );
     for c in list(&v, "valid") {
         let input = s(c, "input");
-        let r = Reference::parse(input).unwrap_or_else(|e| panic!("{input}: {e}"));
+        let r = Reference::parse_with(input, false).unwrap_or_else(|e| panic!("{input}: {e}"));
         assert_eq!(&shape(&r), c.get("parsed").unwrap(), "{input}");
+        assert_eq!(r.canonical(), s(c, "canonical"), "{input}");
+        assert_eq!(
+            Reference::parse_with(&r.canonical(), false)
+                .unwrap()
+                .canonical(),
+            r.canonical()
+        );
+    }
+    for c in list(&v, "invalid") {
+        let input = s(c, "input");
+        let e = Reference::parse_with(input, false).expect_err(input);
+        assert_eq!(e.kind(), Some(ErrorKind::Malformed), "{input}");
+        assert_eq!(e.reason(), Some(s(c, "reason")), "{input}");
+    }
+    for c in list(&v, "format") {
+        let formatted = reference_of(c.get("parsed").unwrap()).format().unwrap();
+        assert_eq!(formatted, s(c, "formatted"));
+        assert_eq!(
+            &shape(&Reference::parse_with(&formatted, false).unwrap()),
+            c.get("reparsed").unwrap()
+        );
+    }
+}
+
+/// The realm grammar (protocol.md 4.8), the feature `realms` on: the
+/// library's default.
+#[test]
+fn realm_references() {
+    let v = vectors("references_realms.json");
+    assert_eq!(
+        v.get("maxReferenceBytes").and_then(Json::as_i64),
+        Some(MAX_REFERENCE_BYTES as i64)
+    );
+    assert_eq!(
+        v.get("maxRealmBytes").and_then(Json::as_i64),
+        Some(MAX_REALM_BYTES as i64)
+    );
+    for c in list(&v, "valid") {
+        let input = s(c, "input");
+        let r = Reference::parse(input).unwrap_or_else(|e| panic!("{input}: {e}"));
+        assert_eq!(&realm_shape(&r), c.get("parsed").unwrap(), "{input}");
         assert_eq!(r.canonical(), s(c, "canonical"), "{input}");
         assert_eq!(
             Reference::parse(&r.canonical()).unwrap().canonical(),
@@ -129,11 +184,29 @@ fn references() {
         assert_eq!(e.kind(), Some(ErrorKind::Malformed), "{input}");
         assert_eq!(e.reason(), Some(s(c, "reason")), "{input}");
     }
+    for c in list(&v, "changed") {
+        let input = s(c, "input");
+        for (realms, key) in [(false, "withoutRealms"), (true, "withRealms")] {
+            let want = c.get(key).unwrap();
+            match Reference::parse_with(input, realms) {
+                Ok(r) => assert_eq!(
+                    Some(r.canonical().as_str()),
+                    want.get("canonical").and_then(Json::as_str),
+                    "{input} {key}"
+                ),
+                Err(e) => assert_eq!(
+                    e.reason(),
+                    want.get("reason").and_then(Json::as_str),
+                    "{input} {key}"
+                ),
+            }
+        }
+    }
     for c in list(&v, "format") {
         let formatted = reference_of(c.get("parsed").unwrap()).format().unwrap();
         assert_eq!(formatted, s(c, "formatted"));
         assert_eq!(
-            &shape(&Reference::parse(&formatted).unwrap()),
+            &realm_shape(&Reference::parse(&formatted).unwrap()),
             c.get("reparsed").unwrap()
         );
     }

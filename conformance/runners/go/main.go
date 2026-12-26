@@ -101,11 +101,19 @@ func run(c *tsm.Client, action object) object {
 	ctx := context.Background()
 	switch action["do"] {
 	case "parse":
-		r, err := tsm.ParseReference(action["ref"].(string))
+		realms := action["realms"] == true
+		var options []tsm.ParseOption
+		if !realms {
+			options = append(options, tsm.WithoutRealms())
+		}
+		r, err := tsm.ParseReference(action["ref"].(string), options...)
 		if err != nil {
 			return errorResult(err)
 		}
-		return object{"parsed": shape(r), "canonical": r.Canonical()}
+		if action["canonicalOnly"] == true {
+			return object{"canonical": r.Canonical()}
+		}
+		return object{"parsed": shape(r, realms), "canonical": r.Canonical()}
 	case "format":
 		formatted, err := tsm.FormatReference(fromShape(action["parsed"].(object)))
 		if err != nil {
@@ -316,6 +324,9 @@ func valueShape(v *tsm.Value) object {
 		},
 		"masked": masked,
 	}
+	if v.Entry.Realm != "" {
+		out["entry"].(object)["realm"] = v.Entry.Realm
+	}
 	if refused {
 		out["textRefused"] = true
 	} else {
@@ -331,7 +342,7 @@ func valueShape(v *tsm.Value) object {
 	return out
 }
 
-func shape(r tsm.Reference) object {
+func shape(r tsm.Reference, realms bool) object {
 	var target object
 	switch r.Target.Kind {
 	case tsm.TargetKey:
@@ -346,7 +357,16 @@ func shape(r tsm.Reference) object {
 	for _, q := range r.Qualifiers {
 		qualifiers = append(qualifiers, object{"dimension": q.Dimension, "value": q.Value})
 	}
-	return object{"qualifiers": qualifiers, "target": target, "field": r.Field, "fieldGiven": r.FieldGiven}
+	out := object{"qualifiers": qualifiers, "target": target, "field": r.Field, "fieldGiven": r.FieldGiven}
+	if realms {
+		var realm any
+		if r.RealmGiven {
+			realm = r.Realm
+		}
+		out["realm"] = realm
+		out["realmGiven"] = r.RealmGiven
+	}
+	return out
 }
 
 func fromShape(m object) tsm.Reference {
@@ -373,7 +393,8 @@ func fromShape(m object) tsm.Reference {
 	if field == "" {
 		field = tsm.DefaultField
 	}
-	return tsm.Reference{Target: target, Qualifiers: qualifiers, Field: field}
+	realm, realmGiven := m["realm"].(string)
+	return tsm.Reference{Target: target, Qualifiers: qualifiers, Field: field, Realm: realm, RealmGiven: realmGiven}
 }
 
 func canonical(value any) string {

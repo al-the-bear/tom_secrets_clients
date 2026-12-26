@@ -140,13 +140,19 @@ fn run(client: &Client, action: &Object) -> Object {
         .and_then(Json::as_i64)
         .map(|ms| Duration::from_millis(ms as u64));
     match action.get("do").and_then(Json::as_str).unwrap_or("") {
-        "parse" => match Reference::parse(&reference) {
-            Ok(r) => object(vec![
-                ("parsed", shape(&r)),
-                ("canonical", r.canonical().into()),
-            ]),
-            Err(e) => error_result(&e),
-        },
+        "parse" => {
+            let realms = action.get("realms").and_then(Json::as_bool) == Some(true);
+            match Reference::parse_with(&reference, realms) {
+                Ok(r) if action.get("canonicalOnly").and_then(Json::as_bool) == Some(true) => {
+                    object(vec![("canonical", r.canonical().into())])
+                }
+                Ok(r) => object(vec![
+                    ("parsed", shape(&r, realms)),
+                    ("canonical", r.canonical().into()),
+                ]),
+                Err(e) => error_result(&e),
+            }
+        }
         "format" => {
             let parsed = action
                 .get("parsed")
@@ -338,18 +344,19 @@ fn value_shape(v: Value) -> Object {
         .iter()
         .map(|(k, b)| (k.clone(), Json::from(b.as_str())))
         .collect();
+    let mut entry = object(vec![
+        ("store", v.entry.store.clone().into()),
+        ("uuid", v.entry.uuid.clone().into()),
+        ("source", v.entry.source.clone().into()),
+        ("fetchedAtMs", ms(v.entry.fetched_at)),
+    ]);
+    if let Some(realm) = &v.entry.realm {
+        entry.insert("realm".into(), realm.clone().into());
+    }
     let mut out = object(vec![
         ("encoding", v.encoding.clone().into()),
         ("base64", base64(v.bytes()).into()),
-        (
-            "entry",
-            Json::Object(object(vec![
-                ("store", v.entry.store.clone().into()),
-                ("uuid", v.entry.uuid.clone().into()),
-                ("source", v.entry.source.clone().into()),
-                ("fetchedAtMs", ms(v.entry.fetched_at)),
-            ])),
-        ),
+        ("entry", Json::Object(entry)),
         ("bound", Json::Object(bound)),
         (
             "version",
@@ -373,7 +380,7 @@ fn value_shape(v: Value) -> Object {
     out
 }
 
-fn shape(r: &Reference) -> Json {
+fn shape(r: &Reference, realms: bool) -> Json {
     let target = match &r.target {
         Target::Key(key) => object(vec![("kind", "key".into()), ("key", key.clone().into())]),
         Target::Uuid { store, uuid } => object(vec![
@@ -400,12 +407,20 @@ fn shape(r: &Reference) -> Json {
             ]))
         })
         .collect();
-    Json::Object(object(vec![
+    let mut out = object(vec![
         ("qualifiers", Json::Array(qualifiers)),
         ("target", Json::Object(target)),
         ("field", r.field.clone().into()),
         ("fieldGiven", r.field_given.into()),
-    ]))
+    ]);
+    if realms {
+        out.insert(
+            "realm".into(),
+            r.realm.clone().map_or(Json::Null, Json::from),
+        );
+        out.insert("realmGiven".into(), r.realm_given().into());
+    }
+    Json::Object(out)
 }
 
 fn from_shape(m: &Object) -> Reference {
@@ -462,6 +477,7 @@ fn from_shape(m: &Object) -> Reference {
         .and_then(Json::as_str)
         .unwrap_or(DEFAULT_FIELD)
         .to_owned();
+    reference.realm = m.get("realm").and_then(Json::as_str).map(str::to_owned);
     reference
 }
 

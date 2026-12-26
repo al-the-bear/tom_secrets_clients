@@ -54,9 +54,10 @@ class Tables(unittest.TestCase):
                     for p in case.get('platforms', []):
                         self.assertIn(p, ('linux', 'macos', 'windows'))
 
-    def test_the_reference_table_is_current(self):
-        text = json.dumps(c.references_table(), indent=1, ensure_ascii=False) + '\n'
-        self.assertEqual((c.CASES / c.GENERATED).read_text(encoding='utf-8'), text)
+    def test_the_reference_tables_are_current(self):
+        for name, table in c.generated_tables().items():
+            text = json.dumps(table, indent=1, ensure_ascii=False) + '\n'
+            self.assertEqual((c.CASES / name).read_text(encoding='utf-8'), text, name)
 
 
 

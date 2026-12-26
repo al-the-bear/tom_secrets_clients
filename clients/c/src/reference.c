@@ -47,6 +47,21 @@ static int is_store(const char *s, size_t n) {
     return 1;
 }
 
+static int is_realm_name(const char *s, size_t n) {
+    return n <= TSM_MAX_REALM_BYTES && is_name(s, n);
+}
+
+/* *out the realm name s (n bytes), malloc'd; bad_realm when it is none. */
+static tsm_error_kind realm_name(const char *s, size_t n, char **out) {
+    char detail[TSM_MAX_REFERENCE_BYTES + 1];
+    if (!is_realm_name(s, n)) {
+        snprintf(detail, sizeof detail, "%.*s", (int)n, s);
+        return malformed("bad_realm", detail);
+    }
+    *out = tsm_strndup(s, n);
+    return *out ? TSM_OK : tsm_no_memory();
+}
+
 static int hexval(char c) {
     if (c >= '0' && c <= '9') return c - '0';
     if (c >= 'a' && c <= 'f') return c - 'a' + 10;
@@ -116,6 +131,7 @@ void tsm_reference_free(tsm_reference *r) {
     free(r->store);
     free(r->uuid);
     free(r->field);
+    free(r->realm);
     for (i = 0; i < r->segment_count; i++) {
         free(r->segments[i]);
     }
@@ -141,6 +157,10 @@ static int push_string(char ***list, size_t *count, char *s) {
 }
 
 tsm_error_kind tsm_reference_parse(const char *text, tsm_reference **out) {
+    return tsm_reference_parse_ex(text, 1, out);
+}
+
+tsm_error_kind tsm_reference_parse_ex(const char *text, int realms, tsm_reference **out) {
     tsm_reference *r;
     const char *rest = text, *hash, *target, *end;
     size_t len, target_len;
@@ -159,6 +179,20 @@ tsm_error_kind tsm_reference_parse(const char *text, tsm_reference **out) {
     r = (tsm_reference *)calloc(1, sizeof *r);
     if (!r) {
         return tsm_no_memory();
+    }
+    if (realms) {
+        /* A realm prefix: the text up to the first ':' holds no '[', '/' or
+         * '#' (protocol.md 4.8). */
+        const char *colon = strchr(rest, ':');
+        if (colon && !memchr(rest, '[', (size_t)(colon - rest)) && !memchr(rest, '/', (size_t)(colon - rest)) &&
+            !memchr(rest, '#', (size_t)(colon - rest))) {
+            rc = realm_name(rest, (size_t)(colon - rest), &r->realm);
+            if (rc != TSM_OK) {
+                tsm_reference_free(r);
+                return rc;
+            }
+            rest = colon + 1;
+        }
     }
     if (*rest == '[') {
         const char *close = strchr(rest, ']'), *p;
@@ -186,6 +220,23 @@ tsm_error_kind tsm_reference_parse(const char *text, tsm_reference **out) {
                 snprintf(binding, sizeof binding, "%.*s", (int)(colon - p), p);
                 tsm_reference_free(r);
                 return malformed("bad_dimension", binding);
+            }
+            if (realms && (size_t)(colon - p) == 5 && memcmp(p, "realm", 5) == 0) {
+                if (r->realm) {
+                    tsm_reference_free(r);
+                    return malformed("duplicate_realm", NULL);
+                }
+                rc = decode_segment(colon + 1, (size_t)(stop - colon - 1), &value);
+                if (rc == TSM_OK) {
+                    rc = realm_name(value, strlen(value), &r->realm);
+                    free(value);
+                }
+                if (rc != TSM_OK) {
+                    tsm_reference_free(r);
+                    return rc;
+                }
+                p = stop + 1;
+                continue;
             }
             for (i = 0; i < r->qualifier_count; i++) {
                 if (strlen(r->dimensions[i]) == (size_t)(colon - p) &&
@@ -342,6 +393,15 @@ tsm_error_kind tsm_reference_format(const tsm_reference *r, char **out) {
     int ok = 1, e;
     size_t *order = NULL;
     *out = NULL;
+    if (r->realm) {
+        if (!is_realm_name(r->realm, strlen(r->realm))) {
+            return tsm_set_error(TSM_ERR_INVALID_ARGUMENT, NULL, -1, "not a realm name: %s", r->realm);
+        }
+        if (!tsm_buf_adds(&b, r->realm) || !tsm_buf_addc(&b, ':')) {
+            tsm_buf_wipe(&b);
+            return tsm_no_memory();
+        }
+    }
     if (r->qualifier_count) {
         order = (size_t *)malloc(r->qualifier_count * sizeof *order);
         if (!order) {

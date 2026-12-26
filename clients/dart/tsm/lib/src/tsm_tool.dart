@@ -159,6 +159,16 @@ final ToolDefinition tsmTool = ToolDefinition(
   prefixlessCommands: true,
   features: NavigationFeatures.minimal,
   globalOptions: const [
+    OptionDefinition.option(
+      name: 'realm',
+      description:
+          'Read every reference of this call in the realm NAME (protocol '
+          'section 4.8: a device holds several primaries, each a realm): '
+          'acme makes db.main acme:db.main. A reference naming another '
+          'realm is refused. Default: TSM_REALM, else each reference as '
+          'it is written (unqualified: the default realm).',
+      valueName: 'NAME',
+    ),
     OptionDefinition.flag(
       name: 'password-stdin',
       description:
@@ -2019,6 +2029,10 @@ Future<int> tsmMain(List<String> arguments, TsmIo io) async {
           onExecuteWithoutTraversal: (args) async {
             context.passwordFromStdin =
                 args.extraOptions['password-stdin'] == true;
+            final realm =
+                args.extraOptions['realm'] as String? ??
+                io.environment['TSM_REALM'];
+            context.realm = realm == null || realm.isEmpty ? null : realm;
             final options = <String, Object?>{
               ...args.extraOptions,
               ...?args.commandArgs[name]?.options,

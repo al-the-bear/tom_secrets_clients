@@ -142,8 +142,12 @@ public final class Runner {
         try {
             switch ((String) action.get("do")) {
                 case "parse": {
-                    SecretReference r = SecretReference.parse(ref);
-                    return map("parsed", shape(r), "canonical", r.canonical());
+                    boolean realms = Boolean.TRUE.equals(action.get("realms"));
+                    SecretReference r = SecretReference.parse(ref, realms);
+                    if (Boolean.TRUE.equals(action.get("canonicalOnly"))) {
+                        return map("canonical", r.canonical());
+                    }
+                    return map("parsed", shape(r, realms), "canonical", r.canonical());
                 }
                 case "format":
                     return map("formatted", SecretReference.format(fromShape((Map<String, Object>) action.get("parsed"))));
@@ -272,11 +276,15 @@ public final class Runner {
             // apart.
             boolean masked = printed.stream().allMatch(p -> p.contains("***")
                     && (text == null || v.reference().contains(text) || !p.contains(text)));
+            Map<String, Object> entry = map("store", v.entry().store(), "uuid", v.entry().uuid(),
+                    "source", v.entry().source(), "fetchedAtMs", v.entry().fetchedAt().toEpochMilli());
+            if (v.entry().realm() != null) {
+                entry.put("realm", v.entry().realm());
+            }
             Map<String, Object> out = map(
                     "encoding", v.encoding(),
                     "base64", Base64.getEncoder().encodeToString(v.bytes()),
-                    "entry", map("store", v.entry().store(), "uuid", v.entry().uuid(), "source", v.entry().source(),
-                            "fetchedAtMs", v.entry().fetchedAt().toEpochMilli()),
+                    "entry", entry,
                     "bound", new TreeMap<String, Object>(v.bound()),
                     "version", map("modifiedMs", v.version().modified().toEpochMilli(),
                             "revision", v.version().revision()),
@@ -296,7 +304,7 @@ public final class Runner {
         }
     }
 
-    static Map<String, Object> shape(SecretReference r) {
+    static Map<String, Object> shape(SecretReference r, boolean realms) {
         SecretReference.Target t = r.target();
         Map<String, Object> target;
         switch (t.kind()) {
@@ -313,7 +321,13 @@ public final class Runner {
         for (SecretReference.Binding b : r.qualifiers()) {
             qualifiers.add(map("dimension", b.dimension(), "value", b.value()));
         }
-        return map("qualifiers", qualifiers, "target", target, "field", r.field(), "fieldGiven", r.fieldGiven());
+        Map<String, Object> out = map("qualifiers", qualifiers, "target", target, "field", r.field(),
+                "fieldGiven", r.fieldGiven());
+        if (realms) {
+            out.put("realm", r.realm());
+            out.put("realmGiven", r.realmGiven());
+        }
+        return out;
     }
 
     @SuppressWarnings("unchecked")
@@ -340,6 +354,8 @@ public final class Runner {
             qualifiers.add(new SecretReference.Binding((String) q.get("dimension"), (String) q.get("value")));
         }
         Object field = m.get("field");
-        return new SecretReference(target, qualifiers, field instanceof String ? (String) field : null, false);
+        Object realm = m.get("realm");
+        return new SecretReference(target, qualifiers, field instanceof String ? (String) field : null, false,
+                realm instanceof String ? (String) realm : null);
     }
 }

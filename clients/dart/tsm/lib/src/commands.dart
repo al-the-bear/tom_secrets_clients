@@ -106,12 +106,51 @@ Map<String, String>? _dimensions(TsmArgs a) {
   return {for (final d in dims) _pair(d, 'dim').$1: _pair(d, 'dim').$2};
 }
 
+/// A `name=reference` pair with its reference in the call's realm.
+(String, String) _realmPair(TsmContext c, (String, String) pair) =>
+    (pair.$1, _inRealm(c, pair.$2));
+
 (String, String) _pair(String text, String option) {
   final i = text.indexOf('=');
   if (i <= 0 || i == text.length - 1) {
     throw TsmFailure.usage('--$option takes name=value, not "$text"');
   }
   return (text.substring(0, i), text.substring(i + 1));
+}
+
+/// [reference] in the realm the call names (`--realm`, `TSM_REALM`;
+/// protocol.md 4.8); see [tsmInRealm].
+String _inRealm(TsmContext c, String reference) =>
+    tsmInRealm(reference, c.realm);
+
+/// [reference] read in [realm]: prefixed with `<realm>:` when it names no
+/// realm, as it is when it names that realm (or [realm] is null). A
+/// malformed reference is left for the client to refuse with its reason;
+/// one naming another realm is `malformed` (`duplicate_realm`), an invalid
+/// [realm] a usage error.
+String tsmInRealm(String reference, String? realm) {
+  if (realm == null) return reference;
+  try {
+    TomSecretReference.parse('$realm:x');
+  } on TomSecretsClientException {
+    throw TsmFailure.usage(
+      '--realm (or TSM_REALM) takes a realm name (lower-case letters, '
+      'digits, _ and -, at most 64 bytes), not "$realm"',
+    );
+  }
+  final TomSecretReference parsed;
+  try {
+    parsed = TomSecretReference.parse(reference);
+  } on TomSecretsClientException {
+    return reference;
+  }
+  if (!parsed.realmGiven) return '$realm:$reference';
+  if (parsed.realm == realm) return reference;
+  throw TsmFailure(
+    TsmExit.of('malformed'),
+    'the reference $reference names the realm ${parsed.realm}, and '
+    '--realm (or TSM_REALM) names $realm (duplicate_realm)',
+  );
 }
 
 Future<TomSecretsClient> _client(TsmContext c) =>
@@ -139,7 +178,7 @@ void _progress(TsmContext c, TomSecretsProgress p) {
 /// Options: `--field`, `--dim name=value` (repeated), `--no-wait`,
 /// `--timeout` (seconds).
 Future<int> tsmGet(TsmContext c, TsmArgs a) async {
-  final ref = a.positionalAt(0, 'the reference');
+  final ref = _inRealm(c, a.positionalAt(0, 'the reference'));
   final timeout = a.option('timeout');
   final seconds = timeout == null ? null : int.tryParse(timeout);
   if (timeout != null && (seconds == null || seconds <= 0)) {
@@ -197,10 +236,10 @@ final RegExp _variable = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
 /// code is tsm's.
 Future<int> tsmRun(TsmContext c, TsmArgs a) async {
   final files = <(String, String)>[
-    for (final f in a.all('file')) _pair(f, 'file'),
+    for (final f in a.all('file')) _realmPair(c, _pair(f, 'file')),
   ];
   final pipes = <(String, String)>[
-    for (final f in a.all('pipe')) _pair(f, 'pipe'),
+    for (final f in a.all('pipe')) _realmPair(c, _pair(f, 'pipe')),
   ];
   if (pipes.isNotEmpty && Platform.isWindows) {
     throw TsmFailure.usage('--pipe is not available on Windows: use --file');
@@ -210,7 +249,7 @@ Future<int> tsmRun(TsmContext c, TsmArgs a) async {
     throw TsmFailure.usage('name the command after --');
   }
   final mapped = <(String, String)>[
-    for (final m in a.all('map')) _pair(m, 'map'),
+    for (final m in a.all('map')) _realmPair(c, _pair(m, 'map')),
   ];
   final envFile = a.option('env-file');
   if (envFile != null) {
@@ -219,7 +258,7 @@ Future<int> tsmRun(TsmContext c, TsmArgs a) async {
     for (final line in await file.readAsLines()) {
       final text = line.trim();
       if (text.isEmpty || text.startsWith('#')) continue;
-      mapped.add(_pair(text, 'env-file'));
+      mapped.add(_realmPair(c, _pair(text, 'env-file')));
     }
   }
   if (mapped.isEmpty && files.isEmpty && pipes.isEmpty) {
@@ -566,7 +605,7 @@ Future<int> tsmRef(TsmContext c, TsmArgs a) async {
   final action = a.positionalAt(0, 'parse or format');
   switch (action) {
     case 'parse':
-      final text = a.positionalAt(1, 'the reference');
+      final text = _inRealm(c, a.positionalAt(1, 'the reference'));
       try {
         final r = TomSecretReference.parse(text);
         c.io.outln(
@@ -587,6 +626,8 @@ Future<int> tsmRef(TsmContext c, TsmArgs a) async {
             },
             'field': r.field,
             'fieldGiven': r.fieldGiven,
+            'realm': r.realm,
+            'realmGiven': r.realmGiven,
             'qualifiers': [
               for (final q in r.qualifiers)
                 {'dimension': q.dimension, 'value': q.value},
@@ -618,7 +659,10 @@ Future<int> tsmRef(TsmContext c, TsmArgs a) async {
         );
       }
       final field = a.option('field');
+      // The realm --realm or TSM_REALM names (checked there).
+      tsmInRealm('x', c.realm);
       final reference = TomSecretReference(
+        realm: c.realm,
         target: target,
         field: field ?? tomSecretsDefaultField,
         fieldGiven: field != null,
@@ -2494,6 +2538,8 @@ TomWritableSecretsProvider tsmCloudSyncProvider(
 Future<int> tsmBundle(TsmContext c, TsmArgs a) async {
   final refs = <String>[...a.all('ref')];
   final file = a.option('refs');
+  // Each reference in the call's realm, once read (protocol.md 4.8).
+  String realmOf(String ref) => _inRealm(c, ref);
   if (file != null) {
     final f = File(file);
     if (!await f.exists()) throw TsmFailure.usage('no references file $file');
@@ -2505,6 +2551,9 @@ Future<int> tsmBundle(TsmContext c, TsmArgs a) async {
   }
   if (refs.isEmpty) {
     throw TsmFailure.usage('name the values: --refs FILE or --ref REF');
+  }
+  for (var i = 0; i < refs.length; i++) {
+    refs[i] = realmOf(refs[i]);
   }
   if (refs.toSet().length != refs.length) {
     throw TsmFailure.usage('a reference is named twice');
@@ -3327,7 +3376,10 @@ TomSecretValue? _optional(TomSecretResult result) {
 /// made them; the long-lived key never reaches tsm. A failure goes to
 /// standard error, which the AWS CLI shows.
 Future<int> tsmAwsCredentials(TsmContext c, TsmArgs a) async {
-  final ref = a.positionalAt(0, 'the reference of the AWS key entry');
+  final ref = _inRealm(
+    c,
+    a.positionalAt(0, 'the reference of the AWS key entry'),
+  );
   _entryReference(ref);
   final client = await _client(c);
   final values = <TomSecretValue>[];
@@ -3389,7 +3441,10 @@ const List<String> tsmKubeApiVersions = [
 /// approval. The `ExecCredential` answers the `apiVersion` kubectl names in
 /// `KUBERNETES_EXEC_INFO` (v1 or v1beta1; v1 without it).
 Future<int> tsmKubeCredential(TsmContext c, TsmArgs a) async {
-  final ref = a.positionalAt(0, 'the reference of the credential entry');
+  final ref = _inRealm(
+    c,
+    a.positionalAt(0, 'the reference of the credential entry'),
+  );
   _entryReference(ref);
   var apiVersion = tsmKubeApiVersions.first;
   final info = c.io.environment['KUBERNETES_EXEC_INFO'];

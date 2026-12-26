@@ -62,9 +62,15 @@ export const maxGetMany = 256;
 
 /**
  * The optional features this library takes (section 8), named in every
- * `hello`: binary frames and `getFile`.
+ * `hello`: binary frames, `getFile` and realms in references (4.8).
  */
-export const clientFeatures: readonly string[] = Object.freeze(['binary', 'getFile']);
+export const clientFeatures: readonly string[] = Object.freeze(['binary', 'getFile', 'realms']);
+
+/** What `getFile` needs the service to offer. */
+const getFileFeatures: readonly string[] = Object.freeze(['binary', 'getFile']);
+
+/** Whether [ref] (parsed already) names a realm (protocol.md 4.8). */
+const namesRealm = (ref: string): boolean => SecretReference.parse(ref).realmGiven;
 
 /** What the service said in `welcome`. */
 export interface Welcome {
@@ -245,6 +251,22 @@ export class SecretsClient {
   }
 
   /**
+   * A reference naming a realm goes only to a service that offers the
+   * feature `realms` (protocol.md 4.8); to another it fails here as
+   * `unsupported`, so it is never read in the default realm.
+   */
+  async #requireRealms(): Promise<void> {
+    const connection = await this.#connected();
+    if (!connection.welcome.features.has('realms')) {
+      throw new SecretsError(
+        'unsupported',
+        'the service does not offer realms: a reference naming a realm cannot be read there',
+        { features: ['realms'] },
+      );
+    }
+  }
+
+  /**
    * Reads one secret.
    *
    * [ref] is parsed locally first; a malformed one fails as `malformed`
@@ -254,6 +276,7 @@ export class SecretsClient {
    */
   async get(ref: string, options: GetOptions = {}): Promise<SecretValue> {
     const item = requestItem(ref, options.field, options.dimensions);
+    if (namesRealm(ref)) await this.#requireRealms();
     const request: Message = { op: 'get', ...item };
     if (options.wait === false) request['wait'] = false;
     if (options.timeoutMs !== undefined) request['timeoutMs'] = options.timeoutMs;
@@ -275,6 +298,7 @@ export class SecretsClient {
       throw new RangeError(`a getMany carries 1 to ${maxGetMany} references, not ${requests.length}`);
     }
     const items = requests.map((r) => requestItem(r.ref, r.field, r.dimensions));
+    if (requests.some((r) => namesRealm(r.ref))) await this.#requireRealms();
     const request: Message = { op: 'getMany', refs: items };
     if (options.wait === false) request['wait'] = false;
     if (options.timeoutMs !== undefined) request['timeoutMs'] = options.timeoutMs;
@@ -305,8 +329,9 @@ export class SecretsClient {
    */
   async getFile(ref: string, options: GetFileOptions = {}): Promise<SecretFile> {
     const item = requestItem(ref, options.field, options.dimensions);
+    if (namesRealm(ref)) await this.#requireRealms();
     const connection = await this.#connected();
-    const missing = clientFeatures.filter((f) => !connection.welcome.features.has(f));
+    const missing = getFileFeatures.filter((f) => !connection.welcome.features.has(f));
     if (missing.length > 0) {
       throw new SecretsError(
         'unsupported',

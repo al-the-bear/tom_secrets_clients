@@ -110,7 +110,7 @@ static int json_equal(const tsm_json *a, const tsm_json *b) {
     return 0;
 }
 
-static tsm_json *shape(const tsm_reference *r) {
+static tsm_json *shape(const tsm_reference *r, int realms) {
     tsm_json *out = tsm_json_object(), *target = tsm_json_object(), *q = tsm_json_array();
     size_t i;
     if (r->kind == TSM_TARGET_KEY) {
@@ -139,32 +139,65 @@ static tsm_json *shape(const tsm_reference *r) {
     tsm_json_set(out, "target", target);
     tsm_json_set(out, "field", tsm_json_str(r->field));
     tsm_json_set(out, "fieldGiven", tsm_json_bool(r->field_given));
+    if (realms) {
+        tsm_json_set(out, "realm", r->realm ? tsm_json_str(r->realm) : tsm_json_null());
+        tsm_json_set(out, "realmGiven", tsm_json_bool(r->realm != NULL));
+    }
     return out;
 }
 
-static void test_references(void) {
-    tsm_json *v = vectors("references.json");
+/* references.json with the feature realms off (realms 0), and
+ * references_realms.json with it on, its changed cases both ways (protocol.md
+ * 4.8). */
+static void test_reference_file(const char *file, int realms) {
+    tsm_json *v = vectors(file);
     const tsm_json *list;
     long long max;
     size_t i;
     CHECK(tsm_json_get_int(v, "maxReferenceBytes", &max) && max == TSM_MAX_REFERENCE_BYTES, "maxReferenceBytes");
+    if (realms) {
+        CHECK(tsm_json_get_int(v, "maxRealmBytes", &max) && max == TSM_MAX_REALM_BYTES, "maxRealmBytes");
+        list = tsm_json_get(v, "changed");
+        for (i = 0; i < list->count; i++) {
+            const char *input = tsm_json_get_str(list->items[i], "input");
+            int on;
+            for (on = 0; on <= 1; on++) {
+                const tsm_json *want = tsm_json_get(list->items[i], on ? "withRealms" : "withoutRealms");
+                tsm_reference *r = NULL;
+                char *canonical = NULL;
+                if (tsm_reference_parse_ex(input, on, &r) == TSM_OK) {
+                    CHECK(tsm_reference_format(r, &canonical) == TSM_OK && tsm_json_get_str(want, "canonical") &&
+                              strcmp(canonical, tsm_json_get_str(want, "canonical")) == 0,
+                          "changed %s realms %d: %s", input, on, canonical ? canonical : "(none)");
+                } else {
+                    const char *reason = tsm_last_error(NULL)->reason;
+                    CHECK(reason && tsm_json_get_str(want, "reason") &&
+                              strcmp(reason, tsm_json_get_str(want, "reason")) == 0,
+                          "changed %s realms %d: %s", input, on, reason ? reason : "(none)");
+                }
+                tsm_free(canonical);
+                tsm_reference_free(r);
+            }
+        }
+    }
     list = tsm_json_get(v, "valid");
     for (i = 0; i < list->count; i++) {
         const char *input = tsm_json_get_str(list->items[i], "input");
         tsm_reference *r, *again;
         char *canonical = NULL, *twice = NULL;
         tsm_json *s;
-        if (tsm_reference_parse(input, &r) != TSM_OK) {
+        if (tsm_reference_parse_ex(input, realms, &r) != TSM_OK) {
             CHECK(0, "valid %s: %s", input, tsm_last_error(NULL)->message);
             continue;
         }
-        s = shape(r);
+        s = shape(r, realms);
         CHECK(json_equal(s, tsm_json_get(list->items[i], "parsed")), "parsed %s", input);
         tsm_json_free(s);
         CHECK(tsm_reference_format(r, &canonical) == TSM_OK &&
                   strcmp(canonical, tsm_json_get_str(list->items[i], "canonical")) == 0,
               "canonical %s: %s", input, canonical ? canonical : "(none)");
-        CHECK(tsm_reference_parse(canonical, &again) == TSM_OK && tsm_reference_format(again, &twice) == TSM_OK &&
+        CHECK(tsm_reference_parse_ex(canonical, realms, &again) == TSM_OK &&
+                  tsm_reference_format(again, &twice) == TSM_OK &&
                   strcmp(twice, canonical) == 0,
               "reparse %s", input);
         tsm_reference_free(again);
@@ -177,7 +210,7 @@ static void test_references(void) {
         const char *input = tsm_json_get_str(list->items[i], "input");
         const char *reason = tsm_json_get_str(list->items[i], "reason");
         tsm_reference *r = NULL;
-        tsm_error_kind rc = tsm_reference_parse(input, &r);
+        tsm_error_kind rc = tsm_reference_parse_ex(input, realms, &r);
         const tsm_error *e = tsm_last_error(NULL);
         CHECK(rc == TSM_ERR_MALFORMED && e->reason && strcmp(e->reason, reason) == 0, "invalid %s: %s, want %s",
               input, e->reason ? e->reason : "(none)", reason);
@@ -217,13 +250,14 @@ static void test_references(void) {
             r.values[k] = (char *)tsm_json_get_str(q->items[k], "value");
         }
         r.field = (char *)tsm_json_get_str(parsed, "field");
+        r.realm = (char *)tsm_json_get_str(parsed, "realm");
         CHECK(tsm_reference_format(&r, &formatted) == TSM_OK &&
                   strcmp(formatted, tsm_json_get_str(list->items[i], "formatted")) == 0,
               "format %s", formatted ? formatted : "(none)");
         if (formatted) {
             tsm_reference *back;
-            if (tsm_reference_parse(formatted, &back) == TSM_OK) {
-                tsm_json *s = shape(back);
+            if (tsm_reference_parse_ex(formatted, realms, &back) == TSM_OK) {
+                tsm_json *s = shape(back, realms);
                 CHECK(json_equal(s, tsm_json_get(list->items[i], "reparsed")), "reparsed %s", formatted);
                 tsm_json_free(s);
                 tsm_reference_free(back);
@@ -237,6 +271,11 @@ static void test_references(void) {
         free(r.values);
     }
     tsm_json_free(v);
+}
+
+static void test_references(void) {
+    test_reference_file("references.json", 0);
+    test_reference_file("references_realms.json", 1);
 }
 
 static const char *json_env(const char *name, void *context) {

@@ -25,12 +25,17 @@ import java.util.Set;
  * @param qualifiers the bindings, in the order written
  * @param field the effective field: {@link #DEFAULT_FIELD} when none is written
  * @param fieldGiven whether a field was written
+ * @param realm the realm it names (protocol.md 4.8: a {@code <realm>:} prefix or a
+ *     {@code [realm:<name>]} binding), or null for the device's default realm
  */
-public record SecretReference(Target target, List<Binding> qualifiers, String field, boolean fieldGiven) {
+public record SecretReference(Target target, List<Binding> qualifiers, String field, boolean fieldGiven,
+        String realm) {
     /** The field a reference without {@code #field} names. */
     public static final String DEFAULT_FIELD = "Password";
     /** The longest reference, in bytes of UTF-8. */
     public static final int MAX_REFERENCE_BYTES = 1024;
+    /** The longest realm name, in bytes (protocol.md 4.8). */
+    public static final int MAX_REALM_BYTES = 64;
 
     private static final String RESERVED = "/#[],:%";
 
@@ -92,9 +97,38 @@ public record SecretReference(Target target, List<Binding> qualifiers, String fi
         field = field == null || field.isEmpty() ? DEFAULT_FIELD : field;
     }
 
+    /**
+     * A reference without a realm: the device's default realm.
+     *
+     * @param target what it names
+     * @param qualifiers the bindings, in the order written
+     * @param field the effective field
+     * @param fieldGiven whether a field was written
+     */
+    public SecretReference(Target target, List<Binding> qualifiers, String field, boolean fieldGiven) {
+        this(target, qualifiers, field, fieldGiven, null);
+    }
+
     /** A reference to {@code target} with no qualifiers and the default field. */
     public static SecretReference of(Target target) {
         return new SecretReference(target, List.of(), DEFAULT_FIELD, false);
+    }
+
+    /** Whether a prefix or a binding named the realm. */
+    public boolean realmGiven() {
+        return realm != null;
+    }
+
+    private static boolean isRealmName(String text) {
+        return isName(text) && text.getBytes(StandardCharsets.UTF_8).length <= MAX_REALM_BYTES;
+    }
+
+    /** {@code text} when it is a realm name of at most 64 bytes (4.8). */
+    private static String realmName(String text) throws SecretsException {
+        if (!isRealmName(text)) {
+            throw malformed("bad_realm", text);
+        }
+        return text;
     }
 
     private static SecretsException malformed(String reason, String detail) {
@@ -110,8 +144,19 @@ public record SecretReference(Target target, List<Binding> qualifiers, String fi
         return c < 0x20 || c == 0x7F;
     }
 
-    /** Parses {@code reference} (protocol.md 4.1-4.4, 4.6). */
+    /**
+     * Parses {@code reference} (protocol.md 4.1-4.4, 4.6) with the realm
+     * grammar of 4.8 (the feature {@code realms}, which this library takes).
+     */
     public static SecretReference parse(String reference) throws SecretsException {
+        return parse(reference, true);
+    }
+
+    /**
+     * Parses {@code reference}; {@code realms} false parses by 4.1 alone,
+     * without the realm grammar, as a service without the feature does.
+     */
+    public static SecretReference parse(String reference, boolean realms) throws SecretsException {
         if (reference.getBytes(StandardCharsets.UTF_8).length > MAX_REFERENCE_BYTES) {
             throw malformed("too_long", "");
         }
@@ -119,6 +164,14 @@ public record SecretReference(Target target, List<Binding> qualifiers, String fi
             throw malformed("empty", "");
         }
         String rest = reference;
+        String realm = null;
+        if (realms) {
+            int colon = rest.indexOf(':');
+            if (colon >= 0 && !rest.substring(0, colon).matches(".*[\\[/#].*")) {
+                realm = realmName(rest.substring(0, colon));
+                rest = rest.substring(colon + 1);
+            }
+        }
         List<Binding> qualifiers = new ArrayList<>();
         if (rest.startsWith("[")) {
             int end = rest.indexOf(']');
@@ -138,6 +191,13 @@ public record SecretReference(Target target, List<Binding> qualifiers, String fi
                 }
                 if (!isName(parts[0])) {
                     throw malformed("bad_dimension", parts[0]);
+                }
+                if (realms && parts[0].equals("realm")) {
+                    if (realm != null) {
+                        throw malformed("duplicate_realm", "");
+                    }
+                    realm = realmName(decodeSegment(parts[1]));
+                    continue;
                 }
                 if (!seen.add(parts[0])) {
                     throw malformed("duplicate_dimension", parts[0]);
@@ -189,7 +249,7 @@ public record SecretReference(Target target, List<Binding> qualifiers, String fi
                 target = Target.path(store, segments);
             }
         }
-        return new SecretReference(target, qualifiers, field, fieldGiven);
+        return new SecretReference(target, qualifiers, field, fieldGiven, realm);
     }
 
     /**
@@ -197,10 +257,17 @@ public record SecretReference(Target target, List<Binding> qualifiers, String fi
      * name (by UTF-8 bytes), every segment escaped in exactly what it must
      * be, the uuid in lower case, the field omitted when it is {@link
      * #DEFAULT_FIELD}. A reference with no canonical text (a dimension bound
-     * twice, an empty segment) is an {@link IllegalArgumentException}.
+     * twice, an empty segment, a realm that is no realm name) is an {@link
+     * IllegalArgumentException}. A realm is written as its prefix (4.8).
      */
     public static String format(SecretReference reference) {
         StringBuilder out = new StringBuilder();
+        if (reference.realm() != null) {
+            if (!isRealmName(reference.realm())) {
+                throw new IllegalArgumentException("not a realm name: " + reference.realm());
+            }
+            out.append(reference.realm()).append(':');
+        }
         if (!reference.qualifiers().isEmpty()) {
             List<Binding> bindings = new ArrayList<>(reference.qualifiers());
             bindings.sort(Comparator.comparing(b -> b.dimension().getBytes(StandardCharsets.UTF_8),

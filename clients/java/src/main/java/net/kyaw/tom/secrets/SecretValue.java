@@ -118,7 +118,8 @@ public final class SecretValue implements AutoCloseable {
             }
         }
         return new SecretValue(reference, encoding,
-                new SecretEntry(store, uuid, sourceFromWire(entry.get("source")), fetched),
+                new SecretEntry(store, uuid, sourceFromWire(entry.get("source")), fetched,
+                        entry.get("realm") instanceof String realm ? realm : null),
                 Collections.unmodifiableMap(bound), new SecretVersion(modified, revision), expires,
                 Json.string(m, "clientToken"), data);
     }

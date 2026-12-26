@@ -24,6 +24,7 @@ import {
 } from '../src/frames';
 import {
   discover,
+  maxRealmBytes,
   maxReferenceBytes,
   protocolVersion,
   readPortFile,
@@ -43,12 +44,13 @@ function vectors(name: string): Json {
 
 const hex = (text: string): Buffer => Buffer.from(text, 'hex');
 
-function shape(r: SecretReference): Json {
+function shape(r: SecretReference, realms = false): Json {
   return {
     qualifiers: r.qualifiers.map((q) => ({ dimension: q.dimension, value: q.value })),
     target: r.target,
     field: r.field,
     fieldGiven: r.fieldGiven,
+    ...(realms ? { realm: r.realm, realmGiven: r.realmGiven } : {}),
   };
 }
 
@@ -67,6 +69,7 @@ function fromShape(m: Json): SecretReference {
     })),
     target,
     ...(typeof m['field'] === 'string' ? { field: m['field'] } : {}),
+    realm: typeof m['realm'] === 'string' ? m['realm'] : null,
   });
 }
 
@@ -86,8 +89,51 @@ describe('references.json', () => {
   for (const c of v['valid'] as Json[]) {
     const input = c['input'] as string;
     test(`parses ${label(input)}`, () => {
-      const parsed = SecretReference.parse(input);
+      const parsed = SecretReference.parse(input, { realms: false });
       assert.deepEqual(plain(shape(parsed)), c['parsed']);
+      assert.equal(parsed.canonical, c['canonical']);
+      assert.equal(
+        SecretReference.parse(parsed.canonical, { realms: false }).canonical,
+        parsed.canonical,
+      );
+    });
+  }
+
+  for (const c of v['invalid'] as Json[]) {
+    const input = c['input'] as string;
+    test(`refuses ${label(input)} as ${String(c['reason'])}`, () => {
+      assert.throws(
+        () => SecretReference.parse(input, { realms: false }),
+        (e: unknown) =>
+          e instanceof SecretsError && e.kind === 'malformed' && e.reason === c['reason'],
+      );
+    });
+  }
+
+  for (const c of v['format'] as Json[]) {
+    test(`formats to ${String(c['formatted'])}`, () => {
+      assert.equal(SecretReference.format(fromShape(c['parsed'] as Json)), c['formatted']);
+      assert.deepEqual(
+        plain(shape(SecretReference.parse(c['formatted'] as string, { realms: false }))),
+        c['reparsed'],
+      );
+    });
+  }
+});
+
+describe('references_realms.json (the feature realms, the default)', () => {
+  const v = vectors('references_realms.json');
+
+  test('the limits', () => {
+    assert.equal(v['maxReferenceBytes'], maxReferenceBytes);
+    assert.equal(v['maxRealmBytes'], maxRealmBytes);
+  });
+
+  for (const c of v['valid'] as Json[]) {
+    const input = c['input'] as string;
+    test(`parses ${label(input)}`, () => {
+      const parsed = SecretReference.parse(input);
+      assert.deepEqual(plain(shape(parsed, true)), c['parsed']);
       assert.equal(parsed.canonical, c['canonical']);
       assert.equal(SecretReference.parse(parsed.canonical).canonical, parsed.canonical);
     });
@@ -104,10 +150,29 @@ describe('references.json', () => {
     });
   }
 
+  for (const c of v['changed'] as Json[]) {
+    const input = c['input'] as string;
+    for (const realms of [false, true]) {
+      test(`${label(input)} ${realms ? 'with' : 'without'} realms`, () => {
+        let outcome: Json;
+        try {
+          outcome = { canonical: SecretReference.parse(input, { realms }).canonical };
+        } catch (e) {
+          if (!(e instanceof SecretsError)) throw e;
+          outcome = { reason: e.reason };
+        }
+        assert.deepEqual(outcome, c[realms ? 'withRealms' : 'withoutRealms']);
+      });
+    }
+  }
+
   for (const c of v['format'] as Json[]) {
     test(`formats to ${String(c['formatted'])}`, () => {
       assert.equal(SecretReference.format(fromShape(c['parsed'] as Json)), c['formatted']);
-      assert.deepEqual(plain(shape(SecretReference.parse(c['formatted'] as string))), c['reparsed']);
+      assert.deepEqual(
+        plain(shape(SecretReference.parse(c['formatted'] as string), true)),
+        c['reparsed'],
+      );
     });
   }
 });

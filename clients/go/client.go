@@ -34,8 +34,33 @@ const (
 )
 
 // ClientFeatures are the optional features (section 8) this library takes:
-// binary frames and getFile.
-var ClientFeatures = []string{"binary", "getFile"}
+// binary frames, getFile and realms in references (4.8).
+var ClientFeatures = []string{"binary", "getFile", "realms"}
+
+// getFileFeatures are what GetFile needs the service to offer.
+var getFileFeatures = []string{"binary", "getFile"}
+
+// namesRealm says whether ref (parsed already) names a realm (4.8).
+func namesRealm(ref string) bool {
+	parsed, err := ParseReference(ref)
+	return err == nil && parsed.RealmGiven
+}
+
+// requireRealms refuses a reference naming a realm as [KindUnsupported]
+// when the service does not offer the feature "realms" (protocol.md 4.8),
+// so it is never read in the default realm.
+func (c *Client) requireRealms(ctx context.Context) error {
+	conn, err := c.connected(ctx)
+	if err != nil {
+		return err
+	}
+	if !conn.welcomeOf().Offers("realms") {
+		return &Error{KindUnsupported,
+			"the service does not offer realms: a reference naming a realm cannot be read there",
+			map[string]any{"features": []any{"realms"}}}
+	}
+	return nil
+}
 
 // Welcome is what the service said in welcome: the protocol, its version,
 // the optional features it offers (sorted), its host name (the current
@@ -264,6 +289,11 @@ func (c *Client) Get(ctx context.Context, ref string, options ...RequestOption) 
 	if err != nil {
 		return nil, err
 	}
+	if namesRealm(ref) {
+		if err := c.requireRealms(ctx); err != nil {
+			return nil, err
+		}
+	}
 	request := message{"op": "get"}
 	for k, v := range item {
 		request[k] = v
@@ -299,6 +329,14 @@ func (c *Client) GetMany(ctx context.Context, requests []Request, options ...Req
 			return nil, err
 		}
 		items[i] = item
+	}
+	for _, r := range requests {
+		if namesRealm(r.Ref) {
+			if err := c.requireRealms(ctx); err != nil {
+				return nil, err
+			}
+			break
+		}
 	}
 	request := message{"op": "getMany", "refs": items}
 	o.addWaiting(request)
@@ -345,12 +383,17 @@ func (c *Client) GetFile(ctx context.Context, ref string, options ...RequestOpti
 	if err != nil {
 		return nil, err
 	}
+	if namesRealm(ref) {
+		if err := c.requireRealms(ctx); err != nil {
+			return nil, err
+		}
+	}
 	conn, err := c.connected(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var missing []any
-	for _, f := range ClientFeatures {
+	for _, f := range getFileFeatures {
 		if !conn.welcomeOf().Offers(f) {
 			missing = append(missing, f)
 		}

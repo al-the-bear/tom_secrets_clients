@@ -119,7 +119,7 @@ static void test_references() {
     for (size_t i = 0; i < valid->count; i++) {
         std::string input = str(valid->items[i], "input");
         try {
-            tsm::Reference r = tsm::Reference::parse(input);
+            tsm::Reference r = tsm::Reference::parse(input, false);
             CHECK(same_shape(r, tsm_json_get(valid->items[i], "parsed")), "parsed " + input);
             CHECK(r.format() == str(valid->items[i], "canonical"), "canonical " + input);
         } catch (const tsm::Error &e) {
@@ -129,7 +129,7 @@ static void test_references() {
     const tsm_json *invalid = tsm_json_get(v, "invalid");
     for (size_t i = 0; i < invalid->count; i++) {
         std::string input = str(invalid->items[i], "input");
-        auto e = raises([&] { tsm::Reference::parse(input); });
+        auto e = raises([&] { tsm::Reference::parse(input, false); });
         CHECK(e && e->kind() == tsm::ErrorKind::Malformed && e->reason() == str(invalid->items[i], "reason"),
               "invalid " + input);
     }
@@ -137,9 +137,37 @@ static void test_references() {
     for (size_t i = 0; i < format->count; i++) {
         tsm::Reference r = from_shape(tsm_json_get(format->items[i], "parsed"));
         CHECK(r.format() == str(format->items[i], "formatted"), "format " + r.canonical());
-        CHECK(same_shape(tsm::Reference::parse(r.format()), tsm_json_get(format->items[i], "reparsed")),
+        CHECK(same_shape(tsm::Reference::parse(r.format(), false), tsm_json_get(format->items[i], "reparsed")),
               "reparsed " + r.canonical());
     }
+    // The realm grammar (protocol.md 4.8), the default: every valid and
+    // invalid case of references_realms.json (the full shapes are the C
+    // client's tests, which this header wraps).
+    tsm_json *realms = vectors("references_realms.json");
+    const tsm_json *realm_valid = tsm_json_get(realms, "valid");
+    for (size_t i = 0; i < realm_valid->count; i++) {
+        std::string input = str(realm_valid->items[i], "input");
+        const tsm_json *parsed = tsm_json_get(realm_valid->items[i], "parsed");
+        const char *realm = tsm_json_get_str(parsed, "realm");
+        try {
+            tsm::Reference r = tsm::Reference::parse(input);
+            CHECK(r.format() == str(realm_valid->items[i], "canonical"), "realm canonical " + input);
+            CHECK(r.realm_given() == (realm != nullptr) && (!realm || *r.realm == realm), "realm " + input);
+        } catch (const tsm::Error &e) {
+            CHECK(false, "realm valid " + input + ": " + e.what());
+        }
+    }
+    const tsm_json *realm_invalid = tsm_json_get(realms, "invalid");
+    for (size_t i = 0; i < realm_invalid->count; i++) {
+        std::string input = str(realm_invalid->items[i], "input");
+        auto e = raises([&] { tsm::Reference::parse(input); });
+        CHECK(e && e->kind() == tsm::ErrorKind::Malformed && e->reason() == str(realm_invalid->items[i], "reason"),
+              "realm invalid " + input);
+    }
+    tsm::Reference with_realm = tsm::Reference::parse("[realm:acme,env:prod]db.main");
+    CHECK(with_realm.realm == std::optional<std::string>("acme") && with_realm.canonical() == "acme:[env:prod]db.main",
+          "a realm binding becomes the prefix");
+    tsm_json_free(realms);
     tsm::Reference twice = tsm::Reference::parse("[env:prod]db.main");
     twice.qualifiers.push_back({"env", "dev"});
     auto e = raises([&] { (void)twice.format(); });

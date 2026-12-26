@@ -35,6 +35,8 @@ export interface SecretEntry {
   readonly source: SecretSource;
   /** The last successful fetch of the store. */
   readonly fetchedAt: Date;
+  /** The realm it was read in (protocol.md 4.8), when the service named one. */
+  readonly realm?: string;
 }
 
 /**
@@ -140,6 +142,7 @@ export class SecretValue {
           uuid: text(entry['uuid']),
           source: sourceFromWire(entry['source']),
           fetchedAt: date(entry['fetchedAt']),
+          ...(typeof entry['realm'] === 'string' ? { realm: entry['realm'] } : {}),
         },
         bound,
         version: { modified: date(version['modified']), revision: text(version['revision']) },

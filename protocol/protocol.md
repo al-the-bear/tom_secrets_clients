@@ -491,6 +491,19 @@ references add these reasons (4.6):
 
 A request whose realm the service does not hold is answered `not_found`,
 `details.reason` `realm` (the realm's name echoed, nothing else).
+
+A library that takes `realms` names it in `hello.features` and parses
+references with the grammar above. It sends a reference naming a realm
+(a prefix or a `realm:` binding) only to a service whose
+`welcome.features` offers `realms`; to another it refuses the call
+locally as `unsupported` (`details.features` `["realms"]`) before
+anything is sent, so the reference is never read in that service's
+default realm (a `realm:` binding would be a dimension there). An
+unqualified reference goes to every service as before. A value's
+`entry.realm` names the realm it was read in. `tsm`'s `--realm <name>`
+(and `TSM_REALM`) reads every reference of one call in that realm: a
+reference naming no realm gets the prefix, one naming that realm is kept,
+one naming another is refused (`duplicate_realm`).
 `vectors/references_realms.json` pins the realm grammar: every case of
 `references.json` that keeps its meaning, the cases whose meaning the
 feature changes (a prefix that was malformed before), realm prefixes

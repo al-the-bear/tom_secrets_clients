@@ -35,9 +35,16 @@ pub const PROTOCOL_VERSION: u32 = 1;
 pub const MAX_GET_MANY: usize = 256;
 /// This library's version, sent in `hello`.
 pub const CLIENT_VERSION: &str = env!("CARGO_PKG_VERSION");
-/// The optional features (section 8) this library takes: binary frames and
-/// `getFile`.
-pub const CLIENT_FEATURES: [&str; 2] = ["binary", "getFile"];
+/// The optional features (section 8) this library takes: binary frames,
+/// `getFile` and realms in references (4.8).
+pub const CLIENT_FEATURES: [&str; 3] = ["binary", "getFile", "realms"];
+/// What `get_file` needs the service to offer.
+const GET_FILE_FEATURES: [&str; 2] = ["binary", "getFile"];
+
+/// Whether `reference` (parsed already) names a realm (protocol.md 4.8).
+fn names_realm(reference: &str) -> bool {
+    Reference::parse(reference).is_ok_and(|r| r.realm_given())
+}
 /// How long a call is tried again after `not_running` or a dropped
 /// connection by default (protocol.md 6.31 `retryWindowMs`).
 pub const DEFAULT_RETRY_WINDOW: Duration = Duration::from_secs(10);
@@ -410,6 +417,9 @@ impl Client {
     /// so does a request over 64 KiB (reason `frame`).
     pub fn get(&self, reference: &str, options: GetOptions) -> Result<Value> {
         let mut request = request_item(reference, options.field.as_deref(), &options.dimensions)?;
+        if names_realm(reference) {
+            self.require_realms()?;
+        }
         request.insert("op".into(), "get".into());
         let waiting = options.waiting();
         waiting.add_waiting(&mut request);
@@ -448,6 +458,9 @@ impl Client {
                 r.field.as_deref(),
                 &r.dimensions,
             )?));
+        }
+        if requests.iter().any(|r| names_realm(&r.reference)) {
+            self.require_realms()?;
         }
         let mut request = Object::new();
         request.insert("op".into(), "getMany".into());
@@ -489,6 +502,9 @@ impl Client {
     /// `binary` and `getFile` (`details.features` names the missing ones).
     pub fn get_file(&self, reference: &str, options: GetOptions) -> Result<File> {
         let mut request = request_item(reference, options.field.as_deref(), &options.dimensions)?;
+        if names_realm(reference) {
+            self.require_realms()?;
+        }
         let connection = self.connected()?;
         let welcome = lock(&connection.shared)
             .welcome
@@ -500,7 +516,7 @@ impl Client {
                 host: String::new(),
                 platform: String::new(),
             });
-        let missing: Vec<&str> = CLIENT_FEATURES
+        let missing: Vec<&str> = GET_FILE_FEATURES
             .iter()
             .copied()
             .filter(|f| !welcome.offers(f))
@@ -575,6 +591,27 @@ impl Client {
                 .unwrap_or(1000);
             thread::sleep(Duration::from_millis(ms as u64));
         }
+    }
+
+    /// A reference naming a realm goes only to a service that offers the
+    /// feature `realms` (protocol.md 4.8); to another it fails here as
+    /// [`Error::Unsupported`], so it is never read in the default realm.
+    fn require_realms(&self) -> Result<()> {
+        let connection = self.connected()?;
+        let offered = lock(&connection.shared)
+            .welcome
+            .as_ref()
+            .is_some_and(|w| w.offers("realms"));
+        if offered {
+            return Ok(());
+        }
+        let mut details = Object::new();
+        details.insert("features".into(), Json::Array(vec![Json::from("realms")]));
+        Err(Error::Unsupported(ErrorInfo::new(
+            "the service does not offer realms: a reference naming a realm cannot be read there"
+                .to_owned(),
+            details,
+        )))
     }
 
     /// A connection, tried again within the retry window.

@@ -1,0 +1,727 @@
+{
+ "note": "Realms (protocol.md 4.8, the client feature realms): hello takes the feature, a realm reference is sent as written and answered from its realm (entry.realm), the fake service answering per realm; a realm the service does not hold; a malformed realm refused locally; a service without the feature: a reference naming a realm refused locally as unsupported, an unqualified one read as before. The grammar itself is references_realms.json.",
+ "cases": [
+  {
+   "name": "a realm reference is sent as written and answered from its realm; hello takes realms",
+   "script": {
+    "welcome": {
+     "features": [
+      "realms"
+     ]
+    },
+    "rules": [
+     {
+      "match": {
+       "op": "get",
+       "ref": "acme:db.main"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "value",
+         "id": "$id",
+         "value": "acme-db-password",
+         "encoding": "utf8",
+         "entry": {
+          "store": "fleet",
+          "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+          "source": "github",
+          "fetchedAt": "2026-11-13T08:59:30Z",
+          "realm": "acme"
+         },
+         "bound": {},
+         "version": {
+          "modified": "2026-11-01T12:00:00Z",
+          "revision": "b1946ac9"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "get",
+    "ref": "acme:db.main"
+   },
+   "expect": {
+    "result": {
+     "value": {
+      "encoding": "utf8",
+      "base64": "YWNtZS1kYi1wYXNzd29yZA==",
+      "entry": {
+       "store": "fleet",
+       "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+       "source": "github",
+       "fetchedAtMs": 1794560370000,
+       "realm": "acme"
+      },
+      "bound": {},
+      "version": {
+       "modifiedMs": 1793534400000,
+       "revision": "b1946ac9"
+      },
+      "masked": true,
+      "text": "acme-db-password"
+     }
+    },
+    "sent": [
+     {
+      "op": "hello",
+      "protocol": 1,
+      "client": {
+       "name": "conformance-runner",
+       "version": "$any",
+       "language": "$any"
+      },
+      "features": {
+       "$includes": [
+        "realms"
+       ]
+      }
+     },
+     {
+      "op": "get",
+      "id": "$any",
+      "ref": "acme:db.main",
+      "field": "$absent"
+     }
+    ]
+   }
+  },
+  {
+   "name": "the same reference in two realms and the default realm, answered per realm",
+   "script": {
+    "welcome": {
+     "features": [
+      "realms"
+     ]
+    },
+    "rules": [
+     {
+      "match": {
+       "op": "get",
+       "ref": "acme:db.main"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "value",
+         "id": "$id",
+         "value": "acme-db-password",
+         "encoding": "utf8",
+         "entry": {
+          "store": "fleet",
+          "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+          "source": "github",
+          "fetchedAt": "2026-11-13T08:59:30Z",
+          "realm": "acme"
+         },
+         "bound": {},
+         "version": {
+          "modified": "2026-11-01T12:00:00Z",
+          "revision": "b1946ac9"
+         }
+        }
+       }
+      ]
+     },
+     {
+      "match": {
+       "op": "get",
+       "ref": "family:db.main"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "value",
+         "id": "$id",
+         "value": "family-db-password",
+         "encoding": "utf8",
+         "entry": {
+          "store": "home",
+          "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+          "source": "github",
+          "fetchedAt": "2026-11-13T08:59:30Z",
+          "realm": "family"
+         },
+         "bound": {},
+         "version": {
+          "modified": "2026-11-01T12:00:00Z",
+          "revision": "b1946ac9"
+         }
+        }
+       }
+      ]
+     },
+     {
+      "match": {
+       "op": "get",
+       "ref": "db.main"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "value",
+         "id": "$id",
+         "value": "default-db-password",
+         "encoding": "utf8",
+         "entry": {
+          "store": "fleet",
+          "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+          "source": "github",
+          "fetchedAt": "2026-11-13T08:59:30Z"
+         },
+         "bound": {},
+         "version": {
+          "modified": "2026-11-01T12:00:00Z",
+          "revision": "b1946ac9"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "sequence",
+    "actions": [
+     {
+      "do": "get",
+      "ref": "acme:db.main"
+     },
+     {
+      "do": "get",
+      "ref": "family:db.main"
+     },
+     {
+      "do": "get",
+      "ref": "db.main"
+     }
+    ]
+   },
+   "expect": {
+    "result": {
+     "steps": [
+      {
+       "value": {
+        "encoding": "utf8",
+        "base64": "YWNtZS1kYi1wYXNzd29yZA==",
+        "entry": {
+         "store": "fleet",
+         "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+         "source": "github",
+         "fetchedAtMs": 1794560370000,
+         "realm": "acme"
+        },
+        "bound": {},
+        "version": {
+         "modifiedMs": 1793534400000,
+         "revision": "b1946ac9"
+        },
+        "masked": true,
+        "text": "acme-db-password"
+       }
+      },
+      {
+       "value": {
+        "encoding": "utf8",
+        "base64": "ZmFtaWx5LWRiLXBhc3N3b3Jk",
+        "entry": {
+         "store": "home",
+         "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+         "source": "github",
+         "fetchedAtMs": 1794560370000,
+         "realm": "family"
+        },
+        "bound": {},
+        "version": {
+         "modifiedMs": 1793534400000,
+         "revision": "b1946ac9"
+        },
+        "masked": true,
+        "text": "family-db-password"
+       }
+      },
+      {
+       "value": {
+        "encoding": "utf8",
+        "base64": "ZGVmYXVsdC1kYi1wYXNzd29yZA==",
+        "entry": {
+         "store": "fleet",
+         "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+         "source": "github",
+         "fetchedAtMs": 1794560370000
+        },
+        "bound": {},
+        "version": {
+         "modifiedMs": 1793534400000,
+         "revision": "b1946ac9"
+        },
+        "masked": true,
+        "text": "default-db-password"
+       }
+      }
+     ]
+    },
+    "sent": [
+     {
+      "op": "hello",
+      "protocol": 1,
+      "client": {
+       "name": "conformance-runner",
+       "version": "$any",
+       "language": "$any"
+      },
+      "features": {
+       "$includes": [
+        "realms"
+       ]
+      }
+     },
+     {
+      "op": "get",
+      "id": "$any",
+      "ref": "acme:db.main"
+     },
+     {
+      "op": "get",
+      "id": "$any",
+      "ref": "family:db.main"
+     },
+     {
+      "op": "get",
+      "id": "$any",
+      "ref": "db.main"
+     }
+    ],
+    "connections": 1
+   }
+  },
+  {
+   "name": "a realm binding is sent as written",
+   "script": {
+    "welcome": {
+     "features": [
+      "realms"
+     ]
+    },
+    "rules": [
+     {
+      "match": {
+       "op": "get",
+       "ref": "[realm:acme,env:prod]db.main#UserName"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "value",
+         "id": "$id",
+         "value": "acme-user",
+         "encoding": "utf8",
+         "entry": {
+          "store": "fleet",
+          "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+          "source": "github",
+          "fetchedAt": "2026-11-13T08:59:30Z",
+          "realm": "acme"
+         },
+         "bound": {},
+         "version": {
+          "modified": "2026-11-01T12:00:00Z",
+          "revision": "b1946ac9"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "get",
+    "ref": "[realm:acme,env:prod]db.main#UserName"
+   },
+   "expect": {
+    "result": {
+     "value": {
+      "encoding": "utf8",
+      "base64": "YWNtZS11c2Vy",
+      "entry": {
+       "store": "fleet",
+       "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+       "source": "github",
+       "fetchedAtMs": 1794560370000,
+       "realm": "acme"
+      },
+      "bound": {},
+      "version": {
+       "modifiedMs": 1793534400000,
+       "revision": "b1946ac9"
+      },
+      "masked": true,
+      "text": "acme-user"
+     }
+    },
+    "sent": [
+     {
+      "op": "hello",
+      "protocol": 1,
+      "client": {
+       "name": "conformance-runner",
+       "version": "$any",
+       "language": "$any"
+      },
+      "features": {
+       "$includes": [
+        "realms"
+       ]
+      }
+     },
+     {
+      "op": "get",
+      "id": "$any",
+      "ref": "[realm:acme,env:prod]db.main#UserName",
+      "field": "$absent"
+     }
+    ]
+   }
+  },
+  {
+   "name": "getMany across realms: each result from its realm",
+   "script": {
+    "welcome": {
+     "features": [
+      "realms"
+     ]
+    },
+    "rules": [
+     {
+      "match": {
+       "op": "getMany"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "values",
+         "id": "$id",
+         "results": [
+          {
+           "op": "value",
+           "value": "acme-db-password",
+           "encoding": "utf8",
+           "entry": {
+            "store": "fleet",
+            "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+            "source": "github",
+            "fetchedAt": "2026-11-13T08:59:30Z",
+            "realm": "acme"
+           },
+           "bound": {},
+           "version": {
+            "modified": "2026-11-01T12:00:00Z",
+            "revision": "b1946ac9"
+           }
+          },
+          {
+           "op": "value",
+           "value": "family-db-password",
+           "encoding": "utf8",
+           "entry": {
+            "store": "home",
+            "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+            "source": "github",
+            "fetchedAt": "2026-11-13T08:59:30Z",
+            "realm": "family"
+           },
+           "bound": {},
+           "version": {
+            "modified": "2026-11-01T12:00:00Z",
+            "revision": "b1946ac9"
+           }
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "getMany",
+    "refs": [
+     {
+      "ref": "acme:db.main"
+     },
+     {
+      "ref": "family:db.main"
+     }
+    ]
+   },
+   "expect": {
+    "result": {
+     "results": [
+      {
+       "value": {
+        "encoding": "utf8",
+        "base64": "YWNtZS1kYi1wYXNzd29yZA==",
+        "entry": {
+         "store": "fleet",
+         "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+         "source": "github",
+         "fetchedAtMs": 1794560370000,
+         "realm": "acme"
+        },
+        "bound": {},
+        "version": {
+         "modifiedMs": 1793534400000,
+         "revision": "b1946ac9"
+        },
+        "masked": true,
+        "text": "acme-db-password"
+       }
+      },
+      {
+       "value": {
+        "encoding": "utf8",
+        "base64": "ZmFtaWx5LWRiLXBhc3N3b3Jk",
+        "entry": {
+         "store": "home",
+         "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+         "source": "github",
+         "fetchedAtMs": 1794560370000,
+         "realm": "family"
+        },
+        "bound": {},
+        "version": {
+         "modifiedMs": 1793534400000,
+         "revision": "b1946ac9"
+        },
+        "masked": true,
+        "text": "family-db-password"
+       }
+      }
+     ]
+    },
+    "sent": [
+     {
+      "op": "hello",
+      "protocol": 1,
+      "client": {
+       "name": "conformance-runner",
+       "version": "$any",
+       "language": "$any"
+      },
+      "features": {
+       "$includes": [
+        "realms"
+       ]
+      }
+     },
+     {
+      "op": "getMany",
+      "refs": [
+       {
+        "ref": "acme:db.main"
+       },
+       {
+        "ref": "family:db.main"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "a realm the service does not hold: not_found, reason realm",
+   "script": {
+    "welcome": {
+     "features": [
+      "realms"
+     ]
+    },
+    "rules": [
+     {
+      "match": {
+       "op": "get"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "error",
+         "id": "$id",
+         "kind": "not_found",
+         "message": "no realm nowhere",
+         "details": {
+          "reason": "realm"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "get",
+    "ref": "nowhere:db.main"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "not_found",
+      "reason": "realm"
+     }
+    }
+   }
+  },
+  {
+   "name": "a malformed realm is refused locally: bad_realm",
+   "script": {
+    "welcome": {
+     "features": [
+      "realms"
+     ]
+    }
+   },
+   "action": {
+    "do": "get",
+    "ref": "Acme:db.main"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "malformed",
+      "reason": "bad_realm"
+     }
+    },
+    "notSent": [
+     "get"
+    ]
+   }
+  },
+  {
+   "name": "a service without realms: a realm prefix is refused locally, unsupported",
+   "script": {},
+   "action": {
+    "do": "get",
+    "ref": "acme:db.main"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "unsupported"
+     }
+    },
+    "notSent": [
+     "get"
+    ],
+    "connections": 1
+   }
+  },
+  {
+   "name": "a service without realms: a realm binding is refused locally too",
+   "script": {},
+   "action": {
+    "do": "getMany",
+    "refs": [
+     {
+      "ref": "db.main"
+     },
+     {
+      "ref": "[realm:acme]db.main"
+     }
+    ]
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "unsupported"
+     }
+    },
+    "notSent": [
+     "getMany"
+    ],
+    "connections": 1
+   }
+  },
+  {
+   "name": "a service without realms: an unqualified reference is read as before",
+   "script": {
+    "rules": [
+     {
+      "match": {
+       "op": "get",
+       "ref": "db.main"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "value",
+         "id": "$id",
+         "value": "default-db-password",
+         "encoding": "utf8",
+         "entry": {
+          "store": "fleet",
+          "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+          "source": "github",
+          "fetchedAt": "2026-11-13T08:59:30Z"
+         },
+         "bound": {},
+         "version": {
+          "modified": "2026-11-01T12:00:00Z",
+          "revision": "b1946ac9"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "get",
+    "ref": "db.main"
+   },
+   "expect": {
+    "result": {
+     "value": {
+      "encoding": "utf8",
+      "base64": "ZGVmYXVsdC1kYi1wYXNzd29yZA==",
+      "entry": {
+       "store": "fleet",
+       "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+       "source": "github",
+       "fetchedAtMs": 1794560370000
+      },
+      "bound": {},
+      "version": {
+       "modifiedMs": 1793534400000,
+       "revision": "b1946ac9"
+      },
+      "masked": true,
+      "text": "default-db-password"
+     }
+    },
+    "sent": [
+     {
+      "op": "hello",
+      "protocol": 1,
+      "client": {
+       "name": "conformance-runner",
+       "version": "$any",
+       "language": "$any"
+      },
+      "features": {
+       "$includes": [
+        "realms"
+       ]
+      }
+     },
+     {
+      "op": "get",
+      "id": "$any",
+      "ref": "db.main"
+     }
+    ]
+   }
+  }
+ ]
+}

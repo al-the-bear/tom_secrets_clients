@@ -119,6 +119,10 @@ final class TsmContext {
   /// Whether passwords are read from standard input (`--password-stdin`).
   bool passwordFromStdin = false;
 
+  /// The realm every reference of this call is read in (`--realm`, else
+  /// `TSM_REALM`; protocol.md 4.8), or null: as each reference names it.
+  String? realm;
+
   /// The key file given (`--key-file`), with the master password.
   List<int>? keyFile;
 

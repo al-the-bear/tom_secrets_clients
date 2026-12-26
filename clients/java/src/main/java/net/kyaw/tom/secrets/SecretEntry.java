@@ -14,5 +14,19 @@ import java.time.Instant;
  * @param uuid the entry's KDBX UUID
  * @param source {@code github}, {@code file} or {@code cache}
  * @param fetchedAt the last successful fetch of the store
+ * @param realm the realm it was read in (protocol.md 4.8), or null when the
+ *     service named none
  */
-public record SecretEntry(String store, String uuid, String source, Instant fetchedAt) {}
+public record SecretEntry(String store, String uuid, String source, Instant fetchedAt, String realm) {
+    /**
+     * An entry without a realm.
+     *
+     * @param store the store
+     * @param uuid the entry's KDBX UUID
+     * @param source {@code github}, {@code file} or {@code cache}
+     * @param fetchedAt the last successful fetch of the store
+     */
+    public SecretEntry(String store, String uuid, String source, Instant fetchedAt) {
+        this(store, uuid, source, fetchedAt, null);
+    }
+}

@@ -17,6 +17,7 @@ struct tsm_value {
     char *store;
     char *uuid;
     char *source;
+    char *realm;
     long long fetched_at_ms;
     long long modified_ms;
     char *revision;
@@ -120,6 +121,9 @@ tsm_error_kind tsm_value_from_message(const char *ref, const tsm_json *m, tsm_va
     v->revision = tsm_strdup(revision);
     /* An unknown source is cache (section 8: no claim to be fresh). */
     v->source = tsm_strdup(source && (!strcmp(source, "github") || !strcmp(source, "file")) ? source : "cache");
+    if (tsm_json_get_str(entry, "realm")) {
+        v->realm = tsm_strdup(tsm_json_get_str(entry, "realm"));
+    }
     token = tsm_json_get_str(m, "clientToken");
     v->client_token = token ? tsm_strdup(token) : NULL;
     if (!v->reference || !v->store || !v->uuid || !v->revision || !v->source || (token && !v->client_token)) {
@@ -182,6 +186,7 @@ const char *tsm_value_entry_store(const tsm_value *v) { return v->store; }
 const char *tsm_value_entry_uuid(const tsm_value *v) { return v->uuid; }
 const char *tsm_value_entry_source(const tsm_value *v) { return v->source; }
 long long tsm_value_entry_fetched_at_ms(const tsm_value *v) { return v->fetched_at_ms; }
+const char *tsm_value_entry_realm(const tsm_value *v) { return v->realm; }
 long long tsm_value_version_modified_ms(const tsm_value *v) { return v->modified_ms; }
 const char *tsm_value_version_revision(const tsm_value *v) { return v->revision; }
 
@@ -220,6 +225,7 @@ void tsm_value_free(tsm_value *v) {
     free(v->store);
     free(v->uuid);
     free(v->source);
+    free(v->realm);
     free(v->revision);
     for (i = 0; i < v->bound_count; i++) {
         free(v->bound_dimensions[i]);

@@ -645,7 +645,8 @@ static tsm_error_kind connect_once(tsm_client *client, connection **out) {
                  tsm_json_set(info, "language", tsm_json_str(client->language)) &&
                  tsm_json_push(features, tsm_json_str("binary")) &&
                  tsm_json_push(features, tsm_json_str("getFile")) &&
-                 tsm_json_push(features, tsm_json_str("passkey")) && tsm_json_set(hello, "client", info) &&
+                 tsm_json_push(features, tsm_json_str("passkey")) &&
+                 tsm_json_push(features, tsm_json_str("realms")) && tsm_json_set(hello, "client", info) &&
                  tsm_json_set(hello, "features", features) &&
                  (!token || tsm_json_set(hello, "token", tsm_json_str(token))) &&
                  (!client->token || tsm_json_set(hello, "clientToken", tsm_json_str(client->token)))
@@ -911,6 +912,39 @@ static tsm_error_kind request_item(const char *ref, const char *field, const cha
     return TSM_OK;
 }
 
+/* Whether ref (parsed already) names a realm (protocol.md 4.8). */
+static int names_realm(const char *ref) {
+    tsm_reference *parsed;
+    int named;
+    if (tsm_reference_parse(ref, &parsed) != TSM_OK) {
+        return 0;
+    }
+    named = parsed->realm != NULL;
+    tsm_reference_free(parsed);
+    return named;
+}
+
+/* A reference naming a realm goes only to a service that offers the
+ * feature "realms" (protocol.md 4.8); to another it fails here as
+ * TSM_ERR_UNSUPPORTED, so it is never read in the default realm. */
+static tsm_error_kind require_realms(tsm_client *client) {
+    connection *c;
+    int has_realms;
+    tsm_error_kind rc = ensure_retrying(client, &c);
+    if (rc != TSM_OK) {
+        return rc;
+    }
+    tsm_mutex_lock(&c->mu);
+    has_realms = offers(c, "realms");
+    tsm_mutex_unlock(&c->mu);
+    connection_release(c);
+    if (!has_realms) {
+        return tsm_set_error(TSM_ERR_UNSUPPORTED, NULL, -1,
+                             "the service does not offer realms: a reference naming a realm cannot be read there");
+    }
+    return TSM_OK;
+}
+
 static int add_waiting(tsm_json *request, int no_wait, long long timeout_ms) {
     return (!no_wait || tsm_json_set(request, "wait", tsm_json_bool(0))) &&
            (timeout_ms < 0 || tsm_json_set(request, "timeoutMs", tsm_json_int(timeout_ms)));
@@ -967,6 +1001,13 @@ tsm_error_kind tsm_get(tsm_client *client, const char *ref, const tsm_get_option
     rc = request_item(ref, options->field, options->dimensions, &request);
     if (rc != TSM_OK) {
         return rc;
+    }
+    if (names_realm(ref)) {
+        rc = require_realms(client);
+        if (rc != TSM_OK) {
+            tsm_json_free(request);
+            return rc;
+        }
     }
     if (!tsm_json_set(request, "op", tsm_json_str("get")) ||
         !add_waiting(request, options->no_wait, options->timeout_ms) ||
@@ -1034,6 +1075,17 @@ tsm_error_kind tsm_get_many(tsm_client *client, const tsm_request *requests, siz
             tsm_json_free(request);
             tsm_json_free(refs);
             return rc != TSM_OK ? rc : tsm_no_memory();
+        }
+    }
+    for (i = 0; i < count; i++) {
+        if (names_realm(requests[i].ref)) {
+            rc = require_realms(client);
+            if (rc != TSM_OK) {
+                tsm_json_free(request);
+                tsm_json_free(refs);
+                return rc;
+            }
+            break;
         }
     }
     if (!tsm_json_set(request, "op", tsm_json_str("getMany")) || !tsm_json_set(request, "refs", refs) ||
@@ -1113,6 +1165,13 @@ tsm_error_kind tsm_get_file(tsm_client *client, const char *ref, const tsm_get_o
     rc = request_item(ref, options->field, options->dimensions, &request);
     if (rc != TSM_OK) {
         return rc;
+    }
+    if (names_realm(ref)) {
+        rc = require_realms(client);
+        if (rc != TSM_OK) {
+            tsm_json_free(request);
+            return rc;
+        }
     }
     rc = ensure_retrying(client, &c);
     if (rc != TSM_OK) {

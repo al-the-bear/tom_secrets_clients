@@ -128,6 +128,14 @@ public final class AllTests {
         return map("qualifiers", qualifiers, "target", target, "field", r.field(), "fieldGiven", r.fieldGiven());
     }
 
+    /** {@link #shape} with realm and realmGiven (references_realms.json). */
+    static Map<String, Object> realmShape(SecretReference r) {
+        Map<String, Object> out = shape(r);
+        out.put("realm", r.realm());
+        out.put("realmGiven", r.realmGiven());
+        return out;
+    }
+
     @SuppressWarnings("unchecked")
     static SecretReference referenceOf(Map<String, Object> m) {
         Map<String, Object> t = (Map<String, Object>) m.get("target");
@@ -143,7 +151,7 @@ public final class AllTests {
         for (Map<String, Object> q : list(m, "qualifiers")) {
             qualifiers.add(new SecretReference.Binding((String) q.get("dimension"), (String) q.get("value")));
         }
-        return new SecretReference(target, qualifiers, (String) m.get("field"), false);
+        return new SecretReference(target, qualifiers, (String) m.get("field"), false, (String) m.get("realm"));
     }
 
     static byte[] hex(String text) {
@@ -173,15 +181,16 @@ public final class AllTests {
                 (long) SecretReference.MAX_REFERENCE_BYTES, "maxReferenceBytes"));
         test("references: valid ones parse to their shape and canonical form", () -> {
             for (Map<String, Object> c : list(refs, "valid")) {
-                SecretReference r = SecretReference.parse((String) c.get("input"));
+                SecretReference r = SecretReference.parse((String) c.get("input"), false);
                 equal(shape(r), c.get("parsed"), (String) c.get("input"));
                 equal(r.canonical(), c.get("canonical"), (String) c.get("input"));
-                equal(SecretReference.parse(r.canonical()).canonical(), r.canonical(), "reparse");
+                equal(SecretReference.parse(r.canonical(), false).canonical(), r.canonical(), "reparse");
             }
         });
         test("references: invalid ones are malformed with their reason", () -> {
             for (Map<String, Object> c : list(refs, "invalid")) {
-                SecretsException e = raises(SecretsException.class, () -> SecretReference.parse((String) c.get("input")));
+                SecretsException e = raises(SecretsException.class,
+                        () -> SecretReference.parse((String) c.get("input"), false));
                 equal(e.kind(), SecretsException.Kind.MALFORMED, (String) c.get("input"));
                 equal(e.reason(), c.get("reason"), (String) c.get("input"));
             }
@@ -190,7 +199,50 @@ public final class AllTests {
             for (Map<String, Object> c : list(refs, "format")) {
                 String formatted = SecretReference.format(referenceOf((Map<String, Object>) c.get("parsed")));
                 equal(formatted, c.get("formatted"), "formatted");
-                equal(shape(SecretReference.parse(formatted)), c.get("reparsed"), formatted);
+                equal(shape(SecretReference.parse(formatted, false)), c.get("reparsed"), formatted);
+            }
+        });
+
+        // The realm grammar (protocol.md 4.8), the feature realms on: the default.
+        Map<String, Object> realms = vectors("references_realms.json");
+        test("realm references: the limits", () -> {
+            equal(realms.get("maxReferenceBytes"), (long) SecretReference.MAX_REFERENCE_BYTES, "maxReferenceBytes");
+            equal(realms.get("maxRealmBytes"), (long) SecretReference.MAX_REALM_BYTES, "maxRealmBytes");
+        });
+        test("realm references: valid ones parse to their shape and canonical form", () -> {
+            for (Map<String, Object> c : list(realms, "valid")) {
+                SecretReference r = SecretReference.parse((String) c.get("input"));
+                equal(realmShape(r), c.get("parsed"), (String) c.get("input"));
+                equal(r.canonical(), c.get("canonical"), (String) c.get("input"));
+                equal(SecretReference.parse(r.canonical()).canonical(), r.canonical(), "reparse");
+            }
+        });
+        test("realm references: invalid ones are malformed with their reason", () -> {
+            for (Map<String, Object> c : list(realms, "invalid")) {
+                SecretsException e = raises(SecretsException.class, () -> SecretReference.parse((String) c.get("input")));
+                equal(e.kind(), SecretsException.Kind.MALFORMED, (String) c.get("input"));
+                equal(e.reason(), c.get("reason"), (String) c.get("input"));
+            }
+        });
+        test("realm references: the changed cases, without and with the feature", () -> {
+            for (Map<String, Object> c : list(realms, "changed")) {
+                String input = (String) c.get("input");
+                for (boolean on : new boolean[] {false, true}) {
+                    Map<String, Object> outcome;
+                    try {
+                        outcome = map("canonical", SecretReference.parse(input, on).canonical());
+                    } catch (SecretsException e) {
+                        outcome = map("reason", e.reason());
+                    }
+                    equal(outcome, c.get(on ? "withRealms" : "withoutRealms"), input + " " + on);
+                }
+            }
+        });
+        test("realm references: formatted and reparsed", () -> {
+            for (Map<String, Object> c : list(realms, "format")) {
+                String formatted = SecretReference.format(referenceOf((Map<String, Object>) c.get("parsed")));
+                equal(formatted, c.get("formatted"), "formatted");
+                equal(realmShape(SecretReference.parse(formatted)), c.get("reparsed"), formatted);
             }
         });
 
@@ -608,7 +660,7 @@ public final class AllTests {
                 equal(client.get("name"), "unit-test", "name");
                 equal(client.get("language"), "java", "language");
                 equal(client.get("version"), SecretsClient.CLIENT_VERSION, "version");
-                equal(hello.get("features"), List.of("binary", "getFile"), "features");
+                equal(hello.get("features"), List.of("binary", "getFile", "realms"), "features");
             }
         });
         test("client: concurrent gets share one connection", () -> {

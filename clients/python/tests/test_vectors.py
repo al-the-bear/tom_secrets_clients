@@ -23,7 +23,7 @@ def vectors(name):
         return json.load(f)
 
 
-def shape(r):
+def shape(r, realms=False):
     t = r.target
     if isinstance(t, tsm.KeyTarget):
         target = {"kind": "key", "key": t.key}
@@ -36,6 +36,7 @@ def shape(r):
         "target": target,
         "field": r.field,
         "fieldGiven": r.field_given,
+        **({"realm": r.realm, "realmGiven": r.realm_given} if realms else {}),
     }
 
 
@@ -51,6 +52,8 @@ def from_shape(m):
         target,
         tuple(tsm.SecretBinding(q["dimension"], q["value"]) for q in m["qualifiers"]),
         m.get("field") or tsm.DEFAULT_FIELD,
+        realm=m.get("realm"),
+        realm_given=m.get("realm") is not None,
     )
 
 
@@ -65,8 +68,51 @@ class References(unittest.TestCase):
     def test_valid(self):
         for c in self.v["valid"]:
             with self.subTest(c["input"]):
-                parsed = tsm.SecretReference.parse(c["input"])
+                parsed = tsm.SecretReference.parse(c["input"], realms=False)
                 self.assertEqual(shape(parsed), c["parsed"])
+                self.assertEqual(parsed.canonical, c["canonical"])
+                self.assertEqual(
+                    tsm.SecretReference.parse(parsed.canonical, realms=False).canonical,
+                    parsed.canonical,
+                )
+
+    def test_invalid(self):
+        for c in self.v["invalid"]:
+            with self.subTest(c["input"]):
+                with self.assertRaises(tsm.SecretsError) as caught:
+                    tsm.SecretReference.parse(c["input"], realms=False)
+                self.assertIs(caught.exception.kind, tsm.ErrorKind.MALFORMED)
+                self.assertEqual(caught.exception.reason, c["reason"])
+
+    def test_format(self):
+        for c in self.v["format"]:
+            with self.subTest(c["formatted"]):
+                self.assertEqual(
+                    tsm.SecretReference.format(from_shape(c["parsed"])), c["formatted"]
+                )
+                self.assertEqual(
+                    shape(tsm.SecretReference.parse(c["formatted"], realms=False)),
+                    c["reparsed"],
+                )
+
+
+class RealmReferences(unittest.TestCase):
+    """The realm grammar (protocol.md 4.8), the feature ``realms`` on: the
+    library's default."""
+
+    v = vectors("references_realms.json")
+
+    def test_limits(self):
+        from tsm.reference import MAX_REALM_BYTES, MAX_REFERENCE_BYTES
+
+        self.assertEqual(self.v["maxReferenceBytes"], MAX_REFERENCE_BYTES)
+        self.assertEqual(self.v["maxRealmBytes"], MAX_REALM_BYTES)
+
+    def test_valid(self):
+        for c in self.v["valid"]:
+            with self.subTest(c["input"]):
+                parsed = tsm.SecretReference.parse(c["input"])
+                self.assertEqual(shape(parsed, realms=True), c["parsed"])
                 self.assertEqual(parsed.canonical, c["canonical"])
                 self.assertEqual(
                     tsm.SecretReference.parse(parsed.canonical).canonical,
@@ -81,6 +127,20 @@ class References(unittest.TestCase):
                 self.assertIs(caught.exception.kind, tsm.ErrorKind.MALFORMED)
                 self.assertEqual(caught.exception.reason, c["reason"])
 
+    def test_changed(self):
+        for c in self.v["changed"]:
+            for realms, key in ((False, "withoutRealms"), (True, "withRealms")):
+                with self.subTest(c["input"], realms=realms):
+                    try:
+                        got = {
+                            "canonical": tsm.SecretReference.parse(
+                                c["input"], realms=realms
+                            ).canonical
+                        }
+                    except tsm.SecretsError as e:
+                        got = {"reason": e.reason}
+                    self.assertEqual(got, c[key])
+
     def test_format(self):
         for c in self.v["format"]:
             with self.subTest(c["formatted"]):
@@ -88,7 +148,8 @@ class References(unittest.TestCase):
                     tsm.SecretReference.format(from_shape(c["parsed"])), c["formatted"]
                 )
                 self.assertEqual(
-                    shape(tsm.SecretReference.parse(c["formatted"])), c["reparsed"]
+                    shape(tsm.SecretReference.parse(c["formatted"]), realms=True),
+                    c["reparsed"],
                 )
 
 

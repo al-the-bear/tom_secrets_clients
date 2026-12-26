@@ -41,7 +41,7 @@ or fetch a release by its tag (CMake 3.18 or later):
 include(FetchContent)
 FetchContent_Declare(tsm
   GIT_REPOSITORY https://github.com/al-the-bear/tom_secrets_clients.git
-  GIT_TAG clients/c/v0.4.0
+  GIT_TAG clients/c/v0.5.0
   SOURCE_SUBDIR clients/c)
 FetchContent_MakeAvailable(tsm)
 target_link_libraries(my_program PRIVATE tsm::tsm)
@@ -187,7 +187,8 @@ Every call that can fail returns a `tsm_error_kind` (`TSM_OK` on success).
 
 | Function | What it does |
 | --- | --- |
-| `tsm_reference_parse(text, &r)` | Parses a reference into a `tsm_reference` (`kind`, `key`, `store`, `segments`, `uuid`, `dimensions`/`values`, `field`, `field_given`); a malformed one is `TSM_ERR_MALFORMED` whose `reason` names the rule it broke. |
+| `tsm_reference_parse(text, &r)` | Parses a reference into a `tsm_reference` (`kind`, `key`, `store`, `segments`, `uuid`, `dimensions`/`values`, `field`, `field_given`, `realm`); a malformed one is `TSM_ERR_MALFORMED` whose `reason` names the rule it broke. |
+| `tsm_reference_parse_ex(text, realms, &r)` | The same; `realms` 0 reads it without the realm grammar (protocol section 4.8), as a service without the feature does. |
 | `tsm_reference_format(r, &text)` | The canonical form (free it with `tsm_free`); `TSM_ERR_INVALID_ARGUMENT` for a reference that has none. |
 | `tsm_reference_free(r)` | Frees a parsed reference. |
 
@@ -199,6 +200,17 @@ tsm_reference_format(r, &text); /* "[env:prod,host:server1]fleet/Db/Main" */
 tsm_free(text);
 tsm_reference_free(r);
 ```
+
+**Realms.** A device may hold several primaries, each a realm with its own
+vaults; a reference names one with a prefix (`acme:db.main`) or a binding
+(`[realm:acme]db.main`), and without one it means the device's default
+realm. `r->realm` is the realm parsed (NULL: the default realm),
+`tsm_value_entry_realm(v)` the realm a value was read in, and
+`tsm_reference_format` writes the realm as a prefix
+(`[realm:acme,env:prod]db.main` becomes `acme:[env:prod]db.main`). A
+service that does not offer the feature `realms` never gets a reference
+naming a realm: the call fails as `TSM_ERR_UNSUPPORTED` before anything is
+sent.
 
 `tsm_get`, `tsm_get_many` and `tsm_get_file` parse every reference locally
 first: a malformed one fails without a round trip, and so do a field named
@@ -349,8 +361,8 @@ deep in the file system, with a build folder below it, can exceed that
 
 ## Status
 
-Version 0.5.0, protocol version 1 with the features `binary`, `getFile`
-and `passkey`; it checks who answers before it sends anything and tries a
+Version 0.5.0, protocol version 1 with the features `binary`, `getFile`,
+`passkey` and `realms`; it checks who answers before it sends anything and tries a
 call again across a service restart.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames), the

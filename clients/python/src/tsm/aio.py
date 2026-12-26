@@ -58,9 +58,11 @@ from .value import (
 PROTOCOL_VERSION = 1
 #: The most references one ``get_many`` carries.
 MAX_GET_MANY = 256
-#: The optional features this library takes (section 8): binary frames and
-#: ``getFile``.
-CLIENT_FEATURES = ("binary", "getFile")
+#: The optional features this library takes (section 8): binary frames,
+#: ``getFile`` and realms in references (4.8).
+CLIENT_FEATURES = ("binary", "getFile", "realms")
+#: What ``get_file`` needs the service to offer.
+_GET_FILE_FEATURES = ("binary", "getFile")
 #: How long a call is tried again after ``not_running`` or a dropped
 #: connection by default, in seconds (protocol.md 6.31 ``retryWindowMs``).
 DEFAULT_RETRY_WINDOW = 10.0
@@ -99,6 +101,11 @@ def _read_text(path: str) -> Optional[str]:
             return f.read()
     except OSError:
         return None
+
+
+def _names_realm(ref: str) -> bool:
+    """Whether ``ref`` (parsed already) names a realm (4.8)."""
+    return SecretReference.parse(ref).realm_given
 
 
 def _request_item(
@@ -406,6 +413,20 @@ class Client:
         if connection is not None:
             connection.close()
 
+    async def _require_realms(self) -> None:
+        """A reference naming a realm goes only to a service that offers
+        the feature ``realms`` (4.8); to another it is refused here as
+        ``UNSUPPORTED``, so it is never read in the default realm."""
+        connection = await self._retried_connection()
+        offered = connection.welcome.features if connection.welcome else frozenset()
+        if "realms" not in offered:
+            raise SecretsError(
+                ErrorKind.UNSUPPORTED,
+                "the service does not offer realms: a reference naming a realm "
+                "cannot be read there",
+                {"features": ["realms"]},
+            )
+
     async def get(
         self,
         ref: str,
@@ -430,6 +451,8 @@ class Client:
         ``denied``, ``ambiguous`` and ``not_found`` are never retried.
         """
         request: Message = {"op": "get", **_request_item(ref, field, dimensions)}
+        if _names_realm(ref):
+            await self._require_realms()
         if not wait:
             request["wait"] = False
         if timeout_ms is not None:
@@ -457,6 +480,8 @@ class Client:
                 f"{len(requests)}"
             )
         items = [_request_item(r.ref, r.field, r.dimensions) for r in requests]
+        if any(_names_realm(r.ref) for r in requests):
+            await self._require_realms()
         request: Message = {"op": "getMany", "refs": items}
         if not wait:
             request["wait"] = False
@@ -493,9 +518,11 @@ class Client:
         ``UNSUPPORTED`` when the service does not offer the features
         ``binary`` and ``getFile``."""
         item = _request_item(ref, field, dimensions)
+        if _names_realm(ref):
+            await self._require_realms()
         connection = await self._retried_connection()
         offered: Set[str] = set(connection.welcome.features if connection.welcome else ())
-        missing = [f for f in CLIENT_FEATURES if f not in offered]
+        missing = [f for f in _GET_FILE_FEATURES if f not in offered]
         if missing:
             raise SecretsError(
                 ErrorKind.UNSUPPORTED,

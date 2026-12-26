@@ -79,9 +79,13 @@ def run_case(runtime_dir, action, environment):
 def run(client, action):
     do = action.get("do")
     if do == "parse":
+        realms = action.get("realms") is True
+
         def body():
-            r = tsm.SecretReference.parse(action["ref"])
-            return {"parsed": shape(r), "canonical": r.canonical}
+            r = tsm.SecretReference.parse(action["ref"], realms=realms)
+            if action.get("canonicalOnly") is True:
+                return {"canonical": r.canonical}
+            return {"parsed": shape(r, realms), "canonical": r.canonical}
         return guard(body)
     if do == "format":
         return guard(lambda: {
@@ -195,6 +199,7 @@ def value_shape(v):
             "uuid": v.entry.uuid,
             "source": v.entry.source,
             "fetchedAtMs": _ms(v.entry.fetched_at),
+            **({"realm": v.entry.realm} if v.entry.realm is not None else {}),
         },
         "bound": dict(v.bound),
         "version": {
@@ -220,7 +225,7 @@ def value_shape(v):
     return out
 
 
-def shape(r):
+def shape(r, realms=False):
     t = r.target
     if isinstance(t, tsm.KeyTarget):
         target = {"kind": "key", "key": t.key}
@@ -235,6 +240,7 @@ def shape(r):
         "target": target,
         "field": r.field,
         "fieldGiven": r.field_given,
+        **({"realm": r.realm, "realmGiven": r.realm_given} if realms else {}),
     }
 
 
@@ -250,6 +256,8 @@ def from_shape(m):
         target,
         tuple(tsm.SecretBinding(q["dimension"], q["value"]) for q in m["qualifiers"]),
         m.get("field") or tsm.DEFAULT_FIELD,
+        realm=m.get("realm"),
+        realm_given=m.get("realm") is not None,
     )
 
 

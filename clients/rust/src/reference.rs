@@ -11,6 +11,8 @@ use crate::error::{Error, Result};
 pub const DEFAULT_FIELD: &str = "Password";
 /// The longest reference, in bytes of UTF-8.
 pub const MAX_REFERENCE_BYTES: usize = 1024;
+/// The longest realm name, in bytes (protocol.md 4.8).
+pub const MAX_REALM_BYTES: usize = 64;
 
 const RESERVED: &str = "/#[],:%";
 
@@ -58,6 +60,22 @@ pub struct Reference {
     pub field: String,
     /// Whether a field was written.
     pub field_given: bool,
+    /// The realm it names (protocol.md 4.8: a `<realm>:` prefix or a
+    /// `[realm:<name>]` binding), `None` for the device's default realm.
+    pub realm: Option<String>,
+}
+
+fn is_realm_name(s: &str) -> bool {
+    is_name(s) && s.len() <= MAX_REALM_BYTES
+}
+
+/// `text` when it is a realm name of at most 64 bytes (4.8).
+fn realm_name(text: &str) -> Result<String> {
+    if is_realm_name(text) {
+        Ok(text.to_owned())
+    } else {
+        Err(malformed("bad_realm", text))
+    }
 }
 
 fn malformed(reason: &str, detail: &str) -> Error {
@@ -92,11 +110,24 @@ impl Reference {
             qualifiers: Vec::new(),
             field: DEFAULT_FIELD.to_owned(),
             field_given: false,
+            realm: None,
         }
     }
 
-    /// Parses `reference` (protocol.md 4.1-4.4, 4.6).
+    /// Whether a prefix or a binding named the realm.
+    pub fn realm_given(&self) -> bool {
+        self.realm.is_some()
+    }
+
+    /// Parses `reference` (protocol.md 4.1-4.4, 4.6) with the realm grammar
+    /// of 4.8 (the feature `realms`, which this library takes).
     pub fn parse(reference: &str) -> Result<Reference> {
+        Reference::parse_with(reference, true)
+    }
+
+    /// Parses `reference`; `realms` false parses by 4.1 alone, without the
+    /// realm grammar, as a service without the feature does.
+    pub fn parse_with(reference: &str, realms: bool) -> Result<Reference> {
         if reference.len() > MAX_REFERENCE_BYTES {
             return Err(malformed("too_long", ""));
         }
@@ -104,6 +135,15 @@ impl Reference {
             return Err(malformed("empty", ""));
         }
         let mut rest = reference;
+        let mut realm: Option<String> = None;
+        if realms {
+            if let Some(colon) = rest.find(':') {
+                if !rest[..colon].contains(['[', '/', '#']) {
+                    realm = Some(realm_name(&rest[..colon])?);
+                    rest = &rest[colon + 1..];
+                }
+            }
+        }
         let mut qualifiers = Vec::new();
         if let Some(after) = rest.strip_prefix('[') {
             let end = after
@@ -123,6 +163,13 @@ impl Reference {
                 let name = parts[0];
                 if !is_name(name) {
                     return Err(malformed("bad_dimension", name));
+                }
+                if realms && name == "realm" {
+                    if realm.is_some() {
+                        return Err(malformed("duplicate_realm", ""));
+                    }
+                    realm = Some(realm_name(&decode_segment(parts[1])?)?);
+                    continue;
                 }
                 if seen.contains(&name) {
                     return Err(malformed("duplicate_dimension", name));
@@ -191,6 +238,7 @@ impl Reference {
             qualifiers,
             field,
             field_given,
+            realm,
         })
     }
 
@@ -198,9 +246,19 @@ impl Reference {
     /// bytes), every segment escaped in exactly what it must be, the uuid
     /// in lower case, the field omitted when it is [`DEFAULT_FIELD`]. A
     /// reference with no canonical text (a dimension bound twice, an empty
-    /// segment) is an [`Error::InvalidArgument`].
+    /// segment, a realm that is no realm name) is an
+    /// [`Error::InvalidArgument`]. A realm is written as its prefix (4.8).
     pub fn format(&self) -> Result<String> {
         let mut out = String::new();
+        if let Some(realm) = &self.realm {
+            if !is_realm_name(realm) {
+                return Err(Error::InvalidArgument(format!(
+                    "not a realm name: {realm:?}"
+                )));
+            }
+            out.push_str(realm);
+            out.push(':');
+        }
         if !self.qualifiers.is_empty() {
             let mut bindings: Vec<&Binding> = self.qualifiers.iter().collect();
             bindings.sort_by(|a, b| a.dimension.as_bytes().cmp(b.dimension.as_bytes()));

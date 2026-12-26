@@ -37,7 +37,9 @@ import 'package:tom_secrets_service/tom_secrets_service.dart';
 import 'package:tom_secrets_tsm/tom_secrets_tsm.dart'
     show
         TsmExit,
+        TsmFailure,
         tsmHostKeysLine,
+        tsmInRealm,
         tsmMigrationLossText,
         tsmNotReady,
         tsmOsKeychainStore,
@@ -50,6 +52,24 @@ import 'package:tom_secrets_tsm/tom_secrets_tsm.dart'
 import 'support/demo.dart';
 
 void main() {
+  test('tsmInRealm: a reference read in --realm\'s realm', () {
+    expect(tsmInRealm('db.main', null), 'db.main');
+    expect(tsmInRealm('db.main', 'acme'), 'acme:db.main');
+    expect(tsmInRealm('[env:prod]db.main', 'acme'), 'acme:[env:prod]db.main');
+    expect(tsmInRealm('acme:db.main', 'acme'), 'acme:db.main');
+    expect(tsmInRealm('[realm:acme]db.main', 'acme'), '[realm:acme]db.main');
+    // Malformed: left for the client to refuse with its reason.
+    expect(tsmInRealm('Db.main', 'acme'), 'Db.main');
+    expect(
+      () => tsmInRealm('family:db.main', 'acme'),
+      throwsA(isA<TsmFailure>().having((e) => e.code, 'code', 8)),
+    );
+    expect(
+      () => tsmInRealm('db.main', 'Acme'),
+      throwsA(isA<TsmFailure>().having((e) => e.code, 'code', 2)),
+    );
+  });
+
   test('ready: the service\'s own notReady wins (protocol.md 6.32)', () {
     expect(
       tsmNotReady({'locked': false, 'notReady': 'draining'}),
@@ -1344,6 +1364,47 @@ void main() {
       expect(r.text, 'telegram.bot_token\n');
       expect((await demo.tsm(['ref', 'parse', 'a//b'])).code, 8);
       expect((await demo.tsm(['ref', 'nonsense'])).code, 2);
+    });
+
+    test('--realm and TSM_REALM read every reference of the call in a realm '
+        '(protocol.md 4.8); --realm wins', () async {
+      var r = await demo.tsm(['--realm', 'acme', 'ref', 'parse', 'db.main']);
+      expect(r.code, 0);
+      final parsed = jsonDecode(r.text) as Map;
+      expect(parsed['canonical'], 'acme:db.main');
+      expect(parsed['realm'], 'acme');
+      expect(parsed['realmGiven'], isTrue);
+      r = await demo.tsm(['ref', 'parse', '[realm:acme,env:prod]db.main']);
+      expect(
+        (jsonDecode(r.text) as Map)['canonical'],
+        'acme:[env:prod]db.main',
+      );
+      r = await demo.tsm([
+        '--realm',
+        'acme',
+        'ref',
+        'format',
+        '--key',
+        'db.main',
+      ]);
+      expect(r.text, 'acme:db.main\n');
+      demo.environmentOverrides = {'TSM_REALM': 'family'};
+      try {
+        r = await demo.tsm(['ref', 'format', '--key', 'db.main']);
+        expect(r.text, 'family:db.main\n');
+        r = await demo.tsm(['--realm', 'acme', 'ref', 'format', '--key', 'x']);
+        expect(r.text, 'acme:x\n');
+      } finally {
+        demo.environmentOverrides = const {};
+      }
+      // A reference naming another realm, and a realm that is no name.
+      r = await demo.tsm(['--realm', 'acme', 'ref', 'parse', 'family:db.main']);
+      expect(r.code, 8);
+      expect(r.err, contains('duplicate_realm'));
+      expect(
+        (await demo.tsm(['--realm', 'Acme', 'ref', 'parse', 'db.main'])).code,
+        2,
+      );
     });
   });
 

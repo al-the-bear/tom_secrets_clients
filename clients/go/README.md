@@ -165,16 +165,32 @@ plain error (not an `*Error`).
 
 | Member | What it does |
 | --- | --- |
-| `ParseReference(text)` | Parses a reference; a malformed one is an `*Error` of kind `KindMalformed` whose `Reason()` names the rule it broke. |
+| `ParseReference(text, options...)` | Parses a reference; a malformed one is an `*Error` of kind `KindMalformed` whose `Reason()` names the rule it broke. `WithoutRealms()` reads it without the realm grammar, as a service without the feature does. |
 | `FormatReference(ref)`, `ref.Canonical()`, `ref.String()` | The canonical form. |
 | `Target` | `{Kind, Key}` (`TargetKey`), `{Kind, Store, Segments}` (`TargetPath`) or `{Kind, Store, UUID}` (`TargetUUID`). |
 | `Field`, `FieldGiven` | The effective field (`Password` when none is written) and whether one was written. |
 | `Qualifiers` | The bindings, `Binding{Dimension, Value}`, in the order written. |
+| `Realm`, `RealmGiven` | The realm it names (a `<realm>:` prefix or a `[realm:<name>]` binding, protocol section 4.8); `RealmGiven` false is the device's default realm. |
 
 ```go
 r, _ := tsm.ParseReference("[host:server1,env:prod]fleet/Db/Main#Password")
 r.Canonical() // "[env:prod,host:server1]fleet/Db/Main"
 ```
+
+**Realms.** A device may hold several primaries, each a realm with its own
+vaults; a reference names one with a prefix or a binding, and without one
+it means the device's default realm:
+
+```go
+v, err := c.Get(ctx, "acme:db.main")      // the realm acme
+v, err = c.Get(ctx, "[realm:acme]db.main") // the same, as a binding
+v, err = c.Get(ctx, "db.main")             // the device's default realm
+r, _ := tsm.ParseReference("[realm:acme,env:prod]db.main")
+r.Canonical() // "acme:[env:prod]db.main"
+```
+
+A value's `Entry.Realm` names the realm it was read in. A service that does not offer the feature `realms` never gets a reference
+naming a realm: the call fails as unsupported before anything is sent.
 
 `Get`, `GetMany` and `GetFile` parse every reference locally first: a
 malformed one fails without a round trip, and so do a field named twice
@@ -305,7 +321,7 @@ go test -race ./...
 
 ## Status
 
-Version 0.4.0, protocol version 1 with the features `binary` and `getFile`.
+Version 0.4.0, protocol version 1 with the features `binary`, `getFile` and `realms`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames), the
 checks of who answers against recorded facts and real endpoints of the OS,

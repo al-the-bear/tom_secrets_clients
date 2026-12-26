@@ -67,12 +67,14 @@ def source_from_wire(name: Any) -> str:
 class SecretEntry:
     """The entry a value was read from: its store and KDBX UUID, where the
     service read it (``github``, ``file`` or ``cache``), and the last
-    successful fetch of the store."""
+    successful fetch of the store; ``realm`` the realm it was read in
+    (protocol.md 4.8), ``None`` when the service named none."""
 
     store: str
     uuid: str
     source: str
     fetched_at: datetime.datetime
+    realm: Optional[str] = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -150,6 +152,7 @@ class SecretValue:
                     _text(entry.get("uuid")),
                     source_from_wire(entry.get("source")),
                     parse_time(entry.get("fetchedAt")),
+                    entry["realm"] if isinstance(entry.get("realm"), str) else None,
                 ),
                 bound,
                 SecretVersion(

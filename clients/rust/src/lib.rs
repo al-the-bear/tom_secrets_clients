@@ -49,7 +49,9 @@ pub use client::{
 };
 pub use discovery::{current_operating_system, discover, read_port_file, Endpoints};
 pub use error::{Error, ErrorInfo, ErrorKind, Result};
-pub use reference::{Binding, Reference, Target, DEFAULT_FIELD, MAX_REFERENCE_BYTES};
+pub use reference::{
+    Binding, Reference, Target, DEFAULT_FIELD, MAX_REALM_BYTES, MAX_REFERENCE_BYTES,
+};
 pub use value::{Entry, File, Progress, Value, Version};
 
 // The README's examples compile with the crate (`rust,no_run` blocks).

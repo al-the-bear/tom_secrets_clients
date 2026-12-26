@@ -32,7 +32,7 @@ or fetch a release by its tag (CMake 3.18 or later):
 include(FetchContent)
 FetchContent_Declare(tsm_cpp
   GIT_REPOSITORY https://github.com/al-the-bear/tom_secrets_clients.git
-  GIT_TAG clients/cpp/v0.3.0
+  GIT_TAG clients/cpp/v0.4.0
   SOURCE_SUBDIR clients/cpp)
 FetchContent_MakeAvailable(tsm_cpp)
 target_link_libraries(my_program PRIVATE tsm::cpp)
@@ -155,13 +155,28 @@ environment's), `operating_system` (`linux`, `macos`, `windows`),
 
 | Member | What it does |
 | --- | --- |
-| `Reference::parse(text)` | Parses a reference (`kind`, `key`, `store`, `segments`, `uuid`, `qualifiers`, `field`, `field_given`); a malformed one throws an `Error` of kind `Malformed` whose `reason()` names the rule it broke. |
+| `Reference::parse(text, realms = true)` | Parses a reference (`kind`, `key`, `store`, `segments`, `uuid`, `qualifiers`, `field`, `field_given`, `realm`); a malformed one throws an `Error` of kind `Malformed` whose `reason()` names the rule it broke. `realms` false reads it without the realm grammar (protocol section 4.8). |
 | `format()`, `canonical()` | The canonical form; `format()` throws `InvalidArgument` for a reference that has none, `canonical()` gives `""`. |
 
 ```cpp
 tsm::Reference::parse("[host:server1,env:prod]fleet/Db/Main#Password").format();
 // "[env:prod,host:server1]fleet/Db/Main"
 ```
+
+**Realms.** A device may hold several primaries, each a realm with its own
+vaults; a reference names one with a prefix or a binding, and without one
+it means the device's default realm:
+
+```cpp
+auto r = tsm::Reference::parse("[realm:acme,env:prod]db.main");
+r.realm;     // "acme" (std::optional; nullopt: the default realm)
+r.format();  // "acme:[env:prod]db.main"
+auto v = c.get("acme:db.main");
+v.entry().realm;  // the realm it was read in
+```
+
+A service that does not offer the feature `realms` never gets a reference
+naming a realm: the call fails as unsupported before anything is sent.
 
 `get`, `get_many` and `get_file` parse every reference locally first: a
 malformed one fails without a round trip, and so do a field named twice
@@ -243,8 +258,9 @@ one of them is compiled as C++20 to check the designated-initializer call.
 ## Status
 
 Version 0.4.0, over the C client in this repository (0.5.0; the release
-tag released last, `clients/cpp/v0.3.0`, pairs with `clients/c/v0.4.0`) (protocol version
-1, features `binary` and `getFile`); it checks who answers before it sends
+tag `clients/cpp/v0.4.0` pairs with `clients/c/v0.5.0`) (protocol version
+1, features `binary`, `getFile`, `passkey` and `realms`, as the C client
+names them); it checks who answers before it sends
 anything. The tests check the reference vectors through
 `tsm::Reference`, the error mapping, and the client against a small service
 on a local socket (values, `get_many`, `get_file`, progress, rate limits,

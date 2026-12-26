@@ -19,6 +19,8 @@ const (
 	DefaultField = "Password"
 	// MaxReferenceBytes is the longest reference, in bytes of UTF-8.
 	MaxReferenceBytes = 1024
+	// MaxRealmBytes is the longest realm name, in bytes (protocol.md 4.8).
+	MaxRealmBytes = 64
 )
 
 const reservedCharacters = "/#[],:%"
@@ -72,6 +74,33 @@ type Reference struct {
 	Field string
 	// FieldGiven says whether a field was written.
 	FieldGiven bool
+	// Realm is the realm it names (protocol.md 4.8: a "<realm>:" prefix or a
+	// "[realm:<name>]" binding); "" with RealmGiven false is the device's
+	// default realm.
+	Realm string
+	// RealmGiven says whether a prefix or a binding named the realm.
+	RealmGiven bool
+}
+
+// ParseOption changes how [ParseReference] reads a reference.
+type ParseOption func(*parseOptions)
+
+type parseOptions struct{ realms bool }
+
+// WithoutRealms parses by protocol.md 4.1 alone, without the realm grammar
+// of 4.8, as a service without the feature "realms" does.
+func WithoutRealms() ParseOption { return func(o *parseOptions) { o.realms = false } }
+
+func isRealmName(text string) bool {
+	return namePattern.MatchString(text) && len(text) <= MaxRealmBytes
+}
+
+// realmName is text when it is a realm name of at most 64 bytes (4.8).
+func realmName(text string) (string, error) {
+	if !isRealmName(text) {
+		return "", refMalformed("bad_realm", text)
+	}
+	return text, nil
 }
 
 // Canonical is the canonical form, or "" for a reference that cannot be
@@ -95,8 +124,14 @@ func refMalformed(reason, detail string) *Error {
 	return malformed(reason, message)
 }
 
-// ParseReference parses a reference (protocol.md 4.1-4.4, 4.6).
-func ParseReference(reference string) (Reference, error) {
+// ParseReference parses a reference (protocol.md 4.1-4.4, 4.6) with the
+// realm grammar of 4.8 (the feature "realms", which this library takes);
+// [WithoutRealms] parses by 4.1 alone.
+func ParseReference(reference string, options ...ParseOption) (Reference, error) {
+	opts := parseOptions{realms: true}
+	for _, o := range options {
+		o(&opts)
+	}
 	if len(reference) > MaxReferenceBytes {
 		return Reference{}, refMalformed("too_long", "")
 	}
@@ -104,6 +139,16 @@ func ParseReference(reference string) (Reference, error) {
 		return Reference{}, refMalformed("empty", "")
 	}
 	rest := reference
+	realm, realmGiven := "", false
+	if opts.realms {
+		if colon := strings.IndexByte(rest, ':'); colon >= 0 && !strings.ContainsAny(rest[:colon], "[/#") {
+			name, err := realmName(rest[:colon])
+			if err != nil {
+				return Reference{}, err
+			}
+			realm, realmGiven, rest = name, true, rest[colon+1:]
+		}
+	}
 	var qualifiers []Binding
 	if strings.HasPrefix(rest, "[") {
 		end := strings.IndexByte(rest, ']')
@@ -124,6 +169,20 @@ func ParseReference(reference string) (Reference, error) {
 			name := parts[0]
 			if !namePattern.MatchString(name) {
 				return Reference{}, refMalformed("bad_dimension", name)
+			}
+			if opts.realms && name == "realm" {
+				if realmGiven {
+					return Reference{}, refMalformed("duplicate_realm", "")
+				}
+				value, err := decodeSegment(parts[1])
+				if err != nil {
+					return Reference{}, err
+				}
+				if realm, err = realmName(value); err != nil {
+					return Reference{}, err
+				}
+				realmGiven = true
+				continue
 			}
 			if seen[name] {
 				return Reference{}, refMalformed("duplicate_dimension", name)
@@ -191,16 +250,26 @@ func ParseReference(reference string) (Reference, error) {
 			target = Target{Kind: TargetPath, Store: store, Segments: segments}
 		}
 	}
-	return Reference{target, qualifiers, field, fieldGiven}, nil
+	return Reference{
+		Target: target, Qualifiers: qualifiers, Field: field, FieldGiven: fieldGiven,
+		Realm: realm, RealmGiven: realmGiven,
+	}, nil
 }
 
 // FormatReference is the canonical text of r: bindings sorted by dimension
 // name (by UTF-8 bytes), every segment escaped in exactly what it must be,
 // the uuid in lower case, the field omitted when it is [DefaultField]. A
 // reference that has no canonical text (a dimension bound twice, an empty
-// segment, an unknown target kind) is an error.
+// segment, an unknown target kind, a realm that is no realm name) is an
+// error. A realm is written as its prefix (4.8).
 func FormatReference(r Reference) (string, error) {
 	var out strings.Builder
+	if r.RealmGiven {
+		if !isRealmName(r.Realm) {
+			return "", fmt.Errorf("tsm: not a realm name: %q", r.Realm)
+		}
+		out.WriteString(r.Realm + ":")
+	}
 	if len(r.Qualifiers) > 0 {
 		bindings := append([]Binding(nil), r.Qualifiers...)
 		sort.SliceStable(bindings, func(i, j int) bool { return bindings[i].Dimension < bindings[j].Dimension })

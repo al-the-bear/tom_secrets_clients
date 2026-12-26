@@ -66,8 +66,13 @@ Future<Map<String, Object?>> _run(
   switch (action['do']) {
     case 'parse':
       return _guard(() async {
-        final r = TomSecretReference.parse(action['ref']! as String);
-        return {'parsed': _shape(r), 'canonical': r.canonical};
+        final realms = action['realms'] == true;
+        final r = TomSecretReference.parse(
+          action['ref']! as String,
+          realms: realms,
+        );
+        if (action['canonicalOnly'] == true) return {'canonical': r.canonical};
+        return {'parsed': _shape(r, realms: realms), 'canonical': r.canonical};
       });
     case 'format':
       return _guard(() async {
@@ -208,6 +213,7 @@ Map<String, Object?> _value(TomSecretValue v) {
       'uuid': v.entry.uuid,
       'source': v.entry.source.name,
       'fetchedAtMs': v.entry.fetchedAt.millisecondsSinceEpoch,
+      'realm': ?v.entry.realm,
     },
     'bound': v.bound,
     'version': {
@@ -228,7 +234,7 @@ Map<String, Object?> _value(TomSecretValue v) {
   return out;
 }
 
-Map<String, Object?> _shape(TomSecretReference r) => {
+Map<String, Object?> _shape(TomSecretReference r, {bool realms = false}) => {
   'qualifiers': [
     for (final q in r.qualifiers) {'dimension': q.dimension, 'value': q.value},
   ],
@@ -247,6 +253,7 @@ Map<String, Object?> _shape(TomSecretReference r) => {
   },
   'field': r.field,
   'fieldGiven': r.fieldGiven,
+  if (realms) ...{'realm': r.realm, 'realmGiven': r.realmGiven},
 };
 
 TomSecretReference _fromShape(Map<String, Object?> m) {
@@ -268,6 +275,7 @@ TomSecretReference _fromShape(Map<String, Object?> m) {
       ),
     },
     field: m['field'] as String? ?? tomSecretsDefaultField,
+    realm: m['realm'] as String?,
   );
 }
 

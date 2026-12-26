@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import dataclasses
 import re
-from typing import List, Sequence, Tuple, Union
+from typing import List, Optional, Sequence, Tuple, Union
 
 from .errors import ErrorKind, SecretsError
 
@@ -14,6 +14,8 @@ from .errors import ErrorKind, SecretsError
 DEFAULT_FIELD = "Password"
 #: The longest reference, in bytes of UTF-8 as sent.
 MAX_REFERENCE_BYTES = 1024
+#: The longest realm name, in bytes (protocol.md 4.8).
+MAX_REALM_BYTES = 64
 
 _RESERVED = "/#[],:%"
 _NAME = re.compile(r"[a-z][a-z0-9_-]*")
@@ -83,12 +85,15 @@ class SecretReference:
     """A parsed reference. :meth:`parse` refuses a malformed one with a
     :class:`SecretsError` of kind ``MALFORMED`` whose ``reason`` is the rule
     of protocol.md 4.6 it broke; :meth:`format` gives the canonical form
-    (4.5)."""
+    (4.5). ``realm`` is the realm it names (4.8: a ``<realm>:`` prefix or a
+    ``[realm:<name>]`` binding), ``None`` for the device's default realm."""
 
     target: SecretTarget
     qualifiers: Tuple[SecretBinding, ...] = ()
     field: str = DEFAULT_FIELD
     field_given: bool = False
+    realm: Optional[str] = None
+    realm_given: bool = False
 
     @property
     def canonical(self) -> str:
@@ -99,13 +104,22 @@ class SecretReference:
         return self.canonical
 
     @staticmethod
-    def parse(reference: str) -> "SecretReference":
-        """Parses ``reference`` (protocol.md 4.1-4.4, 4.6)."""
+    def parse(reference: str, realms: bool = True) -> "SecretReference":
+        """Parses ``reference`` (protocol.md 4.1-4.4, 4.6) with the realm
+        grammar of 4.8 (the feature ``realms``, which this library takes);
+        ``realms=False`` parses by 4.1 alone, as a service without the
+        feature does."""
         if len(_utf8(reference)) > MAX_REFERENCE_BYTES:
             raise _malformed("too_long")
         if reference == "":
             raise _malformed("empty")
         rest = reference
+        realm: Optional[str] = None
+        if realms:
+            colon = rest.find(":")
+            if colon >= 0 and not any(c in rest[:colon] for c in "[/#"):
+                realm = _realm_name(rest[:colon])
+                rest = rest[colon + 1 :]
         qualifiers: List[SecretBinding] = []
         if rest.startswith("["):
             end = rest.find("]")
@@ -123,6 +137,11 @@ class SecretReference:
                 name, value = parts
                 if not _NAME.fullmatch(name):
                     raise _malformed("bad_dimension", name)
+                if realms and name == "realm":
+                    if realm is not None:
+                        raise _malformed("duplicate_realm")
+                    realm = _realm_name(_decode_segment(value))
+                    continue
                 if name in seen:
                     raise _malformed("duplicate_dimension", name)
                 seen.add(name)
@@ -161,15 +180,19 @@ class SecretReference:
                         raise _malformed("reserved_prefix", segment[0])
                     segments.append(_decode_segment(segment))
                 target = PathTarget(store, tuple(segments))
-        return SecretReference(target, tuple(qualifiers), field, field_given)
+        return SecretReference(
+            target, tuple(qualifiers), field, field_given, realm, realm is not None
+        )
 
     @staticmethod
     def format(reference: "SecretReference") -> str:
         """The canonical text of ``reference``: bindings sorted by dimension
         name (by UTF-8 bytes), every segment escaped in exactly what it must
         be, the uuid in lower case, the field omitted when it is
-        ``Password``."""
+        ``Password``; a realm as its prefix (4.8)."""
         out = ""
+        if reference.realm is not None:
+            out += _realm_name(reference.realm, formatting=True) + ":"
         bindings = sorted(reference.qualifiers, key=lambda b: _utf8(b.dimension))
         if bindings:
             if len({b.dimension for b in bindings}) != len(bindings):
@@ -193,6 +216,15 @@ class SecretReference:
         if reference.field != DEFAULT_FIELD:
             out += "#" + _encode_segment(reference.field)
         return out
+
+
+def _realm_name(text: str, formatting: bool = False) -> str:
+    """``text`` when it is a realm name of at most 64 bytes (4.8)."""
+    if _NAME.fullmatch(text) and len(_utf8(text)) <= MAX_REALM_BYTES:
+        return text
+    if formatting:
+        raise ValueError(f"not a realm name: {text!r}")
+    raise _malformed("bad_realm", text)
 
 
 def _decode_segment(raw: str) -> str:
@@ -238,9 +270,9 @@ def _encode_segment(text: str, path: bool = False) -> str:
     return "".join(out)
 
 
-def parse(reference: str) -> SecretReference:
+def parse(reference: str, realms: bool = True) -> SecretReference:
     """Parses ``reference``; see :meth:`SecretReference.parse`."""
-    return SecretReference.parse(reference)
+    return SecretReference.parse(reference, realms)
 
 
 def format_reference(reference: SecretReference) -> str:

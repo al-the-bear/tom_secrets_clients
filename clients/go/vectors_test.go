@@ -63,6 +63,18 @@ func shapeOf(r Reference) object {
 	return object{"qualifiers": qualifiers, "target": target, "field": r.Field, "fieldGiven": r.FieldGiven}
 }
 
+// realmShapeOf is shapeOf with realm and realmGiven (references_realms.json).
+func realmShapeOf(r Reference) object {
+	out := shapeOf(r)
+	var realm any
+	if r.RealmGiven {
+		realm = r.Realm
+	}
+	out["realm"] = realm
+	out["realmGiven"] = r.RealmGiven
+	return out
+}
+
 func referenceOf(m object) Reference {
 	t := m["target"].(object)
 	var target Target
@@ -84,7 +96,8 @@ func referenceOf(m object) Reference {
 		qualifiers = append(qualifiers, Binding{q["dimension"].(string), q["value"].(string)})
 	}
 	field, _ := m["field"].(string)
-	return Reference{Target: target, Qualifiers: qualifiers, Field: field}
+	realm, realmGiven := m["realm"].(string)
+	return Reference{Target: target, Qualifiers: qualifiers, Field: field, Realm: realm, RealmGiven: realmGiven}
 }
 
 func TestReferences(t *testing.T) {
@@ -95,12 +108,62 @@ func TestReferences(t *testing.T) {
 	for _, raw := range v["valid"].([]any) {
 		c := raw.(object)
 		input := c["input"].(string)
-		r, err := ParseReference(input)
+		r, err := ParseReference(input, WithoutRealms())
 		if err != nil {
 			t.Errorf("%q: %v", input, err)
 			continue
 		}
 		if got := normal(t, shapeOf(r)); !reflect.DeepEqual(got, c["parsed"]) {
+			t.Errorf("%q parsed %v, want %v", input, got, c["parsed"])
+		}
+		if r.Canonical() != c["canonical"] {
+			t.Errorf("%q canonical %q, want %q", input, r.Canonical(), c["canonical"])
+		}
+		again, err := ParseReference(r.Canonical(), WithoutRealms())
+		if err != nil || again.Canonical() != r.Canonical() {
+			t.Errorf("%q: the canonical form does not reparse to itself", input)
+		}
+	}
+	for _, raw := range v["invalid"].([]any) {
+		c := raw.(object)
+		input := c["input"].(string)
+		_, err := ParseReference(input, WithoutRealms())
+		e, ok := err.(*Error)
+		if !ok || e.Kind != KindMalformed || e.Reason() != c["reason"] {
+			t.Errorf("%q: %v, want malformed %v", input, err, c["reason"])
+		}
+	}
+	for _, raw := range v["format"].([]any) {
+		c := raw.(object)
+		formatted, err := FormatReference(referenceOf(c["parsed"].(object)))
+		if err != nil || formatted != c["formatted"] {
+			t.Errorf("formatted %q (%v), want %q", formatted, err, c["formatted"])
+			continue
+		}
+		r, err := ParseReference(formatted, WithoutRealms())
+		if err != nil || !reflect.DeepEqual(normal(t, shapeOf(r)), c["reparsed"]) {
+			t.Errorf("%q reparsed %v (%v), want %v", formatted, shapeOf(r), err, c["reparsed"])
+		}
+	}
+}
+
+// TestRealmReferences: the realm grammar (protocol.md 4.8), the feature
+// "realms" on, the library's default.
+func TestRealmReferences(t *testing.T) {
+	v := vectors(t, "references_realms.json")
+	if int(v["maxReferenceBytes"].(float64)) != MaxReferenceBytes ||
+		int(v["maxRealmBytes"].(float64)) != MaxRealmBytes {
+		t.Fatalf("limits %v %v", v["maxReferenceBytes"], v["maxRealmBytes"])
+	}
+	for _, raw := range v["valid"].([]any) {
+		c := raw.(object)
+		input := c["input"].(string)
+		r, err := ParseReference(input)
+		if err != nil {
+			t.Errorf("%q: %v", input, err)
+			continue
+		}
+		if got := normal(t, realmShapeOf(r)); !reflect.DeepEqual(got, c["parsed"]) {
 			t.Errorf("%q parsed %v, want %v", input, got, c["parsed"])
 		}
 		if r.Canonical() != c["canonical"] {
@@ -120,6 +183,27 @@ func TestReferences(t *testing.T) {
 			t.Errorf("%q: %v, want malformed %v", input, err, c["reason"])
 		}
 	}
+	for _, raw := range v["changed"].([]any) {
+		c := raw.(object)
+		input := c["input"].(string)
+		for _, realms := range []bool{false, true} {
+			var options []ParseOption
+			want := c["withRealms"].(object)
+			if !realms {
+				options = append(options, WithoutRealms())
+				want = c["withoutRealms"].(object)
+			}
+			got := object{}
+			if r, err := ParseReference(input, options...); err != nil {
+				got["reason"] = err.(*Error).Reason()
+			} else {
+				got["canonical"] = r.Canonical()
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%q realms %v: %v, want %v", input, realms, got, want)
+			}
+		}
+	}
 	for _, raw := range v["format"].([]any) {
 		c := raw.(object)
 		formatted, err := FormatReference(referenceOf(c["parsed"].(object)))
@@ -128,8 +212,8 @@ func TestReferences(t *testing.T) {
 			continue
 		}
 		r, err := ParseReference(formatted)
-		if err != nil || !reflect.DeepEqual(normal(t, shapeOf(r)), c["reparsed"]) {
-			t.Errorf("%q reparsed %v (%v), want %v", formatted, shapeOf(r), err, c["reparsed"])
+		if err != nil || !reflect.DeepEqual(normal(t, realmShapeOf(r)), c["reparsed"]) {
+			t.Errorf("%q reparsed %v (%v), want %v", formatted, realmShapeOf(r), err, c["reparsed"])
 		}
 	}
 }

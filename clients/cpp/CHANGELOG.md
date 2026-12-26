@@ -2,6 +2,13 @@
 
 ## 0.4.0
 
+- Realms in references (protocol.md 4.8), over the C client's: the C
+  client names `realms` in `hello`, `Reference::parse(text, realms = true)`
+  reads a `<realm>:` prefix and a `[realm:<name>]` binding (`realm`,
+  `realm_given()`), `format()` writes the realm as a prefix,
+  `Entry::realm` is the realm a value was read in, and a reference naming
+  a realm sent to a service without the feature throws `Unsupported`
+  before anything is sent.
 - Over the C client 0.5.0: a call that fails as `NotRunning` (no service,
   a refused connection, no `welcome` in time, a connection that drops
   while the request waits) is tried again for

@@ -79,6 +79,9 @@ static tsm_json *value_shape(tsm_value *v) {
     set(entry, "uuid", tsm_json_str(tsm_value_entry_uuid(v)));
     set(entry, "source", tsm_json_str(tsm_value_entry_source(v)));
     set(entry, "fetchedAtMs", tsm_json_int(tsm_value_entry_fetched_at_ms(v)));
+    if (tsm_value_entry_realm(v)) {
+        set(entry, "realm", tsm_json_str(tsm_value_entry_realm(v)));
+    }
     set(out, "entry", entry);
     for (i = 0; i < tsm_value_bound_count(v); i++) {
         set(bound, tsm_value_bound_dimension(v, i), tsm_json_str(tsm_value_bound_value(v, i)));
@@ -146,7 +149,7 @@ static const char **dimensions_of(const tsm_json *d) {
     return out;
 }
 
-static tsm_json *shape(const tsm_reference *r) {
+static tsm_json *shape(const tsm_reference *r, int realms) {
     tsm_json *out = obj(), *target = obj(), *qualifiers = tsm_json_array();
     size_t i;
     switch (r->kind) {
@@ -179,6 +182,10 @@ static tsm_json *shape(const tsm_reference *r) {
     set(out, "target", target);
     set(out, "field", tsm_json_str(r->field));
     set(out, "fieldGiven", tsm_json_bool(r->field_given));
+    if (realms) {
+        set(out, "realm", r->realm ? tsm_json_str(r->realm) : tsm_json_null());
+        set(out, "realmGiven", tsm_json_bool(r->realm != NULL));
+    }
     return out;
 }
 
@@ -213,6 +220,7 @@ static void from_shape(const tsm_json *m, tsm_reference *r, char ***owned) {
         r->values[i] = (char *)tsm_json_get_str(q->items[i], "value");
     }
     r->field = (char *)tsm_json_get_str(m, "field");
+    r->realm = (char *)tsm_json_get_str(m, "realm");
     owned[0] = r->segments;
     owned[1] = r->dimensions;
     owned[2] = r->values;
@@ -248,13 +256,18 @@ static tsm_json *run(tsm_client *c, const tsm_json *action) {
         timeout_ms = -1;
     }
     if (strcmp(op, "parse") == 0) {
+        const tsm_json *realms_flag = tsm_json_get(action, "realms");
+        const tsm_json *only = tsm_json_get(action, "canonicalOnly");
+        int realms = realms_flag && realms_flag->type == TSM_J_BOOL && realms_flag->boolean;
         tsm_reference *r;
         char *canonical;
-        if (tsm_reference_parse(ref, &r) != TSM_OK) {
+        if (tsm_reference_parse_ex(ref, realms, &r) != TSM_OK) {
             return error_result();
         }
         result = obj();
-        set(result, "parsed", shape(r));
+        if (!(only && only->type == TSM_J_BOOL && only->boolean)) {
+            set(result, "parsed", shape(r, realms));
+        }
         tsm_reference_format(r, &canonical);
         set(result, "canonical", tsm_json_str(canonical ? canonical : ""));
         tsm_free(canonical);

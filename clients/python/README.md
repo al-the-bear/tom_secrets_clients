@@ -161,17 +161,34 @@ A `SecretRequest` for `get_many` is `SecretRequest(ref, field, dimensions)`.
 
 | Member | What it does |
 | --- | --- |
-| `SecretReference.parse(text)` | Parses a reference; a malformed one raises a `SecretsError` of kind `MALFORMED` whose `reason` names the rule it broke. |
+| `SecretReference.parse(text, realms=True)` | Parses a reference; a malformed one raises a `SecretsError` of kind `MALFORMED` whose `reason` names the rule it broke. `realms=False` reads it without the realm grammar, as a service without the feature does. |
 | `SecretReference.format(ref)`, `ref.canonical`, `str(ref)` | The canonical form. |
 | `SecretReference(target, qualifiers, field)` | Builds a reference from its parts. |
 | `target` | `KeyTarget(key)`, `PathTarget(store, segments)` or `UuidTarget(store, uuid)`. |
 | `field`, `field_given` | The effective field (`Password` when none is written) and whether one was written. |
 | `qualifiers` | The bindings, `SecretBinding(dimension, value)`, in the order written. |
+| `realm`, `realm_given` | The realm it names (a `<realm>:` prefix or a `[realm:<name>]` binding, protocol section 4.8), or `None` for the device's default realm. |
 
 ```python
 tsm.SecretReference.parse("[host:server1,env:prod]fleet/Db/Main#Password").canonical
 # '[env:prod,host:server1]fleet/Db/Main'
 ```
+
+**Realms.** A device may hold several primaries, each a realm with its own
+vaults; a reference names one with a prefix or a binding, and without one
+it means the device's default realm:
+
+```python
+client.get("acme:db.main")            # the realm acme
+client.get("[realm:acme]db.main")     # the same, as a binding
+client.get("db.main")                 # the device's default realm
+tsm.SecretReference.parse("[realm:acme,env:prod]db.main").canonical
+# 'acme:[env:prod]db.main'
+value.entry.realm                     # the realm the value was read in
+```
+
+A service that does not offer the feature `realms` never gets a reference
+naming a realm: the call fails with `UNSUPPORTED` before anything is sent.
 
 `get`, `get_many` and `get_file` parse every reference locally first: a
 malformed one fails without a round trip, and so do a field named twice
@@ -305,7 +322,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests
 
 ## Status
 
-Version 0.3.0, protocol version 1 with the features `binary` and `getFile`.
+Version 0.3.0, protocol version 1 with the features `binary`, `getFile` and `realms`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames) and
 against a small service on a local socket, a fork included, and the checks

@@ -192,12 +192,13 @@ No printable form shows the bytes: `String(file)` and `console.log` give
 
 | Member | What it does |
 | --- | --- |
-| `SecretReference.parse(text)` | Parses a reference; a malformed one throws a `SecretsError` of kind `malformed` whose `reason` names the rule it broke. |
+| `SecretReference.parse(text, { realms? })` | Parses a reference; a malformed one throws a `SecretsError` of kind `malformed` whose `reason` names the rule it broke. `{ realms: false }` reads it without the realm grammar, as a service without the feature does. |
 | `SecretReference.format(ref)`, `ref.canonical`, `ref.toString()` | The canonical form. |
-| `new SecretReference({ target, field?, fieldGiven?, qualifiers? })` | Builds a reference from its parts. |
+| `new SecretReference({ target, field?, fieldGiven?, qualifiers?, realm? })` | Builds a reference from its parts. |
 | `target` | `{ kind: 'key', key }`, `{ kind: 'path', store, segments }` or `{ kind: 'uuid', store, uuid }`. |
 | `field`, `fieldGiven` | The effective field (`Password` when none is written) and whether one was written. |
 | `qualifiers` | The bindings, `{ dimension, value }`, in the order written. |
+| `realm`, `realmGiven` | The realm it names (a `<realm>:` prefix or a `[realm:<name>]` binding, protocol section 4.8), or `null` for the device's default realm. |
 
 ```js
 const { SecretReference } = require('@al-the-bear/tom-secrets-client');
@@ -205,6 +206,22 @@ const { SecretReference } = require('@al-the-bear/tom-secrets-client');
 SecretReference.parse('[host:server1,env:prod]fleet/Db/Main#Password').canonical;
 // '[env:prod,host:server1]fleet/Db/Main'
 ```
+
+**Realms.** A device may hold several primaries, each a realm with its own
+vaults; a reference names one with a prefix or a binding, and without one
+it means the device's default realm:
+
+```js
+await client.get('acme:db.main'); // the realm acme
+await client.get('[realm:acme]db.main'); // the same, as a binding
+await client.get('db.main'); // the device's default realm
+SecretReference.parse('[realm:acme,env:prod]db.main').canonical;
+// 'acme:[env:prod]db.main'
+```
+
+A value's `entry.realm` is the realm it was read in. A service that does
+not offer the feature `realms` never gets a reference naming a realm: the
+call fails as `unsupported` before anything is sent.
 
 `get`, `getMany` and `getFile` parse every reference locally first: a
 malformed one fails without a round trip, and so do a field named twice
@@ -370,7 +387,7 @@ npm run build   # dist/
 
 ## Status
 
-Version 0.3.0, protocol version 1 with the features `binary` and `getFile`.
+Version 0.3.0, protocol version 1 with the features `binary`, `getFile` and `realms`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames) and
 against a scripted service on a local socket (values, `getFile` with its

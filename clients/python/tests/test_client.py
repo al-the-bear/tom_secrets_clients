@@ -113,7 +113,7 @@ class Clients(unittest.TestCase):
         self.assertEqual(hello["client"]["name"], "unit-test")
         self.assertEqual(hello["client"]["language"], "python")
         self.assertEqual(hello["client"]["version"], tsm.__version__)
-        self.assertEqual(hello["features"], ["binary", "getFile"])
+        self.assertEqual(hello["features"], ["binary", "getFile", "realms"])
 
     def test_asyncio_get(self):
         async def run():

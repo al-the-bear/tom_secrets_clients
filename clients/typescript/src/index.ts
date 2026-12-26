@@ -47,6 +47,7 @@ export {
 export {
   SecretReference,
   defaultField,
+  maxRealmBytes,
   maxReferenceBytes,
   type KeyTarget,
   type PathTarget,

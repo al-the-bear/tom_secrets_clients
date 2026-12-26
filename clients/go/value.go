@@ -22,6 +22,9 @@ type Entry struct {
 	UUID      string
 	Source    string
 	FetchedAt time.Time
+	// Realm is the realm it was read in (protocol.md 4.8), "" when the
+	// service named none.
+	Realm string
 }
 
 // Version is the entry's last modification and the store file revision it
@@ -137,7 +140,8 @@ func valueFromMessage(reference string, m message) (*Value, error) {
 	if !ok || !ok2 || !ok3 || err != nil || err2 != nil {
 		return nil, badValue()
 	}
-	v.Entry = Entry{store, uuid, sourceFromWire(entry["source"]), fetched}
+	realm, _ := entry["realm"].(string)
+	v.Entry = Entry{store, uuid, sourceFromWire(entry["source"]), fetched, realm}
 	v.Version = Version{modified, revision}
 	if expires, isString := m["expires"].(string); isString {
 		t, err := parseTime(expires)

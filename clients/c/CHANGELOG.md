@@ -2,6 +2,14 @@
 
 ## 0.5.0
 
+- Realms in references (protocol.md 4.8, the feature `realms`, which
+  `hello` now names): `tsm_reference_parse` reads a `<realm>:` prefix and
+  a `[realm:<name>]` binding (`tsm_reference.realm`; reasons `bad_realm`,
+  `duplicate_realm`; `tsm_reference_parse_ex(text, 0, &r)` parses without
+  them, `TSM_MAX_REALM_BYTES`), `tsm_reference_format` writes the realm as
+  a prefix, `tsm_value_entry_realm` is the realm a value was read in. A
+  reference naming a realm sent to a service without the feature fails as
+  `TSM_ERR_UNSUPPORTED` before anything is sent.
 - A call that fails as `TSM_ERR_NOT_RUNNING` (no runtime directory or
   socket, a refused connection, no `welcome` in time, a connection that
   drops while the request waits) is tried again until the new option

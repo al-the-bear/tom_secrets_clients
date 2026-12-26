@@ -11,6 +11,9 @@ export const defaultField = 'Password';
 /** The longest reference, in bytes of UTF-8 as sent. */
 export const maxReferenceBytes = 1024;
 
+/** The longest realm name, in bytes (protocol.md 4.8). */
+export const maxRealmBytes = 64;
+
 const reserved = '/#[],:%';
 const namePattern = /^[a-z][a-z0-9_-]*$/;
 const storePattern = /^[a-z0-9][a-z0-9_-]*$/;
@@ -19,6 +22,16 @@ const hexPair = /^[0-9a-fA-F]{2}$/;
 const utf8Strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 const isControl = (rune: number): boolean => rune < 0x20 || rune === 0x7f;
+
+function isRealmName(text: string): boolean {
+  return namePattern.test(text) && Buffer.byteLength(text, 'utf8') <= maxRealmBytes;
+}
+
+/** [text] when it is a realm name of at most 64 bytes (protocol.md 4.8). */
+function realmName(text: string): string {
+  if (!isRealmName(text)) throw malformed('bad_realm', text);
+  return text;
+}
 
 function malformed(reason: string, detail = ''): SecretsError {
   return new SecretsError(
@@ -78,17 +91,29 @@ export class SecretReference {
   readonly field: string;
   /** Whether the reference wrote `#field`. */
   readonly fieldGiven: boolean;
+  /**
+   * The realm it names (protocol.md 4.8: a `<realm>:` prefix or a
+   * `[realm:<name>]` binding), or null: the device's default realm.
+   */
+  readonly realm: string | null;
 
   constructor(parts: {
     qualifiers?: readonly SecretBinding[];
     target: SecretTarget;
     field?: string;
     fieldGiven?: boolean;
+    realm?: string | null;
   }) {
     this.qualifiers = Object.freeze([...(parts.qualifiers ?? [])]);
     this.target = parts.target;
     this.field = parts.field ?? defaultField;
     this.fieldGiven = parts.fieldGiven ?? false;
+    this.realm = parts.realm ?? null;
+  }
+
+  /** Whether a prefix or a binding named the realm. */
+  get realmGiven(): boolean {
+    return this.realm !== null;
   }
 
   /** The canonical form. */
@@ -96,13 +121,26 @@ export class SecretReference {
     return SecretReference.format(this);
   }
 
-  /** Parses [reference] (protocol.md 4.1-4.4, 4.6). */
-  static parse(reference: string): SecretReference {
+  /**
+   * Parses [reference] (protocol.md 4.1-4.4, 4.6) with the realm grammar of
+   * 4.8 (the feature `realms`, which this library takes); `realms: false`
+   * parses by 4.1 alone, as a service without the feature does.
+   */
+  static parse(reference: string, options: { realms?: boolean } = {}): SecretReference {
+    const realms = options.realms ?? true;
     if (Buffer.byteLength(reference, 'utf8') > maxReferenceBytes) {
       throw malformed('too_long');
     }
     if (reference === '') throw malformed('empty');
     let rest = reference;
+    let realm: string | null = null;
+    if (realms) {
+      const colon = rest.indexOf(':');
+      if (colon >= 0 && !/[[/#]/.test(rest.substring(0, colon))) {
+        realm = realmName(rest.substring(0, colon));
+        rest = rest.substring(colon + 1);
+      }
+    }
     const qualifiers: SecretBinding[] = [];
     if (rest.startsWith('[')) {
       const end = rest.indexOf(']');
@@ -116,6 +154,11 @@ export class SecretReference {
         if (parts.length !== 2) throw malformed('bad_binding', binding);
         const [name, value] = parts as [string, string];
         if (!namePattern.test(name)) throw malformed('bad_dimension', name);
+        if (realms && name === 'realm') {
+          if (realm !== null) throw malformed('duplicate_realm');
+          realm = realmName(decodeSegment(value));
+          continue;
+        }
         if (seen.has(name)) throw malformed('duplicate_dimension', name);
         seen.add(name);
         qualifiers.push({ dimension: name, value: decodeSegment(value) });
@@ -153,16 +196,23 @@ export class SecretReference {
         target = { kind: 'path', store, segments: Object.freeze(segments) };
       }
     }
-    return new SecretReference({ qualifiers, target, field, fieldGiven });
+    return new SecretReference({ qualifiers, target, field, fieldGiven, realm });
   }
 
   /**
    * The canonical text of [reference]: bindings sorted by dimension name
    * (by UTF-8 bytes), every segment escaped in exactly what it must be, the
-   * uuid in lower case, the field omitted when it is `Password`.
+   * uuid in lower case, the field omitted when it is `Password`; a realm as
+   * its prefix (4.8).
    */
   static format(reference: SecretReference): string {
     let out = '';
+    if (reference.realm !== null) {
+      if (!isRealmName(reference.realm)) {
+        throw new RangeError(`not a realm name: ${reference.realm}`);
+      }
+      out += `${reference.realm}:`;
+    }
     const bindings = [...reference.qualifiers].sort((a, b) =>
       Buffer.compare(Buffer.from(a.dimension, 'utf8'), Buffer.from(b.dimension, 'utf8')),
     );

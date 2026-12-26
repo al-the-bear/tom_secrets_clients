@@ -156,6 +156,7 @@ and `-h` also after it.
 
 | Option | Meaning |
 | --- | --- |
+| `--realm NAME` | Read every reference of this call in the realm `NAME` (below): `db.main` becomes `NAME:db.main`, a reference naming that realm stays as it is, one naming another realm is refused (`malformed`, `duplicate_realm`, exit 8). Default: `TSM_REALM`, else each reference as it is written. |
 | `--password-stdin` | Read the master password from the first line of standard input instead of the terminal. For automation; the password then passes through whatever feeds standard input (a file, a pipe, the shell history), so keep that as safe as the password. With `pair` there is no second try. |
 | `-v`, `--verbose` | Verbose output. |
 | `-h`, `--help` | The help: `tsm --help` lists the commands, `tsm <command> --help` the command's options. |
@@ -186,6 +187,15 @@ Around it:
   vault uses (`host`, `platform`, `env`, ...) are those of its configuration;
   a value not given takes this machine's (its host name, its platform) or
   the dimension's default.
+- `<realm>:` first names the **realm**: a device may hold several primaries,
+  each with the vaults it lists, and each is a realm with a local name
+  (`acme:db.main`, `acme:[env:prod]fleet/Cloud/AWS/root#UserName`). Inside
+  the brackets `[realm:acme]` says the same. Without a realm a reference
+  means the device's default realm, so a device with one primary reads
+  every reference as before. A realm name is lower-case letters, digits,
+  `_` and `-`, at most 64 bytes; a reference names its realm once. A
+  service that does not offer realms gets no reference naming one: tsm
+  says so (`unsupported`, exit 10) and sends nothing.
 - The reserved characters `/ # [ ] , : %` inside a name are written as `%`
   and two hex digits: a title `a/b` is `a%2Fb`. Quote references in the
   shell: `[` and `#` mean something to it.
@@ -199,6 +209,8 @@ Examples:
 | `'[env:prod]db.main'` | the entry with key `db.main`, as resolved for `env=prod` |
 | `'fleet/Certs/Server#attachment%3Akey.pem'` | the attachment `key.pem` |
 | `'team/Code/Example git#totp'` | the current one-time code |
+| `acme:db.main` | the entry with key `db.main` in the realm `acme` |
+| `tsm --realm acme get db.main` | the same: `--realm` (or `TSM_REALM=acme`) reads every reference of the call in `acme` |
 
 ### `tsm ref`
 
@@ -219,8 +231,10 @@ tsm ref format (--key K | --store S --path SEG… | --store S --uuid HEX)
 | `--field` | The field. |
 | `--qualifier` | A dimension value, `name:value`; repeated. |
 
-`ref parse` prints the parts as JSON; `ref format` prints the **canonical
-form**, the form grants, the audit log and approval prompts use.
+`ref parse` prints the parts as JSON (with `realm` and `realmGiven`);
+`ref format` prints the **canonical form**, the form grants, the audit log
+and approval prompts use, a realm as its prefix (`tsm --realm acme ref
+format --key db.main` prints `acme:db.main`).
 
 <!-- transcript ref -->
 ```text
@@ -237,6 +251,8 @@ $ tsm ref parse '[env:prod]team/Code/Example git#UserName'
   },
   "field": "UserName",
   "fieldGiven": true,
+  "realm": null,
+  "realmGiven": false,
   "qualifiers": [
     {
       "dimension": "env",

@@ -26,6 +26,9 @@ pub struct Entry {
     pub source: String,
     /// The last successful fetch of the store.
     pub fetched_at: SystemTime,
+    /// The realm it was read in (protocol.md 4.8), `None` when the service
+    /// named none.
+    pub realm: Option<String>,
 }
 
 /// The entry's last modification and the store file revision it was read
@@ -158,6 +161,7 @@ impl Value {
                 uuid: text(entry, "uuid").ok_or_else(bad_value)?,
                 source: source_from_wire(entry.get("source")),
                 fetched_at: time(entry, "fetchedAt").ok_or_else(bad_value)?,
+                realm: text(entry, "realm"),
             },
             bound,
             version: Version {

@@ -67,8 +67,10 @@ async function run(client: SecretsClient, action: Json): Promise<Json> {
   switch (action['do']) {
     case 'parse':
       return guard(async () => {
-        const r = SecretReference.parse(action['ref'] as string);
-        return { parsed: shape(r), canonical: r.canonical };
+        const realms = action['realms'] === true;
+        const r = SecretReference.parse(action['ref'] as string, { realms });
+        if (action['canonicalOnly'] === true) return { canonical: r.canonical };
+        return { parsed: shape(r, realms), canonical: r.canonical };
       });
     case 'format':
       return guard(async () => ({
@@ -193,6 +195,7 @@ function valueShape(v: SecretValue): Json {
       uuid: v.entry.uuid,
       source: v.entry.source,
       fetchedAtMs: v.entry.fetchedAt.getTime(),
+      ...(v.entry.realm !== undefined ? { realm: v.entry.realm } : {}),
     },
     bound: v.bound,
     version: { modifiedMs: v.version.modified.getTime(), revision: v.version.revision },
@@ -212,12 +215,13 @@ function valueShape(v: SecretValue): Json {
   return out;
 }
 
-function shape(r: SecretReference): Json {
+function shape(r: SecretReference, realms = false): Json {
   return {
     qualifiers: r.qualifiers.map((q) => ({ dimension: q.dimension, value: q.value })),
     target: r.target,
     field: r.field,
     fieldGiven: r.fieldGiven,
+    ...(realms ? { realm: r.realm, realmGiven: r.realmGiven } : {}),
   };
 }
 
@@ -241,6 +245,7 @@ function fromShape(m: Json): SecretReference {
     })),
     target,
     ...optional('field', m['field']),
+    realm: typeof m['realm'] === 'string' ? m['realm'] : null,
   });
 }
 

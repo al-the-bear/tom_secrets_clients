@@ -212,6 +212,9 @@ struct Entry {
     /// "github", "file" or "cache".
     std::string source;
     std::chrono::system_clock::time_point fetched_at;
+    /// The realm it was read in (protocol.md 4.8), nullopt when the service
+    /// named none.
+    std::optional<std::string> realm;
 };
 
 /// The entry's version: compare it to see a change.
@@ -257,8 +260,10 @@ public:
     /// The reference the value was asked for, as given.
     std::string reference() const { return tsm_value_reference(v_); }
     Entry entry() const {
+        const char *realm = tsm_value_entry_realm(v_);
         return {tsm_value_entry_store(v_), tsm_value_entry_uuid(v_), tsm_value_entry_source(v_),
-                detail::from_ms(tsm_value_entry_fetched_at_ms(v_))};
+                detail::from_ms(tsm_value_entry_fetched_at_ms(v_)),
+                realm ? std::optional<std::string>(realm) : std::nullopt};
     }
     Version version() const {
         return {detail::from_ms(tsm_value_version_modified_ms(v_)), tsm_value_version_revision(v_)};
@@ -356,7 +361,9 @@ struct Binding {
 
 /// A parsed reference (protocol.md 4): parse() refuses a malformed one with
 /// an Error of kind Malformed whose reason() names the rule it broke;
-/// format() gives the canonical form.
+/// format() gives the canonical form. realm is the realm it names (4.8: a
+/// "<realm>:" prefix or a "[realm:<name>]" binding), nullopt for the
+/// device's default realm.
 struct Reference {
     TargetKind kind = TargetKind::Key;
     std::string key;
@@ -366,10 +373,17 @@ struct Reference {
     std::vector<Binding> qualifiers;
     std::string field = default_field;
     bool field_given = false;
+    std::optional<std::string> realm;
 
-    static Reference parse(const std::string &text) {
+    /// Whether a prefix or a binding named the realm.
+    bool realm_given() const { return realm.has_value(); }
+
+    /// Parses text with the realm grammar of 4.8 (the feature "realms",
+    /// which this library takes); realms false parses by 4.1 alone, as a
+    /// service without the feature does.
+    static Reference parse(const std::string &text, bool realms = true) {
         tsm_reference *r = nullptr;
-        detail::check(tsm_reference_parse(text.c_str(), &r));
+        detail::check(tsm_reference_parse_ex(text.c_str(), realms ? 1 : 0, &r));
         std::unique_ptr<tsm_reference, decltype(&tsm_reference_free)> owned(r, &tsm_reference_free);
         Reference out;
         out.kind = static_cast<TargetKind>(r->kind);
@@ -380,11 +394,13 @@ struct Reference {
         for (std::size_t i = 0; i < r->qualifier_count; i++) out.qualifiers.push_back({r->dimensions[i], r->values[i]});
         out.field = r->field;
         out.field_given = r->field_given != 0;
+        if (r->realm) out.realm = r->realm;
         return out;
     }
 
-    /// The canonical form; Error InvalidArgument for a reference that has
-    /// none (a dimension bound twice, an empty segment).
+    /// The canonical form, a realm as its prefix; Error InvalidArgument for
+    /// a reference that has none (a dimension bound twice, an empty segment,
+    /// a realm that is no realm name).
     std::string format() const {
         std::vector<char *> segs, dims, vals;
         for (const auto &s : segments) segs.push_back(const_cast<char *>(s.c_str()));
@@ -403,6 +419,7 @@ struct Reference {
         r.values = vals.data();
         r.qualifier_count = qualifiers.size();
         r.field = const_cast<char *>(field.c_str());
+        r.realm = realm ? const_cast<char *>(realm->c_str()) : nullptr;
         char *text = nullptr;
         detail::check(tsm_reference_format(&r, &text));
         std::string out(text);

@@ -2,6 +2,14 @@
 
 ## 0.2.87
 
+- **[D]** Realms (protocol.md 4.8): on `tom_secrets_client` 0.4.0, every
+  reference may name a realm (`acme:db.main`, `[realm:acme]db.main`);
+  `--realm NAME` (global) and `TSM_REALM` read every reference of one call
+  in that realm (a reference naming another realm is refused,
+  `duplicate_realm`); `tsm ref parse` prints `realm` and `realmGiven`,
+  `tsm ref format` writes the call's realm as the prefix. A reference
+  naming a realm sent to a service without the feature is refused as
+  `unsupported` (exit 10) before anything is sent.
 - **[D]** `tsm status --ready` answers by the service's `status.notReady`
   where it reports one (protocol.md 6.31, 6.32: draining, locked, the key
   file not current, no route for a waiting request), the rule `/ready`

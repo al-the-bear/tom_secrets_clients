@@ -143,6 +143,7 @@ Json value_shape(const tsm::Value &v) {
     set(entry, "uuid", str(e.uuid));
     set(entry, "source", str(e.source));
     set(entry, "fetchedAtMs", tsm_json_int(ms(e.fetched_at)));
+    if (e.realm) set(entry, "realm", str(*e.realm));
     set(out, "entry", entry);
     for (const auto &kv : v.bound()) set(bound, kv.first.c_str(), str(kv.second));
     set(out, "bound", bound);
@@ -195,7 +196,7 @@ struct ProgressLog {
     }
 };
 
-Json shape(const tsm::Reference &r) {
+Json shape(const tsm::Reference &r, bool realms) {
     Json out = obj(), target = obj(), qualifiers = tsm_json_array();
     switch (r.kind) {
     case tsm::TargetKind::Key:
@@ -225,6 +226,10 @@ Json shape(const tsm::Reference &r) {
     set(out, "target", target);
     set(out, "field", str(r.field));
     set(out, "fieldGiven", tsm_json_bool(r.field_given));
+    if (realms) {
+        set(out, "realm", r.realm ? str(*r.realm) : tsm_json_null());
+        set(out, "realmGiven", tsm_json_bool(r.realm_given()));
+    }
     return out;
 }
 
@@ -248,6 +253,7 @@ tsm::Reference from_shape(const tsm_json *m) {
     const tsm_json *q = tsm_json_get(m, "qualifiers");
     for (size_t i = 0; i < q->count; i++) r.qualifiers.push_back({get_str(q->items[i], "dimension"), get_str(q->items[i], "value")});
     if (auto f = opt_str(m, "field")) r.field = *f;
+    if (auto realm = opt_str(m, "realm")) r.realm = *realm;
     return r;
 }
 
@@ -261,9 +267,12 @@ Json run(tsm::Client &c, const tsm_json *action) {
     if (tsm_json_get_int(action, "timeoutMs", &t)) timeout = std::chrono::milliseconds(t);
     try {
         if (op == "parse") {
-            tsm::Reference r = tsm::Reference::parse(ref);
+            const tsm_json *flag = tsm_json_get(action, "realms");
+            const tsm_json *only = tsm_json_get(action, "canonicalOnly");
+            bool realms = flag && flag->type == TSM_J_BOOL && flag->boolean;
+            tsm::Reference r = tsm::Reference::parse(ref, realms);
             Json out = obj();
-            set(out, "parsed", shape(r));
+            if (!(only && only->type == TSM_J_BOOL && only->boolean)) set(out, "parsed", shape(r, realms));
             set(out, "canonical", str(r.canonical()));
             return out;
         }

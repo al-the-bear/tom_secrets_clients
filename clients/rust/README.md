@@ -170,6 +170,7 @@ device.
 | `target` | `Target::Key(key)`, `Target::Path { store, segments }` or `Target::Uuid { store, uuid }`. |
 | `field`, `field_given` | The effective field (`Password` when none is written) and whether one was written. |
 | `qualifiers` | The bindings, `Binding { dimension, value }`, in the order written. |
+| `realm`, `realm_given()` | The realm it names (a `<realm>:` prefix or a `[realm:<name>]` binding, protocol section 4.8), `None` for the device's default realm. `Reference::parse_with(text, false)` reads a reference without the realm grammar. |
 
 ```rust
 use tom_secrets_client::Reference;
@@ -180,6 +181,25 @@ fn main() -> Result<(), tom_secrets_client::Error> {
     Ok(())
 }
 ```
+
+**Realms.** A device may hold several primaries, each a realm with its own
+vaults; a reference names one with a prefix or a binding, and without one
+it means the device's default realm:
+
+```rust
+use tom_secrets_client::Reference;
+
+fn main() -> Result<(), tom_secrets_client::Error> {
+    let r = Reference::parse("[realm:acme,env:prod]db.main")?;
+    assert_eq!(r.realm.as_deref(), Some("acme"));
+    assert_eq!(r.canonical(), "acme:[env:prod]db.main");
+    Ok(())
+}
+```
+
+`client.get("acme:db.main", ...)` reads it in the realm `acme`, and a
+value's `entry.realm` names the realm it was read in. A service that does not offer the feature `realms` never gets a reference
+naming a realm: the call fails as unsupported before anything is sent.
 
 `get`, `get_many` and `get_file` parse every reference locally first: a
 malformed one fails without a round trip, and so do a field named twice
@@ -318,7 +338,7 @@ cargo test --all-features
 
 ## Status
 
-Version 0.3.0, protocol version 1 with the features `binary` and `getFile`.
+Version 0.3.0, protocol version 1 with the features `binary`, `getFile` and `realms`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames) and
 against a small service on a local socket, the tokio client included; the
