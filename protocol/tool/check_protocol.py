@@ -423,7 +423,8 @@ def main() -> int:
                   'tsm-approval-v1': 'approvalRecord', 'tsm-keychange-v1': 'keyChange'}
     for case in sig['accepted']:
         obj = case['object']
-        check(tp.signed_bytes(case['label'], obj).hex() == case['signedBytesHex'],
+        check(tp.signed_bytes(case['label'], obj, case.get('realm')).hex()
+              == case['signedBytesHex'],
               f"signatures.json {case['name']}: signed bytes")
         validator = Draft202012Validator(
             {'$id': 'https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/x.json',
@@ -434,6 +435,15 @@ def main() -> int:
         check(all((kid, a) in algs for kid in {s['keyId'] for s in obj['signatures']}
                   for a in ('ed25519', 'ml-dsa-65')),
               f"signatures.json {case['name']}: a key without both signatures")
+    # Realms (section 6.15): every realm case names a uid of `realms`; the
+    # same object read in another realm is rejected.
+    for case in sig['accepted'] + sig['rejected']:
+        if 'realm' in case:
+            check(case['realm'] in sig.get('realms', []) and tp.REALM_UID.match(case['realm']),
+                  f"signatures.json {case['name']}: realm is no listed uid")
+    check(any('realm' in c for c in sig['accepted']) and
+          any('realm' in c for c in sig['rejected']),
+          'signatures.json: no realm cases')
     record = next(c['object'] for c in sig['accepted'] if c['label'] == 'tsm-approval-v1')
     check(record['code'] == codes['codes'][0]['code'] and record['host'] == codes['codes'][0]['host'],
           'the approval record is not for the code of approval_codes.json')

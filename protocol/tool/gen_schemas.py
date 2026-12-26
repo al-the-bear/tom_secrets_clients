@@ -1117,7 +1117,10 @@ message('pairIdentity', 'admin', 's2a', 'A', 'The answer to pair.identity.',
         serviceKey={'description': 'The service\'s public identity key (section 6.1).',
                     **ref('base64')},
         slotKey={'description': '[C] This device\'s slot public key (section 6.6).',
-                 **ref('base64')})
+                 **ref('base64')},
+        realm={'description': '[D] The uid of the realm the new device pairs into '
+               '(sections 6.15, 9.8), absent for a legacy realm: the bundle\'s giverKeys '
+               'carry it.', 'type': 'string', 'pattern': r'^[a-z2-7]{26}$'})
 message('pair.record', 'admin', 'a2s', 'A',
         'Keep what a pairing gave (the manager app only).',
         ['id', 'device', 'tokenKey'], id=ref('id'), device=STR, tokenKey=ref('base64'),
@@ -2656,7 +2659,10 @@ COMMON['enrollBundle'] = {
                                             'identity': {'$ref': '#/$defs/base64'},
                                             'client': STR, 'realm': STR}},
                    'writable': {'description': '[D] Members may write the control '
-                                'location; a request may be written there.', **BOOL}}}
+                                'location; a request may be written there.', **BOOL},
+                   'realmUid': {'description': '[D] The uid of the realm whose approvers '
+                                'run the group (section 6.15), absent for a legacy realm.',
+                                'type': 'string', 'pattern': r'^[a-z2-7]{26}$'}}}
 COMMON['enrollRule'] = {
     'description': 'A rule of an enrollment policy (section 6.27): the platform, the identity '
                    'values that must all be equal, and the trust material its proofs need.',

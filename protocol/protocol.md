@@ -2466,9 +2466,12 @@ unlocked, served, granted, approved, audited and profiled on its own
 (each further realm an engine of its own inside the service, below); the
 reference prefix and `entry.realm`; `realm` on every admin request;
 `realm.list` and `status.realms`; the events of a further realm naming it.
-Not built yet: realm uids and the realm in the signed bytes and the link
-prologue, the requests `realm.add`, `realm.create`, `realm.remove`,
-`realm.rename` and `realm.default`, and `invite.*`. The rest of the
+Realm uids, the realm in the signed bytes and the approval link's
+handshake, and the keychain names by uid are built in `tom_secrets_age`
+0.5.5, `tom_secure_link` 0.2.2, `tom_secrets_core` 0.6.14 and
+`tom_secrets_service` 0.104.0. Not built yet: the requests `realm.add`,
+`realm.create`, `realm.remove`, `realm.rename` and `realm.default`, and
+`invite.*`. The rest of the
 deployment and workload sections is built as each section says; the vectors and schemas of section 12 carry
 it all.
 
@@ -2493,14 +2496,25 @@ clients on several servers and in direct-access realms at the same time.
 - **The realm uid.** Every realm made from now on has a uid: 16 random
   bytes, base32 without padding in lower case (26 characters), written when
   its primary is created into the primary's metadata (`tsm.realm`, a custom
-  data item of the KDBX meta). A primary without `tsm.realm` is a **legacy
-  realm**; it keeps no uid (a uid is never added later, as it would change
-  the signed bytes of everything signed before).
+  data item of the KDBX meta): by the First run, an invitation's new
+  primary and `realm.create`. A merge never changes or drops it. A primary
+  without `tsm.realm` is a **legacy realm**; it keeps no uid (a uid is
+  never added later, as it would change the signed bytes of everything
+  signed before). A device records its realm's uid once in its trust
+  material: from the primary at its first unlock, or from the pairing
+  (`giverKeys.realm`, 9.8) or enrollment bundle (`realmUid`, 6.27) that set
+  it up; the recorded uid is authoritative from then on (a primary naming
+  another is logged and changes nothing), so a server, which never opens
+  the primary, binds its key file and grants to the same uid. Every device
+  of a realm with a uid runs `tom_secrets_service` 0.104.0 or later.
 - **Keys per realm.** In every realm the device has its own approver key
   (9.2), slot key (6.6) and approval-link key pair (9.7), made when it
-  joins the realm and kept in its keychain under the realm (`tsm.slot-key.
-  <device>` becomes `tsm.slot-key.<realm uid>.<device>`; a legacy realm
-  keeps today's names). In a server realm (6.16) every device has an
+  joins the realm and kept in its keychain under the realm: the default
+  realm keeps today's names, with or without a uid; a further realm's
+  handles are `tsm.realm.<uid>.<handle>` (`tsm.realm.<name>.<handle>` by
+  its local name until its uid is known; an item kept under the name is
+  moved to the uid's name the first time it is read after, so a rename
+  keeps the keys). In a server realm (6.16) every device has an
   approver key, a phone too: the device list says what it may do. The
   service identity key (6.1) stays one per device.
 - **Unlocking.** Each realm has its own master password and is unlocked on
@@ -2520,8 +2534,9 @@ clients on several servers and in direct-access realms at the same time.
   (9.5) covers the request digest, which covers the canonical references,
   realm prefix included;
 - approval links: one link per realm and pair of devices, under that
-  realm's link keys; the handshake's prologue (9.7) is followed by
-  `lps("tsm-realm:" + uid)` (nothing for a legacy realm);
+  realm's link keys; in a realm with a uid the handshake hashes
+  `lps("tsm-realm:" + uid)` after the static keys (9.7, step 1; nothing for
+  a legacy realm), so a link of one realm never completes in another;
 - the shared configuration `tsm.config` (dimensions, defaults) of its
   primary;
 - server key files (6.10, 6.14), waiting requests and their control
@@ -2535,15 +2550,25 @@ clients on several servers and in direct-access realms at the same time.
   is the default realm's;
 - the offline cache, the vault versions seen (6.8) and the key reminders.
 
-**Signed objects carry the realm.** In a realm with a uid every object of
-9.4 is signed over `lps(L) || lps("tsm-realm:" + uid) || members`, and the
-ML-DSA-65 context is `L` as before; a receiver computes the bytes with the
-uid of the realm it reads the object in. An object of one realm therefore
-never verifies in another, even where one device signed both. In a legacy
-realm the bytes are those of 9.4 unchanged. The store's objects
-(`tsm-store-*`, 6.17) are the exception: a tsm server verifies them and
-never learns a realm's uid, so they name their server, client and realm as
-members instead and are signed without the prefix.
+**Signed objects carry the realm.** In a realm with a uid every
+realm-bound object of 9.4 is signed over `lps(L) || lps("tsm-realm:" +
+uid) || members`, and the ML-DSA-65 context is `L` as before; a receiver
+computes the bytes with the uid of the realm it reads the object in. An
+object of one realm therefore never verifies in another, nor in a legacy
+realm, even where one device signed both. In a legacy realm the bytes are
+those of 9.4 unchanged. The realm-bound objects are those a realm's
+approver keys sign for it: grants, revocations, approval records,
+key-change statements, device changes, waiting requests, server key
+files, security profiles, audit heads, group key files and enrollment
+policies. The exceptions are signed without the prefix: the store's
+objects (`tsm-store-*`, 6.17: a tsm server verifies them and never learns
+a realm's uid, so they name their server, client and realm as members
+instead), shares (signed by a person's member key, read across realms),
+enrollment requests (signed by a machine before it is in the realm), group
+member statements (checked by functions outside any realm against the
+approver keys they pin, 6.30) and release statements (signed by a
+pipeline's release key, accepted only from the group key file that lists
+the key, which is realm-bound).
 
 **Admin requests.** Every admin request that reads or writes a per-realm
 object takes an optional `realm` (the local name; default the default
@@ -5279,7 +5304,9 @@ one kind of object from passing as another.
 
 The signed bytes of an object are `lps(L)` followed by `lps(member)` for each
 member below, in this order. An absent optional member is the empty string;
-`pin` is written `hash`, `off` or `relaxed:<relaxedUntil>`.
+`pin` is written `hash`, `off` or `relaxed:<relaxedUntil>`. **[D]** In a realm
+with a uid, a realm-bound object has `lps("tsm-realm:" + uid)` between
+`lps(L)` and its members (6.15 names which objects are realm-bound).
 
 | Object | Label `L` | Members, in order | Where it is |
 | --- | --- | --- | --- |
@@ -5465,7 +5492,9 @@ the host the responder (`r`); `s` is a static key, `e` an ephemeral one.
 
 1. **Both** start with `MixHash` of `i`'s static X25519 public key, `i`'s
    static ML-KEM public key, `r`'s static X25519 public key and `r`'s static
-   ML-KEM public key, in that order.
+   ML-KEM public key, in that order. **[D]** In a realm with a uid (6.15)
+   both then `MixHash(lps("tsm-realm:" + uid))`; a side of another realm,
+   or a legacy one, cannot complete the handshake.
 2. **Message 1**, approver to host: `e` (32 bytes) || `ek` (1,184) || `c0`
    (1,088) || the encrypted payload.
    - `e`: a fresh X25519 key, `MixHash(e)`; `ek`: a fresh ML-KEM-768 key,
@@ -5568,7 +5597,9 @@ length, at most 1 MiB, 9.7), so a phase-C relay carries them unchanged.
    `locator`, `primary`, `keyFile`, `repositoryKey`), the shared
    configuration (`configYaml`), tokens pasted for this device
    (`repository`, `token`, `expires`), and the giving device's public keys
-   (`giverKeys`: `approverKey`, `linkKey`, `linkAddress`, `serviceKey`),
+   (`giverKeys`: `approverKey`, `linkKey`, `linkAddress`, `serviceKey`,
+   **[D]** `realm`: the uid of the realm it pairs into, 6.15, absent for a
+   legacy realm; the receiving device records it in its trust material),
    and the highest version the giving device has seen of each vault sent
    (`vaultVersions`, `{locator: version}`, 6.8). Never a private
    approver or link key, a master password, the allow list or the audit
@@ -5689,8 +5720,13 @@ address only.
   objects that must be refused: a changed member, one algorithm alone, an
   unrecorded key, a grant's signatures on a revocation, signatures of two
   different objects, a key change signed by the old key only, and one whose
-  `newKeyId` is not its keys' id. ML-DSA-65 signs in its deterministic mode
-  there (all-zero randomness), which verifies like the hedged mode.
+  `newKeyId` is not its keys' id. **[D]** The realm cases (6.15, two realm
+  uids in `realms`, a case's `realm` the uid it is read in): a grant and a
+  key-change statement signed in a realm, accepted there; that grant read
+  in another realm and in a legacy realm, a legacy grant read in a realm
+  and the statement read in another realm, refused. ML-DSA-65 signs in its
+  deterministic mode there (all-zero randomness), which verifies like the
+  hedged mode.
 - [`vectors/approval_codes.json`](vectors/approval_codes.json): requests with
   their request digests and codes; tokens for every decision with their HMAC
   input; redemption cases with their outcome.

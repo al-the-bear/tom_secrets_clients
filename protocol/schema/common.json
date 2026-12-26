@@ -1711,6 +1711,11 @@
         "writable": {
           "description": "[D] Members may write the control location; a request may be written there.",
           "type": "boolean"
+        },
+        "realmUid": {
+          "description": "[D] The uid of the realm whose approvers run the group (section 6.15), absent for a legacy realm.",
+          "type": "string",
+          "pattern": "^[a-z2-7]{26}$"
         }
       }
     },

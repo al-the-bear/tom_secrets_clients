@@ -316,9 +316,18 @@ def pin_text(pin) -> str:
     return 'relaxed:' + pin['relaxedUntil']
 
 
-def signed_bytes(label: str, obj: dict) -> bytes:
-    """lp(label) || lp(member) for each signed member; absent is empty."""
+REALM_UID = re.compile(r'^[a-z2-7]{26}$')
+
+
+def signed_bytes(label: str, obj: dict, realm: str | None = None) -> bytes:
+    """lp(label) || lp(member) for each signed member; absent is empty. In
+    a realm with a uid (section 6.15) lps("tsm-realm:" + uid) follows
+    lp(label)."""
     out = lps(label)
+    if realm is not None:
+        if not REALM_UID.match(realm):
+            raise ValueError(f'no realm uid: {realm}')
+        out += lps('tsm-realm:' + realm)
     for name in SIGNED_FIELDS[label]:
         out += lps(pin_text(obj.get(name)) if name == 'pin' else obj.get(name, ''))
     return out

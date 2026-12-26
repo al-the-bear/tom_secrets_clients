@@ -72,9 +72,15 @@ String pinText(Object? pin) => switch (pin) {
 
 /// The signed bytes of [object] under [label]: `lp(label)` followed by
 /// `lp(member)` for each member of [signedFields], an absent optional member
-/// as the empty string.
-Uint8List signedBytes(String label, Map<String, Object?> object) {
+/// as the empty string; in a realm with the uid [realm] (protocol.md 6.15)
+/// `lps("tsm-realm:" + uid)` comes after `lp(label)`.
+Uint8List signedBytes(
+  String label,
+  Map<String, Object?> object, {
+  String? realm,
+}) {
   final out = BytesBuilder()..add(lps(label));
+  if (realm != null) out.add(lps('tsm-realm:$realm'));
   for (final name in signedFields[label]!) {
     final value = object[name];
     out.add(lps(name == 'pin' ? pinText(value) : (value as String?) ?? ''));
@@ -188,9 +194,10 @@ Future<bool> verifiedBy(
 Future<bool> accepts(
   String label,
   Map<String, Object?> object,
-  Map<String, RecordedKey> recorded,
-) async {
-  final bytes = signedBytes(label, object);
+  Map<String, RecordedKey> recorded, {
+  String? realm,
+}) async {
+  final bytes = signedBytes(label, object, realm: realm);
   final signatures = (object['signatures'] as List)
       .cast<Map<String, Object?>>();
   for (final MapEntry(key: keyId, value: key) in recorded.entries) {
@@ -204,9 +211,10 @@ Future<bool> accepts(
 /// keys) signed it with both algorithms, four signatures in all.
 Future<bool> acceptsKeyChange(
   Map<String, Object?> statement,
-  RecordedKey oldKey,
-) async {
-  final bytes = signedBytes(Labels.keyChange, statement);
+  RecordedKey oldKey, {
+  String? realm,
+}) async {
+  final bytes = signedBytes(Labels.keyChange, statement, realm: realm);
   final signatures = (statement['signatures'] as List)
       .cast<Map<String, Object?>>();
   final newKey = (

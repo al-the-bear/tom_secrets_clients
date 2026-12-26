@@ -82,8 +82,13 @@ func pinText(v any) string {
 	panic("pin")
 }
 
-func signedBytes(label string, object map[string]any) []byte {
+// signedBytes is lp(label), then in a realm with a uid (section 6.15)
+// lps("tsm-realm:" + uid), then lp(member) for each signed member.
+func signedBytes(label string, object map[string]any, realm string) []byte {
 	out := lps(label)
+	if realm != "" {
+		out = append(out, lps("tsm-realm:"+realm)...)
+	}
 	for _, name := range signedFields[label] {
 		if name == "pin" {
 			out = append(out, lps(pinText(object[name]))...)
@@ -125,8 +130,8 @@ func verifiedBy(id string, key recorded, label string, msg []byte, sigs []any) b
 	return edOK && mlOK
 }
 
-func accepts(label string, object map[string]any, keys map[string]recorded, old recorded) bool {
-	msg := signedBytes(label, object)
+func accepts(label string, object map[string]any, keys map[string]recorded, old recorded, realm string) bool {
+	msg := signedBytes(label, object, realm)
 	sigs := object["signatures"].([]any)
 	if label == "tsm-keychange-v1" {
 		nk := recorded{b64(object["newEd25519"]), b64(object["newMlDsa65"])}
@@ -180,7 +185,8 @@ func checkSignatures(v map[string]any) int {
 	for _, raw := range v["accepted"].([]any) {
 		c := raw.(map[string]any)
 		label, object := c["label"].(string), c["object"].(map[string]any)
-		msg := signedBytes(label, object)
+		realm, _ := c["realm"].(string)
+		msg := signedBytes(label, object, realm)
 		check(hex.EncodeToString(msg) == c["signedBytesHex"], "%s: signed bytes", c["name"])
 		for _, item := range object["signatures"].([]any) {
 			s := item.(map[string]any)
@@ -193,12 +199,13 @@ func checkSignatures(v map[string]any) int {
 			}
 			check(bytes.Equal(want, b64(s["sig"])), "%s: %s signature is not the deterministic one", c["name"], s["alg"])
 		}
-		check(accepts(label, object, known, approver), "%s: not accepted", c["name"])
+		check(accepts(label, object, known, approver, realm), "%s: not accepted", c["name"])
 		n++
 	}
 	for _, raw := range v["rejected"].([]any) {
 		c := raw.(map[string]any)
-		check(!accepts(c["label"].(string), c["object"].(map[string]any), known, approver), "%s: accepted", c["name"])
+		realm, _ := c["realm"].(string)
+		check(!accepts(c["label"].(string), c["object"].(map[string]any), known, approver, realm), "%s: accepted", c["name"])
 		n++
 	}
 	return n

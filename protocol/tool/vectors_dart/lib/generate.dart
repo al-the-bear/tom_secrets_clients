@@ -54,6 +54,11 @@ Future<Map<String, Object?>> _keyJson(String name, ApproverKey key) async => {
   'keyId': key.keyId,
 };
 
+/// The realm uids of the realm cases (protocol.md 6.15): 26 characters of
+/// base32 lower case.
+const realmA = 'k3jxw4xh5d2qgv6cmrbz7ytlpe';
+const realmB = 'w2fh7qzq4mtkcy3nlaspxv5rdu';
+
 Future<ApproverKey> _key(String name) => ApproverKey.fromSeeds(
   derive('$name ed25519 seed'),
   derive('$name ml-dsa-65 seed'),
@@ -71,9 +76,10 @@ Future<Map<String, Object?>> signatureVectors() async {
   Future<Map<String, Object?>> signed(
     String label,
     Map<String, Object?> object,
-    List<ApproverKey> keys,
-  ) async {
-    final bytes = signedBytes(label, object);
+    List<ApproverKey> keys, {
+    String? realm,
+  }) async {
+    final bytes = signedBytes(label, object, realm: realm);
     final signatures = <Map<String, String>>[];
     for (final k in keys) {
       signatures.addAll(await k.signDeterministic(label, bytes));
@@ -148,17 +154,19 @@ Future<Map<String, Object?>> signatureVectors() async {
   Future<void> accept(
     String name,
     String label,
-    Map<String, Object?> object,
-  ) async {
+    Map<String, Object?> object, {
+    String? realm,
+  }) async {
     final ok = label == Labels.keyChange
-        ? await acceptsKeyChange(object, _recorded(approver))
-        : await accepts(label, object, recorded);
+        ? await acceptsKeyChange(object, _recorded(approver), realm: realm)
+        : await accepts(label, object, recorded, realm: realm);
     _expect(ok, '$name is accepted');
     accepted.add({
       'name': name,
       'label': label,
+      'realm': ?realm,
       'object': object,
-      'signedBytesHex': hex(signedBytes(label, object)),
+      'signedBytesHex': hex(signedBytes(label, object, realm: realm)),
     });
   }
 
@@ -175,18 +183,44 @@ Future<Map<String, Object?>> signatureVectors() async {
     Labels.keyChange,
     keyChange,
   );
+  // A realm with a uid (protocol.md 6.15): the realm member after lp(L).
+  final grantInRealm = await signed(
+    Labels.grant,
+    {for (final name in signedFields[Labels.grant]!) name: grant[name]},
+    [approver],
+    realm: realmA,
+  );
+  await accept('grant in a realm', Labels.grant, grantInRealm, realm: realmA);
+  final keyChangeInRealm = await signed(
+    Labels.keyChange,
+    {for (final name in signedFields[Labels.keyChange]!) name: keyChange[name]},
+    [approver, rotated],
+    realm: realmA,
+  );
+  await accept(
+    'key-change statement in a realm',
+    Labels.keyChange,
+    keyChangeInRealm,
+    realm: realmA,
+  );
 
   final rejected = <Map<String, Object?>>[];
   Future<void> reject(
     String name,
     String label,
-    Map<String, Object?> object,
-  ) async {
+    Map<String, Object?> object, {
+    String? realm,
+  }) async {
     final ok = label == Labels.keyChange
-        ? await acceptsKeyChange(object, _recorded(approver))
-        : await accepts(label, object, recorded);
+        ? await acceptsKeyChange(object, _recorded(approver), realm: realm)
+        : await accepts(label, object, recorded, realm: realm);
     _expect(!ok, '$name is rejected');
-    rejected.add({'name': name, 'label': label, 'object': object});
+    rejected.add({
+      'name': name,
+      'label': label,
+      'realm': ?realm,
+      'object': object,
+    });
   }
 
   List<Map<String, Object?>> sigs(Map<String, Object?> o) =>
@@ -250,6 +284,30 @@ Future<Map<String, Object?>> signatureVectors() async {
     {...keyChange, 'newKeyId': stranger.keyId},
   );
 
+  await reject(
+    'a realm\'s grant read in another realm',
+    Labels.grant,
+    grantInRealm,
+    realm: realmB,
+  );
+  await reject(
+    'a realm\'s grant read in a legacy realm',
+    Labels.grant,
+    grantInRealm,
+  );
+  await reject(
+    'a legacy grant read in a realm',
+    Labels.grant,
+    grant,
+    realm: realmA,
+  );
+  await reject(
+    'a realm\'s key-change statement read in another realm',
+    Labels.keyChange,
+    keyChangeInRealm,
+    realm: realmB,
+  );
+
   approver.mlDsa.dispose();
   rotated.mlDsa.dispose();
   stranger.mlDsa.dispose();
@@ -260,7 +318,10 @@ Future<Map<String, Object?>> signatureVectors() async {
         'as context), which an implementation verifies like a hedged '
         'signature. Every accepted object verifies under the recorded key '
         '`approver`; every rejected one does not. signedBytesHex is the '
-        'length-prefixed encoding of 9.1.',
+        'length-prefixed encoding of 9.1. A case with `realm` is read in the '
+        'realm of that uid (6.15: lps("tsm-realm:" + uid) after lps(L)); one '
+        'without, in a legacy realm.',
+    'realms': [realmA, realmB],
     'recorded': [approver.keyId],
     'keys': {
       'approver': await _keyJson('approver mbp', approver),

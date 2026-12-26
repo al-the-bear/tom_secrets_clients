@@ -61,10 +61,14 @@ void main() {
       test('${c['name']}: signed bytes and acceptance', () async {
         final label = c['label'] as String;
         final object = c['object'] as Map<String, Object?>;
-        expect(hex(signedBytes(label, object)), c['signedBytesHex']);
+        final realm = c['realm'] as String?;
+        expect(
+          hex(signedBytes(label, object, realm: realm)),
+          c['signedBytesHex'],
+        );
         final ok = label == Labels.keyChange
-            ? await acceptsKeyChange(object, approverKey)
-            : await accepts(label, object, recorded);
+            ? await acceptsKeyChange(object, approverKey, realm: realm)
+            : await accepts(label, object, recorded, realm: realm);
         expect(ok, isTrue);
       });
     }
@@ -73,9 +77,10 @@ void main() {
       test('${c['name']}: rejected', () async {
         final label = c['label'] as String;
         final object = c['object'] as Map<String, Object?>;
+        final realm = c['realm'] as String?;
         final ok = label == Labels.keyChange
-            ? await acceptsKeyChange(object, approverKey)
-            : await accepts(label, object, recorded);
+            ? await acceptsKeyChange(object, approverKey, realm: realm)
+            : await accepts(label, object, recorded, realm: realm);
         expect(ok, isFalse);
       });
     }
