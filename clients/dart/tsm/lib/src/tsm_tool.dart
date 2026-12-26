@@ -22,7 +22,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.88';
+const String tsmVersion = '0.2.89';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -514,9 +514,9 @@ final ToolDefinition tsmTool = ToolDefinition(
       'Admit this device to a tsm server by an invitation: invite <link>, '
           'the link the server\'s owner sent; the server\'s words are shown '
           'to compare, the verification code (sent by another channel) is '
-          'asked for, then the first realm\'s master password. Refused on a '
-          'device that has a primary already (the manager app adds a realm '
-          'beside it).',
+          'asked for, then the first realm\'s master password. On a device '
+          'that has a primary already the running service adds the invited '
+          'realm beside it under --name.',
       options: const [
         OptionDefinition.option(
           name: 'device',
@@ -547,6 +547,13 @@ final ToolDefinition tsmTool = ToolDefinition(
           name: 'realm',
           description: "The first realm's id (default: main).",
           valueName: 'id',
+        ),
+        OptionDefinition.option(
+          name: 'name',
+          description:
+              'On a device that has a primary: the local name the invited '
+              'realm is added under beside it.',
+          valueName: 'name',
         ),
         OptionDefinition.flag(
           name: 'existing-realm',
@@ -596,6 +603,7 @@ final ToolDefinition tsmTool = ToolDefinition(
         'tsm invite "tsm-invite:https://tsm.example.org/dwmqhhq3itna7ck4?k=…#…"',
         'tsm invite --offline dwmqhhq3itna7ck4.tsm-invite',
         'tsm invite --import dwmqhhq3itna7ck4.tsm-admitted',
+        'tsm invite "tsm-invite:https://tsm.example.org/…" --name acme',
         'TSM_REALM_TOKEN=github_pat_… tsm invite "tsm-invite:…" --storage '
             'github --repository example-org/vaults --token-env TSM_REALM_TOKEN',
       ],
@@ -1130,8 +1138,13 @@ final ToolDefinition tsmTool = ToolDefinition(
     ),
     _command(
       'realms',
-      'Realms on a tsm server: realms list, realms create, realms adopt '
-          '(the primary\'s repository, nothing copied), realms use-server, '
+      "The device's realms: realms [list] with their lock state, realms "
+          'add <name> <primary> (an existing primary), realms create <name> '
+          '<primary> (a new one), realms remove <name>, realms rename <name> '
+          '<to>, realms default <name> (the service stops: start it again), '
+          'realms leave <name> (this device revoked there). Realms on a tsm '
+          'server (with --server): realms list, realms create, realms adopt '
+          '(the primary\'s repository, nothing copied); realms use-server, '
           'realms server-only, realms migrate --to local|github (asks for '
           'the master password).',
       options: const [
@@ -1183,8 +1196,20 @@ final ToolDefinition tsmTool = ToolDefinition(
           name: 'yes',
           description: 'migrate: move without asking.',
         ),
+        OptionDefinition.option(
+          name: 'key-file',
+          description: "add: the primary's key file, where this device "
+              'holds none.',
+          valueName: 'path',
+        ),
       ],
       examples: const [
+        'tsm realms',
+        'tsm realms add work github:example-org/work-vaults/primary.kdbx '
+            '--token-env WORK_TOKEN',
+        'tsm realms create home file:/Users/me/vaults/home.kdbx',
+        'tsm realms rename work job',
+        'tsm realms leave job',
         'tsm realms list --server https://tsm.example.org --client acme',
         'tsm realms adopt --server https://tsm.example.org --client acme '
             '--realm home --token-env REPO_TOKEN',

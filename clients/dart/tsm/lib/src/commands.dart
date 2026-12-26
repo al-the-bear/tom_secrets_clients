@@ -1242,7 +1242,10 @@ Future<int> _pairIntoRealm(
   String realm,
   _PairArgs p,
 ) async {
-  if (!RegExp(r'^[a-z][a-z0-9_-]{0,63}$').hasMatch(realm)) {
+  // The command's --realm names the realm to pair into, which does not
+  // exist yet: the admin requests name no realm.
+  c.adminInRealm = false;
+  if (!tsmIsRealmName(realm)) {
     throw TsmFailure.usage(
       'a realm name is a-z, then a-z, 0-9, _ and -: $realm',
     );
@@ -1426,7 +1429,7 @@ String _ageText(Duration age) {
 /// other devices' services, which the primary's device records name,
 /// pinned.
 Future<void> _unlocked(TsmContext c, TomSecretsAdminClient admin) async {
-  c.io.outln('unlocked');
+  c.io.outln(admin.realm == null ? 'unlocked' : 'unlocked the realm ${admin.realm}');
   final identity = admin.identity;
   if (identity != null) c.io.outln('identity ${identity.words}');
   try {
@@ -1682,6 +1685,17 @@ Future<int> tsmStatus(TsmContext c, TsmArgs a) async {
       'lock mode ${report['lockMode']}, version ${service['version']}'
       '${report['mode'] == 'server' ? ', server mode' : ''}',
     );
+    // [D] The realm reported (--realm), and from the default realm every
+    // realm of the device with its lock state (protocol.md 6.15).
+    final realms = (report['realms'] as List? ?? const []).cast<Map>();
+    if (c.realm != null || realms.length > 1) {
+      c.io.outln('realm    ${report['realm']}');
+    }
+    if (realms.length > 1) {
+      for (final r in realms) {
+        c.io.outln('realms   ${tsmRealmLine(r)}');
+      }
+    }
     // Its state versions, and a migration not yet confirmed by a good start
     // (protocol.md 6.31): what an older service still reads, how to go back.
     if (report['state'] case final Map state) {
@@ -4064,11 +4078,23 @@ Future<int> tsmInvite(TsmContext c, TsmArgs a) async {
   final env = c.io.environment;
   final bootstrap = tomSecretsBootstrapPath(environment: env);
   if (await File(bootstrap).exists()) {
-    c.io.err.writeln(
-      'tsm: this device has a primary already ($bootstrap): the manager '
-      'app\'s "Add a realm" adds an invited realm beside it',
+    // [D] A device with a primary: the running service adds the invited
+    // realm beside it (protocol.md 6.15, 6.19, 6.23).
+    return _inviteBesidePrimary(
+      c,
+      a,
+      link: link,
+      offline: offline,
+      answerFile: answerFile,
+      create: existing
+          ? null
+          : {
+              'realm': ?a.option('realm'),
+              'storage': storage,
+              'repository': ?repository,
+            },
+      token: token,
     );
-    return TsmExit.of('denied');
   }
   final service = await _serviceExecutable(c, a);
   if (service == null) return TsmExit.of('not_found');
@@ -4193,6 +4219,194 @@ Future<int> tsmInvite(TsmContext c, TsmArgs a) async {
   } finally {
     await invitation.close();
   }
+}
+
+/// **[D]** `tsm invite` on a device that has a primary: the running
+/// service redeems the invitation into a further realm named `--name`
+/// (`invite.redeem`), writes the admission request (`--offline`,
+/// `invite.admission`) or imports its answer (`--import`, `invite.import`).
+/// The server's words are compared before the code is sent where the
+/// server answers on its address; the code is asked for, never an argument.
+Future<int> _inviteBesidePrimary(
+  TsmContext c,
+  TsmArgs a, {
+  required String link,
+  required bool offline,
+  required String? answerFile,
+  required Map<String, Object?>? create,
+  required String? token,
+}) async {
+  c.adminInRealm = false;
+  final name = a.option('name')?.trim();
+  if (answerFile == null) {
+    if (name == null) {
+      throw TsmFailure.usage(
+        'this device has a primary: --name gives the realm\'s local name '
+        'beside it',
+      );
+    }
+    if (!tsmIsRealmName(name)) {
+      throw TsmFailure.usage(
+        'a realm name is a-z, then a-z, 0-9, _ and - (at most 64): $name',
+      );
+    }
+  }
+  final address = a.option('address');
+  Future<String> code(String prompt) async {
+    final typed = await c.io.readSecret(prompt);
+    if (typed == null || typed.trim().isEmpty) {
+      throw TsmFailure.usage('no verification code given');
+    }
+    return typed.trim();
+  }
+
+  bool wrongCode(TomSecretsAdminException e) =>
+      e.kind == 'denied' && e.details['reason'] == 'code';
+
+  if (offline) {
+    final invitation = await File(link).readAsString();
+    return _withAdmin(c, (admin) async {
+      for (;;) {
+        final Map<String, Object?> written;
+        try {
+          written = await admin.inviteAdmission(
+            invitation,
+            code: await code(
+              'Verification code (from the owner, by another channel): ',
+            ),
+            name: name!,
+            create: create,
+            token: token,
+          );
+        } on TomSecretsAdminException catch (e) {
+          if (!wrongCode(e)) rethrow;
+          c.io.err.writeln('tsm: the code is 8 digits or 4 words');
+          continue;
+        }
+        if (!await _sameWords(c, '${written['words']}')) {
+          c.io.err.writeln('tsm: nothing written: the words were not confirmed');
+          return TsmExit.of('denied');
+        }
+        final out = Directory(a.option('out') ?? '.');
+        final file = File(
+          '${out.path}${Platform.pathSeparator}${written['name']}',
+        );
+        await file.writeAsString('${written['file']}');
+        c.io
+          ..outln('the admission request is written: ${file.path}')
+          ..outln(
+            'give it to the server\'s owner (tom_secrets_relay invitations '
+            'import); with the answer file run tsm invite --import '
+            '<invitation>.tsm-admitted and type the code again',
+          );
+        return TsmExit.ok;
+      }
+    });
+  }
+  if (answerFile != null) {
+    final text = await File(answerFile).readAsString();
+    return _withAdmin(c, (admin) async {
+      final typed = await code(
+        'Verification code (the one the request was written with): ',
+      );
+      final password = await _newRealmPassword(c);
+      final answer = await admin.inviteImport(
+        text,
+        code: typed,
+        password: password,
+        address: address,
+      );
+      _invitedRealmLines(c, answer);
+      return TsmExit.ok;
+    });
+  }
+  // Online: the words compared first where the server answers on its
+  // address (a link through a relay's tunnel is checked by the service
+  // against the link's fingerprint, its words shown after).
+  final compared = await _inviteWords(c, link, address);
+  if (compared == false) {
+    c.io.err.writeln('tsm: not redeemed: the words were not confirmed');
+    return TsmExit.of('denied');
+  }
+  return _withAdmin(c, (admin) async {
+    String? password;
+    for (;;) {
+      final typed = await code(
+        'Verification code (from the owner, by another channel): ',
+      );
+      password ??= await _newRealmPassword(c);
+      try {
+        final answer = await admin.inviteRedeem(
+          link,
+          code: typed,
+          name: name!,
+          password: password,
+          create: create,
+          token: token,
+          address: address,
+        );
+        _invitedRealmLines(c, answer);
+        if (compared == null) {
+          c.io.outln(
+            'compare these words with the server\'s owner; if they differ, '
+            'remove the realm (tsm realms remove $name)',
+          );
+        }
+        return TsmExit.ok;
+      } on TomSecretsAdminException catch (e) {
+        if (!wrongCode(e)) rethrow;
+        final left = e.details['left'];
+        c.io.err.writeln(
+          'tsm: wrong code${left == null ? '' : ' ($left left)'}',
+        );
+        if (left is int && left <= 0) return TsmExit.of('denied');
+      }
+    }
+  });
+}
+
+void _invitedRealmLines(TsmContext c, Map<String, Object?> answer) {
+  c.io
+    ..outln(
+      'the realm ${answer['realm']} is added beside the primary: client '
+      '${answer['client']} on ${answer['server']}',
+    )
+    ..outln('the server\'s words: ${answer['words']}');
+}
+
+/// Whether the user confirms [words] as the server owner's; false without
+/// a terminal (nothing to compare with).
+Future<bool> _sameWords(TsmContext c, String words) async {
+  c.io
+    ..outln('The server of this invitation shows these words:')
+    ..outln('  $words')
+    ..outln('Compare them with the words the server\'s owner gave you.');
+  c.io.out('Are they the same? [y/N] ');
+  return ((await c.io.readLine()) ?? '').trim().toLowerCase() == 'y';
+}
+
+/// The server's words of the invitation [link] compared before the code
+/// is sent: its identity read from the server (at [address] when given)
+/// and checked against the link's fingerprint. Null where it cannot be
+/// read there (a relay's tunnel): the service checks the fingerprint.
+Future<bool?> _inviteWords(TsmContext c, String link, String? address) async {
+  final url = Uri.tryParse(link.substring('tsm-invite:'.length));
+  if (url == null || url.scheme == 'tunnel+https') return null;
+  final fingerprint = url.queryParameters['k'];
+  final at = address != null
+      ? Uri.parse(address)
+      : url.scheme.startsWith('e2e+')
+      ? url.replace(scheme: url.scheme.substring('e2e+'.length))
+      : url;
+  final key = await _fetchServerIdentity(at);
+  if (fingerprint != null && tomSecretsIdentityFingerprint(key) != fingerprint) {
+    throw TsmFailure(
+      TsmExit.of('service_impostor'),
+      'the server at ${at.origin} is not the server the link names: nothing '
+      'was sent',
+    );
+  }
+  return _sameWords(c, tomSecretsIdentityWords(key));
 }
 
 /// The new realm's master password: from standard input with
@@ -4682,11 +4896,23 @@ Future<int> tsmTenantKeys(TsmContext c, TsmArgs a) async {
 /// (or `--yes`). `use-server` and `server-only` act on the adopted
 /// repository of the primary (or `--repository`); `--off` reverses them.
 Future<int> tsmRealms(TsmContext c, TsmArgs a) async {
-  final action = a.positionalAt(
-    0,
-    'list, create, adopt, use-server, '
-    'server-only or migrate',
-  );
+  // The command's --realm names a server's realm: the admin requests name
+  // none of the device's.
+  c.adminInRealm = false;
+  final action = a.positional.isEmpty ? 'list' : a.positional.first;
+  // [D] The device's own realms (protocol.md 6.15): without --server.
+  if (a.option('server') == null &&
+      const {
+        'list',
+        'add',
+        'create',
+        'remove',
+        'rename',
+        'default',
+        'leave',
+      }.contains(action)) {
+    return _deviceRealms(c, a, action);
+  }
   String need(String option) =>
       a.option(option)?.trim() ??
       (throw TsmFailure.usage('realms $action takes --$option'));
@@ -4895,10 +5121,136 @@ Future<int> tsmRealms(TsmContext c, TsmArgs a) async {
       });
     default:
       throw TsmFailure.usage(
-        'realms takes list, create, adopt, use-server, server-only or '
-        'migrate, not "$action"',
+        'realms takes list, add, create, remove, rename, default or leave '
+        '(the device\'s realms), or with --server list, create, adopt; and '
+        'use-server, server-only or migrate, not "$action"',
       );
   }
+}
+
+/// **[D]** `tsm realms [list]`, `tsm realms add NAME PRIMARY`,
+/// `tsm realms create NAME PRIMARY`, `tsm realms remove NAME`,
+/// `tsm realms rename NAME TO`, `tsm realms default NAME` and
+/// `tsm realms leave NAME`: the device's realms over the service's realm
+/// requests (protocol.md 6.15).
+Future<int> _deviceRealms(TsmContext c, TsmArgs a, String action) async {
+  String nameAt(int i, String what) {
+    final name = a.positionalAt(i, what).trim();
+    if (!tsmIsRealmName(name)) {
+      throw TsmFailure.usage(
+        'a realm name is a-z, then a-z, 0-9, _ and - (at most 64): $name',
+      );
+    }
+    return name;
+  }
+
+  String? token() {
+    final env = a.option('token-env')?.trim();
+    if (env == null) return null;
+    final value = c.io.environment[env]?.trim();
+    if (value == null || value.isEmpty) {
+      throw TsmFailure.usage('the environment variable $env is empty');
+    }
+    return value;
+  }
+
+  switch (action) {
+    case 'list':
+      return _withAdmin(c, (admin) async {
+        final realms = await admin.realms();
+        if (a.flag('json')) {
+          _json(c, realms);
+        } else {
+          for (final r in realms) {
+            c.io.outln(tsmRealmLine(r));
+          }
+        }
+        return TsmExit.ok;
+      });
+    case 'add' || 'create':
+      final name = nameAt(1, 'the realm\'s name');
+      final primary = a.positionalAt(2, 'the primary\'s locator').trim();
+      final t = token();
+      if (action == 'add') {
+        final keyFile = a.option('key-file');
+        final keyBytes = keyFile == null
+            ? null
+            : await File(keyFile).readAsBytes();
+        return _withAdmin(c, (admin) async {
+          await admin.realmAdd(
+            name,
+            primary,
+            password: await c.password(),
+            keyFile: keyBytes,
+            token: t,
+          );
+          c.io.outln('realm $name added and unlocked ($primary)');
+          return TsmExit.ok;
+        });
+      }
+      final password = await _newRealmPassword(c);
+      return _withAdmin(c, (admin) async {
+        final uid = await admin.realmCreate(
+          name,
+          primary,
+          password: password,
+          token: t,
+        );
+        c.io.outln('realm $name created and unlocked ($primary, uid $uid)');
+        return TsmExit.ok;
+      });
+    case 'remove' || 'leave':
+      final name = nameAt(1, 'the realm\'s name');
+      return _withAdmin(c, (admin) async {
+        final password = await c.password();
+        if (action == 'remove') {
+          await admin.realmRemove(name, password: password);
+          c.io.outln(
+            'realm $name removed from this device; its primary stays where '
+            'it is',
+          );
+        } else {
+          await admin.realmLeave(name, password: password);
+          c.io.outln(
+            'left the realm $name: this device\'s revocation waits for its '
+            'approvers to confirm, and the realm is gone from this device',
+          );
+        }
+        return TsmExit.ok;
+      });
+    case 'rename':
+      final name = nameAt(1, 'the realm\'s name');
+      final to = nameAt(2, 'its new name');
+      return _withAdmin(c, (admin) async {
+        await admin.realmRename(name, to);
+        c.io.outln('realm $name is now $to (locked: unlock it with tsm '
+            'unlock --realm $to)');
+        return TsmExit.ok;
+      });
+    default: // 'default'
+      final name = nameAt(1, 'the realm\'s name');
+      return _withAdmin(c, (admin) async {
+        final stopped = await admin.realmDefault(name);
+        c.io.outln(
+          stopped
+              ? '$name is the default realm; the service stopped: start it '
+                    'again with tsm start --unlock'
+              : '$name is the default realm already',
+        );
+        return TsmExit.ok;
+      });
+  }
+}
+
+/// **[D]** One realm of `tsm realms` and `tsm status`: its name, whether it
+/// is the default, its lock state, kind and primary.
+String tsmRealmLine(Map<Object?, Object?> r) {
+  final notes = [
+    if (r['default'] == true) 'default',
+    r['locked'] == true ? 'locked' : 'unlocked',
+    if (r['serverMode'] == true) 'server mode',
+  ];
+  return '${r['name']}  ${notes.join(', ')}  ${r['kind']}  ${r['locator']}';
 }
 
 /// **[D]** What a migration leaves behind, as `tsm realms migrate` states it

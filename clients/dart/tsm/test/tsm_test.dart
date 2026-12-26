@@ -1969,12 +1969,12 @@ void main() {
       expect(r.code, 2, reason: 'no storage kind: $r');
       expect(r.err, contains('local, github or object'));
       r = await demo.tsm(['invite', link, '--storage', 'object']);
-      expect(r.code, 5, reason: 'object is a kind; a primary is there: $r');
+      expect(r.code, 2, reason: 'object is a kind; a primary: --name: $r');
       r = await demo.tsm(['invite', link, '--existing-realm', '--realm', 'x']);
       expect(r.code, 2, reason: 'existing realm with a realm: $r');
       r = await demo.tsm(['invite', link]);
-      expect(r.code, 5, reason: 'a primary is there: $r');
-      expect(r.err, contains('Add a realm'));
+      expect(r.code, 2, reason: 'a primary is there: no --name: $r');
+      expect(r.err, contains('--name'));
       // Offline admission (protocol.md 6.23).
       r = await demo.tsm(['invite', '--offline', link]);
       expect(r.code, 2, reason: 'offline with a link: $r');

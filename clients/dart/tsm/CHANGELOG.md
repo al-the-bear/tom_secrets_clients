@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.89
+
+- **[D]** The device's realms (protocol.md 6.15): `tsm realms [list]` with
+  their lock state, `tsm realms add|create|remove|rename|default|leave`
+  over the service's realm requests (the server's realms keep `--server`).
+- **[D]** `--realm` (and `TSM_REALM`) names the realm of every admin
+  request too: `tsm --realm NAME unlock` unlocks that realm alone, `tsm
+  --realm NAME status` is its status; `tsm status` lists every realm.
+- **[D]** `tsm invite` on a device that has a primary adds the invited
+  realm beside it through the running service under `--name`
+  (`invite.redeem`, `--offline` as `invite.admission`, `--import` as
+  `invite.import`).
+
 ## 0.2.88
 
 - **[D]** `tsm pair --realm <name>` (protocol.md 6.15, 9.8): on a machine

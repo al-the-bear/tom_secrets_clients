@@ -156,7 +156,7 @@ and `-h` also after it.
 
 | Option | Meaning |
 | --- | --- |
-| `--realm NAME` | Read every reference of this call in the realm `NAME` (below): `db.main` becomes `NAME:db.main`, a reference naming that realm stays as it is, one naming another realm is refused (`malformed`, `duplicate_realm`, exit 8). Default: `TSM_REALM`, else each reference as it is written. |
+| `--realm NAME` | Work in the realm `NAME` (below). Every reference of this call is read there: `db.main` becomes `NAME:db.main`, a reference naming that realm stays as it is, one naming another realm is refused (`malformed`, `duplicate_realm`, exit 8). Every command that administers the service works on that realm: `tsm --realm NAME unlock` unlocks it with its own master password, `tsm --realm NAME status` is its status, and so on for its stores, keys, approvals, grants and devices. Default: `TSM_REALM`, else each reference as it is written and the default realm. The commands whose own `--realm` names something else (`tsm pair`, `tsm invite`, `tsm realms`) read it as theirs. |
 | `--password-stdin` | Read the master password from the first line of standard input instead of the terminal. For automation; the password then passes through whatever feeds standard input (a file, a pipe, the shell history), so keep that as safe as the password. With `pair` there is no second try. |
 | `-v`, `--verbose` | Verbose output. |
 | `-h`, `--help` | The help: `tsm --help` lists the commands, `tsm <command> --help` the command's options. |
@@ -745,8 +745,13 @@ wait for the next unlock.
 
 ```text
 tsm unlock [--key-file F] [--repository-key-stdin]
+tsm --realm NAME unlock
 tsm lock
 ```
+
+`unlock` unlocks the default realm; `--realm` unlocks a further realm with
+its own master password, the others staying as they are. `lock` locks
+every realm.
 
 | Option | Meaning |
 | --- | --- |
@@ -828,7 +833,12 @@ keys due a reminder.
 tsm status [--json]
 tsm status --device-key
 tsm status --ready
+tsm --realm NAME status
 ```
+
+On a device with several realms the status names the realm it reports and
+lists every realm with its lock state (`realms` lines); `--realm` reports
+that realm's own status.
 
 | Option | Meaning |
 | --- | --- |
@@ -1765,9 +1775,9 @@ paired with desktop1 into the realm work
 A realm that lives on a tsm server joins this machine to the desktop's
 client there: the desktop lists this machine's own keys in the realm, and
 `tsm` prints the server (`on the tsm server https://tsm.example.org (client
-acme, realm main)`). The service's admin request `realm.leave` leaves a
-realm: it deletes the realm's keys here and asks its approvers to revoke
-this machine there.
+acme, realm main)`). `tsm realms leave NAME` leaves a realm: it deletes the
+realm's keys here and asks its approvers to revoke this machine there (see
+[`tsm realms`](#tsm-realms)).
 
 **To switch the approval link on** (so the desktop answers this machine's
 prompts), add `--link` with an address of this machine the desktop
@@ -2121,6 +2131,7 @@ prepared), its primary vault written under a master password chosen here.
 tsm invite <link> [--device NAME] [--storage local|github|object]
            [--repository OWNER/NAME --token-env VAR] [--realm ID]
            [--existing-realm] [--address URL] [--service EXE]
+           [--name NAME]
 tsm invite --offline <invitation>.tsm-invite [--out FOLDER] [...]
 tsm invite --import <invitation>.tsm-admitted [--address URL]
 ```
@@ -2133,6 +2144,7 @@ tsm invite --import <invitation>.tsm-admitted [--address URL]
 | `--token-env` | With `--storage github`: the environment variable holding a fine-grained token for the repository (never the token itself). |
 | `--realm` | The first realm's id (default `main`). |
 | `--existing-realm` | Take the realm the owner prepared instead of creating one. |
+| `--name` | On a device that has a primary: the local name the invited realm is added under beside it (below). |
 | `--address` | Reach the server at another address, for example on the VPN (through a tunnel: another address of its relay); its identity key is still checked against the link. |
 | `--offline` | No connection to the server: takes the owner's invitation file and writes the admission request file (below). |
 | `--import` | The answer file the owner gave back: imported, then the realm is written once the server is reached. |
@@ -2221,9 +2233,7 @@ is not signed by the server's key is refused.
 
 **When it does not work:**
 
-- `denied` (exit 5): this device has a primary already (a
-  `bootstrap.yaml` in its data directory); the manager app's "Add a realm"
-  adds an invited realm beside it. Also: the words were not confirmed, the
+- `denied` (exit 5): the words were not confirmed, the
   invitation is burnt, used, revoked or expired, or the server refused the
   realm (`policy`, `storage`, `token`, `exists`; the invitation stays
   open).
@@ -3076,10 +3086,75 @@ the outer encryption; `denied` (exit 5) with reason `target_exists`,
 `token_expired` (exit 11) when the new place cannot be reached or refuses
 its credentials.
 
+**On a device that has a primary already**, `tsm invite` adds the invited
+realm beside it through the running service, under the local name
+`--name` gives: the service redeems the invitation (`--offline` writes the
+admission request, `--import` imports its answer), and the device's other
+realms stay as they are. The server's words are compared before the code
+is sent (read at `--address` when given); through a relay's tunnel the
+service checks the server against the link's fingerprint and the words are
+printed after. The new realm is unlocked with the master password just
+set:
+
+```text
+$ tsm invite "tsm-invite:https://tsm.example.org/dwmqhhq3itna7ck4?k=…#…" --name acme
+The server of this invitation shows these words:
+  …
+Compare them with the words the server's owner gave you.
+Are they the same? [y/N] y
+Verification code (from the owner, by another channel):
+New master password for the realm:
+The same again:
+the realm acme is added beside the primary: client acme on https://tsm.example.org
+the server's words: …
+```
+
 ### `tsm realms`
 
-Realms on a tsm server, and a realm whose vaults are in a GitHub
-repository today served by one without copying anything.
+The device's realms, and realms on a tsm server.
+
+**The device's realms** (protocol.md 6.15): a device may hold several
+primaries, each a realm with a local name; the realm of the machine's own
+primary is the default realm.
+
+```text
+tsm realms [list] [--json]
+tsm realms add NAME PRIMARY [--key-file F] [--token-env VAR]
+tsm realms create NAME PRIMARY [--token-env VAR]
+tsm realms remove NAME
+tsm realms rename NAME TO
+tsm realms default NAME
+tsm realms leave NAME
+```
+
+- `list` (the default) prints each realm with whether it is the default,
+  its lock state, its kind and its primary's locator.
+- `add` adds an existing `file:` or `github:` primary as a further realm,
+  unlocked with its master password (asked; `--key-file` where this device
+  holds no key file for it, `--token-env` names the variable holding the
+  repository's token for a `github:` primary).
+- `create` writes a new empty primary there with a new realm uid, under a
+  master password typed twice, and adds it.
+- `remove` forgets a further realm on this device after its master
+  password: its keys, data and cache. Its primary stays where it is.
+- `rename` gives a further realm another local name; it is locked
+  afterwards (`tsm --realm TO unlock`).
+- `default` makes a realm the default: every realm is locked, the states
+  move (with a backup) and the service stops; start it again with `tsm
+  start --unlock`.
+- `leave` leaves a further realm after its master password: this device's
+  revocation is written into the realm for its approvers to confirm, it is
+  taken off the realm's device lists on a tsm server, and the realm is
+  forgotten here.
+
+```text
+$ tsm realms
+default  default, unlocked  github  github:example-org/vaults/primary.kdbx
+work  unlocked  file  file:/Users/me/vaults/work.kdbx
+```
+
+**Realms on a tsm server** (with `--server`), and a realm whose vaults are
+in a GitHub repository today served by one without copying anything.
 
 ```text
 tsm realms list --server <url> --client <client> [--words <words>] [--json]
@@ -3102,6 +3177,7 @@ tsm realms migrate --server <url> --client <client> --realm <realm> --to local|g
 | `--off` | `use-server`: reach the repository directly again; `server-only`: allow parallel access again. |
 | `--yes` | `migrate`: move without asking. |
 | `--json` | `list`: print JSON. |
+| `--key-file` | The device's `add`: the primary's key file, where this device holds none. |
 
 Each command asks for the master password, as
 [`tsm settings`](#tsm-settings) `set` does, and acts as this device, which

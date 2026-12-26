@@ -123,6 +123,12 @@ final class TsmContext {
   /// `TSM_REALM`; protocol.md 4.8), or null: as each reference names it.
   String? realm;
 
+  /// **[D]** Whether the admin requests of this call name [realm]
+  /// (protocol.md 6.15): its requests then go to that realm's engine. Off
+  /// for the commands whose own `--realm` names something else (a server's
+  /// realm, the name of a realm to pair into).
+  bool adminInRealm = true;
+
   /// The key file given (`--key-file`), with the master password.
   List<int>? keyFile;
 
@@ -302,6 +308,20 @@ final class TsmContext {
   /// this start of the service, else by `claim` with the master password,
   /// keeping the new key.
   Future<TomSecretsAdminClient> admin() async {
+    // A bad realm name is told before anything is sent.
+    final inRealm = adminInRealm ? realm : null;
+    if (inRealm != null && !tsmIsRealmName(inRealm)) {
+      throw TsmFailure.usage(
+        '--realm (or TSM_REALM) takes a realm name (lower-case letters, '
+        'digits, _ and -, starting with a letter), not "$inRealm"',
+      );
+    }
+    final client = await _admin();
+    client.realm = inRealm;
+    return client;
+  }
+
+  Future<TomSecretsAdminClient> _admin() async {
     final rt = runtime;
     final info = await rt.readInfo();
     final start = info?['start'];
@@ -576,3 +596,8 @@ final class _HelperCrypto implements TomSecretsIdentityCrypto {
     Uint8List publicKey,
   ) => _context._identityHelper.encapsulate(publicKey);
 }
+
+/// **[D]** Whether [name] is a realm's local name on a device (protocol.md
+/// 6.15): a-z, then a-z, 0-9, `_` and `-`, at most 64 characters.
+bool tsmIsRealmName(String name) =>
+    RegExp(r'^[a-z][a-z0-9_-]{0,63}$').hasMatch(name);
