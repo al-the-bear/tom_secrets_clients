@@ -301,10 +301,10 @@ packages:
     dependency: transitive
     description:
       name: tom_crypto
-      sha256: dd607a8a44854cf2a4d4e95167e15d8868e9cdf7c747efca3034c86b4825d5b4
+      sha256: "573d33ac14d388d8debe8a026a0beeb8cdcfc0c4c7ee138915f17f450e7e07b9"
       url: "https://pub.dev"
     source: hosted
-    version: "1.18.0"
+    version: "1.19.0"
   tom_local_service:
     dependency: transitive
     description:
@@ -341,10 +341,10 @@ packages:
     dependency: transitive
     description:
       name: tom_secrets_client
-      sha256: "7653b9e258156e21f3f7fbbc88a1eca44f55be35afa23a7b7e1de0b417baa099"
+      sha256: "09f09c5367349a8de16b94154a16d426ca40a352a39d5c915e1c0cb24483ede1"
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.0"
+    version: "0.4.1"
   tom_secrets_provider:
     dependency: "direct main"
     description:
