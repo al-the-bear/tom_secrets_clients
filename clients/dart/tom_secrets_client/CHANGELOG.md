@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0
+
+- **[D]** Realms in references (protocol.md 4.8, the feature `realms`,
+  which `hello` now names): `TomSecretReference.parse` reads a `<realm>:`
+  prefix and a `[realm:<name>]` binding (`realm`, `realmGiven`; reasons
+  `bad_realm`, `duplicate_realm`; `realms: false` parses without them,
+  `tomSecretsMaxRealmBytes`), the canonical form writes the realm as a
+  prefix, `TomSecretEntry.realm` is the realm a value was read in. A
+  reference naming a realm sent to a service without the feature fails as
+  `unsupported` (`details.features` `[realms]`) before anything is sent.
+
 ## 0.3.10
 
 - **[D]** The retry window (protocol.md 6.31): a call that fails as

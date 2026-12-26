@@ -82,6 +82,7 @@ machine for a call to succeed; without one every call fails as `notRunning`.
 | Parsing | Key, path and uuid targets, qualifiers (`[dim:value,...]`), `#field`, percent-escapes |
 | Canonical form | Bindings sorted, segments escaped exactly as needed, uuid lower case, `Password` omitted |
 | Local refusal | A malformed reference fails as `malformed` with the rule it broke, without a round trip |
+| Realms | A `<realm>:` prefix or a `[realm:<name>]` binding names the realm (protocol.md 4.8, the feature `realms`); none means the device's default realm |
 
 ### Values
 
@@ -214,6 +215,29 @@ path (`store/group/.../title`) or a uuid reference (`store/~<32 hex>`). A
 malformed reference throws `TomSecretsClientException` of kind `malformed`
 whose `reason` names the broken rule (`empty`, `too_long`, `bad_key`,
 `bad_store`, `bad_uuid`, `bad_escape`, `reserved_character`, ...).
+
+**Realms.** A device may hold several primaries, each a realm with its own
+vaults (protocol.md 4.8). A reference names one with a prefix or, inside
+the brackets, a binding; without either it means the device's default
+realm:
+
+```dart
+final value = await client.get('acme:db.main'); // the realm acme
+print(value.entry.realm); // acme
+await client.get('[realm:acme]db.main'); // the same, as a binding
+await client.get('db.main'); // the device's default realm
+
+final r = TomSecretReference.parse('[realm:acme,env:prod]db.main');
+print(r.realm); // acme
+print(r.canonical); // acme:[env:prod]db.main
+```
+
+A reference names its realm once (`duplicate_realm`), and a realm is a
+lower-case name of at most 64 bytes (`bad_realm`). `parse(..., realms:
+false)` reads it without the realm grammar, as a service without the
+feature does. A service that does not offer `realms` never gets a
+reference naming a realm: the call fails as `unsupported`
+(`details.features` `[realms]`) before anything is sent.
 
 ### Waiting and progress
 

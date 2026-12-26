@@ -48,7 +48,12 @@ final class TomSecretEntry {
     required this.uuid,
     required this.source,
     required this.fetchedAt,
+    this.realm,
   });
+
+  /// The realm it was read in (protocol.md 4.8), or null when the service
+  /// named none.
+  final String? realm;
 
   /// The store holding it.
   final String store;
@@ -121,6 +126,7 @@ final class TomSecretValue {
           uuid: entry['uuid']! as String,
           source: TomSecretSource.fromWire(entry['source']),
           fetchedAt: DateTime.parse(entry['fetchedAt']! as String),
+          realm: entry['realm'] is String ? entry['realm']! as String : null,
         ),
         bound: Map.unmodifiable(
           bound is Map

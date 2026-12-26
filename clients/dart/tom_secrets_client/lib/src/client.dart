@@ -54,13 +54,15 @@ final class TomSecretsWelcome {
 const int tomSecretsProtocol = 1;
 
 /// The features this library takes (protocol.md 8): binary frames,
-/// `getFile`, `match` and `propose` [B], and `passkey` [C].
+/// `getFile`, `match` and `propose` [B], `passkey` [C], and realms in
+/// references [D].
 const List<String> tomSecretsClientFeatures = [
   'binary',
   'getFile',
   'match',
   'propose',
   'passkey',
+  'realms',
 ];
 
 /// How long a call is tried again after `not_running` or a dropped
@@ -204,6 +206,7 @@ final class TomSecretsClient {
     String? command,
   }) async {
     final item = _item(reference, field, dimensions);
+    if (_namesRealm(reference)) await _requireRealms();
     final answer = await _request(
       {
         'op': 'get',
@@ -246,6 +249,7 @@ final class TomSecretsClient {
     final items = [
       for (final r in requests) _item(r.reference, r.field, r.dimensions),
     ];
+    if (requests.any((r) => _namesRealm(r.reference))) await _requireRealms();
     final answer = await _request(
       {
         'op': 'getMany',
@@ -286,6 +290,11 @@ final class TomSecretsClient {
     final item = _item(reference, field, dimensions);
     final connection = await _connected();
     _requireFeatures(connection, 'getFile', const ['binary', 'getFile']);
+    if (_namesRealm(reference)) {
+      _requireFeatures(connection, 'a reference naming a realm', const [
+        'realms',
+      ]);
+    }
     final answer = await _request({
       'op': 'getFile',
       ...item,
@@ -305,6 +314,19 @@ final class TomSecretsClient {
     }
     return TomSecretFile(reference, file['name']! as String, bytes);
   }
+
+  /// Whether [reference] (parsed already) names a realm (protocol.md 4.8).
+  static bool _namesRealm(String reference) =>
+      TomSecretReference.parse(reference).realmGiven;
+
+  /// A reference naming a realm goes only to a service that offers the
+  /// feature `realms` (protocol.md 4.8); to another it fails here as
+  /// `unsupported`, so it is never read in the default realm.
+  Future<void> _requireRealms() async => _requireFeatures(
+    await _connected(),
+    'a reference naming a realm',
+    const ['realms'],
+  );
 
   void _requireFeatures(
     _Connection connection,

@@ -27,7 +27,7 @@ String _toHex(List<int> bytes) =>
     bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 
 /// A parse result in the vectors' JSON shape.
-Map<String, Object?> _shape(TomSecretReference r) => {
+Map<String, Object?> _shape(TomSecretReference r, {bool realms = false}) => {
   'qualifiers': [
     for (final q in r.qualifiers) {'dimension': q.dimension, 'value': q.value},
   ],
@@ -46,6 +46,7 @@ Map<String, Object?> _shape(TomSecretReference r) => {
   },
   'field': r.field,
   'fieldGiven': r.fieldGiven,
+  if (realms) ...{'realm': r.realm, 'realmGiven': r.realmGiven},
 };
 
 TomSecretReference _fromShape(Map<String, Object?> m) {
@@ -67,6 +68,7 @@ TomSecretReference _fromShape(Map<String, Object?> m) {
       ),
     },
     field: m['field'] as String? ?? tomSecretsDefaultField,
+    realm: m['realm'] as String?,
   );
 }
 
@@ -82,8 +84,64 @@ void main() {
       final input = c['input']! as String;
       final label = input.length > 40 ? '${input.substring(0, 40)}…' : input;
       test('parses ${jsonEncode(label)}', () {
-        final parsed = TomSecretReference.parse(c['input']! as String);
+        final parsed = TomSecretReference.parse(
+          c['input']! as String,
+          realms: false,
+        );
         expect(_shape(parsed), c['parsed']);
+        expect(parsed.canonical, c['canonical']);
+        expect(
+          TomSecretReference.parse(parsed.canonical, realms: false).canonical,
+          parsed.canonical,
+        );
+      });
+    }
+
+    for (final c in (v['invalid']! as List).cast<Map<String, Object?>>()) {
+      final input = c['input']! as String;
+      final label = input.length > 40 ? '${input.substring(0, 40)}…' : input;
+      test('refuses ${jsonEncode(label)} as ${c['reason']}', () {
+        expect(
+          () => TomSecretReference.parse(input, realms: false),
+          throwsA(
+            isA<TomSecretsClientException>()
+                .having((e) => e.kind, 'kind', TomSecretsErrorKind.malformed)
+                .having((e) => e.reason, 'reason', c['reason']),
+          ),
+        );
+      });
+    }
+
+    for (final c in (v['format']! as List).cast<Map<String, Object?>>()) {
+      test('formats to ${c['formatted']}', () {
+        final reference = _fromShape(
+          (c['parsed']! as Map).cast<String, Object?>(),
+        );
+        expect(TomSecretReference.format(reference), c['formatted']);
+        expect(
+          _shape(
+            TomSecretReference.parse(c['formatted']! as String, realms: false),
+          ),
+          c['reparsed'],
+        );
+      });
+    }
+  });
+
+  group('references_realms.json (the feature realms, the default)', () {
+    final v = _vectors('references_realms.json');
+
+    test('the limits', () {
+      expect(v['maxReferenceBytes'], tomSecretsMaxReferenceBytes);
+      expect(v['maxRealmBytes'], tomSecretsMaxRealmBytes);
+    });
+
+    for (final c in (v['valid']! as List).cast<Map<String, Object?>>()) {
+      final input = c['input']! as String;
+      final label = input.length > 40 ? '${input.substring(0, 40)}…' : input;
+      test('parses ${jsonEncode(label)}', () {
+        final parsed = TomSecretReference.parse(input);
+        expect(_shape(parsed, realms: true), c['parsed']);
         expect(parsed.canonical, c['canonical']);
         expect(
           TomSecretReference.parse(parsed.canonical).canonical,
@@ -107,6 +165,26 @@ void main() {
       });
     }
 
+    for (final c in (v['changed']! as List).cast<Map<String, Object?>>()) {
+      final input = c['input']! as String;
+      for (final realms in [false, true]) {
+        test('${jsonEncode(input)} ${realms ? 'with' : 'without'} realms', () {
+          Map<String, Object?> outcome;
+          try {
+            outcome = {
+              'canonical': TomSecretReference.parse(
+                input,
+                realms: realms,
+              ).canonical,
+            };
+          } on TomSecretsClientException catch (e) {
+            outcome = {'reason': e.reason};
+          }
+          expect(outcome, c[realms ? 'withRealms' : 'withoutRealms']);
+        });
+      }
+    }
+
     for (final c in (v['format']! as List).cast<Map<String, Object?>>()) {
       test('formats to ${c['formatted']}', () {
         final reference = _fromShape(
@@ -114,7 +192,10 @@ void main() {
         );
         expect(TomSecretReference.format(reference), c['formatted']);
         expect(
-          _shape(TomSecretReference.parse(c['formatted']! as String)),
+          _shape(
+            TomSecretReference.parse(c['formatted']! as String),
+            realms: true,
+          ),
           c['reparsed'],
         );
       });

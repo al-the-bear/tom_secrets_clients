@@ -14,6 +14,9 @@ const String tomSecretsDefaultField = 'Password';
 /// The longest reference, in bytes of UTF-8 as sent.
 const int tomSecretsMaxReferenceBytes = 1024;
 
+/// The longest realm name, in bytes (protocol.md 4.8).
+const int tomSecretsMaxRealmBytes = 64;
+
 const String _reserved = '/#[],:%';
 final RegExp _name = RegExp(r'^[a-z][a-z0-9_-]*$');
 final RegExp _store = RegExp(r'^[a-z0-9][a-z0-9_-]*$');
@@ -124,6 +127,8 @@ bool _listEquals<T>(List<T> a, List<T> b) {
 /// A parsed reference. [parse] refuses a malformed one with a
 /// [TomSecretsClientException] of kind `malformed` whose `reason` is the
 /// rule of protocol.md 4.6 it broke; [format] gives the canonical form (4.5).
+/// [realm] is the realm it names (4.8: a `<realm>:` prefix or a
+/// `[realm:<name>]` binding), null for the device's default realm.
 final class TomSecretReference {
   /// A reference from its parts.
   TomSecretReference({
@@ -131,7 +136,15 @@ final class TomSecretReference {
     required this.target,
     this.field = tomSecretsDefaultField,
     this.fieldGiven = false,
+    this.realm,
   }) : qualifiers = List.unmodifiable(qualifiers);
+
+  /// The realm's local name (protocol.md 4.8), or null: the device's
+  /// default realm.
+  final String? realm;
+
+  /// Whether a prefix or a binding named the realm.
+  bool get realmGiven => realm != null;
 
   /// The bindings in the order written.
   final List<TomSecretBinding> qualifiers;
@@ -148,13 +161,23 @@ final class TomSecretReference {
   /// The canonical form ([format]).
   String get canonical => format(this);
 
-  /// Parses [reference] (protocol.md 4.1-4.4, 4.6).
-  static TomSecretReference parse(String reference) {
+  /// Parses [reference] (protocol.md 4.1-4.4, 4.6) with the realm grammar
+  /// of 4.8 (the feature `realms`, which this library takes); [realms]
+  /// false parses by 4.1 alone, as a service without the feature does.
+  static TomSecretReference parse(String reference, {bool realms = true}) {
     if (utf8.encode(reference).length > tomSecretsMaxReferenceBytes) {
       throw _malformed('too_long');
     }
     if (reference.isEmpty) throw _malformed('empty');
     var rest = reference;
+    String? realm;
+    if (realms) {
+      final colon = rest.indexOf(':');
+      if (colon >= 0 && !rest.substring(0, colon).contains(RegExp(r'[\[/#]'))) {
+        realm = _realmName(rest.substring(0, colon));
+        rest = rest.substring(colon + 1);
+      }
+    }
     final qualifiers = <TomSecretBinding>[];
     if (rest.startsWith('[')) {
       final end = rest.indexOf(']');
@@ -168,6 +191,11 @@ final class TomSecretReference {
         if (parts.length != 2) throw _malformed('bad_binding', binding);
         final [name, value] = parts;
         if (!_name.hasMatch(name)) throw _malformed('bad_dimension', name);
+        if (realms && name == 'realm') {
+          if (realm != null) throw _malformed('duplicate_realm');
+          realm = _realmName(_decodeSegment(value));
+          continue;
+        }
         if (!seen.add(name)) throw _malformed('duplicate_dimension', name);
         qualifiers.add(TomSecretBinding(name, _decodeSegment(value)));
       }
@@ -218,14 +246,21 @@ final class TomSecretReference {
       target: target,
       field: field,
       fieldGiven: fieldGiven,
+      realm: realm,
     );
   }
 
   /// The canonical text of [reference]: bindings sorted by dimension name,
   /// every segment escaped in exactly what it must be, the uuid in lower case,
-  /// the field omitted when it is `Password`.
+  /// the field omitted when it is `Password`; a realm as its prefix (4.8).
   static String format(TomSecretReference reference) {
     final out = StringBuffer();
+    if (reference.realm case final realm?) {
+      if (!_isRealmName(realm)) {
+        throw ArgumentError.value(realm, 'realm', 'not a realm name');
+      }
+      out.write('$realm:');
+    }
     final bindings = [...reference.qualifiers]
       ..sort((a, b) => _compareUtf8(a.dimension, b.dimension));
     if (bindings.isNotEmpty) {
@@ -264,15 +299,23 @@ final class TomSecretReference {
       _listEquals(other.qualifiers, qualifiers) &&
       other.target == target &&
       other.field == field &&
-      other.fieldGiven == fieldGiven;
+      other.fieldGiven == fieldGiven &&
+      other.realm == realm;
 
   @override
   int get hashCode =>
-      Object.hash(Object.hashAll(qualifiers), target, field, fieldGiven);
+      Object.hash(Object.hashAll(qualifiers), target, field, fieldGiven, realm);
 
   @override
   String toString() => canonical;
 }
+
+bool _isRealmName(String text) =>
+    _name.hasMatch(text) && utf8.encode(text).length <= tomSecretsMaxRealmBytes;
+
+/// [text] when it is a realm name of at most 64 bytes (protocol.md 4.8).
+String _realmName(String text) =>
+    _isRealmName(text) ? text : throw _malformed('bad_realm', text);
 
 int _compareUtf8(String a, String b) {
   final x = utf8.encode(a);
