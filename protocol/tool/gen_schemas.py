@@ -475,6 +475,33 @@ message('ok', 'admin', 's2a', 'A', 'An admin request succeeded; the members its 
                     'properties': {'device': STR,
                                    'githubAuth': {'enum': ['app', 'token']},
                                    'githubTokenExpires': ref('timestamp')}}},
+        adopted={'description': '[D] serverRealm.adopted: the repositories of the realm\'s '
+                 'primary adopted by a tsm server, each with its devices\' states (section '
+                 '6.20).', 'type': 'array', 'items': {
+                     'type': 'object',
+                     'required': ['repository', 'server', 'client', 'realm', 'primary',
+                                  'serverOnly', 'viaServer', 'parallelAccess', 'devices'],
+                     'properties': {
+                         'repository': STR, 'server': STR, 'client': ref('storeId'),
+                         'realm': ref('storeId'), 'adopted': ref('timestamp'),
+                         'primary': {'description': 'The realm\'s primary is in it.', **BOOL},
+                         'serverOnly': BOOL,
+                         'viaServer': {'description': 'This device reaches it through the '
+                                       'server.', **BOOL},
+                         'parallelAccess': {'description': 'A device may still write the '
+                                            'repository directly (not server-only, a '
+                                            'device direct or unknown).', **BOOL},
+                         'devices': {'type': 'array', 'items': {
+                             'type': 'object', 'required': ['device', 'state'],
+                             'properties': {
+                                 'device': STR, 'platform': STR, 'self': BOOL,
+                                 'state': {'description': 'server: through the server; '
+                                           'direct: the repository itself; unknown: its '
+                                           'record never said.',
+                                           'enum': ['server', 'direct', 'unknown']}}}}}}},
+        candidates={'description': '[D] serverRealm.adopted: the GitHub repositories of the '
+                    'primary\'s list not adopted yet, the primary\'s first (section 6.20).',
+                    'type': 'array', 'items': STR},
         migration={'description': '[D] serverRealm.migrate: the server\'s store.migration '
                    '(section 6.20).', **ref('migration')},
         name={'description': '[C] inbox.put: the package name, <date>-<random>.age '
@@ -1022,12 +1049,18 @@ message('serverRealm.create', 'admin', 'a2s', 'D', 'Create a realm on a tsm serv
 message('serverRealm.adopt', 'admin', 'a2s', 'D', 'Adopt a repository the primary knows '
         'vaults in (default the primary\'s) as a github realm of a tsm server, nothing copied; the device lists name a '
         'new realm key, kept in the primary (section 6.20).',
-        ['id', 'server', 'client', 'serverIdentity', 'realm', 'token'],
+        ['id', 'server', 'client', 'realm', 'token'],
         id=ref('id'), **REALM_SERVER, realm=ref('storeId'),
+        deviceRealm={'description': 'The realm of this device it acts in (its primary); '
+                     'default the default realm. Its realm is the server\'s (section 6.15).',
+                     **ref('realmName')},
         token={'description': 'A fine-grained token for the repository, kept by the server.',
                 **STR},
         repository={'description': 'owner/name; default the primary\'s repository.', **STR},
         **REALM_PASSWORD)
+message('serverRealm.adopted', 'admin', 'a2s', 'D', 'The repositories of the realm\'s '
+        'primary adopted by a tsm server, with each device\'s state, and the repositories not '
+        'adopted yet (section 6.20).', ['id'], id=ref('id'))
 message('serverRealm.useServer', 'admin', 'a2s', 'D', 'Reach an adopted repository through the '
         'server on this device, or directly again (section 6.20).', ['id'], id=ref('id'),
         repository={'description': 'owner/name; default the primary\'s.', **STR},
@@ -1038,8 +1071,11 @@ message('serverRealm.serverOnly', 'admin', 'a2s', 'D', 'End parallel access to a
         on={'description': 'Default true.', **BOOL}, **REALM_PASSWORD)
 message('serverRealm.migrate', 'admin', 'a2s', 'D', 'Move a realm between github and local '
         'storage; dryRun answers only what is left behind (section 6.20).',
-        ['id', 'server', 'client', 'serverIdentity', 'realm', 'storage'],
+        ['id', 'server', 'client', 'realm', 'storage'],
         id=ref('id'), **REALM_SERVER, realm=ref('storeId'),
+        deviceRealm={'description': 'The realm of this device it acts in (its primary); '
+                     'default the default realm. Its realm is the server\'s (section 6.15).',
+                     **ref('realmName')},
         storage={'enum': ['local', 'github']}, **REALM_REPO_TOKEN, dryRun=BOOL, **REALM_PASSWORD)
 message('vault.recipients', 'admin', 'a2s', 'C',
         'Read a shared vault\'s recipients file: of a store, or of the vault at a location '
@@ -1407,6 +1443,10 @@ message('pairedDevices', 'admin', 's2a', 'A', 'The answer to pair.list.',
                                          'record at its last sync (section 7.3).',
                                          'type': 'array', 'items': STR},
                            'addressesSeen': ref('timestamp'),
+                           'viaServer': {'description': '[D] The adopted repositories it '
+                                         'reaches through their tsm server, as it wrote '
+                                         'them (section 6.20).',
+                                         'type': 'array', 'items': STR},
                            'labels': {'description': '[C] Its device labels (device.label).',
                                       'type': 'array', 'items': STR},
                            'serverMode': {'description': '[C] A server in server mode '

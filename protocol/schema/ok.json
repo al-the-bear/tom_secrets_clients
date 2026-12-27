@@ -166,6 +166,92 @@
         }
       }
     },
+    "adopted": {
+      "description": "[D] serverRealm.adopted: the repositories of the realm's primary adopted by a tsm server, each with its devices' states (section 6.20).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "repository",
+          "server",
+          "client",
+          "realm",
+          "primary",
+          "serverOnly",
+          "viaServer",
+          "parallelAccess",
+          "devices"
+        ],
+        "properties": {
+          "repository": {
+            "type": "string"
+          },
+          "server": {
+            "type": "string"
+          },
+          "client": {
+            "$ref": "common.json#/$defs/storeId"
+          },
+          "realm": {
+            "$ref": "common.json#/$defs/storeId"
+          },
+          "adopted": {
+            "$ref": "common.json#/$defs/timestamp"
+          },
+          "primary": {
+            "description": "The realm's primary is in it.",
+            "type": "boolean"
+          },
+          "serverOnly": {
+            "type": "boolean"
+          },
+          "viaServer": {
+            "description": "This device reaches it through the server.",
+            "type": "boolean"
+          },
+          "parallelAccess": {
+            "description": "A device may still write the repository directly (not server-only, a device direct or unknown).",
+            "type": "boolean"
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "device",
+                "state"
+              ],
+              "properties": {
+                "device": {
+                  "type": "string"
+                },
+                "platform": {
+                  "type": "string"
+                },
+                "self": {
+                  "type": "boolean"
+                },
+                "state": {
+                  "description": "server: through the server; direct: the repository itself; unknown: its record never said.",
+                  "enum": [
+                    "server",
+                    "direct",
+                    "unknown"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "candidates": {
+      "description": "[D] serverRealm.adopted: the GitHub repositories of the primary's list not adopted yet, the primary's first (section 6.20).",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "migration": {
       "description": "[D] serverRealm.migrate: the server's store.migration (section 6.20).",
       "$ref": "common.json#/$defs/migration"

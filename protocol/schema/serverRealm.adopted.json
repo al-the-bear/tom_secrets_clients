@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/serverRealm.adopted.json",
+  "title": "serverRealm.adopted",
+  "description": "The repositories of the realm's primary adopted by a tsm server, with each device's state, and the repositories not adopted yet (section 6.20). Endpoint: admin; direction: a2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id"
+  ],
+  "properties": {
+    "op": {
+      "const": "serverRealm.adopted"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "realm": {
+      "description": "[D] The realm (its local name); default the device's default realm (section 6.15).",
+      "$ref": "common.json#/$defs/realmName"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "D"
+  }
+}

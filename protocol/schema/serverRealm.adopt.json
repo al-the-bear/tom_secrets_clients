@@ -9,7 +9,6 @@
     "id",
     "server",
     "client",
-    "serverIdentity",
     "realm",
     "token"
   ],
@@ -33,6 +32,10 @@
     },
     "realm": {
       "$ref": "common.json#/$defs/storeId"
+    },
+    "deviceRealm": {
+      "description": "The realm of this device it acts in (its primary); default the default realm. Its realm is the server's (section 6.15).",
+      "$ref": "common.json#/$defs/realmName"
     },
     "token": {
       "description": "A fine-grained token for the repository, kept by the server.",

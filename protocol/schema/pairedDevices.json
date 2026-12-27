@@ -148,6 +148,13 @@
           "addressesSeen": {
             "$ref": "common.json#/$defs/timestamp"
           },
+          "viaServer": {
+            "description": "[D] The adopted repositories it reaches through their tsm server, as it wrote them (section 6.20).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "labels": {
             "description": "[C] Its device labels (device.label).",
             "type": "array",
