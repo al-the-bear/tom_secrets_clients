@@ -52,6 +52,10 @@
               "vaults": {
                 "type": "integer",
                 "minimum": 0
+              },
+              "devices": {
+                "type": "integer",
+                "minimum": 0
               }
             }
           }

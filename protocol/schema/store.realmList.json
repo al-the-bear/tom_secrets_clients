@@ -18,6 +18,10 @@
         "$ref": "common.json#/$defs/realmRow"
       }
     },
+    "policy": {
+      "$ref": "common.json#/$defs/policy",
+      "description": "[D] The client's policy, so a device shows its limits before it asks."
+    },
     "heads": {
       "description": "store.realm.adopt: the heads found (section 6.20).",
       "type": "array",

@@ -976,6 +976,14 @@ final class TomSecretsAdminClient {
   Future<void> realmLeave(String realm, {required String password}) =>
       _withSecrets('realm.leave', {'realm': realm}, {'password': password});
 
+  /// **[D]** The server the invitation [link] names (`invite.server`,
+  /// protocol.md 6.19): its identity key checked against the link, its
+  /// `words` answered (with `server`) for the user to compare before typing
+  /// the code; nothing is redeemed. [address] reaches it when not at its
+  /// public URL.
+  Future<Map<String, Object?>> inviteServer(String link, {String? address}) =>
+      _withSecrets('invite.server', {'address': ?address}, {'link': link});
+
   /// **[D]** Redeems the invitation [link] with its [code] (`invite.redeem`,
   /// protocol.md 6.19) into the further realm [name], its new primary under
   /// [password]; [create] (`{storage, repository?, realm?}`) and [token]

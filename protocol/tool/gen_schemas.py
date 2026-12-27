@@ -2206,6 +2206,14 @@ message('realm.rename', 'admin', 'a2s', 'D', 'Change a realm\'s local name (sect
         ['id', 'realm', 'to'], id=ref('id'), to=ref('realmName'))
 message('realm.default', 'admin', 'a2s', 'D', 'Make a realm the device\'s default (section 6.15).',
         ['id', 'realm'], id=ref('id'))
+message('invite.server', 'admin', 'a2s', 'D',
+        'The server an invitation link names, its identity key checked against the link, '
+        'its words answered to compare before the code is typed; nothing redeemed '
+        '(section 6.19).',
+        ['id', 'link'], id=ref('id'),
+        link={'description': 'The invitation link, sealed.', **SEALED},
+        address={'description': 'Where the server is reached when not at its public URL '
+                 '(section 6.22 R2).', **STR})
 message('invite.redeem', 'admin', 'a2s', 'D',
         'Redeem a tsm server\'s invitation (section 6.19).',
         ['id', 'link', 'code', 'name', 'password'], id=ref('id'),
@@ -2414,6 +2422,8 @@ COMMON['realmRow'] = {'description': '[D] A realm of a client on a tsm server (s
                       '6.18).', **REALM_ROW}
 message('store.realmList', 'store', 's2d', 'D', 'The client\'s realms.', ['realms'],
         realms={'type': 'array', 'items': ref('realmRow')},
+        policy={**ref('policy'), 'description': '[D] The client\'s policy, so a device shows '
+                'its limits before it asks.'},
         heads={'description': 'store.realm.adopt: the heads found (section 6.20).',
                'type': 'array', 'items': ref('storeHead')})
 MIGRATION_LOSS = {'description': 'What a migration leaves behind (section 6.20): a github '
@@ -2482,7 +2492,8 @@ message('owner.client.suspend', 'owner', 'o2s', 'D', 'Suspend a client or end it
         ['client', 'suspended'], **CLIENT_ID, suspended=BOOL)
 message('owner.client.remove', 'owner', 'o2s', 'D', 'Remove a client.', ['client'],
         **CLIENT_ID, purge=BOOL)
-USAGE = {'type': 'object', 'properties': {'bytes': INT0, 'realms': INT0, 'vaults': INT0}}
+USAGE = {'type': 'object', 'properties': {'bytes': INT0, 'realms': INT0, 'vaults': INT0,
+                                          'devices': INT0}}
 CLIENT_INFO = dict(**CLIENT_ID, name=STR, policy=ref('policy'),
                    state={'enum': ['active', 'suspended']},
                    realms={'type': 'array', 'items': ref('storeId')}, usage=USAGE)

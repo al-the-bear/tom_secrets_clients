@@ -2598,6 +2598,7 @@ realm); the schemas carry it on every admin request. The realm requests:
 | `realm.leave {id, realm, password}` | `ok` | leave a further realm after its master password: this device's revocation written into the realm's primary (approved by itself only, so it waits for an approver of the realm, who revokes the record), on a server realm the device taken off the device lists where it may, then the realm forgotten here as `realm.remove` does |
 | `realm.rename {id, realm, to}` | `ok` | change a further realm's local name: its folders renamed, its keys keep their names, it is started again locked; references naming the old name no longer resolve (the app says so) |
 | `realm.default {id, realm}` | `ok {restart, backup?}` | make a further realm the device's default (below); `restart` true: the service stops, to be started again |
+| `invite.server {id, link, address?}` | `ok {server, words}` | the server an invitation link names (6.19), its identity key checked against the link's fingerprint, and its words, which the user compares with the owner's before typing the code; nothing is redeemed (a server the link does not name is `service_untrusted` reason `impostor`) |
 | `invite.redeem {id, link, code, name, password, create?{storage, repository?, realm?}, token?, address?}` | `ok {realm, client, server, words}` | redeem a server's invitation (6.19): the service runs the redemption, pins the server, joins the client's realm or creates its first one, under the local name `name`; a wrong code is `denied` reason `code` with `left`. `address`: where the server is reached when not at its public URL (a VPN, 6.22 R2; `https`, or `http` on loopback), kept for the realm |
 | `invite.admission {id, invitation, code, name, create?, token?}` | `admissionFile {id, file, name, invitation, words?}` | write the admission request of the invitation file `invitation` (its text: link, server key statement and identity key, 6.23) for a server this device cannot reach; `file` the request's text, `name` its file name; the realm's local name `name` is kept for the import |
 | `invite.import {id, file, code, password, invitation?, name?, address?}` | `ok {realm, client, server, words}` | import the admission answer file (its text) with the code typed again, write the realm's primary and add the realm under the name its request kept (6.23); `invitation` where several requests wait |
@@ -3059,7 +3060,7 @@ not from the loopback address.
 | `owner.client.update {client, name?, policy?}` | `owner.clientInfo {client, name, policy, state, realms[], usage}` | change its name or policy; a lower `realms` or `quotaBytes` than it uses refuses new realms and writes, deletes nothing |
 | `owner.client.suspend {client, suspended}` | `owner.clientInfo {client, name, policy, state, realms[], usage}` | suspend a client (every request of it refused) or end the suspension |
 | `owner.client.remove {client, purge?}` | `ok` | remove a client: its sessions end, its invitations burn; with `purge` its `local` realms' directories are deleted, else kept under `<storage>/removed/` for 30 days |
-| `owner.clients {}` | `owner.clientList {clients[]}` | every client with its policy, state and usage |
+| `owner.clients {}` | `owner.clientList {clients[]}` | every client with its policy, state and usage (`usage {bytes, realms, devices}`: the bytes stored, the realms, the distinct devices its device lists name; never content) |
 | `owner.realms {client?}` | `owner.realmList {realms[{client, realm, storage, vaults, bytes, lastWrite, mode}]}` | the realms and their usage, per client, without content: vault count, bytes, last write, `mode` (`direct`, `serverOnly`, `migrating`) |
 | `owner.realm.map {client, realm, path}` | `ok` | make a directory the owner prepared the storage of a new `path` realm |
 | `owner.invite.create {client, expiresDays?, code?, via?, relay?, firstRealm?, note?, again?}` | `owner.invitation {invitation, link, code, expires, fingerprint, words, identity, serverKey, via, relay?}` | an invitation for the client (6.19); `code` `digits` (default) or `words`; `via` `direct` (default), `tunnel` with its `relay`, or `e2e` (6.22); `firstRealm` the storage kind of the client's first realm (`local`, `github`); `note` the owner's; `again` invites although the client has an admitted device or an open invitation (else `denied`, reason `exists`); `relay` (with `via` `tunnel`) the relay, default the server's `tunnel.relay`; the code is answered only here; `identity` and `serverKey` for an invitation file (6.23) |
@@ -3085,7 +3086,7 @@ token administers nothing. `nonce` and `time` as for the owner.
 
 | Request | Answer | What |
 | --- | --- | --- |
-| `store.realms {client}` | `store.realmList {realms[{realm, storage, mode, vaults, bytes, repository?, parallel?, adopted?, outsideWrites?}]}` | the client's realms; `parallel` while devices may write a `github` realm's repository directly, `outsideWrites` the outside writes seen while server-only (6.20) |
+| `store.realms {client}` | `store.realmList {realms[{realm, storage, mode, vaults, bytes, repository?, parallel?, adopted?, outsideWrites?}], policy}` | the client's realms and its policy (a device shows its limits, `1 of 3 realms used`, before it asks); `parallel` while devices may write a `github` realm's repository directly, `outsideWrites` the outside writes seen while server-only (6.20) |
 | `store.realm.create {client, realm, storage, repository?, token?, devices}` | `store.realmList {realms[]}` | create a realm within the policy: `local`, or `github` with the repository and a fine-grained token for it (6.20); `devices` the primary's first device list |
 | `store.realm.remove {client, realm, purge?}` | `store.realmList {realms[]}` | remove a realm: a `local` realm's directory deleted (`purge`) or kept 30 days; a `github` realm's repository is left as it is and its token forgotten |
 | `store.realm.adopt {client, realm, repository, token, devices}` | `store.realmList {realms[], heads[]}` | register an existing direct-access realm's repository as a `github` realm (6.20): `devices` the device lists of its vaults, `heads` the heads found; nothing is copied |
@@ -5915,7 +5916,7 @@ are specified and not built yet.
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 350 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 351 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for

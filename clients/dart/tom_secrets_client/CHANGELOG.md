@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.6
+
+- **[D]** `TomSecretsAdminClient.inviteServer`: the server an invitation link
+  names (`invite.server`, protocol.md 6.19), its words to compare before the
+  code is typed; nothing redeemed.
+
 ## 0.4.5
 
 - **[D]** `TomSecretsLoginCandidate.realm` and
