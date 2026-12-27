@@ -5186,7 +5186,14 @@ pairing):
   goes at most every six hours. An approver opens the files of the hosts
   it approves for at the same interval, takes them as it takes `audit`,
   and deletes those it holds whole; the host counts a deleted file as
-  acknowledged. The history compaction cuts the old commits.
+  acknowledged. The history compaction cuts the old commits. **[D]** A
+  batch sealed before the device became the host's approver holds no
+  slot for it: it is left to the approvers it was sealed to, skipped
+  without being read again while its revision stays the same, and logged
+  once (`audit_batches_not_for_this_device`, the count). A new approver
+  holds the host's chain from the first entries shipped after its pairing
+  (`baseSeq`); the records before stay with the approvers of that time
+  and on the host (`audit.query`).
 
 The host keeps a day file of its log past the retention (90 days) until an
 approver acknowledged every entry in it; a device without approvers keeps
@@ -5214,7 +5221,15 @@ a record whose every reference is in a development vault is written to
 the device's own log outside the chain (it stays in `audit.query`). A
 manager app's own service running beside the standalone one of the same
 device (6.7) keeps its records apart (`audit-app/`) and ships none: the
-standalone service holds the device's chain.
+standalone service holds the device's chain. **[D]** One service writes
+a device's chain at a time, the one holding the chain lock
+(`<data>/audit.lock`): an in-app service that unlocked alone holds it;
+once a standalone service of the device runs, the in-app service signs a
+head over what it wrote, gives the lock up and keeps its records apart
+from then on, and takes the chain back once the standalone service ended.
+A standalone service that unlocks while the in-app service still holds
+the chain keeps its records until it can take it. So a switch between
+the two leaves the chain whole and signed.
 
 **Not protected:** a device under an attacker's control can stop shipping,
 which shows as lag, and can record lies from the moment it was taken over;
