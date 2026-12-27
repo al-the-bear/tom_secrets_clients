@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/ping.json",
+  "title": "ping",
+  "description": "The host checks that the approver still answers (section 9.7, the keepalive): sent every 30 seconds; the approver answers pong. Endpoint: link; direction: h2a; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op"
+  ],
+  "properties": {
+    "op": {
+      "const": "ping"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "link",
+    "direction": "h2a",
+    "phase": "D"
+  }
+}

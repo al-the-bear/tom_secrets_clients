@@ -673,6 +673,10 @@ Future<Map<String, Object?>> linkVectors(
     ],
   });
 
+  // Phase D (9.7): the keepalive.
+  await send('host', {'op': 'ping'});
+  await send('approver', {'op': 'pong'});
+
   // Failures the responder must detect.
   final failures = <Map<String, Object?>>[];
   Future<void> mustFail(String name, Future<void> Function() action) async {

@@ -5642,11 +5642,28 @@ the link. The messages are the JSON messages of section 2.2, each with `op`:
 | approver | `auditHave {seq}` | — | **[C]** how far it holds the host's audit chain (7.7), at the start of a session and after every `audit` it took: an acknowledgement up to `seq`, and where the host goes on |
 | host | `audit {host, entries[], heads[]}` | — | **[C]** the entries of its audit chain after the approver's `seq` (at most 1,000) and the signed heads that cover them with the newest one (7.7) |
 | either | `storeHeads {realm, sth, heads[]}` | — | **[D]** the realm's latest signed tree head and the heads this device took (6.21), at each session's start and when a head changes; the receiver checks them against its own and hands new ones to the server (`store.heads.put`) |
+| host | `ping` | `pong` | **[D]** the keepalive (below): sent every 30 seconds; the approver answers each with `pong` (no `id`) |
 | either | `rekey` | — | after sending it the sender replaces its sending key `k` by Noise's REKEY (the first 32 bytes of ChaCha20-Poly1305(`k`, 2^64 − 1, empty ad, 32 zero bytes)); the receiver does the same to its receiving key after decrypting it. The counter goes on. Each side sends it after 2^20 frames or an hour |
 
 The answers are `ok {id}` and `error {id, kind, message, details?}` of
 sections 6 and 10 (`denied` for an object whose signatures are not accepted).
 Any other message closes the link. A new connection makes a new handshake.
+
+**[D] Keepalive.** A link over an address carries nothing while nothing
+happens, so a peer that went away without closing (a laptop that slept, a
+network that changed) would leave a half-open connection that only the next
+write notices. The host sends `ping` every 30 seconds; the approver answers
+each with `pong`. Each side ends the session when it has received no frame
+for 66 seconds (twice the interval and a fifth), but only once the peer has
+shown it speaks the keepalive in this session (a `ping` received by the
+approver, a `pong` by the host): a peer of a version before the keepalive is
+never cut off, and an approver never sends `ping`, which a host of such a
+version would answer by closing the link. The silence is measured on the
+wall clock, so a device that wakes from sleep ends its stale sessions at its
+first check. An approver whose session ended opens the link again as after
+any end (from 5 seconds, doubling up to five minutes); the host keeps no
+state of a dropped approver. Links through a relay server carry the same
+keepalive inside the session, beside the relay's own `ping` frames (6.4).
 
 ### 9.8 Pairing
 
@@ -5956,7 +5973,7 @@ are specified and not built yet.
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 352 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 354 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for
