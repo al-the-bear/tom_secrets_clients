@@ -237,6 +237,7 @@ and approval prompts use, a realm as its prefix (`tsm --realm acme ref
 format --key db.main` prints `acme:db.main`).
 
 <!-- transcript ref -->
+
 ```text
 $ tsm ref parse '[env:prod]team/Code/Example git#UserName'
 {
@@ -293,6 +294,7 @@ tsm get <reference> [--field F] [--dim name=value]… [--no-wait]
 | `-n`, `--newline` | End the value with a line break. |
 
 <!-- transcript get-values -->
+
 ```text
 $ tsm get team/Api/Token -n
 demo-api-token
@@ -343,6 +345,7 @@ only.
 Errors:
 
 <!-- transcript get-errors -->
+
 ```text
 $ tsm get team/Api/Missing
 tsm: not_found: no entry for team/Api/Missing with host=demo-host, platform=linux, env=default
@@ -386,6 +389,7 @@ tsm run [--map VAR=ref]… [--env-file FILE] [--file VAR=ref]…
 | `--dim` | A dimension value for every reference, `name=value`; repeated. |
 
 <!-- transcript run-map -->
+
 ```text
 $ tsm run --map API_TOKEN=team/Api/Token --map 'GIT_USER=team/Code/Example git#UserName' -- printenv API_TOKEN GIT_USER
 demo-api-token
@@ -436,6 +440,7 @@ error (exit 2) before anything is asked.
 with `--file`:
 
 <!-- transcript run-file -->
+
 ```text
 $ tsm run --file TOKEN_FILE=team/Api/Token -- sh -c 'cat "$TOKEN_FILE"'
 demo-api-token
@@ -464,6 +469,7 @@ tsm run --file TLS_KEY=fleet/Certs/Web \
 named pipe in place of a file:
 
 <!-- transcript run-pipe -->
+
 ```text
 $ tsm run --pipe TOKEN_FILE=team/Api/Token -- sh -c 'cat "$TOKEN_FILE"'
 demo-api-token
@@ -761,6 +767,7 @@ every realm.
 | `--repository-key-stdin` | (`unlock`) The primary vault's repository key (or recovery key) from the emergency sheet, read as a line of standard input: the line after the master password with `--password-stdin`. |
 
 <!-- transcript lock-unlock -->
+
 ```text
 $ tsm lock
 locked
@@ -849,6 +856,7 @@ that realm's own status.
 | `--ready` | Print nothing but `ready` and exit 0 when the service serves: unlocked and, in server mode, its key file current; else exit 4 and say why on standard error. For a container's readiness or startup probe. |
 
 <!-- transcript status -->
+
 ```text
 $ tsm status
 service  running, unlocked, lock mode b, version 0.26.2
@@ -934,6 +942,7 @@ tsm reload
 ```
 
 <!-- transcript reload -->
+
 ```text
 $ tsm reload
 reloaded
@@ -985,6 +994,7 @@ the device list) or with what `tsm status` showed here before, and give
 them:
 
 <!-- transcript trust -->
+
 ```text
 $ tsm trust
 identity harbor-violet-cedar-lantern-maple-orbit-pebble-quill
@@ -1031,6 +1041,7 @@ tsm stop
 ```
 
 <!-- transcript stop -->
+
 ```text
 $ tsm stop
 stopped
@@ -1137,6 +1148,7 @@ tsm approvals --host H --answer ID --decision D [--secret S]
 | `--for-group` | With `--answer`: the lasting grant holds on every member of the host's server group, pinned to the program's measured state in the group key file. |
 
 <!-- transcript approvals -->
+
 ```text
 $ tsm approvals
 no request waits
@@ -1207,6 +1219,7 @@ be 26 characters (A–Z, 2–7), else exit 2. `-` reads it from standard input
 single-use and expires with its code.
 
 <!-- transcript approve -->
+
 ```text
 $ tsm approve MFRG-GZDF-MZTW-Q2LK-NNWG-23TP-OB
 tsm: denied: the token answers nothing (reason bad_token)
@@ -1237,6 +1250,7 @@ On a device that approves for `server1`, it prints the token to type there,
 for example `MFRGGZDFMZTWQ2LKNNWG23TPOB`. On a device that does not:
 
 <!-- transcript approve-code -->
+
 ```text
 $ tsm approve-code K7QX2MBR4D --host server1
 tsm: not_found: no paired host server1
@@ -1282,6 +1296,7 @@ tsm allow <host> <subject> <reference|'store NAME'|all> [--never]
   prints it), `'store <name>'` (one argument: quote it) or `all`.
 
 <!-- transcript allow-grants -->
+
 ```text
 $ tsm allow server1 'exe /opt/app/bin/server' team/Api/Token
 granted
@@ -1370,6 +1385,7 @@ when it was last used (or `never used`) and when it ends, then the count.
 - `revoke <host> <grantId>` revokes one grant by its id.
 
 <!-- transcript grants-maintenance -->
+
 ```text
 $ tsm allow build1 'exe /opt/app/bin/server' team/Api/Token
 granted
@@ -1868,6 +1884,7 @@ own service, which `tsm` starts and unlocks at once.
 Errors:
 
 <!-- transcript pair-set-up -->
+
 ```text
 $ tsm pair 10.0.0.5:47900 7-guitar-orbit
 tsm: this machine is set up already (/home/demo/.local/share/tom-secrets-manager/bootstrap.yaml)
@@ -2350,7 +2367,14 @@ folder. Installed, it runs from a place of its own, in one of two forms:
 
 The system-installed service uses the user's default directories: the data
 directory `~/.local/share/tom-secrets-manager` and the runtime directory
-`/run/user/<uid>/tsm` (else `/tmp/tsm-<uid>`). `TSM_DATA_DIR`,
+`/run/user/<uid>/tsm` (else `/tmp/tsm-<uid>`). `tsm` and the client
+libraries look there too, also in an SSH session without
+`XDG_RUNTIME_DIR`: they take the first candidate of protocol.md 3.1 that
+holds the service's socket. When the user's last session ends, logind
+removes `/run/user/<uid>` unless lingering is on (`sudo loginctl
+enable-linger <user>`); the service makes its runtime directory again once
+the folder is back (at the next login), so keep lingering on for a server
+whose programs run without a login. `TSM_DATA_DIR`,
 `TSM_RUNTIME_DIR`, `XDG_DATA_HOME` and the bootstrap's `runtime_dir` do
 not move it. A `tsm start` whose `TSM_DATA_DIR` names other folders (a
 scratch installation, a test) is refused with what to do: unset
@@ -2558,6 +2582,7 @@ tsm keys [--json]
 | `--json` | Print JSON instead of lines. |
 
 <!-- transcript keys -->
+
 ```text
 $ tsm keys
   approver-key:demo-host  approver_key  2028-11-24 (in 730 days)
@@ -2602,6 +2627,7 @@ machine alone if it is ever lost (revoking the App signs out every device),
 so a server may well keep one.
 
 <!-- transcript login-logout -->
+
 ```text
 $ tsm login
 tsm: not_found: no GitHub App is registered (reason no_github_app)
@@ -2679,6 +2705,7 @@ server in server mode: into its audit), and each approver opens, moves or
 closes the link at its next sync, under the keys pinned at the pairing.
 
 <!-- transcript settings -->
+
 ```text
 $ tsm settings get refreshMinutes
 5
@@ -3041,6 +3068,7 @@ When there is nothing to cut it prints `nothing to cut in
 example-org/fleet-vault`.
 
 <!-- transcript compact -->
+
 ```text
 $ tsm compact demo-org/vaults
 tsm: not_found: no open vault in demo-org/vaults
@@ -3074,6 +3102,7 @@ tsm vaults drop-copy <locator>
 `tsm`), its state and where its copy comes from:
 
 <!-- transcript vaults -->
+
 ```text
 $ tsm vaults
 primary  file  current  file
@@ -3369,6 +3398,7 @@ tsm integrations uninstall ssh|git|aws|docker [--profile NAME]
 | `--json` | Print JSON instead of lines. |
 
 <!-- transcript integrations -->
+
 ```text
 $ tsm integrations
 ssh    not installed  /home/demo/.ssh/config
@@ -3445,6 +3475,7 @@ Here the app answered the first prompt with "Always"; another host has no
 login:
 
 <!-- transcript git-credential -->
+
 ```text
 $ printf 'protocol=https\nhost=git.example.com\n' | git-credential-tsm get
 waiting for Tom Secrets Manager…
@@ -3475,6 +3506,7 @@ docker-credential-tsm get|list|store|erase|version   (input on stdin)
   app as a proposal; `erase` (`docker logout`) removes nothing.
 
 <!-- transcript docker-credential -->
+
 ```text
 $ echo ghcr.io | docker-credential-tsm get
 waiting for Tom Secrets Manager…
@@ -3489,6 +3521,7 @@ With no service, no matching login or a refusal, Docker hears
 credentials.
 
 <!-- transcript docker-list -->
+
 ```text
 $ docker-credential-tsm list
 {}
@@ -3508,6 +3541,7 @@ credentials the session token in a field **SessionToken**; the entry's
 **Expires** is when they expire.
 
 <!-- transcript aws-credentials -->
+
 ```text
 $ tsm aws-credentials 'team/Cloud/AWS session'
 {"Version":1,"AccessKeyId":"AKIADEMOSESSION","SecretAccessKey":"demo-aws-secret","SessionToken":"demo-aws-session-token","Expiration":"2031-06-01T12:30:00Z"}
@@ -3542,6 +3576,7 @@ tsm kube-credential <reference>
 ```
 
 <!-- transcript kube-credential -->
+
 ```text
 $ tsm kube-credential team/Api/Token
 {"apiVersion":"client.authentication.k8s.io/v1","kind":"ExecCredential","status":{"token":"demo-api-token"}}
@@ -3578,7 +3613,7 @@ the store the service named, and exits with the code of the kind:
 | --- | --- | --- |
 | 0 | success | For `run`, the command's own exit code. |
 | 2 | usage | A missing argument or a wrong option; `tsm <command> --help` shows the usage. Also a binary value without `--base64`. |
-| 3 | `not_running` | No service answers in the runtime directory. Start it (`tsm start`); check that `tsm` and the service see the same `TSM_RUNTIME_DIR`. |
+| 3 | `not_running` | No service answers in the runtime directory. Start it (`tsm start`); check that `tsm` and the service see the same `TSM_RUNTIME_DIR`. Where a service of yours runs in another runtime directory, `tsm status` names it ("not running here: the service runs (pid N) in …") and what to set. |
 | 4 | `locked` | The service is locked and no unlock came in time (or `--no-wait` was given). Run `tsm unlock`. |
 | 5 | `denied` | The reason says why: `never` (a never grant), `refused` (refused at the prompt), `no_approver` (no approver and no token in time), `bad_token` (the token matches no waiting request), `bad_password`, `wrong_executable` (an admin command from a `tsm` the service does not accept, see [Installing tsm](#installing-tsm)). |
 | 6 | `not_found` | No entry matches, or it lacks the field. Check the reference, `--field` and `--dim`. |
@@ -3618,7 +3653,7 @@ do:
 
 | Reason | What is wrong | What to do |
 | --- | --- | --- |
-| `owner` | The runtime directory, `admin.sock` or `client.sock` belongs to another user, is a link, or is not a directory / socket. On a shared Linux host without `XDG_RUNTIME_DIR` this is `/tmp/tsm-<uid>`, which another user made first. | Do not enter the master password. Set `XDG_RUNTIME_DIR` (or `TSM_RUNTIME_DIR`) to a directory of your own, or have the one named removed; then `tsm start`. |
+| `owner` | The runtime directory, `admin.sock` or `client.sock` belongs to another user, is a link, or is not a directory / socket. On a shared Linux host without `XDG_RUNTIME_DIR` and without `/run/user/<uid>` this is `/tmp/tsm-<uid>`, which another user made first. | Do not enter the master password. Set `XDG_RUNTIME_DIR` (or `TSM_RUNTIME_DIR`) to a directory of your own, or have the one named removed; then `tsm start`. |
 | `mode` | The runtime directory or the socket is open to group or others (on Windows: its access list grants someone besides you and SYSTEM). | Close them to others and run the command again: `chmod 700` on the runtime directory, `chmod 600` on its sockets. |
 | `peer_user` | The process answering runs as another user, or cannot be read. | Do not enter the master password. Find out what runs there (the process id named, or `ss -xp` on Linux, `lsof -U` on macOS, `netstat -ano` on Windows); start your own service once it is gone. |
 | `peer_executable` | The process answering is not the `tom_secrets_service` beside this `tsm` (the message names the one answering and the ones expected). | If it is a service you installed elsewhere, name it in `TSM_SERVICE`. Else stop that process and `tsm start`. |

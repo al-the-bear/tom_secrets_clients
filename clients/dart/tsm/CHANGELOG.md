@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.93
+
+- **The runtime directory by protocol.md 3.1's candidates:** tsm takes the
+  first candidate holding the admin endpoint, else the first (where the
+  service it starts binds). On Linux `/run/user/<uid>/tsm` is a candidate
+  also without `XDG_RUNTIME_DIR`, so tsm in an SSH session finds a
+  system-installed service there (`tom_secrets_client` 0.4.8).
+- `tsm status` (and every command that finds no service) names a service of
+  the user's that runs in another runtime directory: "not running here: the
+  service runs (pid N) in `<dir>`, but this tsm looks in `<dir>`: set …"; with
+  `--json`, `elsewhere {pid, directory}`. Not when `TSM_RUNTIME_DIR` is set.
+
 ## 0.2.92
 
 - Documentation: `tsm get --no-wait` ends at once also when no grant covers

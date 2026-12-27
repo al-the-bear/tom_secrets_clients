@@ -263,9 +263,13 @@ final class TsmContext {
     return tomSecretsIdentityWords(identity);
   }
 
-  /// The runtime directory (`TSM_RUNTIME_DIR`, else protocol.md 3.1).
-  TomSecretsRuntime get runtime =>
-      TomSecretsRuntime.current(environment: io.environment);
+  /// The runtime directory (`TSM_RUNTIME_DIR`, else protocol.md 3.1): the
+  /// first candidate holding the admin endpoint, else the first, where the
+  /// service tsm starts binds.
+  TomSecretsRuntime get runtime => TomSecretsRuntime.current(
+    environment: io.environment,
+    lookFor: TomSecretsEndpointKind.admin,
+  );
 
   /// The master password: asked once per invocation (on the terminal
   /// without echo, or as the first line of standard input with
@@ -292,11 +296,20 @@ final class TsmContext {
 
   /// Why no service answers: none runs, or the manager app's own service
   /// runs, which opens no endpoint (protocol.md 6.7).
-  Future<String> notRunningMessage() async => await runtime.inAppRunning()
-      ? 'the service runs inside the manager app: manage it there; for '
-            'programs to reach it, install a service of its own '
-            '(tsm install)'
-      : 'the service is not running';
+  Future<String> notRunningMessage() async {
+    if (await runtime.inAppRunning()) {
+      return 'the service runs inside the manager app: manage it there; for '
+          'programs to reach it, install a service of its own (tsm install)';
+    }
+    final elsewhere = tsmServiceElsewhere(io.environment, runtime.directory);
+    if (elsewhere != null) {
+      return 'the service runs (pid ${elsewhere.pid}) in ${elsewhere.directory}, '
+          'but this tsm looks in ${runtime.directory}: set '
+          'TSM_RUNTIME_DIR=${elsewhere.directory} (or unset it), or '
+          'XDG_RUNTIME_DIR to the folder its runtime directory is in';
+    }
+    return 'the service is not running';
+  }
 
   /// The admin key this tsm kept in this command, by the start of its
   /// service: a service it just started is administered with it even where
@@ -601,3 +614,47 @@ final class _HelperCrypto implements TomSecretsIdentityCrypto {
 /// 6.15): a-z, then a-z, 0-9, `_` and `-`, at most 64 characters.
 bool tsmIsRealmName(String name) =>
     RegExp(r'^[a-z][a-z0-9_-]{0,63}$').hasMatch(name);
+
+/// A service of this user that runs in a runtime directory other than
+/// [looked] (POSIX): its `service.json` in one of the directories protocol.md
+/// 3.1 names (and `/run/user/<uid>/tsm`, `/tmp/tsm-<uid>`, [directories] in
+/// tests) naming a process that is alive. Null when there is none, when
+/// `TSM_RUNTIME_DIR` is set (the user chose where to look), on Windows, or
+/// when it cannot be read.
+({int pid, String directory})? tsmServiceElsewhere(
+  Map<String, String> environment,
+  String looked, {
+  Iterable<String>? directories,
+  bool Function(int pid)? alive,
+}) {
+  if (Platform.isWindows) return null;
+  if ((environment['TSM_RUNTIME_DIR'] ?? '').isNotEmpty) return null;
+  final uid = currentUid();
+  final os = Platform.isMacOS ? 'macos' : 'linux';
+  final places = {
+    ...?directories,
+    if (directories == null) ...[
+      ...tomSecretsRuntimeCandidates(
+        operatingSystem: os,
+        environment: environment,
+      ),
+      if (uid != null && os == 'linux') '/run/user/$uid/tsm',
+      if (uid != null) '/tmp/tsm-$uid',
+    ],
+  }..remove(looked);
+  for (final directory in places) {
+    try {
+      final file = File('$directory/service.json');
+      if (!file.existsSync()) continue;
+      final info = jsonDecode(file.readAsStringSync());
+      final pid = info is Map ? info['pid'] : null;
+      if (pid is! int || pid <= 0) continue;
+      if ((alive ?? _alive)(pid)) return (pid: pid, directory: directory);
+    } on Object {
+      // Unreadable or not JSON: not a service to point at.
+    }
+  }
+  return null;
+}
+
+bool _alive(int pid) => Process.runSync('kill', ['-0', '$pid']).exitCode == 0;

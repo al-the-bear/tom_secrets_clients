@@ -1640,13 +1640,24 @@ String _keyFileReason(Map<String, Object?> report) {
 Future<int> tsmStatus(TsmContext c, TsmArgs a) async {
   if ((await c.runtime.readInfo()) == null) {
     final inApp = await c.runtime.inAppRunning();
+    // A service running where this tsm does not look (protocol.md 3.1).
+    final elsewhere = inApp
+        ? null
+        : tsmServiceElsewhere(c.io.environment, c.runtime.directory);
     if (a.flag('json')) {
-      _json(c, {'running': false, if (inApp) 'inApp': true});
+      _json(c, {
+        'running': false,
+        if (inApp) 'inApp': true,
+        if (elsewhere != null)
+          'elsewhere': {'pid': elsewhere.pid, 'directory': elsewhere.directory},
+      });
     } else {
       c.io.outln(
         inApp
             ? 'runs inside the manager app (no endpoint: programs need '
                   'tsm install)'
+            : elsewhere != null
+            ? 'not running here: ${await c.notRunningMessage()}'
             : 'not running',
       );
     }
