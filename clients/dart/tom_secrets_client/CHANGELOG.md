@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.8
+
+- **One runtime-directory rule for a service and its clients (protocol.md
+  3.1):** the runtime directory is taken from a list of candidates
+  (`tomSecretsRuntimeCandidates`). On Linux, `/run/user/<uid>/tsm/` comes
+  between `$XDG_RUNTIME_DIR/tsm/` and `/tmp/tsm-<uid>/` when that folder is
+  the user's own and closed to others, and `TSM_RUNTIME_DIR` may list
+  several directories. A client takes the first candidate holding the client
+  endpoint, else the first; `TomSecretsRuntime.current(lookFor: ...)` and
+  `discoverTomSecrets(lookFor: ...)` do the same for an admin or client.
+  Without `lookFor` they name the first candidate, where a service binds.
+  So a system-installed service and an SSH session without
+  `XDG_RUNTIME_DIR` meet. Built on `tom_local_service` 0.2.0.
+
 ## 0.4.7
 
 - Documentation: `get`'s `wait: false` (and `getMany`'s, `getFile`'s) is

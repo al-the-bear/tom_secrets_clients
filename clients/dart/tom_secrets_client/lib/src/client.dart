@@ -618,6 +618,7 @@ final class TomSecretsClient {
     final location = discoverTomSecrets(
       operatingSystem: _operatingSystem,
       environment: _environment,
+      lookFor: TomSecretsEndpointKind.client,
     );
     if (location is! TomSecretsEndpoints) {
       throw _notRunning('no runtime directory can be named');

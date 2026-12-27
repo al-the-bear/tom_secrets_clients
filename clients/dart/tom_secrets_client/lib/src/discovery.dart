@@ -3,7 +3,8 @@
 
 /// Finding the service (protocol.md section 3). Where the runtime directory
 /// is and how a port file reads are `tom_local_service`'s
-/// (`tomLocalRuntimeDirectory`, `tomLocalReadPortFile`); tsm names the
+/// (`tomLocalRuntimeDirectories`, `tomLocalFindRuntimeDirectory`,
+/// `tomLocalReadPortFile`); tsm names the
 /// directory (`tsm`, `TomSecretsManager` on Windows, `TSM_RUNTIME_DIR`) and
 /// its endpoint files.
 library;
@@ -56,23 +57,48 @@ final class TomSecretsNoRuntimeDirectory extends TomSecretsLocation {
   final String reason;
 }
 
+/// Which endpoint a program looks for in the candidate runtime directories
+/// (protocol.md 3.1).
+enum TomSecretsEndpointKind {
+  /// The client endpoint (`client.sock`, Windows `client.port`).
+  client,
+
+  /// The admin endpoint (`admin.sock`, Windows `admin.port`).
+  admin,
+}
+
 /// The location of the service for [operatingSystem] (`linux`, `macos`,
 /// `windows`; others are treated as `linux`), [environment] and the numeric
-/// user id [uid] (needed only for the `/tmp/tsm-<uid>` fallback).
+/// user id [uid] (needed only for the `/run/user/<uid>` and `/tmp/tsm-<uid>`
+/// candidates). Without [lookFor] the directory a service binds in, the
+/// first candidate; with it the first candidate holding that endpoint, else
+/// the first (protocol.md 3.1). [lstat] reads a path itself (tests).
 TomSecretsLocation discoverTomSecrets({
   required String operatingSystem,
   required Map<String, String> environment,
   int? Function()? uid,
+  TomSecretsEndpointKind? lookFor,
+  TomLocalFileFacts? Function(String path)? lstat,
 }) {
   final windows = operatingSystem == 'windows';
-  final directory = tomLocalRuntimeDirectory(
-    name: 'tsm',
-    windowsName: 'TomSecretsManager',
-    overrideVariable: 'TSM_RUNTIME_DIR',
-    environment: environment,
+  final candidates = tomSecretsRuntimeCandidates(
     operatingSystem: operatingSystem,
-    uid: uid ?? currentUid,
+    environment: environment,
+    uid: uid,
+    lstat: lstat,
   );
+  final endpoint = switch (lookFor) {
+    null => null,
+    TomSecretsEndpointKind.client => windows ? 'client.port' : 'client.sock',
+    TomSecretsEndpointKind.admin => windows ? 'admin.port' : 'admin.sock',
+  };
+  final directory = endpoint == null
+      ? candidates.firstOrNull
+      : tomLocalFindRuntimeDirectory(
+          candidates,
+          endpoint,
+          separator: windows ? r'\' : '/',
+        );
   if (directory == null) {
     return const TomSecretsNoRuntimeDirectory('no_runtime_directory');
   }
@@ -90,6 +116,24 @@ TomSecretsLocation discoverTomSecrets({
     adminSocket: '$directory/admin.sock',
   );
 }
+
+/// The candidate runtime directories, in order (protocol.md 3.1): a service
+/// binds in the first; a client or admin takes the first holding its
+/// endpoint, else the first. [lstat] reads a path itself (tests).
+List<String> tomSecretsRuntimeCandidates({
+  required String operatingSystem,
+  required Map<String, String> environment,
+  int? Function()? uid,
+  TomLocalFileFacts? Function(String path)? lstat,
+}) => tomLocalRuntimeDirectories(
+  name: 'tsm',
+  windowsName: 'TomSecretsManager',
+  overrideVariable: 'TSM_RUNTIME_DIR',
+  environment: environment,
+  operatingSystem: operatingSystem,
+  uid: uid ?? currentUid,
+  lstat: lstat,
+);
 
 /// The port of a port file's [text] (decimal 1-65535, no sign or leading
 /// zero, at most one trailing LF or CR LF), or null when it is unreadable.

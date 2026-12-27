@@ -408,18 +408,25 @@ def _strip(path: str, sep: str) -> str:
     return stripped or path
 
 
-def discover(os_name: str, env: dict, uid: int | None = None) -> dict:
-    """Where the service's endpoints are, or {notRunning: reason}."""
+def _own_run_user(facts: dict | None, uid: int | None) -> bool:
+    """Whether /run/user/<uid> is a directory of the user's own, closed to
+    everyone else: facts {owner, mode (an octal string), type}, None when it
+    is missing."""
+    return (facts is not None and uid is not None
+            and facts.get('type') == 'directory'
+            and facts.get('owner') == uid
+            and int(str(facts.get('mode')), 8) & 0o077 == 0)
+
+
+def runtime_candidates(os_name: str, env: dict, uid: int | None = None,
+                       run_user: dict | None = None) -> list:
+    """The candidate runtime directories, in order (section 3.1): a service
+    binds in the first; a client takes the first holding its endpoint, else
+    the first. [run_user] the facts of /run/user/<uid> (Linux)."""
     sep = '\\' if os_name == 'windows' else '/'
     override = env.get('TSM_RUNTIME_DIR', '')
     if override:
-        directory = _strip(override, sep)
-    elif os_name == 'linux':
-        xdg = env.get('XDG_RUNTIME_DIR', '')
-        directory = (_strip(xdg, '/') + '/tsm') if xdg.startswith('/') else f'/tmp/tsm-{uid}'
-    elif os_name == 'macos':
-        tmp = env.get('TMPDIR', '')
-        directory = (_strip(tmp, '/') + '/tsm') if tmp.startswith('/') else f'/tmp/tsm-{uid}'
+        out = [_strip(e, sep) for e in override.split(';' if os_name == 'windows' else ':') if e]
     elif os_name == 'windows':
         local = env.get('LOCALAPPDATA', '')
         profile = env.get('USERPROFILE', '')
@@ -428,19 +435,43 @@ def discover(os_name: str, env: dict, uid: int | None = None) -> dict:
         elif profile:
             base = _strip(profile, '\\') + '\\AppData\\Local'
         else:
-            return {'notRunning': 'no_runtime_directory'}
-        directory = base + '\\TomSecretsManager\\run'
+            return []
+        out = [base + '\\TomSecretsManager\\run']
+    elif os_name in ('linux', 'macos'):
+        var = 'XDG_RUNTIME_DIR' if os_name == 'linux' else 'TMPDIR'
+        value = env.get(var, '')
+        out = [_strip(value, '/') + '/tsm'] if value.startswith('/') else []
+        if os_name == 'linux' and _own_run_user(run_user, uid):
+            out.append(f'/run/user/{uid}/tsm')
+        out.append(f'/tmp/tsm-{uid}')
     else:
         raise ValueError(os_name)
+    seen = []
+    for d in out:
+        if d not in seen:
+            seen.append(d)
+    return seen
+
+
+def discover(os_name: str, env: dict, uid: int | None = None,
+             run_user: dict | None = None) -> dict:
+    """Where a service binds (the first candidate) and its endpoints, with
+    every candidate, or {notRunning: reason}."""
+    candidates = runtime_candidates(os_name, env, uid, run_user)
+    if not candidates:
+        return {'notRunning': 'no_runtime_directory'}
+    directory = candidates[0]
     if os_name == 'windows':
         return {
             'directory': directory,
+            'candidates': candidates,
             'client': {'portFile': directory + '\\client.port',
                        'tokenFile': directory + '\\client.token'},
             'admin': {'portFile': directory + '\\admin.port'},
         }
     return {
         'directory': directory,
+        'candidates': candidates,
         'client': {'socket': directory + '/client.sock'},
         'admin': {'socket': directory + '/admin.sock'},
     }

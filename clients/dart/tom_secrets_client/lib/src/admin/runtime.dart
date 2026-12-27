@@ -19,6 +19,8 @@ import 'package:tom_local_service/tom_local_service.dart';
 import '../../tom_secrets_client.dart';
 import 'windows_acl.dart' show tomSecretsWindowsAlso;
 
+export '../discovery.dart' show TomSecretsEndpointKind;
+
 /// A runtime directory that is not the user's alone, or cannot be made (its
 /// `message` says what is wrong).
 typedef TomSecretsRuntimeException = TomLocalRuntimeException;
@@ -62,14 +64,21 @@ final class TomSecretsRuntime {
 
   /// The runtime directory protocol.md 3.1 names for this process (or
   /// [environment] and [operatingSystem]); Unix sockets except on Windows.
+  /// Without [lookFor] the one a service binds in (the first candidate);
+  /// with it the first candidate holding that endpoint, else the first: how
+  /// an admin or client finds a service whose environment named another
+  /// candidate (a system service, an SSH session without
+  /// `XDG_RUNTIME_DIR`).
   factory TomSecretsRuntime.current({
     Map<String, String>? environment,
     String? operatingSystem,
+    TomSecretsEndpointKind? lookFor,
   }) {
     final os = operatingSystem ?? Platform.operatingSystem;
     final location = discoverTomSecrets(
       operatingSystem: os,
       environment: environment ?? Platform.environment,
+      lookFor: lookFor,
     );
     if (location is! TomSecretsEndpoints) {
       throw TomSecretsRuntimeException(

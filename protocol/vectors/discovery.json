@@ -1,5 +1,5 @@
 {
- "note": "Where a library looks for the service (section 3): per OS, environment and uid. A missing socket or port file there is not_running. Port files with the port each yields, or null when the file is unreadable (not_running).",
+ "note": "Where a library looks for the service (section 3.1): per OS, environment, uid and runUser (the owner, mode and type of /run/user/<uid>; missing when absent), the candidate runtime directories in order; directory is the first, where a service binds; a client takes the first candidate holding its endpoint, else the first. A missing socket or port file there is not_running. Port files with the port each yields, or null when the file is unreadable (not_running).",
  "cases": [
   {
    "os": "linux",
@@ -9,6 +9,10 @@
    "uid": 1000,
    "expect": {
     "directory": "/run/user/1000/tsm",
+    "candidates": [
+     "/run/user/1000/tsm",
+     "/tmp/tsm-1000"
+    ],
     "client": {
      "socket": "/run/user/1000/tsm/client.sock"
     },
@@ -25,6 +29,10 @@
    "uid": 1000,
    "expect": {
     "directory": "/run/user/1000/tsm",
+    "candidates": [
+     "/run/user/1000/tsm",
+     "/tmp/tsm-1000"
+    ],
     "client": {
      "socket": "/run/user/1000/tsm/client.sock"
     },
@@ -39,6 +47,9 @@
    "uid": 1000,
    "expect": {
     "directory": "/tmp/tsm-1000",
+    "candidates": [
+     "/tmp/tsm-1000"
+    ],
     "client": {
      "socket": "/tmp/tsm-1000/client.sock"
     },
@@ -55,6 +66,9 @@
    "uid": 1001,
    "expect": {
     "directory": "/tmp/tsm-1001",
+    "candidates": [
+     "/tmp/tsm-1001"
+    ],
     "client": {
      "socket": "/tmp/tsm-1001/client.sock"
     },
@@ -71,6 +85,9 @@
    "uid": 1000,
    "expect": {
     "directory": "/tmp/tsm-1000",
+    "candidates": [
+     "/tmp/tsm-1000"
+    ],
     "client": {
      "socket": "/tmp/tsm-1000/client.sock"
     },
@@ -88,11 +105,201 @@
    "uid": 1000,
    "expect": {
     "directory": "/srv/tsm-test",
+    "candidates": [
+     "/srv/tsm-test"
+    ],
     "client": {
      "socket": "/srv/tsm-test/client.sock"
     },
     "admin": {
      "socket": "/srv/tsm-test/admin.sock"
+    }
+   }
+  },
+  {
+   "os": "linux",
+   "env": {},
+   "uid": 1000,
+   "runUser": {
+    "owner": 1000,
+    "mode": "0700",
+    "type": "directory"
+   },
+   "expect": {
+    "directory": "/run/user/1000/tsm",
+    "candidates": [
+     "/run/user/1000/tsm",
+     "/tmp/tsm-1000"
+    ],
+    "client": {
+     "socket": "/run/user/1000/tsm/client.sock"
+    },
+    "admin": {
+     "socket": "/run/user/1000/tsm/admin.sock"
+    }
+   }
+  },
+  {
+   "os": "linux",
+   "env": {
+    "XDG_RUNTIME_DIR": "/run/user/1000"
+   },
+   "uid": 1000,
+   "runUser": {
+    "owner": 1000,
+    "mode": "0700",
+    "type": "directory"
+   },
+   "expect": {
+    "directory": "/run/user/1000/tsm",
+    "candidates": [
+     "/run/user/1000/tsm",
+     "/tmp/tsm-1000"
+    ],
+    "client": {
+     "socket": "/run/user/1000/tsm/client.sock"
+    },
+    "admin": {
+     "socket": "/run/user/1000/tsm/admin.sock"
+    }
+   }
+  },
+  {
+   "os": "linux",
+   "env": {
+    "XDG_RUNTIME_DIR": "/srv/run"
+   },
+   "uid": 1000,
+   "runUser": {
+    "owner": 1000,
+    "mode": "0700",
+    "type": "directory"
+   },
+   "expect": {
+    "directory": "/srv/run/tsm",
+    "candidates": [
+     "/srv/run/tsm",
+     "/run/user/1000/tsm",
+     "/tmp/tsm-1000"
+    ],
+    "client": {
+     "socket": "/srv/run/tsm/client.sock"
+    },
+    "admin": {
+     "socket": "/srv/run/tsm/admin.sock"
+    }
+   }
+  },
+  {
+   "os": "linux",
+   "env": {},
+   "uid": 1000,
+   "runUser": {
+    "owner": 1000,
+    "mode": "0755",
+    "type": "directory"
+   },
+   "expect": {
+    "directory": "/tmp/tsm-1000",
+    "candidates": [
+     "/tmp/tsm-1000"
+    ],
+    "client": {
+     "socket": "/tmp/tsm-1000/client.sock"
+    },
+    "admin": {
+     "socket": "/tmp/tsm-1000/admin.sock"
+    }
+   }
+  },
+  {
+   "os": "linux",
+   "env": {},
+   "uid": 1000,
+   "runUser": {
+    "owner": 0,
+    "mode": "0700",
+    "type": "directory"
+   },
+   "expect": {
+    "directory": "/tmp/tsm-1000",
+    "candidates": [
+     "/tmp/tsm-1000"
+    ],
+    "client": {
+     "socket": "/tmp/tsm-1000/client.sock"
+    },
+    "admin": {
+     "socket": "/tmp/tsm-1000/admin.sock"
+    }
+   }
+  },
+  {
+   "os": "linux",
+   "env": {},
+   "uid": 1000,
+   "runUser": {
+    "owner": 1000,
+    "mode": "0700",
+    "type": "link"
+   },
+   "expect": {
+    "directory": "/tmp/tsm-1000",
+    "candidates": [
+     "/tmp/tsm-1000"
+    ],
+    "client": {
+     "socket": "/tmp/tsm-1000/client.sock"
+    },
+    "admin": {
+     "socket": "/tmp/tsm-1000/admin.sock"
+    }
+   }
+  },
+  {
+   "os": "linux",
+   "env": {},
+   "uid": 1001,
+   "runUser": {
+    "owner": 1000,
+    "mode": "0700",
+    "type": "directory"
+   },
+   "expect": {
+    "directory": "/tmp/tsm-1001",
+    "candidates": [
+     "/tmp/tsm-1001"
+    ],
+    "client": {
+     "socket": "/tmp/tsm-1001/client.sock"
+    },
+    "admin": {
+     "socket": "/tmp/tsm-1001/admin.sock"
+    }
+   }
+  },
+  {
+   "os": "linux",
+   "env": {
+    "TSM_RUNTIME_DIR": "/srv/a/tsm/::/srv/b/tsm:/srv/a/tsm"
+   },
+   "uid": 1000,
+   "runUser": {
+    "owner": 1000,
+    "mode": "0700",
+    "type": "directory"
+   },
+   "expect": {
+    "directory": "/srv/a/tsm",
+    "candidates": [
+     "/srv/a/tsm",
+     "/srv/b/tsm"
+    ],
+    "client": {
+     "socket": "/srv/a/tsm/client.sock"
+    },
+    "admin": {
+     "socket": "/srv/a/tsm/admin.sock"
     }
    }
   },
@@ -104,6 +311,10 @@
    "uid": 501,
    "expect": {
     "directory": "/var/folders/zz/abc123/T/tsm",
+    "candidates": [
+     "/var/folders/zz/abc123/T/tsm",
+     "/tmp/tsm-501"
+    ],
     "client": {
      "socket": "/var/folders/zz/abc123/T/tsm/client.sock"
     },
@@ -118,6 +329,31 @@
    "uid": 501,
    "expect": {
     "directory": "/tmp/tsm-501",
+    "candidates": [
+     "/tmp/tsm-501"
+    ],
+    "client": {
+     "socket": "/tmp/tsm-501/client.sock"
+    },
+    "admin": {
+     "socket": "/tmp/tsm-501/admin.sock"
+    }
+   }
+  },
+  {
+   "os": "macos",
+   "env": {},
+   "uid": 501,
+   "runUser": {
+    "owner": 501,
+    "mode": "0700",
+    "type": "directory"
+   },
+   "expect": {
+    "directory": "/tmp/tsm-501",
+    "candidates": [
+     "/tmp/tsm-501"
+    ],
     "client": {
      "socket": "/tmp/tsm-501/client.sock"
     },
@@ -135,6 +371,9 @@
    "uid": 501,
    "expect": {
     "directory": "/Users/demo/tsm",
+    "candidates": [
+     "/Users/demo/tsm"
+    ],
     "client": {
      "socket": "/Users/demo/tsm/client.sock"
     },
@@ -151,6 +390,9 @@
    "uid": null,
    "expect": {
     "directory": "C:\\Users\\demo\\AppData\\Local\\TomSecretsManager\\run",
+    "candidates": [
+     "C:\\Users\\demo\\AppData\\Local\\TomSecretsManager\\run"
+    ],
     "client": {
      "portFile": "C:\\Users\\demo\\AppData\\Local\\TomSecretsManager\\run\\client.port",
      "tokenFile": "C:\\Users\\demo\\AppData\\Local\\TomSecretsManager\\run\\client.token"
@@ -168,6 +410,9 @@
    "uid": null,
    "expect": {
     "directory": "C:\\Users\\demo\\AppData\\Local\\TomSecretsManager\\run",
+    "candidates": [
+     "C:\\Users\\demo\\AppData\\Local\\TomSecretsManager\\run"
+    ],
     "client": {
      "portFile": "C:\\Users\\demo\\AppData\\Local\\TomSecretsManager\\run\\client.port",
      "tokenFile": "C:\\Users\\demo\\AppData\\Local\\TomSecretsManager\\run\\client.token"
@@ -185,6 +430,9 @@
    "uid": null,
    "expect": {
     "directory": "C:\\Users\\demo\\AppData\\Local\\TomSecretsManager\\run",
+    "candidates": [
+     "C:\\Users\\demo\\AppData\\Local\\TomSecretsManager\\run"
+    ],
     "client": {
      "portFile": "C:\\Users\\demo\\AppData\\Local\\TomSecretsManager\\run\\client.port",
      "tokenFile": "C:\\Users\\demo\\AppData\\Local\\TomSecretsManager\\run\\client.token"
@@ -211,6 +459,30 @@
    "uid": null,
    "expect": {
     "directory": "D:\\tsm",
+    "candidates": [
+     "D:\\tsm"
+    ],
+    "client": {
+     "portFile": "D:\\tsm\\client.port",
+     "tokenFile": "D:\\tsm\\client.token"
+    },
+    "admin": {
+     "portFile": "D:\\tsm\\admin.port"
+    }
+   }
+  },
+  {
+   "os": "windows",
+   "env": {
+    "TSM_RUNTIME_DIR": "D:\\tsm\\;E:\\tsm"
+   },
+   "uid": null,
+   "expect": {
+    "directory": "D:\\tsm",
+    "candidates": [
+     "D:\\tsm",
+     "E:\\tsm"
+    ],
     "client": {
      "portFile": "D:\\tsm\\client.port",
      "tokenFile": "D:\\tsm\\client.token"

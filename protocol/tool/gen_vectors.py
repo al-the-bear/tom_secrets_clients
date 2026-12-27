@@ -2256,21 +2256,37 @@ def approval_codes() -> dict:
 # discovery.json
 # --------------------------------------------------------------------------
 
+OWN = {'owner': 1000, 'mode': '0700', 'type': 'directory'}
+
+# (os, env, uid, the facts of /run/user/<uid> or None when it is missing)
 DISCOVERY = [
-    ('linux', {'XDG_RUNTIME_DIR': '/run/user/1000'}, 1000),
-    ('linux', {'XDG_RUNTIME_DIR': '/run/user/1000/'}, 1000),
-    ('linux', {}, 1000),
-    ('linux', {'XDG_RUNTIME_DIR': ''}, 1001),
-    ('linux', {'XDG_RUNTIME_DIR': 'relative/dir'}, 1000),
-    ('linux', {'XDG_RUNTIME_DIR': '/run/user/1000', 'TSM_RUNTIME_DIR': '/srv/tsm-test/'}, 1000),
-    ('macos', {'TMPDIR': '/var/folders/zz/abc123/T/'}, 501),
-    ('macos', {}, 501),
-    ('macos', {'TMPDIR': '/var/folders/zz/abc123/T/', 'TSM_RUNTIME_DIR': '/Users/demo/tsm'}, 501),
-    ('windows', {'LOCALAPPDATA': 'C:\\Users\\demo\\AppData\\Local'}, None),
-    ('windows', {'LOCALAPPDATA': 'C:\\Users\\demo\\AppData\\Local\\'}, None),
-    ('windows', {'USERPROFILE': 'C:\\Users\\demo'}, None),
-    ('windows', {}, None),
-    ('windows', {'LOCALAPPDATA': 'C:\\Users\\demo\\AppData\\Local', 'TSM_RUNTIME_DIR': 'D:\\tsm'}, None),
+    ('linux', {'XDG_RUNTIME_DIR': '/run/user/1000'}, 1000, None),
+    ('linux', {'XDG_RUNTIME_DIR': '/run/user/1000/'}, 1000, None),
+    ('linux', {}, 1000, None),
+    ('linux', {'XDG_RUNTIME_DIR': ''}, 1001, None),
+    ('linux', {'XDG_RUNTIME_DIR': 'relative/dir'}, 1000, None),
+    ('linux', {'XDG_RUNTIME_DIR': '/run/user/1000', 'TSM_RUNTIME_DIR': '/srv/tsm-test/'}, 1000, None),
+    # The folder logind makes at a login, without XDG_RUNTIME_DIR (an SSH
+    # session, a system service): before /tmp when it is the user's own.
+    ('linux', {}, 1000, OWN),
+    ('linux', {'XDG_RUNTIME_DIR': '/run/user/1000'}, 1000, OWN),
+    ('linux', {'XDG_RUNTIME_DIR': '/srv/run'}, 1000, OWN),
+    ('linux', {}, 1000, {'owner': 1000, 'mode': '0755', 'type': 'directory'}),
+    ('linux', {}, 1000, {'owner': 0, 'mode': '0700', 'type': 'directory'}),
+    ('linux', {}, 1000, {'owner': 1000, 'mode': '0700', 'type': 'link'}),
+    ('linux', {}, 1001, OWN),
+    # TSM_RUNTIME_DIR may list several directories.
+    ('linux', {'TSM_RUNTIME_DIR': '/srv/a/tsm/::/srv/b/tsm:/srv/a/tsm'}, 1000, OWN),
+    ('macos', {'TMPDIR': '/var/folders/zz/abc123/T/'}, 501, None),
+    ('macos', {}, 501, None),
+    ('macos', {}, 501, {'owner': 501, 'mode': '0700', 'type': 'directory'}),
+    ('macos', {'TMPDIR': '/var/folders/zz/abc123/T/', 'TSM_RUNTIME_DIR': '/Users/demo/tsm'}, 501, None),
+    ('windows', {'LOCALAPPDATA': 'C:\\Users\\demo\\AppData\\Local'}, None, None),
+    ('windows', {'LOCALAPPDATA': 'C:\\Users\\demo\\AppData\\Local\\'}, None, None),
+    ('windows', {'USERPROFILE': 'C:\\Users\\demo'}, None, None),
+    ('windows', {}, None, None),
+    ('windows', {'LOCALAPPDATA': 'C:\\Users\\demo\\AppData\\Local', 'TSM_RUNTIME_DIR': 'D:\\tsm'}, None, None),
+    ('windows', {'TSM_RUNTIME_DIR': 'D:\\tsm\\;E:\\tsm'}, None, None),
 ]
 
 PORT_FILES = ['49152', '49152\n', '49152\r\n', '1', '65535', '0', '65536', '+80', ' 80', '080',
@@ -2278,16 +2294,21 @@ PORT_FILES = ['49152', '49152\n', '49152\r\n', '1', '65535', '0', '65536', '+80'
 
 
 def discovery() -> dict:
-    cases = [{'os': os_name, 'env': env, 'uid': uid, 'expect': tp.discover(os_name, env, uid)}
-             for os_name, env, uid in DISCOVERY]
+    cases = [{'os': os_name, 'env': env, 'uid': uid,
+              **({'runUser': run_user} if run_user is not None else {}),
+              'expect': tp.discover(os_name, env, uid, run_user)}
+             for os_name, env, uid, run_user in DISCOVERY]
     ports = []
     for text in PORT_FILES:
         try:
             ports.append({'text': text, 'port': tp.read_port_file(text)})
         except ValueError:
             ports.append({'text': text, 'port': None})
-    return {'note': 'Where a library looks for the service (section 3): per OS, environment '
-                    'and uid. A missing socket or port file there is not_running. Port files '
+    return {'note': 'Where a library looks for the service (section 3.1): per OS, environment, '
+                    'uid and runUser (the owner, mode and type of /run/user/<uid>; missing when '
+                    'absent), the candidate runtime directories in order; directory is the first, '
+                    'where a service binds; a client takes the first candidate holding its endpoint, '
+                    'else the first. A missing socket or port file there is not_running. Port files '
                     'with the port each yields, or null when the file is unreadable '
                     '(not_running).', 'cases': cases, 'portFiles': ports}
 

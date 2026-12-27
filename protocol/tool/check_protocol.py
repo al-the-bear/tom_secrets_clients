@@ -392,7 +392,8 @@ def main() -> int:
 
     disc = load('discovery.json')
     for case in disc['cases']:
-        check(tp.discover(case['os'], case['env'], case['uid']) == case['expect'],
+        check(tp.discover(case['os'], case['env'], case['uid'], case.get('runUser'))
+              == case['expect'],
               f"discovery {case['os']} {case['env']}")
 
     codes = load('approval_codes.json')

@@ -479,11 +479,15 @@ is refused (the install makes it).
 factory TomSecretsRuntime.current({
   Map<String, String>? environment,
   String? operatingSystem,
+  TomSecretsEndpointKind? lookFor,
 })
 ```
 
-The runtime directory the client discovery names for this process (or the
-given environment and OS); Unix sockets except on Windows, and the paths
+The runtime directory protocol.md 3.1 names for this process (or the given
+environment and OS): without `lookFor` the first candidate, where a service
+binds; with it the first candidate holding that endpoint, else the first,
+how an admin finds a service started with another environment. Unix sockets
+except on Windows, and the paths
 joined with the separator of the OS asked for (`\` for `windows`, else
 `/`), whatever OS computes them. Throws
 `TomSecretsRuntimeException` when no directory can be named.
@@ -1271,7 +1275,9 @@ browser extension), `label` (as a person reads it).
 #### TomSecretsUsageAlertItem
 
 One record behind an alert: `seq`, `time`, `program` (label), `outcome`,
-`ref` (the secret of a first use or a volume), `grantId`; `toJson()`.
+`ref` (the secret of a first use or a volume), `grantId`, `carried` (the
+update that brought this build onto its grant: `release <id>` or
+`prepared`, protocol.md 6.31); `toJson()`.
 
 #### TomSecretsUsageAlert
 
@@ -1305,6 +1311,7 @@ The analysis over the hosts' records in `seq` order, pure.
 | `flush(now)` | `List<TomSecretsUsageAlert>` | Closes the first-use groups whose minute has passed |
 | `decide(alert, decision)` | `void` | "Expected" raises the program's baseline to its peak for 7 days |
 | `seqOf(host)` | `int` | The highest `seq` taken |
+| `inherit(host, from)` | `void` | `host` replaced the server group member `from` (`audit.hosts`' `replaces`, protocol.md 6.28): it takes `from`'s first uses as its own; call it before `host`'s first record |
 
 #### TomSecretsAlertState
 

@@ -170,24 +170,49 @@ Refused, and the connection closed:
 
 ### 3.1 The runtime directory
 
-A client looks for the service in the **runtime directory** of its OS user:
+A service binds its endpoints in the **runtime directory** of its OS user,
+and a client looks for them there. Both take it from the same ordered list
+of **candidates**:
 
-| OS | Runtime directory |
+| OS | Candidates, in order |
 | --- | --- |
-| any | `$TSM_RUNTIME_DIR`, when it is set and not empty (containers and tests) |
-| Linux | `$XDG_RUNTIME_DIR/tsm/` when `$XDG_RUNTIME_DIR` is set to an absolute path, else `/tmp/tsm-<uid>/` |
-| macOS | `$TMPDIR/tsm/` when `$TMPDIR` is set to an absolute path (the per-user `/var/folders/…/T/`), else `/tmp/tsm-<uid>/` |
-| Windows | `%LOCALAPPDATA%\TomSecretsManager\run\` when `LOCALAPPDATA` is set, else `%USERPROFILE%\AppData\Local\TomSecretsManager\run\`; with neither, the service is `not_running` |
+| any | `$TSM_RUNTIME_DIR` alone, when it is set and not empty (containers and tests); it may list several directories, separated by `:` (`;` on Windows) |
+| Linux | `$XDG_RUNTIME_DIR/tsm/` when `$XDG_RUNTIME_DIR` is set to an absolute path; `/run/user/<uid>/tsm/` when `/run/user/<uid>` is a directory (not a link) owned by the user with no access for group or others (mode 0700); `/tmp/tsm-<uid>/` |
+| macOS | `$TMPDIR/tsm/` when `$TMPDIR` is set to an absolute path (the per-user `/var/folders/…/T/`); `/tmp/tsm-<uid>/` |
+| Windows | `%LOCALAPPDATA%\TomSecretsManager\run\` when `LOCALAPPDATA` is set, else `%USERPROFILE%\AppData\Local\TomSecretsManager\run\`; with neither there is no candidate, and the service is `not_running` |
 
 Trailing separators of an environment value are dropped before the name is
-joined. `<uid>` is the user's numeric id.
+joined; an empty entry of a list is skipped and a repeated one counted once.
+`<uid>` is the user's numeric id.
+
+- **A service** binds in the **first** candidate, making the directory
+  (mode 0700) when it is missing.
+- **A client or admin** takes the first candidate that holds the endpoint it
+  looks for (`client.sock` or `admin.sock`; on Windows `client.port` or
+  `admin.port`), whatever its type, without following a link. With none, it
+  takes the first, where the endpoint is then missing (`not_running`). The
+  directory taken is checked as always (3.3, 6.0): a candidate holding an
+  endpoint that is not the user's own is refused, never passed over.
+
+`/run/user/<uid>` is the folder logind makes at a login. It is there also
+where `XDG_RUNTIME_DIR` is not set: an SSH session that does not set it, or
+a system-installed service, which takes nothing of its caller's
+environment. So a service and its clients started with different environments
+still meet. logind removes the folder when the user's last session ends,
+unless lingering is on (`loginctl enable-linger <user>`). A service with
+Unix sockets checks every 30 seconds that its runtime directory still holds
+them. When they are gone, it makes the directory, its lock, its endpoints
+and `service.json` again where they were. When the directory cannot be
+made (its parent gone), the service logs `runtime_directory_gone` once and
+tries again at each check, so it is back at the next login.
 
 `/tmp/tsm-<uid>/` is a name anyone on the machine can take first. A
 directory there that is not the user's own (another owner, a link, or open
 to group or others) is never used: the service refuses to start in it and
 does not change it, an admin refuses to connect (6.0), and so does every
-client (3.3). A shared Linux host without `$XDG_RUNTIME_DIR` should set it,
-or `TSM_RUNTIME_DIR`, to a directory of the user's own.
+client (3.3). A shared Linux host without `/run/user/<uid>` and without
+`$XDG_RUNTIME_DIR` should set `TSM_RUNTIME_DIR` to a directory of the user's
+own.
 
 **[C] The App Group container (macOS).** A sandboxed client reaches no
 runtime directory in `$TMPDIR`. The Safari Web Extension's handler, and the

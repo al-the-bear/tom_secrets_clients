@@ -69,7 +69,7 @@ machine for a call to succeed; without one every call fails as `notRunning`.
 
 | Feature | What it does |
 | --- | --- |
-| Discovery | Finds the runtime directory per OS, honouring `TSM_RUNTIME_DIR` |
+| Discovery | Takes the first candidate runtime directory holding the endpoint (protocol.md 3.1), honouring `TSM_RUNTIME_DIR` |
 | Frames | Length-prefixed frames with size limits checked before a payload is read |
 | Strict JSON | Refuses empty, non-UTF-8, BOM-prefixed and duplicate-member payloads |
 | Reconnect | One connection per client, opened on first use and again after a drop; calls may overlap |
@@ -492,8 +492,11 @@ with the protocol's error kind, or `closed` / `not_running`.
 
 #### The runtime directory
 
-`TomSecretsRuntime.current()` names the runtime directory as the client
-finds it. `prepare()` creates it for the user alone (mode 0700; on Windows
+`TomSecretsRuntime.current()` names the runtime directory a service binds
+in: the first candidate of protocol.md 3.1 (`tomSecretsRuntimeCandidates`).
+`TomSecretsRuntime.current(lookFor: TomSecretsEndpointKind.admin)` names
+the one an admin uses: the first candidate holding the admin endpoint, else
+the first. `prepare()` creates it for the user alone (mode 0700; on Windows
 only the user and SYSTEM) and `check()` refuses one that is not;
 `acquire()` / `release()` hold the single-instance lock `service.lock`;
 `writeInfo` / `readInfo` handle `service.json`, whose `start` names the
@@ -656,9 +659,9 @@ The API summary: [doc/api/api_summary_key_service.md](doc/api/api_summary_key_se
 
 | Variable | Used for |
 | --- | --- |
-| `TSM_RUNTIME_DIR` | The runtime directory, overriding the OS default (containers, tests); may be relative to stay under the Unix socket path limit |
-| `XDG_RUNTIME_DIR` | Linux: the runtime directory is `$XDG_RUNTIME_DIR/tsm/` when it is an absolute path, else `/tmp/tsm-<uid>/` |
-| `TMPDIR` | macOS: the runtime directory is `$TMPDIR/tsm/` when it is an absolute path, else `/tmp/tsm-<uid>/` |
+| `TSM_RUNTIME_DIR` | The runtime directory, overriding the OS default (containers, tests); may list several directories (`:`, `;` on Windows), the first holding the endpoint taken; may be relative to stay under the Unix socket path limit |
+| `XDG_RUNTIME_DIR` | Linux: the candidates are `$XDG_RUNTIME_DIR/tsm/` when it is an absolute path, then `/run/user/<uid>/tsm/` when that folder is the user's own (mode 0700), then `/tmp/tsm-<uid>/`; the client takes the first holding the endpoint |
+| `TMPDIR` | macOS: the candidates are `$TMPDIR/tsm/` when it is an absolute path, then `/tmp/tsm-<uid>/` |
 | `LOCALAPPDATA`, `USERPROFILE` | Windows: the runtime directory is `%LOCALAPPDATA%\TomSecretsManager\run\` (`client.port`, `client.token`, `admin.port`) |
 | `TSM_DATA_DIR` | The data directory, overriding the OS default |
 | `HOME`, `XDG_DATA_HOME` | The default data directory: `~/Library/Application Support/TomSecretsManager` on macOS, `$XDG_DATA_HOME/tom-secrets-manager` or `~/.local/share/tom-secrets-manager` on Linux; `%LOCALAPPDATA%\TomSecretsManager` on Windows |

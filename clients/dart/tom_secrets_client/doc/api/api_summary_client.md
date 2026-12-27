@@ -40,6 +40,7 @@
   - [TomSecretEncoding](#tomsecretencoding)
   - [TomSecretSource](#tomsecretsource)
   - [TomSecretsPending](#tomsecretspending)
+  - [TomSecretsEndpointKind](#tomsecretsendpointkind)
 - [Typedefs](#typedefs)
 - [Global Functions and Constants](#global-functions-and-constants)
 
@@ -142,6 +143,7 @@ TomSecretsClient({
 | `clientName` | `String` | The name `hello` gives the program |
 | `clientToken` | `String?` | The client token sent in every `hello` |
 | `connectTimeout` | `Duration` | How long connecting and the `welcome` may take |
+| `retryWindow` | `Duration` | How long a call is tried again after `not_running` or a dropped connection (protocol.md 6.31) |
 | `welcome` | `TomSecretsWelcome?` | The `welcome` of the current connection, or null when not connected |
 
 #### Methods
@@ -221,6 +223,8 @@ TomSecretReference({
 | `target` | `TomSecretTarget` | What the reference names |
 | `field` | `String` | The effective field: the one written, else `Password` |
 | `fieldGiven` | `bool` | Whether the reference wrote `#field` |
+| `realm` | `String?` | The realm's local name (protocol.md 4.8), or null: the device's default realm |
+| `realmGiven` | `bool` | Whether a prefix or a binding named the realm |
 | `canonical` | `String` | The canonical form (`format`) |
 
 #### Methods
@@ -413,6 +417,7 @@ const TomSecretEntry({
 | `uuid` | `String` | Its KDBX UUID |
 | `source` | `TomSecretSource` | Where the service read it from |
 | `fetchedAt` | `DateTime` | The last successful fetch of the store |
+| `realm` | `String?` | The realm it was read in (protocol.md 4.8), or null when the service named none |
 
 ---
 
@@ -925,6 +930,20 @@ Why a request waits.
 
 ---
 
+### TomSecretsEndpointKind
+
+Which endpoint a program looks for in the candidate runtime directories
+(protocol.md 3.1).
+
+#### Values
+
+| Value | Description |
+| --- | --- |
+| `client` | The client endpoint (`client.sock`, Windows `client.port`) |
+| `admin` | The admin endpoint (`admin.sock`, Windows `admin.port`) |
+
+---
+
 ## Typedefs
 
 | Typedef | Definition | Description |
@@ -945,6 +964,8 @@ Why a request waits.
 | `tomSecretsMaxGetMany` | `int` | The most references one `getMany` carries (256) |
 | `tomSecretsDefaultField` | `String` | The field a reference without `#field` names (`Password`) |
 | `tomSecretsMaxReferenceBytes` | `int` | The longest reference, in bytes of UTF-8 (1024) |
+| `tomSecretsMaxRealmBytes` | `int` | The longest realm name, in bytes (64, protocol.md 4.8) |
+| `tomSecretsDefaultRetryWindow` | `Duration` | How long a call is tried again after `not_running` or a dropped connection by default (10 seconds, protocol.md 6.31) |
 | `tomSecretsFrameJson` | `int` | Frame type of a JSON payload (0) |
 | `tomSecretsFrameBinary` | `int` | Frame type of a binary chunk (1) |
 | `tomSecretsMaxRequestPayload` | `int` | The largest payload of a frame sent to the service (64 KiB) |
@@ -954,7 +975,8 @@ Why a request waits.
 
 | Function | Signature | Description |
 | --- | --- | --- |
-| `discoverTomSecrets` | `TomSecretsLocation discoverTomSecrets({required String operatingSystem, required Map<String, String> environment, int? Function()? uid})` | The location of the service for an OS (`linux`, `macos`, `windows`; others as `linux`) and environment; `uid` is needed only for the `/tmp/tsm-<uid>` fallback |
+| `discoverTomSecrets` | `TomSecretsLocation discoverTomSecrets({required String operatingSystem, required Map<String, String> environment, int? Function()? uid, TomSecretsEndpointKind? lookFor, TomLocalFileFacts? Function(String path)? lstat})` | The location of the service for an OS (`linux`, `macos`, `windows`; others as `linux`) and environment: without `lookFor` the first candidate runtime directory (where a service binds), with it the first holding that endpoint, else the first; `uid` is needed only for the `/run/user/<uid>` and `/tmp/tsm-<uid>` candidates, `lstat` reads a path itself (tests) |
+| `tomSecretsRuntimeCandidates` | `List<String> tomSecretsRuntimeCandidates({required String operatingSystem, required Map<String, String> environment, int? Function()? uid, TomLocalFileFacts? Function(String path)? lstat})` | The candidate runtime directories in order (protocol.md 3.1) |
 | `readTomSecretsPortFile` | `int? readTomSecretsPortFile(String text)` | The port of a port file's text (decimal 1-65535, at most one trailing LF or CR LF), or null when unreadable |
 | `currentUid` | `int? currentUid()` | The numeric id of the process's user (POSIX `getuid`); null on Windows |
 | `tomSecretsJsonPayload` | `Uint8List tomSecretsJsonPayload(Map<String, Object?> message)` | The compact UTF-8 JSON of a message |

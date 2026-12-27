@@ -66,12 +66,14 @@ manager app, `tsm` and the service.
 | `TomSecretEncoding` | How the service sent a value. | [→](api_summary_client.md#tomsecretencoding) |
 | `TomSecretSource` | Where a value came from. | [→](api_summary_client.md#tomsecretsource) |
 | `TomSecretsPending` | Why a request waits. | [→](api_summary_client.md#tomsecretspending) |
+| `TomSecretsEndpointKind` | Which endpoint a program looks for in the candidate runtime directories (protocol.md 3.1). | [→](api_summary_client.md#tomsecretsendpointkind) |
 
 ### Functions
 
 | Function | Signature | Description | Link |
 | --- | --- | --- | --- |
-| `discoverTomSecrets` | `TomSecretsLocation discoverTomSecrets({required String operatingSystem, required Map<String, String> environment, int? Function()? uid})` | The location of the service for an OS (`linux`, `macos`, `windows`; others as `linux`) and environment; `uid` is needed only for the `/tmp/tsm-<uid>` fallback | [→](api_summary_client.md#functions) |
+| `discoverTomSecrets` | `TomSecretsLocation discoverTomSecrets({required String operatingSystem, required Map<String, String> environment, int? Function()? uid, TomSecretsEndpointKind? lookFor, TomLocalFileFacts? Function(String path)? lstat})` | The location of the service for an OS and environment: without `lookFor` the first candidate runtime directory, with it the first holding that endpoint, else the first | [→](api_summary_client.md#functions) |
+| `tomSecretsRuntimeCandidates` | `List<String> tomSecretsRuntimeCandidates({required String operatingSystem, required Map<String, String> environment, int? Function()? uid, TomLocalFileFacts? Function(String path)? lstat})` | The candidate runtime directories in order (protocol.md 3.1) | [→](api_summary_client.md#functions) |
 | `readTomSecretsPortFile` | `int? readTomSecretsPortFile(String text)` | The port of a port file's text (decimal 1-65535, at most one trailing LF or CR LF), or null when unreadable | [→](api_summary_client.md#functions) |
 | `currentUid` | `int? currentUid()` | The numeric id of the process's user (POSIX `getuid`); null on Windows | [→](api_summary_client.md#functions) |
 | `tomSecretsJsonPayload` | `Uint8List tomSecretsJsonPayload(Map<String, Object?> message)` | The compact UTF-8 JSON of a message | [→](api_summary_client.md#functions) |
@@ -89,6 +91,8 @@ manager app, `tsm` and the service.
 | `tomSecretsMaxGetMany` | `int` | The most references one `getMany` carries (256) | [→](api_summary_client.md#constants) |
 | `tomSecretsDefaultField` | `String` | The field a reference without `#field` names (`Password`) | [→](api_summary_client.md#constants) |
 | `tomSecretsMaxReferenceBytes` | `int` | The longest reference, in bytes of UTF-8 (1024) | [→](api_summary_client.md#constants) |
+| `tomSecretsMaxRealmBytes` | `int` | The longest realm name, in bytes (64) | [→](api_summary_client.md#constants) |
+| `tomSecretsDefaultRetryWindow` | `Duration` | How long a call is tried again after `not_running` by default (10 seconds) | [→](api_summary_client.md#constants) |
 | `tomSecretsFrameJson` | `int` | Frame type of a JSON payload (0) | [→](api_summary_client.md#constants) |
 | `tomSecretsFrameBinary` | `int` | Frame type of a binary chunk (1) | [→](api_summary_client.md#constants) |
 | `tomSecretsMaxRequestPayload` | `int` | The largest payload of a frame sent to the service (64 KiB) | [→](api_summary_client.md#constants) |
@@ -220,6 +224,7 @@ manager app, `tsm` and the service.
 | `TomSecretsPairingModeException` | Admin | [→](api_summary_admin.md#tomsecretspairingmodeexception) |
 | `TomSecretsPairingReport` | Admin | [→](api_summary_admin.md#tomsecretspairingreport) |
 | `TomSecretsPending` | Client | [→](api_summary_client.md#tomsecretspending) |
+| `TomSecretsEndpointKind` | Client | [→](api_summary_client.md#tomsecretsendpointkind) |
 | `TomSecretsProgress` | Client | [→](api_summary_client.md#tomsecretsprogress) |
 | `TomSecretsRuntime` | Admin | [→](api_summary_admin.md#tomsecretsruntime) |
 | `TomSecretsRuntimeException` | Admin | [→](api_summary_admin.md#tomsecretsruntimeexception) |
@@ -245,6 +250,7 @@ manager app, `tsm` and the service.
 | `currentUid` | Client | [→](api_summary_client.md#functions) |
 | `discoverTomSecrets` | Client | [→](api_summary_client.md#functions) |
 | `readTomSecretsPortFile` | Client | [→](api_summary_client.md#functions) |
+| `tomSecretsRuntimeCandidates` | Client | [→](api_summary_client.md#functions) |
 | `tomSecretsAdminKeyHandle` | Admin | [→](api_summary_admin.md#functions) |
 | `tomSecretsAuthDelay` | Admin | [→](api_summary_admin.md#functions) |
 | `tomSecretsBootstrapPath` | Admin | [→](api_summary_admin.md#functions) |
@@ -290,6 +296,8 @@ manager app, `tsm` and the service.
 | `tomSecretsMaxAnswerPayload` | Client | [→](api_summary_client.md#constants) |
 | `tomSecretsMaxGetMany` | Client | [→](api_summary_client.md#constants) |
 | `tomSecretsMaxReferenceBytes` | Client | [→](api_summary_client.md#constants) |
+| `tomSecretsMaxRealmBytes` | Client | [→](api_summary_client.md#constants) |
+| `tomSecretsDefaultRetryWindow` | Client | [→](api_summary_client.md#constants) |
 | `tomSecretsMaxRequestPayload` | Client | [→](api_summary_client.md#constants) |
 | `tomSecretsPairingPasswordTries` | Admin | [→](api_summary_admin.md#constants) |
 | `tomSecretsPairingWrongPassword` | Admin | [→](api_summary_admin.md#constants) |

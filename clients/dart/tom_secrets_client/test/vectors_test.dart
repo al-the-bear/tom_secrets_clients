@@ -206,10 +206,21 @@ void main() {
     final v = _vectors('discovery.json');
     for (final c in (v['cases']! as List).cast<Map<String, Object?>>()) {
       test('${c['os']} ${jsonEncode(c['env'])}', () {
+        // The facts of /run/user/<uid> the case gives (missing: none).
+        final runUser = c['runUser'] as Map<String, Object?>?;
+        ({int owner, int mode, String type})? lstatOf(String path) =>
+            runUser != null && path == '/run/user/${c['uid']}'
+            ? (
+                owner: runUser['owner']! as int,
+                mode: int.parse(runUser['mode']! as String, radix: 8),
+                type: runUser['type']! as String,
+              )
+            : null;
         final location = discoverTomSecrets(
           operatingSystem: c['os']! as String,
           environment: (c['env']! as Map).cast<String, String>(),
           uid: () => c['uid'] as int?,
+          lstat: lstatOf,
         );
         final expect_ = c['expect']! as Map<String, Object?>;
         switch (location) {
@@ -217,6 +228,15 @@ void main() {
             expect({'notRunning': reason}, expect_);
           case TomSecretsEndpoints e:
             expect(e.directory, expect_['directory']);
+            expect(
+              tomSecretsRuntimeCandidates(
+                environment: (c['env']! as Map).cast<String, String>(),
+                operatingSystem: c['os']! as String,
+                uid: () => c['uid'] as int?,
+                lstat: lstatOf,
+              ),
+              expect_['candidates'],
+            );
             final client = (expect_['client']! as Map).cast<String, Object?>();
             final admin = (expect_['admin']! as Map).cast<String, Object?>();
             expect(e.clientSocket, client['socket']);
