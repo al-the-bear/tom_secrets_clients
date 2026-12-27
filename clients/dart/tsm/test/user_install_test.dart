@@ -90,12 +90,31 @@ void main() {
     addTearDown(
       () => Process.runSync('launchctl', ['bootout', '$domain/$label']),
     );
-    for (var i = 0; i < 50 && !File(marker).existsSync(); i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+    // Waited for, not timed (a loaded machine starts the job late): the
+    // limits only end a test whose job never runs.
+    Future<void> until(bool Function() done, String what) async {
+      final end = DateTime.now().add(const Duration(seconds: 60));
+      while (!done()) {
+        if (DateTime.now().isAfter(end)) fail('timed out: $what');
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
     }
-    expect(File(marker).existsSync(), isTrue, reason: 'run at load');
-    await Future<void>.delayed(const Duration(seconds: 1));
-    final child = File(marker).readAsStringSync().trim();
+
+    // The child's pid written (the file appears before its line does).
+    String pid() {
+      final file = File(marker);
+      return file.existsSync() ? file.readAsStringSync().trim() : '';
+    }
+
+    await until(() => int.tryParse(pid()) != null, 'run at load');
+    // The job itself ended: launchd says so (it ran once, at load).
+    await until(() {
+      final print = Process.runSync('launchctl', ['print', '$domain/$label']);
+      final out = '${print.stdout}';
+      return out.contains('state = not running') &&
+          !out.contains('last exit code = (never exited)');
+    }, 'the job ended');
+    final child = pid();
     final alive = Process.runSync('kill', ['-0', child]);
     expect(alive.exitCode, 0, reason: 'the child outlives the job');
     Process.runSync('kill', [child]);
