@@ -2647,7 +2647,11 @@ is `denied` (exit 5, reason `bad_password`) and counts as a failed
 authentication. When `tsm` had to claim the service, the claim
 proved it and it is not asked again. `set` prints `settings written`, and
 `at the next unlock: ...` for the settings that wait for the next unlock
-(`servedStores`, `defaultEnvironment`, `approvalLink`).
+(`servedStores`, `defaultEnvironment`, `approvalLink`). An `approvalLink`
+set, changed or emptied after the pairing reaches this machine's approvers
+at that unlock: the address goes into this machine's device record (a
+server in server mode: into its audit), and each approver opens, moves or
+closes the link at its next sync, under the keys pinned at the pairing.
 
 <!-- transcript settings -->
 ```text
