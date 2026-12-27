@@ -1172,6 +1172,9 @@ Future<int> _pairWith(
     return switch (e.code) {
       'pairing' || tomSecretsPairingWrongPassword => TsmExit.of('denied'),
       'handover' => TsmExit.usage,
+      // No keychain here (a headless machine without --server): refused
+      // before the pairing, the code still good.
+      'keychain' => TsmExit.of('unsupported'),
       _ => TsmExit.of('internal'),
     };
   } finally {

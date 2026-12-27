@@ -1731,6 +1731,19 @@ tsm pair <host:port> <code> --realm NAME [--server] [...]
 The address is always typed: `tsm` does not search the network, so pairing
 works over a VPN, which mDNS does not cross.
 
+Paired this way, the machine keeps the primary's key file, repository key
+and GitHub tokens in its keychain. A machine with no keychain that answers
+(a headless server over SSH, a desktop outside its desktop session) is
+refused before anything is sent to the desktop, which records nothing and
+keeps its code good. `tsm` exits 10 and says what to do: pair a headless
+server in server mode (below; on Linux after `sudo tsm install --system`),
+or run `tsm pair` in the desktop session:
+
+```text
+tsm: keychain: This machine has no keychain that answers, so it cannot keep
+the key file, the repository key or the GitHub token a pairing gives. ...
+```
+
 **To pair a server in server mode**, add `--server`: the server then
 never holds the primary vault or its master password, only the vaults the
 desktop gives it in its key file `hosts/<name>.tsmx`. On Linux install the
@@ -3560,7 +3573,7 @@ the store the service named, and exits with the code of the kind:
 | 7 | `ambiguous` | Several entries match equally. Name the store (a path) or the dimension. |
 | 8 | `malformed` | The reference does not parse (`tsm ref parse` shows the reason), or a binary value was mapped by `tsm run`. |
 | 9 | `timeout`, `rate_limited` | No approval came in time, or the client is being held back; try again later. |
-| 10 | `unsupported` | The service does not offer this (for example `run --file`). |
+| 10 | `unsupported` | The service does not offer this (for example `run --file`), or `tsm pair` on a machine without a keychain (pair it with `--server`). |
 | 11 | `offline`, `token_expired` | `tsm reload` could not fetch: the network, or GitHub refused the token. The store keeps serving the copy it holds; a new token is entered in the manager app. `tsm status` shows the state. |
 | 11 | `needs_unlock` | A store's key changed since the unlock. `tsm lock` and `tsm unlock` reopen the stores whose keys the primary holds; a store with a password of its own is opened in the manager app. |
 | 11 | `unavailable` | The store could not be fetched and no copy of it is held. Check the network and run `tsm reload`. Reason `derive`: a short-lived credential could not be made from its source (STS or GitHub not reachable, or the source set up wrong); the app's Test button says why. |

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.91
+
+- `tsm pair` on a machine without a keychain: the service's refusal
+  (`keychain`, before anything is sent) exits 10 with its hint to pair a
+  headless server with `--server`.
+
 ## 0.2.90
 
 - On `tom_secrets_client` 0.4.4.

@@ -2126,6 +2126,33 @@ void main() {
       }
     });
 
+    test('pair on a machine without a keychain: the service\'s refusal, '
+        'exit 10, the hint to server mode', () async {
+      File(demo.bootstrapPath).deleteSync();
+      // A stand-in for the service's pairing mode on a headless machine: it
+      // refuses at once, as tom_secrets_service's pairing mode does.
+      final fake = File('${demo.dir}/fake_service');
+      fake.writeAsStringSync(
+        '#!/bin/sh\nread line\n'
+        'echo \'{"status":"error","code":"keychain","message":"This machine '
+        'has no keychain that answers. pair it in server mode with tsm pair '
+        '--server"}\'\n'
+        'exit 7\n',
+      );
+      Process.runSync('chmod', ['755', fake.path]);
+      final r = await demo.tsm([
+        'pair',
+        '10.8.0.7:47900',
+        '7-guitar-orbit',
+        '--service',
+        fake.path,
+      ]);
+      expect(r.code, 10, reason: '$r');
+      expect(r.err, contains('tsm: keychain: This machine has no keychain'));
+      expect(r.err, contains('tsm pair --server'));
+      expect(r.out, isEmpty);
+    }, testOn: '!windows');
+
     test('help names the commands as they are typed', () async {
       final r = await demo.tsm(['--help']);
       expect(r.err, contains('tsm [global-options] command'));
