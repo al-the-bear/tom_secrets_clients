@@ -125,7 +125,7 @@ device.
 | --- | --- |
 | `field(name)` | The field, when the reference names none. |
 | `dimension(name, value)`, `dimensions(map)` | Values for dimensions, `env` = `prod`, beside the reference. |
-| `noWait()` | Answer at once instead of waiting for an unlock or an approval (`LOCKED` when locked). |
+| `noWait()` | Answer at once instead of waiting for an unlock or an approval (`LOCKED` when locked; `DENIED`, reason `approval_needed`, when no grant covers the request: its prompt still goes to the approvers, and an "always" there covers the next request). |
 | `timeout(duration)` | How long the service may wait, in whole milliseconds, capped by the service. |
 | `onProgress(consumer)` | Called with a `Progress` (`pending()`: `unlock` or `approval`; `approvalCode()` when no approver is connected) while the request waits; called on the connection's reader thread, so it must return quickly. |
 | `wantClientToken()` | Ask for a client token with an "always" approval (`get` only; `getFile` does not send it). |

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.92
+
+- Documentation: `tsm get --no-wait` ends at once also when no grant covers
+  the request (exit 5, reason `approval_needed`; service 0.117.0), its
+  prompt left in the app; `-n` is `--newline`, not `--no-wait`.
+
 ## 0.2.91
 
 - `tsm pair` on a machine without a keychain: the service's refusal

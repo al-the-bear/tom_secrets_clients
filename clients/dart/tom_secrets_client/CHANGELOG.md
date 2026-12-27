@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.7
+
+- Documentation: `get`'s `wait: false` (and `getMany`'s, `getFile`'s) is
+  answered at once by the service, also when no grant covers the request
+  (`denied` reason `approval_needed`, the prompt left to the approvers;
+  service 0.117.0, protocol.md 5.6).
+
 ## 0.4.6
 
 - **[D]** `TomSecretsAdminClient.inviteServer`: the server an invitation link

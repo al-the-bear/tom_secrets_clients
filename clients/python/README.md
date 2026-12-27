@@ -124,7 +124,7 @@ Request options (keyword-only):
 
 | Option | Meaning |
 | --- | --- |
-| `wait` | Wait for an unlock or an approval (default `True`); `False` answers at once (`locked` when locked). |
+| `wait` | Wait for an unlock or an approval (default `True`); `False` answers at once (`locked` when locked; `denied`, reason `approval_needed`, when no grant covers the request: its prompt still goes to the approvers, and an "always" there covers the next request). |
 | `timeout_ms` | How long the service may wait, capped by the service. |
 | `on_progress` | Called with a `Progress` (`pending`: `unlock` or `approval`, `approval_code` when no approver is connected) while the request waits; with `tsm.Client`, on the client's thread. |
 | `wait_on_rate_limit` | Wait out a `rate_limited` answer and send the request again (default off; not for `get_file`). |

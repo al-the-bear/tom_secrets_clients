@@ -186,7 +186,10 @@ final class TomSecretsClient {
   /// different ones are `malformed`, reason `field_twice`). With [wait]
   /// (default true) the service waits for an unlock or an approval, up to
   /// [timeout] (sent as `timeoutMs`, capped by the service); [onProgress]
-  /// hears why it waits, with the approval code when there is one.
+  /// hears why it waits, with the approval code when there is one. With
+  /// [wait] false it answers at once: `locked` when locked, `denied` reason
+  /// `approval_needed` when no grant covers the request, whose prompt still
+  /// goes to the approvers (an "always" there covers the next request).
   /// [wantClientToken] asks for a client token with an "always" approval.
   /// With [waitOnRateLimit] a `rate_limited` answer is waited out and the
   /// request sent again; `denied`, `ambiguous` and `not_found` are never

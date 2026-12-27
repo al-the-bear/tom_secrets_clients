@@ -287,7 +287,7 @@ tsm get <reference> [--field F] [--dim name=value]… [--no-wait]
 | --- | --- |
 | `--field` | The field (instead of `#field` in the reference). |
 | `--dim` | A dimension value, `name=value`, for this request; repeated. |
-| `--no-wait` | Answer at once instead of waiting for an unlock or an approval (exit 4 when locked). |
+| `--no-wait` | Answer at once instead of waiting for an unlock or an approval: exit 4 (`locked`) when the service is locked, exit 5 (`denied`, reason `approval_needed`) when no grant covers the request. The prompt still goes to the app: answered **Always**, it covers the next run. Not `-n`, which is `--newline`. |
 | `--timeout` | Wait at most this many seconds (a positive whole number). |
 | `--base64` | Print the value as base64; needed for a binary value (an attachment, a key file). |
 | `-n`, `--newline` | End the value with a line break. |
@@ -359,7 +359,9 @@ tsm: malformed: the reference is malformed: unclosed_qualifiers (reason unclosed
 - `malformed` (exit 8): the reference does not parse.
 - A binary value without `--base64` is refused with exit 2.
 - `locked` (exit 4) with `--no-wait`; `timeout` (exit 9) after
-  `--timeout`; `denied` (exit 5) when the approver refused.
+  `--timeout`; `denied` (exit 5) when the approver refused, or at once
+  with `--no-wait` when no grant covers the request (reason
+  `approval_needed`; the prompt still waits in the app).
 - `service_untrusted` (exit 12): the runtime directory or `client.sock` is
   not yours alone, or the process answering runs as another user; nothing
   was asked for. See [`service_untrusted`](#service_untrusted).
@@ -3597,7 +3599,9 @@ Common situations:
 
 - **`get` hangs.** It waits for an unlock or an approval; standard error says
   which. Unlock the service, or answer the approval code. Add `--no-wait` or
-  `--timeout` in scripts that must not wait.
+  `--timeout` in scripts that must not wait: with `--no-wait` a request no
+  grant covers ends at once (exit 5, `approval_needed`) and its prompt stays
+  in the app, where **Always** lets the next run through.
 - **Every admin command asks for the password.** No keychain answers (an SSH
   session). Expected; use `--password-stdin` in automation.
 - **The pairing fails.** The code is burnt after one attempt and the window

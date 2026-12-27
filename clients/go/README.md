@@ -124,7 +124,7 @@ Request options:
 
 | Option | Meaning |
 | --- | --- |
-| `NoWait()` | Answer at once instead of waiting for an unlock or an approval (`locked` when locked). |
+| `NoWait()` | Answer at once instead of waiting for an unlock or an approval (`locked` when locked; `denied`, reason `approval_needed`, when no grant covers the request: its prompt still goes to the approvers, and an "always" there covers the next request). |
 | `WithTimeout(d)` | How long the service may wait, in whole milliseconds, capped by the service. |
 | `WithProgress(f)` | Called with a `Progress` (`Pending`: `unlock` or `approval`; `ApprovalCode` when no approver is connected) while the request waits; called on the connection's reader goroutine, so it must return quickly. |
 | `WaitOnRateLimit()` | Wait out a `rate_limited` answer (its `retryAfterMs`, else one second) and send the request again. |

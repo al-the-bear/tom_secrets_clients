@@ -131,7 +131,7 @@ tried again.
 
 | Option | Meaning |
 | --- | --- |
-| `wait` | Wait for an unlock or an approval (default `true`); `false` answers at once (`locked` when locked). |
+| `wait` | Wait for an unlock or an approval (default `true`); `false` answers at once (`locked` when locked; `denied`, reason `approval_needed`, when no grant covers the request: its prompt still goes to the approvers, and an "always" there covers the next request). |
 | `timeoutMs` | How long the service may wait, capped by the service. |
 | `onProgress` | Called with a `Progress` (`pending`: `unlock` or `approval`, `approvalCode` when no approver is connected) while the request waits. |
 | `waitOnRateLimit` | Wait out a `rate_limited` answer and send the request again (default off). |
