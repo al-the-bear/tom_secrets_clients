@@ -1001,8 +1001,9 @@ REALM_REPO_TOKEN = dict(repository={'description': 'owner/name on GitHub.', **ST
 REALM_PASSWORD = dict(password={'description': 'The master password, from an admin other '
                                 'than the app that did not claim the service (section '
                                 '6.3).', **SEALED})
-message('serverRealm.list', 'admin', 'a2s', 'D', 'The client\'s realms on a tsm server, as this '
-        'device, a client admin (section 6.20).', ['id', 'server', 'client', 'serverIdentity'],
+message('serverRealm.list', 'admin', 'a2s', 'D', 'The client\'s realms on a tsm server and its '
+        'policy, as this device, a client admin (section 6.20); without serverIdentity the key '
+        'of a realm of that client this device holds.', ['id', 'server', 'client'],
         id=ref('id'), **REALM_SERVER, **REALM_PASSWORD)
 message('serverRealm.keys', 'admin', 'a2s', 'D', 'A tenant key service request on a tsm server '
         '(key.list, key.create, key.disable, key.enable, key.delete, key.rotate, '
@@ -2168,14 +2169,28 @@ message('realm.add', 'admin', 'a2s', 'D',
         repositoryKey={'description': 'Its repository key, sealed.', **SEALED},
         token={'description': 'A GitHub token for its repository, sealed.', **SEALED})
 message('realm.create', 'admin', 'a2s', 'D',
-        'Create a new empty primary with a new realm uid and make it a realm (section 6.15).',
-        ['id', 'name', 'primary', 'password'], id=ref('id'), name=ref('realmName'),
-        primary={'description': 'A github: or file: locator where it is written.', **STR},
+        'Create a new empty primary with a new realm uid and make it a realm (section 6.15): '
+        'at primary, or, with server, as a new realm of the client on that tsm server '
+        '(section 6.18).',
+        ['id', 'name', 'password'], id=ref('id'), name=ref('realmName'),
+        primary={'description': 'A github: or file: locator where it is written (without '
+                 'server).', **STR},
+        server={'description': '[D] The tsm server and client: the primary is a new realm there, '
+                'made as the client\'s admin within its policy.',
+                'type': 'object', 'required': ['address', 'client'],
+                'properties': {'address': STR, 'client': ref('storeId'),
+                               'serverIdentity': {'description': 'Default: the key of a realm '
+                                                  'of that client this device holds.', **STR}}},
+        realm={'description': '[D] With server: the server realm id.', **ref('storeId')},
+        storage={'description': '[D] With server: local (default) or github.',
+                 'enum': ['local', 'github']},
+        repository={'description': '[D] With server and github: owner/name.', **STR},
         password={'description': 'The new master password.', **SEALED},
         kind={'description': 'The primary\'s file kind; default kdbx. tsmx is refused '
               '(unsupported): the outer encryption is added later (vault.move).',
               'enum': ['kdbx', 'tsmx']},
-        token={'description': 'A GitHub token for a github: primary\'s repository, sealed.',
+        token={'description': 'A GitHub token for a github: primary\'s repository, or with '
+               'server and github the server realm\'s repository, sealed.',
                **SEALED})
 message('realm.remove', 'admin', 'a2s', 'D',
         'Forget a realm on this device; its primary stays where it is (section 6.15).',
