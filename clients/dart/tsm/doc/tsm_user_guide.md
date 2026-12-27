@@ -2350,7 +2350,17 @@ The system-installed service uses the user's default directories: the data
 directory `~/.local/share/tom-secrets-manager` and the runtime directory
 `/run/user/<uid>/tsm` (else `/tmp/tsm-<uid>`). `TSM_DATA_DIR`,
 `TSM_RUNTIME_DIR`, `XDG_DATA_HOME` and the bootstrap's `runtime_dir` do
-not move it.
+not move it. A `tsm start` whose `TSM_DATA_DIR` names other folders (a
+scratch installation, a test) is refused with what to do: unset
+`TSM_DATA_DIR`, or name another service with `TSM_SERVICE` or `--service`
+(the release's own service serves any folders):
+
+```text
+tsm: the service did not start: handover the system install's service
+serves only this account's own folders (...); the data directory tsm names
+(TSM_DATA_DIR) is another (...): unset TSM_DATA_DIR, or name another
+service with TSM_SERVICE or --service
+```
 
 ### `tsm install`
 
