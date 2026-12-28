@@ -2213,7 +2213,7 @@ whether it also gets the keys.
   version its approvers wrote into the key file, then sends the slot key
   sealed to the report's key. It stops the hypervisor's operators, not
   root inside the VM.
-- **An enclave (recommended; its checks built, the enclave not):** AWS
+- **An enclave (recommended; the split built, its image not):** AWS
   Nitro Enclaves; the keys and the vaults live in the enclave, KMS releases
   the key only to its attested image (PCR0 to PCR8), the parent reaches it
   over vsock, and every value served is recorded in the enclave's signed
@@ -2240,6 +2240,26 @@ whether it also gets the keys.
   policy allows it under `StringEqualsIgnoreCase` on
   `kms:RecipientAttestation:PCR<n>` (and `ImageSha384` for PCR0), lower-case
   hex.
+- **The enclave's channel:** one connection between the enclave and its
+  parent instance (vsock; a Unix socket as its stand-in) carrying framed
+  streams. A frame is the stream id (u32, big-endian), the type (u8) and
+  the payload's length (u32, at most 1 MiB), then the payload; the types
+  are `open` (1, `{kind, header}`; the parent opens odd ids, the enclave
+  even ones), `data` (2), `close` (3), `control` (4, one JSON message
+  beside the bytes) and `refuse` (5, `{message}`); a frame that breaks
+  these rules ends the channel. The kinds:
+  - the enclave opens `start` (the parent answers the sealed state, the
+    data directory it was sealed from, the KMS key's region and endpoint,
+    its programs' paths), `aws-credentials` (the instance's credentials),
+    `tcp` (`{host, port}`: the parent connects and answers
+    `{connected: true}`, then the connection's bytes, TLS ending in the
+    enclave) and `state` (`{store}`: the sealed state's bytes and
+    `{end: true}`, answered `{written: n}`);
+  - the parent opens `client` (`{identity}`: the client as it measured it,
+    the protocol's identity object with `pid`; then the client protocol's
+    bytes; before each request the enclave asks `{check: n}` and the
+    parent answers `{checked: n, problem}` from the connection's binding,
+    7.1) and `inbound` (`{port}`: a connection for the enclave's own port).
 - **Updates:** a new service version's expected measurements come with its
   release statement (6.31), signed by the release key.
 
