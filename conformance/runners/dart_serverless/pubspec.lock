@@ -309,10 +309,10 @@ packages:
     dependency: transitive
     description:
       name: tom_local_service
-      sha256: d2235f061f642fcdbde15041838ad3131fd01ac0648bdcece77efc5516504b8b
+      sha256: e31c254bb4db762f9f3f2e1815f561e22edff2e66a8585d613e2104253b9792d
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.1"
+    version: "0.2.0"
   tom_pqc:
     dependency: transitive
     description:
@@ -341,10 +341,10 @@ packages:
     dependency: transitive
     description:
       name: tom_secrets_client
-      sha256: "09f09c5367349a8de16b94154a16d426ca40a352a39d5c915e1c0cb24483ede1"
+      sha256: "123af2427dde4ec81f627a262e47bc3c0b2a1e84ae51bc0367093137b7924d01"
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.1"
+    version: "0.4.12"
   tom_secrets_provider:
     dependency: "direct main"
     description:
