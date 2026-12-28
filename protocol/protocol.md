@@ -2250,8 +2250,9 @@ whether it also gets the keys.
 - **The platform against its collateral**, after the evidence held,
   fetched by the approver and kept for an hour:
   - SEV-SNP: AMD's revocation list of the product (KDS
-    `/vcek/v1/<product>/crl`, signed by the ARK) must revoke neither the
-    ASK nor the VCEK (`revoked`); the reported TCB must reach the minimum
+    `/vcek/v1/<product>/crl`, for a report the cloud's VLEK signed
+    `/vlek/v1/<product>/crl`; signed by the ARK) must revoke neither the
+    ASK (ASVK) nor the VCEK (VLEK) (`revoked`); the reported TCB must reach the minimum
     the expectation sets per component (`bl`, `tee`, `snp`, `ucode`, on
     Turin `fmc`; `tcb`);
   - TDX: Intel's PCS collateral: the PCK CA's revocation list
