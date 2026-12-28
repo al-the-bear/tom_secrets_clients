@@ -27,7 +27,8 @@ import 'runtime.dart';
 const String tomSecretsEnclaveStatusSocketName = 'enclave-status.sock';
 
 /// The parent's answer on its status socket, read in [runtime]: null when
-/// no parent answers there (no socket, or nobody listening on it). Checks,
+/// no parent answers there (no socket, whatever the directory, or nobody
+/// listening on it). Checks,
 /// as a client does (protocol.md 3.3), that the directory and the socket
 /// are the user's alone and the process answering runs as the user; throws
 /// [TomSecretsClientException] `service_untrusted` otherwise.
@@ -38,6 +39,11 @@ Future<Map<String, Object?>?> tomSecretsReadEnclaveStatus(
 }) async {
   if (runtime.transport != TomSecretsTransport.unix) return null;
   final path = runtime.enclaveStatusSocket;
+  // No socket: no parent, and nothing to judge the directory for.
+  if (FileSystemEntity.typeSync(path, followLinks: false) ==
+      FileSystemEntityType.notFound) {
+    return null;
+  }
   final check = inspector ?? TomSecretsSystemClientInspector();
   try {
     tomLocalCheckFiles([

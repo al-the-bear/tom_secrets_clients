@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.14
+
+- `tomSecretsReadEnclaveStatus` answers null when there is no status
+  socket, whatever the runtime directory's mode (`tsm status` beside the
+  manager app's own service, whose directory another check judges).
+
 ## 0.4.13
 
 - **[D]** The admin-breach warning of a server at `measured` (a Nitro

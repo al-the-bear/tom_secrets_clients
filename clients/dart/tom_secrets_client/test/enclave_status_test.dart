@@ -28,6 +28,9 @@ void main() {
   test('no parent: null', () async {
     expect(runtime.enclaveStatusSocket, endsWith('/enclave-status.sock'));
     expect(await tomSecretsReadEnclaveStatus(runtime), isNull);
+    // Also in a directory others may read: no socket, no parent.
+    Process.runSync('chmod', ['755', dir.path]);
+    expect(await tomSecretsReadEnclaveStatus(runtime), isNull);
   });
 
   test('the parent\'s line is read', () async {
