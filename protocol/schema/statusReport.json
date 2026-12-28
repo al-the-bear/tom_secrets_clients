@@ -276,6 +276,36 @@
         "adHocSigned": {
           "description": "A macOS service whose keychain item trusts an ad-hoc signature (section 6.11).",
           "type": "boolean"
+        },
+        "enclave": {
+          "description": "[D] A service in a Nitro enclave (section 6.11): the PCRs its attestation names, and the images its key file expects.",
+          "type": "object",
+          "required": [
+            "pcrs"
+          ],
+          "properties": {
+            "pcrs": {
+              "type": "string",
+              "pattern": "^pcr\\d{1,2}:[0-9a-f]{96}( pcr\\d{1,2}:[0-9a-f]{96})*$"
+            },
+            "current": {
+              "type": "string",
+              "pattern": "^pcr\\d{1,2}:[0-9a-f]{96}( pcr\\d{1,2}:[0-9a-f]{96})*$"
+            },
+            "currentVersion": {
+              "type": "string"
+            },
+            "next": {
+              "type": "string",
+              "pattern": "^pcr\\d{1,2}:[0-9a-f]{96}( pcr\\d{1,2}:[0-9a-f]{96})*$"
+            },
+            "nextVersion": {
+              "type": "string"
+            },
+            "expected": {
+              "type": "boolean"
+            }
+          }
         }
       }
     },

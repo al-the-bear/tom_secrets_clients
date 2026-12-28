@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.12
+
+- **[D]** `tomSecretsPlanEnclavePolicy`: a KMS key's policy read through
+  the caller's `GetKeyPolicy`, planned with the enclave statements for the
+  current and the next image, shown before it is written
+  (`TomSecretsEnclavePolicyPlan`: `before`, `after`, `changed`, `warnings`,
+  `apply` with `PutKeyPolicy`); the caller signs each KMS call with its AWS
+  identity (`TomSecretsKmsCall`).
+
 ## 0.4.11
 
 - **[D]** A Nitro enclave's measurements and the KMS key policy that

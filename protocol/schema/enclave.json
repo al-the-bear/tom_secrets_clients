@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/enclave.json",
+  "title": "enclave",
+  "description": "Answers group.enclave.get: the group's expected enclave, absent when it has none (section 6.11). Endpoint: admin; direction: s2a; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id"
+  ],
+  "properties": {
+    "op": {
+      "const": "enclave"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "enclave": {
+      "type": "object",
+      "required": [
+        "kmsKey",
+        "region",
+        "principal",
+        "current"
+      ],
+      "properties": {
+        "kmsKey": {
+          "type": "string"
+        },
+        "region": {
+          "type": "string"
+        },
+        "principal": {
+          "type": "string"
+        },
+        "current": {
+          "description": "The current image's PCR state; empty before one is set.",
+          "anyOf": [
+            {
+              "description": "A PCR state: pcr<n>:<96 hex>, the index ascending (section 6.11).",
+              "type": "string",
+              "pattern": "^pcr\\d{1,2}:[0-9a-f]{96}( pcr\\d{1,2}:[0-9a-f]{96})*$"
+            },
+            {
+              "const": ""
+            }
+          ]
+        },
+        "currentVersion": {
+          "type": "string"
+        },
+        "next": {
+          "description": "A PCR state: pcr<n>:<96 hex>, the index ascending (section 6.11).",
+          "type": "string",
+          "pattern": "^pcr\\d{1,2}:[0-9a-f]{96}( pcr\\d{1,2}:[0-9a-f]{96})*$"
+        },
+        "nextVersion": {
+          "type": "string"
+        },
+        "by": {
+          "type": "string"
+        },
+        "at": {
+          "$ref": "common.json#/$defs/timestamp"
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "D"
+  }
+}

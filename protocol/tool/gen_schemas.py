@@ -767,7 +767,19 @@ message('statusReport', 'admin', 's2a', 'A', 'The answer to status.',
                                  'protection': PROTECTION,
                                  'adHocSigned': {'description': 'A macOS service whose '
                                                  'keychain item trusts an ad-hoc '
-                                                 'signature (section 6.11).', **BOOL}}},
+                                                 'signature (section 6.11).', **BOOL},
+                                 'enclave': {'description': '[D] A service in a Nitro '
+                                             'enclave (section 6.11): the PCRs its '
+                                             'attestation names, and the images its key '
+                                             'file expects.',
+                                             'type': 'object', 'required': ['pcrs'],
+                                             'properties': {
+                                                 'pcrs': {'type': 'string', 'pattern': r'^pcr\d{1,2}:[0-9a-f]{96}( pcr\d{1,2}:[0-9a-f]{96})*$'},
+                                                 'current': {'type': 'string', 'pattern': r'^pcr\d{1,2}:[0-9a-f]{96}( pcr\d{1,2}:[0-9a-f]{96})*$'},
+                                                 'currentVersion': STR,
+                                                 'next': {'type': 'string', 'pattern': r'^pcr\d{1,2}:[0-9a-f]{96}( pcr\d{1,2}:[0-9a-f]{96})*$'},
+                                                 'nextVersion': STR,
+                                                 'expected': BOOL}}}},
         quickUnlock={'description': 'The quick unlock (section 6.4): never a key or a PIN.',
                      'type': 'object',
                      'required': ['pin', 'pinArmed', 'token', 'attemptsLeft'],
@@ -3076,21 +3088,51 @@ message('group.pin.set', 'admin', 'a2s', 'D', 'Write the pin of a group grant in
         'or remove (section 6.31). Answered ok {version}.', ['id', 'group', 'grantId'],
         id=ref('id'), group=ref('groupId'), grantId=STR, state=RELEASE_HASH, remove=BOOL,
         password={'description': 'The master password (tsm).', **SEALED})
+PCR_STATE = {'description': 'A PCR state: pcr<n>:<96 hex>, the index ascending (section '
+                           '6.11).',
+             'type': 'string', 'pattern': r'^pcr\d{1,2}:[0-9a-f]{96}( pcr\d{1,2}:[0-9a-f]{96})*$'}
+message('group.enclave.get', 'admin', 'a2s', 'D', 'The group\'s expected Nitro enclave '
+        '(section 6.11). Answered enclave.', ['id', 'group'], id=ref('id'),
+        group=ref('groupId'))
+message('group.enclave.set', 'admin', 'a2s', 'D', 'Write the group\'s expected Nitro enclave '
+        'into its key file: the KMS key, its region, the parent instance\'s role; an enclave '
+        'release statement\'s measurements as the next image (the current one when there is '
+        'none); the update finished or called off; or the expectation removed (section 6.11). '
+        'Answered ok {version, enclave?}.', ['id', 'group'], id=ref('id'), group=ref('groupId'),
+        kmsKey={'description': 'The KMS key\'s ARN.', **STR},
+        region=STR,
+        principal={'description': 'The parent instance\'s role ARN.', **STR},
+        release={'description': 'An enclave release statement (platform nitro, section 6.31).',
+                 'type': 'object'},
+        finish=BOOL, cancelNext=BOOL, remove=BOOL,
+        password={'description': 'The master password (tsm).', **SEALED})
+message('enclave', 'admin', 's2a', 'D', 'Answers group.enclave.get: the group\'s expected '
+        'enclave, absent when it has none (section 6.11).', ['id'], id=ref('id'),
+        enclave={'type': 'object', 'required': ['kmsKey', 'region', 'principal', 'current'],
+                 'properties': {
+                     'kmsKey': STR, 'region': STR, 'principal': STR,
+                     'current': {'description': 'The current image\'s PCR state; empty '
+                                                'before one is set.',
+                                 'anyOf': [PCR_STATE, {'const': ''}]},
+                     'currentVersion': STR, 'next': PCR_STATE, 'nextVersion': STR,
+                     'by': STR, 'at': ref('timestamp')}})
 IMAGE_DIGEST = {'type': 'string', 'pattern': r'^sha256:[0-9a-f]{64}$'}
 RELEASE_STATEMENT = {
     'description': 'The release statement tsm-release-v1 (section 9.4) with its signatures; '
                    'platform oci: an image release, program the image repository, hashes '
-                   'image digests and images the further digests of the build.',
+                   'image digests and images the further digests of the build; platform '
+                   'nitro: an enclave release, program the enclave image\'s name, hashes PCR '
+                   'states (section 6.11).',
     'type': 'object',
     'required': ['id', 'program', 'platform', 'version', 'hash', 'released', 'releaseKey',
                  'signatures'],
     'properties': {
         'id': {'type': 'string', 'pattern': r'^[A-Za-z0-9._-]{1,128}$'},
         'scope': STR, 'program': {'type': 'string', 'minLength': 1},
-        'platform': {'type': 'string', 'pattern': r'^((linux|macos|windows)-[a-z0-9]+|oci)$'},
+        'platform': {'type': 'string', 'pattern': r'^((linux|macos|windows)-[a-z0-9]+|oci|nitro)$'},
         'version': {'type': 'string', 'minLength': 1},
-        'previousHash': {'oneOf': [RELEASE_HASH, IMAGE_DIGEST]},
-        'hash': {'oneOf': [RELEASE_HASH, IMAGE_DIGEST]},
+        'previousHash': {'oneOf': [RELEASE_HASH, IMAGE_DIGEST, PCR_STATE]},
+        'hash': {'oneOf': [RELEASE_HASH, IMAGE_DIGEST, PCR_STATE]},
         'images': {'type': 'array', 'items': IMAGE_DIGEST},
         'released': ref('timestamp'),
         'releaseKey': {'type': 'string', 'pattern': r'^[0-9a-f]{32}$'},

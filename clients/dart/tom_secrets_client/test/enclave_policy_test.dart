@@ -179,4 +179,41 @@ void main() {
       [contains('no measurements')],
     );
   });
+
+  test('a plan reads the key policy, writes the enclave statements only '
+      'when applied, and is unchanged once written', () async {
+    var stored = '{"Version":"2012-10-17","Statement":[]}';
+    final calls = <String>[];
+    Future<Map<String, Object?>> kms(
+      String action,
+      Map<String, Object?> request,
+    ) async {
+      calls.add(action);
+      expect(request['KeyId'], 'arn:aws:kms:eu-central-1:1:key/k');
+      expect(request['PolicyName'], 'default');
+      if (action == 'PutKeyPolicy') stored = request['Policy']! as String;
+      return {'Policy': stored};
+    }
+
+    final plan = await tomSecretsPlanEnclavePolicy(
+      kms: kms,
+      kmsKey: 'arn:aws:kms:eu-central-1:1:key/k',
+      principal: _role,
+      current: _pcrs(1),
+      next: _pcrs(2),
+    );
+    expect(plan.changed, isTrue);
+    expect(calls, ['GetKeyPolicy']);
+    await plan.apply();
+    expect(calls, ['GetKeyPolicy', 'PutKeyPolicy']);
+    final again = await tomSecretsPlanEnclavePolicy(
+      kms: kms,
+      kmsKey: 'arn:aws:kms:eu-central-1:1:key/k',
+      principal: _role,
+      current: _pcrs(1),
+      next: _pcrs(2),
+    );
+    expect(again.changed, isFalse);
+    expect(tomSecretsEnclavePolicyPcrs(again.before).next, _pcrs(2));
+  });
 }

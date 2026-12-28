@@ -2261,7 +2261,42 @@ whether it also gets the keys.
     parent answers `{checked: n, problem}` from the connection's binding,
     7.1) and `inbound` (`{port}`: a connection for the enclave's own port).
 - **Updates:** a new service version's expected measurements come with its
-  release statement (6.31), signed by the release key.
+  release statement (6.31), signed by the release key: an enclave release,
+  platform `nitro`, whose `hash` is the image's PCR state
+  (`pcr0:<96 hex> pcr1:<96 hex> pcr2:<96 hex> pcr8:<96 hex>`, the index
+  ascending). The build writes the measurements beside the release
+  (`enclave.pcrs.json`, `{version, arch, eif, eifSha256, pcrs {"0":
+  <hex>, ...}}`).
+- **The expected images:** a group's key file names what its approvers
+  expect the enclave to be, one entry of its `pins` marked `enclave`
+  (`{enclave {kmsKey, region, principal, current, currentVersion?, next?,
+  nextVersion?}, by, at}`, the newest after a merge). An approver writes it
+  with `group.enclave.set {group, kmsKey?, region?, principal?, release?,
+  finish?, cancelNext?, remove?}` (answered `ok {version, enclave?}`; the
+  master password typed again from tsm): `release`, an enclave release
+  statement of one of the group's release keys (refused `denied` with
+  reason `release_<reason>` as `group.release.publish`), gives the next
+  image (the current one when there is none), `finish` makes the next one
+  current, `cancelNext` drops it; `group.enclave.get {group}` answers
+  `enclave {enclave?}`.
+- **The key policy** releases the key to the expected images only: one
+  statement per image, `Sid` `TomSecretsEnclaveRelease` (current) and
+  `TomSecretsEnclaveReleaseNext` (during an update), each `Allow`
+  `kms:Decrypt` for `principal` with every PCR as a
+  `kms:RecipientAttestation:PCR<n>` condition (PCR0 also as
+  `ImageSha384`); every other statement is kept, and one that lets the role
+  decrypt without an attestation (for it, for `*`, or for its account's
+  root, which hands the decision to IAM policies) is warned of. `tsm server
+  enclave-policy` reads the policy (`GetKeyPolicy`), shows the change and
+  writes it (`PutKeyPolicy`) with the approver's AWS identity once the user
+  confirmed. An update: the next image added, the members replaced, then
+  `finish` and the policy written again without the old image.
+- **An unknown image** gets no key: KMS refuses the release, and the
+  enclave stops naming the PCRs its attestation carries and, when its
+  parent names them (`expectedPcrs` of the start), the PCRs expected. A
+  running enclave reports both in `status.identity.enclave {pcrs, current?,
+  currentVersion?, next?, nextVersion?, expected}` (`expected`: its PCRs
+  are the current or the next image's).
 
 ### 6.12 Security profiles
 
@@ -4624,6 +4659,11 @@ keeps it:
   by the service executable's helper mode) and `tsm release keys
   add|remove|list` and `tsm release publish` (an approver) are the
   command line.
+- **Enclave releases.** A statement with `platform` `nitro` is an enclave
+  release (6.11): `program` the enclave image's name
+  (`tom-secrets-enclave`), `hash` its PCR state and `previousHash` the one
+  it follows; it carries no grant's pin, it gives a group's approvers the
+  next image's measurements (`group.enclave.set {release}`).
 - **Image releases.** A statement with `platform` `oci` is an image
   release: `program` the image repository (`registry.example/web-api`, or
   a pattern the key's scope covers), `hash` the new image digest
@@ -6121,7 +6161,7 @@ are specified and not built yet.
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 355 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 358 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for

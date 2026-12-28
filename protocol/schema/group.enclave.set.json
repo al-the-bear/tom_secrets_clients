@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/group.enclave.set.json",
+  "title": "group.enclave.set",
+  "description": "Write the group's expected Nitro enclave into its key file: the KMS key, its region, the parent instance's role; an enclave release statement's measurements as the next image (the current one when there is none); the update finished or called off; or the expectation removed (section 6.11). Answered ok {version, enclave?}. Endpoint: admin; direction: a2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "group"
+  ],
+  "properties": {
+    "op": {
+      "const": "group.enclave.set"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "group": {
+      "$ref": "common.json#/$defs/groupId"
+    },
+    "kmsKey": {
+      "description": "The KMS key's ARN.",
+      "type": "string"
+    },
+    "region": {
+      "type": "string"
+    },
+    "principal": {
+      "description": "The parent instance's role ARN.",
+      "type": "string"
+    },
+    "release": {
+      "description": "An enclave release statement (platform nitro, section 6.31).",
+      "type": "object"
+    },
+    "finish": {
+      "type": "boolean"
+    },
+    "cancelNext": {
+      "type": "boolean"
+    },
+    "remove": {
+      "type": "boolean"
+    },
+    "password": {
+      "description": "Sealed under the connection's bundle key like a bundle, the associated data naming the message and the field (section 6.4).",
+      "type": "object",
+      "required": [
+        "nonce",
+        "ciphertext"
+      ],
+      "properties": {
+        "nonce": {
+          "$ref": "common.json#/$defs/base64"
+        },
+        "ciphertext": {
+          "$ref": "common.json#/$defs/base64"
+        }
+      }
+    },
+    "realm": {
+      "description": "[D] The realm (its local name); default the device's default realm (section 6.15).",
+      "$ref": "common.json#/$defs/realmName"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "D"
+  }
+}

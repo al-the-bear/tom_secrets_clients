@@ -261,3 +261,81 @@ Uint8List _bytes(String hex) {
 /// The key policy [policy] as the JSON text `PutKeyPolicy` takes.
 String tomSecretsEnclavePolicyText(Map<String, Object?> policy) =>
     const JsonEncoder.withIndent('  ').convert(policy);
+
+/// Calls a KMS action ([action], e.g. `GetKeyPolicy`) with [request] and
+/// answers the decoded body; the caller signs it with its AWS identity.
+typedef TomSecretsKmsCall =
+    Future<Map<String, Object?>> Function(
+      String action,
+      Map<String, Object?> request,
+    );
+
+/// A key policy change, read but not written: the policy as it is
+/// ([before]), as it would be ([after]), whether that differs ([changed]),
+/// and what the writer warns of; [apply] writes it with `PutKeyPolicy`.
+final class TomSecretsEnclavePolicyPlan {
+  TomSecretsEnclavePolicyPlan._(
+    this._kms,
+    this.kmsKey,
+    this.before,
+    this.after,
+    this.warnings,
+  );
+
+  final TomSecretsKmsCall _kms;
+
+  /// The KMS key.
+  final String kmsKey;
+
+  /// The key policy as `GetKeyPolicy` answered it.
+  final Map<String, Object?> before;
+
+  /// The key policy with the enclave statements written.
+  final Map<String, Object?> after;
+
+  /// What [tomSecretsEnclaveKeyPolicy] warned of.
+  final List<String> warnings;
+
+  /// Whether [after] differs from [before].
+  bool get changed => jsonEncode(before) != jsonEncode(after);
+
+  /// Writes [after] as the key's policy (`PutKeyPolicy`, policy name
+  /// `default`).
+  Future<void> apply() => _kms('PutKeyPolicy', {
+    'KeyId': kmsKey,
+    'PolicyName': 'default',
+    'Policy': tomSecretsEnclavePolicyText(after),
+  });
+}
+
+/// Reads the key policy of [kmsKey] through [kms] and plans its enclave
+/// statements for [principal]: [current] and, during an update, [next].
+Future<TomSecretsEnclavePolicyPlan> tomSecretsPlanEnclavePolicy({
+  required TomSecretsKmsCall kms,
+  required String kmsKey,
+  required String principal,
+  required Map<int, List<int>> current,
+  Map<int, List<int>>? next,
+}) async {
+  final answer = await kms('GetKeyPolicy', {
+    'KeyId': kmsKey,
+    'PolicyName': 'default',
+  });
+  final text = answer['Policy'];
+  final before = text is String && text.isNotEmpty
+      ? (jsonDecode(text) as Map).cast<String, Object?>()
+      : <String, Object?>{};
+  final written = tomSecretsEnclaveKeyPolicy(
+    before,
+    principal: principal,
+    current: current,
+    next: next,
+  );
+  return TomSecretsEnclavePolicyPlan._(
+    kms,
+    kmsKey,
+    before,
+    written.policy,
+    written.warnings,
+  );
+}

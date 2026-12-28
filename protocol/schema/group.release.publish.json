@@ -21,7 +21,7 @@
       "$ref": "common.json#/$defs/groupId"
     },
     "release": {
-      "description": "The release statement tsm-release-v1 (section 9.4) with its signatures; platform oci: an image release, program the image repository, hashes image digests and images the further digests of the build.",
+      "description": "The release statement tsm-release-v1 (section 9.4) with its signatures; platform oci: an image release, program the image repository, hashes image digests and images the further digests of the build; platform nitro: an enclave release, program the enclave image's name, hashes PCR states (section 6.11).",
       "type": "object",
       "required": [
         "id",
@@ -47,7 +47,7 @@
         },
         "platform": {
           "type": "string",
-          "pattern": "^((linux|macos|windows)-[a-z0-9]+|oci)$"
+          "pattern": "^((linux|macos|windows)-[a-z0-9]+|oci|nitro)$"
         },
         "version": {
           "type": "string",
@@ -62,6 +62,11 @@
             {
               "type": "string",
               "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            {
+              "description": "A PCR state: pcr<n>:<96 hex>, the index ascending (section 6.11).",
+              "type": "string",
+              "pattern": "^pcr\\d{1,2}:[0-9a-f]{96}( pcr\\d{1,2}:[0-9a-f]{96})*$"
             }
           ]
         },
@@ -74,6 +79,11 @@
             {
               "type": "string",
               "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            {
+              "description": "A PCR state: pcr<n>:<96 hex>, the index ascending (section 6.11).",
+              "type": "string",
+              "pattern": "^pcr\\d{1,2}:[0-9a-f]{96}( pcr\\d{1,2}:[0-9a-f]{96})*$"
             }
           ]
         },
