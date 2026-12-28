@@ -322,15 +322,41 @@ void main() {
 
     var r = await demo.tsm(['server', 'make', 'srv'], keychain: keychain);
     expect(r.code, 2, reason: 'no --vault');
-    r = await demo.tsm([
-      'server',
-      'make',
-      'srv',
-      '--vault',
-      'team',
-    ], keychain: keychain);
+    // The admin-breach warning (protocol.md 6.11): shown with the vaults,
+    // refused without a yes, nothing changed.
+    r = await demo.tsm(
+      ['server', 'make', 'srv', '--vault', 'team'],
+      keychain: keychain,
+      stdinLines: ['no'],
+    );
+    expect(r.code, 5, reason: '$r');
+    expect(
+      r.err,
+      contains(
+        'Anyone who gains root or administrator rights on srv can read '
+        'every secret in the vaults it serves:\n  - team',
+      ),
+    );
+    expect(r.err, contains('has not reported how its service protects'));
+    expect(r.err, contains('not acknowledged: nothing was changed'));
+    expect(
+      TomSecretsDeviceRecords(service.primary!).byDevice('srv')!.serverMode,
+      isFalse,
+    );
+    r = await demo.tsm(
+      ['server', 'make', 'srv', '--vault', 'team'],
+      keychain: keychain,
+      stdinLines: ['yes'],
+    );
     expect(r.code, 0, reason: '$r');
     expect(r.text, contains('srv is a server now, serving team'));
+    final acknowledged = TomSecretsDeviceRecords(
+      service.primary!,
+    ).byDevice('srv')!.adminRisk!;
+    expect(acknowledged['acknowledged'], isTrue);
+    expect(acknowledged['vaults'], ['team']);
+    expect(acknowledged['level'], 'system');
+    expect('${acknowledged['by']}', contains('@'));
     expect(r.text, contains('its key file: file:${demo.dir}/hosts/srv.tsmx'));
     expect(r.text, contains('On srv: tsm server switch'));
     expect(File('${demo.dir}/hosts/srv.tsmx').existsSync(), isTrue);

@@ -737,6 +737,7 @@ void main() {
       '--device',
       'srv',
       '--server',
+      '--accept-admin-risk',
     ]);
     // The giver writes the server's key file once the pairing is done: the
     // team vault, sealed to the server's slot key, signed by mbp.
@@ -783,6 +784,14 @@ void main() {
       keyFile,
     );
     expect(bootstrap, isNot(contains('primary:')));
+    // The admin-breach warning before the pairing (protocol.md 6.11): no
+    // vaults yet, the acknowledgement kept in its data directory, which the
+    // service reports.
+    expect(r.err, contains('(none yet: the vaults its approvers give it)'));
+    expect(
+      tomSecretsReadAdminRisk(demo.dataDirectory),
+      containsPair('acknowledged', true),
+    );
     final status = await tsm(['status']);
     expect(status.text, contains('server mode'));
     expect(status.text, contains('store    team  current'));
@@ -878,8 +887,21 @@ void main() {
       ..writeAsBytesSync(sealed.file);
     expect((await tsm(['reload'])).code, 0);
 
-    r = await tsm(['server', 'switch', '--service', adminExe]);
+    r = await tsm([
+      'server',
+      'switch',
+      '--service',
+      adminExe,
+      '--accept-admin-risk',
+    ]);
     expect(r.code, 0, reason: '$r');
+    // The admin-breach warning (protocol.md 6.11), acknowledged by the flag
+    // and kept in the data directory for its audit.
+    expect(r.err, contains('Anyone who gains root or administrator rights'));
+    final ack = tomSecretsReadAdminRisk(
+      tomSecretsDataDirectory(environment: demo.environment),
+    );
+    expect(ack, containsPair('acknowledged', true));
     expect(r.text, contains('switched to server mode: $keyFile\n'));
     expect(r.text, contains('started\n'));
     expect(r.text, contains('unlocked\n'));

@@ -45,6 +45,7 @@ import 'windows_system_install.dart';
 import 'tsm_tool.dart' show tsmVersion;
 import 'tsm_context.dart';
 import 'tsm_io.dart' show tsmFromSource;
+import 'admin_risk.dart';
 import 'approval_watch.dart';
 import 'update_doctor.dart';
 import 'cloud_sync.dart';
@@ -1095,6 +1096,21 @@ Future<int> _pairWith(
   final device =
       a.option('device') ??
       Platform.localHostname.split('.').first.toLowerCase();
+  // A server (protocol.md 6.11): what root on it reads, acknowledged before
+  // the pairing; it serves the vaults its approvers give it.
+  final adminRisk = a.flag('server')
+      ? await tsmAcknowledgeAdminRisk(
+          c,
+          a,
+          TomSecretsAdminRiskWarning(
+            host: device,
+            vaults: const [],
+            protection: tsmExpectedProtection(
+              systemInstall: system != null || _linuxSystemInstalled(c),
+            ),
+          ),
+        )
+      : null;
   final pairing = await TomSecretsServicePairing.start(
     executable: service,
     environment: env,
@@ -1215,6 +1231,13 @@ Future<int> _pairWith(
     }
     // Server mode: no password. The other machine writes the key file
     // once the pairing is done; it is fetched again for a while.
+    if (adminRisk != null) {
+      tomSecretsWriteAdminRisk(
+        system?.entry.dataDirectory ??
+            tomSecretsDataDirectory(environment: env),
+        adminRisk,
+      );
+    }
     await admin.unlockServer();
     await _unlocked(c, admin);
     Map? keys;
@@ -1231,8 +1254,78 @@ Future<int> _pairWith(
         'the other machine has written it',
       );
     }
+    await _adminRiskStillDue(c, admin: admin);
     return TsmExit.ok;
   });
+}
+
+/// The record of [device] in the primary's device records (`pair.list`),
+/// or null.
+Future<Map<Object?, Object?>?> _deviceRecord(
+  TomSecretsAdminClient admin,
+  String device,
+) async {
+  try {
+    final devices = (await admin.request('pair.list'))['devices'] as List?;
+    for (final d in devices ?? const []) {
+      if (d is Map && d['device'] == device) return d;
+    }
+  } on TomSecretsAdminException {
+    // None to read.
+  }
+  return null;
+}
+
+/// The vaults this machine [host] is given as a server (its key file, as
+/// an approver of it reads it), or null when they cannot be read here.
+Future<List<String>?> _ownServedVaults(
+  TomSecretsAdminClient admin,
+  String host,
+) async {
+  try {
+    final keys = await admin.request('host.keys.get', {'host': host});
+    return [
+      for (final v in (keys['vaults'] as List? ?? const []))
+        if (v is Map) '${v['name']}',
+    ];
+  } on TomSecretsAdminException {
+    return null;
+  }
+}
+
+/// Whether this Linux machine has the system install.
+bool _linuxSystemInstalled(TsmContext c) =>
+    Platform.isLinux && c.io.systemInstall() != null;
+
+/// After a server setup: says when the service in server mode serves more
+/// than the acknowledgement named, or at a lower protection level.
+Future<void> _adminRiskStillDue(
+  TsmContext c, {
+  TomSecretsAdminClient? admin,
+}) async {
+  Future<void> check(TomSecretsAdminClient a) async {
+    final risk = (await a.request('status'))['adminRisk'] as Map?;
+    if (risk?['needed'] == true) {
+      c.io.outln(
+        'the admin-breach warning is due again (${risk!['reason']}): it '
+        'serves ${(risk['vaults'] as List? ?? const []).join(', ')}; '
+        'tsm server acknowledge-risk',
+      );
+    }
+  }
+
+  try {
+    if (admin != null) {
+      await check(admin);
+    } else {
+      await _withAdmin(c, (a) async {
+        await check(a);
+        return TsmExit.ok;
+      });
+    }
+  } on Object {
+    // Only a hint: the setup itself is done.
+  }
 }
 
 /// `tsm pair --realm <name>` (protocol.md 6.15, 9.8): the pairing received
@@ -1255,6 +1348,20 @@ Future<int> _pairIntoRealm(
   }
   final server = a.flag('server');
   return _withAdmin(c, (admin) async {
+    Map<String, Object?>? adminRisk;
+    if (server) {
+      final status = await admin.request('status');
+      adminRisk = await tsmAcknowledgeAdminRisk(
+        c,
+        a,
+        tsmWarningOfStatus(
+          status,
+          host: '${status['host'] ?? tsmAcknowledgedBy(c).split('@').last}',
+          vaults: const [],
+        ),
+        note: '(the realm $realm: the vaults its approvers give it there)',
+      );
+    }
     c.io.err.writeln(switch ((p.address, p.relay)) {
       ((final at?, _)) => 'tsm: pairing with ${at.$1}:${at.$2} into $realm',
       _ => 'tsm: pairing through ${p.relay} into $realm',
@@ -1284,6 +1391,14 @@ Future<int> _pairIntoRealm(
       );
     }
     if (!server) return TsmExit.ok;
+    if (adminRisk != null) {
+      final data = tomSecretsDataDirectory(environment: c.io.environment);
+      tomSecretsWriteAdminRisk(
+        '$data${Platform.pathSeparator}realms${Platform.pathSeparator}'
+        '${answer['realm'] ?? realm}',
+        adminRisk,
+      );
+    }
     // Server mode in that realm: the other machine writes the key file once
     // the pairing is done; it is fetched again for a while.
     Map? keys;
@@ -1766,6 +1881,11 @@ Future<int> tsmStatus(TsmContext c, TsmArgs a) async {
     // The words the other devices show for this machine's service.
     final identity = report['identity'];
     if (identity is Map) c.io.outln('identity ${identity['words']}');
+    // How the identity key is protected, and a server's admin-breach
+    // warning still to acknowledge (protocol.md 6.11).
+    for (final line in tsmAdminRiskLines(report)) {
+      c.io.outln(line);
+    }
     // [C] Its key for its slot in the vaults with per-device keys, by its
     // id; whole with --device-key (another device's Pairing screen).
     if (report['slotKeyId'] case final String id) {
@@ -3039,6 +3159,25 @@ Future<int> tsmServer(TsmContext c, TsmArgs a) async {
       final control = a.option('control');
       final layout = tsmLayoutOption(a, control == null ? null : 'per_server');
       return _withAdmin(c, (admin) async {
+        // What root on the server reads (protocol.md 6.11), acknowledged
+        // before anything changes; its level as its record says.
+        final record = await _deviceRecord(admin, host);
+        final reported = TomSecretsIdentityProtection.of(
+          record?['identityProtection'] as String?,
+        );
+        final ack = await tsmAcknowledgeAdminRisk(
+          c,
+          a,
+          TomSecretsAdminRiskWarning(
+            host: host,
+            vaults: vaults,
+            protection: reported ?? TomSecretsIdentityProtection.system,
+          ),
+          note: reported == null
+              ? '($host has not reported how its service protects its '
+                    'identity key yet: its service says so once it unlocks)'
+              : null,
+        );
         final fields = {
           'host': host,
           'vaults': vaults,
@@ -3053,6 +3192,21 @@ Future<int> tsmServer(TsmContext c, TsmArgs a) async {
                 sealed: {'password': utf8.encode(await c.password())},
               );
         c.io.outln('$host is a server now, serving ${vaults.join(', ')}');
+        if (ack != null) {
+          try {
+            await admin.request('host.adminRisk', {
+              'host': host,
+              'adminRisk': ack,
+            });
+          } on TomSecretsAdminException catch (e) {
+            // A service older than the request records no acknowledgement.
+            if (e.kind != 'unsupported') rethrow;
+            c.io.err.writeln(
+              'tsm: this service records no acknowledgement (update it); '
+              'the warning was shown and accepted',
+            );
+          }
+        }
         c.io.outln('its key file: ${answer['hostKeys']}');
         c.io.outln('On $host: tsm server switch');
         c.io.outln(
@@ -3063,7 +3217,23 @@ Future<int> tsmServer(TsmContext c, TsmArgs a) async {
       });
     case 'switch':
       final start = (await c.runtime.readInfo())?['start'];
+      Map<String, Object?>? ack;
       final code = await _withAdmin(c, (admin) async {
+        final status = await admin.request('status');
+        final host = '${status['host'] ?? tsmAcknowledgedBy(c).split('@').last}';
+        // A machine no approver made a server is refused by the service
+        // below, with nothing to acknowledge.
+        if ((await _deviceRecord(admin, host))?['serverMode'] == true) {
+          ack = await tsmAcknowledgeAdminRisk(
+            c,
+            a,
+            tsmWarningOfStatus(
+              status,
+              host: host,
+              vaults: await _ownServedVaults(admin, host),
+            ),
+          );
+        }
         final answer = admin.claimed
             ? await admin.request('server.switch')
             : await admin.requestSealed(
@@ -3081,9 +3251,48 @@ Future<int> tsmServer(TsmContext c, TsmArgs a) async {
       });
       if (code != TsmExit.ok) return code;
       if (start is int) await c.forgetAdminKey(start);
+      if (ack case final given?) {
+        tomSecretsWriteAdminRisk(
+          tomSecretsDataDirectory(environment: c.io.environment),
+          given,
+        );
+      }
       // Started again, it reads bootstrap.yaml in server mode and unlocks
       // without a password.
-      return tsmStart(c, TsmArgs(options: {...a.options, 'unlock': true}));
+      final started = await tsmStart(
+        c,
+        TsmArgs(options: {...a.options, 'unlock': true}),
+      );
+      if (started == TsmExit.ok) await _adminRiskStillDue(c);
+      return started;
+    case 'acknowledge-risk':
+      return _withAdmin(c, (admin) async {
+        final status = await admin.request('status');
+        if (status['adminRisk'] == null) {
+          throw TsmFailure(
+            TsmExit.of('denied'),
+            'this service runs in no server mode (unlocked): nothing to '
+            'acknowledge here',
+          );
+        }
+        final host = '${status['host'] ?? 'this machine'}';
+        final ack = await tsmAcknowledgeAdminRisk(
+          c,
+          a,
+          tsmWarningOfStatus(status, host: host),
+        );
+        if (ack != null) {
+          tomSecretsWriteAdminRisk(
+            tomSecretsDataDirectory(environment: c.io.environment),
+            ack,
+          );
+          c.io.outln(
+            'acknowledged for ${(ack['vaults']! as List).join(', ')}; its '
+            'approvers record it from its audit at its next unlock',
+          );
+        }
+        return TsmExit.ok;
+      });
     case 'move-control':
       final host = a.positionalAt(1, 'the server (its device name)');
       final to = a.option('to');
@@ -3301,6 +3510,7 @@ Future<int> tsmDoctor(TsmContext c, TsmArgs a) async {
     final findings = [
       ...tomSecretsControlFindings(devices: devices, status: status),
       ...tsmSealFindings(seals),
+      ...tsmAdminRiskFindings(status: status, devices: devices),
     ];
     // A Windows system install's identity key (protocol.md 6.31): sealed to
     // the TPM by a non-exportable key of its account, bound to no PCR.
@@ -3312,11 +3522,15 @@ Future<int> tsmDoctor(TsmContext c, TsmArgs a) async {
             {'file': s.file, 'boundTo': s.seal?.describe(), 'error': ?s.error},
         ],
         'identityKept': ?kept,
+        'identityProtection': ?(status['identity'] as Map?)?['protection'],
         'findings': [for (final f in findings) f.toJson()],
       });
       return findings.isEmpty ? TsmExit.ok : 1;
     }
     tsmPrintSeals(c, seals);
+    if ((status['identity'] as Map?)?['protection'] case final String level) {
+      c.io.outln('identity protection $level');
+    }
     if (kept == 'tpm') {
       c.io.outln(
         'identity sealed to the TPM alone (a non-exportable key of the '
@@ -3640,6 +3854,7 @@ Future<int> tsmInstall(TsmContext c, TsmArgs a) async {
   if (!a.flag('system')) return _userInstall(c, a);
   if (Platform.isWindows) return _windowsSystemInstall(c, a);
   _systemInstallPlatform();
+  await _installAdminRisk(c, a);
   final source =
       a.option('service') ??
       c.io.environment['TSM_SERVICE'] ??
@@ -3682,6 +3897,27 @@ Future<int> tsmInstall(TsmContext c, TsmArgs a) async {
     a,
     steps,
     done: 'installed in $tomSecretsSystemPrefix',
+  );
+}
+
+/// A server runs on the system install: what root or an administrator of
+/// this machine reads, acknowledged before anything changes (protocol.md
+/// 6.11; not with `--plan`). Each server set up on it acknowledges its own
+/// vaults again.
+Future<void> _installAdminRisk(TsmContext c, TsmArgs a) async {
+  if (a.flag('plan')) return;
+  await tsmAcknowledgeAdminRisk(
+    c,
+    a,
+    TomSecretsAdminRiskWarning(
+      host: Platform.localHostname.split('.').first.toLowerCase(),
+      vaults: const [],
+      protection: TomSecretsIdentityProtection.system,
+    ),
+    note:
+        '(a server set up on this install serves the vaults its approvers '
+        'give it, and acknowledges them again at tsm pair --server or tsm '
+        'server switch)',
   );
 }
 
@@ -3767,6 +4003,7 @@ TsmWindowsUser _windowsUser(TsmContext c, TsmArgs a) {
 /// account (windows_system_install.dart). Run again, it updates the
 /// programs and restarts the service.
 Future<int> _windowsSystemInstall(TsmContext c, TsmArgs a) async {
+  await _installAdminRisk(c, a);
   final named = a.option('service');
   final tools = named != null
       ? File(named).parent.path

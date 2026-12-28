@@ -22,7 +22,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.93';
+const String tsmVersion = '0.2.94';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -476,6 +476,15 @@ final ToolDefinition tsmTool = ToolDefinition(
               'writes with the vaults chosen there; started and unlocked '
               'without a password. On Linux after sudo tsm install --system.',
         ),
+        OptionDefinition.flag(
+          name: 'accept-admin-risk',
+          description:
+              'Acknowledge the admin-breach warning a server setup shows '
+              '(anyone with root or administrator rights on the server reads '
+              'every secret of the vaults it serves) without being asked; '
+              'without it the warning asks for yes at a terminal, and a '
+              'script stops.',
+        ),
         OptionDefinition.option(
           name: 'realm',
           description:
@@ -702,6 +711,15 @@ final ToolDefinition tsmTool = ToolDefinition(
         OptionDefinition.flag(
           name: 'plan',
           description: 'List the steps; change nothing.',
+        ),
+        OptionDefinition.flag(
+          name: 'accept-admin-risk',
+          description:
+              'Acknowledge the admin-breach warning a server setup shows '
+              '(anyone with root or administrator rights on the server reads '
+              'every secret of the vaults it serves) without being asked; '
+              'without it the warning asks for yes at a terminal, and a '
+              'script stops.',
         ),
       ],
       examples: const [
@@ -1358,7 +1376,9 @@ final ToolDefinition tsmTool = ToolDefinition(
           '[--relay tsm:<url> ...] makes it write to no repository and send '
           'its waiting requests and audit through the relays named; server '
           'token <host> [--token-env VAR] guides to and checks its own '
-          'GitHub token (all ask for the master password).',
+          'GitHub token (all ask for the master password); server '
+          'acknowledge-risk on the server acknowledges the admin-breach '
+          'warning for the vaults it serves now.',
       options: const [
         OptionDefinition.option(
           name: 'control',
@@ -1419,11 +1439,22 @@ final ToolDefinition tsmTool = ToolDefinition(
               'as tsm start finds it).',
           valueName: 'path',
         ),
+        OptionDefinition.flag(
+          name: 'accept-admin-risk',
+          description:
+              'Acknowledge the admin-breach warning a server setup shows '
+              '(anyone with root or administrator rights on the server reads '
+              'every secret of the vaults it serves) without being asked; '
+              'without it the warning asks for yes at a terminal, and a '
+              'script stops.',
+        ),
       ],
       examples: const [
         'tsm server make bigbeast --vault fleet --control '
             'github:al-the-bear/tsm-bigbeast',
         'tsm server switch',
+        'tsm server switch --accept-admin-risk',
+        'tsm server acknowledge-risk',
         'tsm server move-control bigbeast --to '
             'github:al-the-bear/tsm-bigbeast --layout per_server',
         'tsm server read-only bigbeast on --relay '

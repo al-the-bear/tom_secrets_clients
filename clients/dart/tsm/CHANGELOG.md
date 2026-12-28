@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.94
+
+- **The admin-breach warning at every server setup (protocol.md 6.11):**
+  `tsm pair --server`, `tsm server make`, `tsm server switch` and `tsm
+  install --system` show what anyone with root or administrator rights on
+  the server reads (its vaults by name, what stays safe, what limits the
+  damage; stronger when only the user's account protects the identity key,
+  the macOS service is ad-hoc signed, or core dumps, attaching or
+  unencrypted swap weaken it) and go on only with `--accept-admin-risk` or
+  a typed `yes`. `make` records the acknowledgement in the server's device
+  record (`host.adminRisk`); `pair --server` and `switch` keep it in the
+  data directory (`admin-risk.json`) for the server's audit. `tsm server
+  acknowledge-risk` acknowledges again when the server serves more vaults
+  or its protection dropped.
+- `tsm status` prints the identity key's protection level (`identity
+  protection system`) and an acknowledgement due; `tsm doctor` flags a
+  server whose key only the user's account protects (`identity_store`),
+  one whose warning is due (`admin_risk`), and on a desktop the servers it
+  approves for (`server_admin_risk`).
+
 ## 0.2.93
 
 - **The runtime directory by protocol.md 3.1's candidates:** tsm takes the

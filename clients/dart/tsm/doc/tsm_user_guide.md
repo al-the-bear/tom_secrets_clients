@@ -745,6 +745,38 @@ Errors: `tsm: no bootstrap file at …` (exit 6: the machine is not set up;
 see [`tsm pair`](#tsm-pair)); `tsm: no service executable at …` (exit 6;
 give `--service`); `tsm: the service did not start: …` (exit 11).
 
+#### What root on a server reads
+
+The grants are enforced by the service; the keys protect the secrets. A
+rebuilt service run by another program of the user gets nothing where the
+server's identity key lies behind a boundary only the installed service
+passes. Root or an administrator of the machine reads every vault the
+server serves all the same.
+
+- **The protection level** is on the `identity protection` line of `tsm
+  status` and in `tsm doctor`: `measured`, `system` (the Linux or Windows
+  system install), `tpm` (sealed to the TPM by the Windows system install),
+  `signature` (the macOS keychain item that trusts the service), `user`
+  (Windows DPAPI in your account: any program of yours unseals it) or
+  `file` (a plain file).
+- **A production server refuses `user` and `file`:** `tsm start --unlock`
+  exits 11 with `unavailable: … (reason identity_store)` and the fix,
+  `sudo tsm install --system` on Linux, `tsm install --system --user
+  <name>` (elevated) on Windows. A development profile runs with the
+  warning `identity_store`; an ad-hoc signed macOS service warns
+  `identity_signature` until the team-signed service is installed.
+- **Every server setup shows the admin-breach warning** — `tsm pair
+  --server`, `tsm server make`, `tsm server switch`, `tsm install
+  --system` — with the vaults by name, what stays safe (the primary vault,
+  other servers' vaults, the approver keys) and what limits the damage,
+  stronger when the setup weakens it further (the key behind your account
+  only, an ad-hoc signature, core dumps, attaching, unencrypted swap). Type
+  `yes`, or pass `--accept-admin-risk` in a script; without either nothing
+  changes (exit 5). `tsm doctor` lists a server whose warning is not
+  acknowledged (`admin_risk`; on a desktop, `server_admin_risk` for the
+  servers it approves for) or whose key only your account protects
+  (`identity_store`).
+
 ### `tsm unlock` and `tsm lock`
 
 `unlock` opens the vaults with the master password; `lock` drops every
@@ -862,6 +894,7 @@ $ tsm status
 service  running, unlocked, lock mode b, version 0.26.2
 profile  production
 identity harbor-violet-cedar-lantern-maple-orbit-pebble-quill
+identity protection file
 device   key 3f9c0a5e1b7d2468  (tsm status --device-key prints it whole)
 agent    /run/user/1000/tsm/agent.sock  (SSH_AUTH_SOCK or IdentityAgent for ssh)
 remote   off  (tsm remote enable --listen <address:port>)
@@ -1714,6 +1747,7 @@ tsm pair <host:port> <code> --realm NAME [--server] [...]
 | `--user` | Windows, with `--system`: the user whose service it is (default: you). |
 | `--server` | Pair as a **server in server mode**: no vault and no master password, only the location of its key file, which the desktop writes with the vaults chosen there; the service is started and unlocked without a password. On Linux after `sudo tsm install --system`. |
 | `--realm` | On a machine set up already: pair into a further realm of it under this local name. The running service receives the pairing (`realm.pair`); the machine's other realms stay as they are. With `--server`, the realm is in server mode. |
+| `--accept-admin-risk` | Acknowledge the admin-breach warning without being asked (see [What root on a server reads](#what-root-on-a-server-reads)); without it the warning asks for `yes` at a terminal, and a script stops. With `--server`. |
 | `--group` | With `--server`: join this server group (E1). On the desktop's Pairing screen choose the same group for the server; its key file is then the group's key file. Paired without the group there, the machine is refused nothing but joins no group: pair it again. |
 
 **To pair on the LAN or over the VPN:**
@@ -2408,6 +2442,7 @@ tsm install --system [--user NAME] [--app EXE] [--service EXE] [--plan]
 | `--no-login` | Do not start it at login. |
 | `--service` | The service executable to install (default: `TSM_SERVICE`, else `tom_secrets_service` beside `tsm`). |
 | `--plan` | List the steps; change nothing. |
+| `--accept-admin-risk` | Acknowledge the admin-breach warning without being asked (see [What root on a server reads](#what-root-on-a-server-reads)); without it the warning asks for `yes` at a terminal, and a script stops. With `--system`, not with `--plan`. |
 
 **For you.** From the app's tools folder or the unpacked
 `tom_secrets_tsm-<version>-<platform>` archive:
@@ -2740,6 +2775,7 @@ tsm server switch [--service <path>]
 tsm server move-control <host> --to <locator> [--layout <layout>]
 tsm server read-only <host> on|off [--relay tsm:<url> ...]
 tsm server token <host> [--token-env VAR] [--allow-write]
+tsm server acknowledge-risk [--accept-admin-risk]
 ```
 
 | Option | Meaning |
@@ -2752,6 +2788,7 @@ tsm server token <host> [--token-env VAR] [--allow-write]
 | `--relay` | With `read-only`: a relay server (`tsm:<url>`) the server puts its waiting requests and audit into; repeatable; this device must keep its instance token (the app's Sharing › Relays); none given: the relays stay as they are. |
 | `--layout` | With `make` and `move-control`: `per_server` (L1, the default), `per_type` (L2), `separate_control` (L3) or `all_servers` (L4); the server guide says which to choose. |
 | `--service` | With `switch`: the service executable started again (default: as [`tsm start`](#tsm-start) finds it). |
+| `--accept-admin-risk` | Acknowledge the admin-breach warning without being asked (see [What root on a server reads](#what-root-on-a-server-reads)); without it the warning asks for `yes` at a terminal, and a script stops. With `make`, `switch` and `acknowledge-risk`. |
 
 `make` runs on a desktop that approves for the server (the same as the
 app's Pairing › the server › "Make it a server…"): the server's device
@@ -2762,17 +2799,30 @@ opens, puts its device settings under its identity key, names the key
 file in `bootstrap.yaml` in place of the primary, forgets the primary's
 keys, stops the service and starts and unlocks it again in server mode,
 without a password. Both ask for the master password as
-[`tsm settings set`](#tsm-settings) does.
+[`tsm settings set`](#tsm-settings) does, and both show the admin-breach
+warning first: `make` with the vaults named and the server's protection
+level as its record says (recorded in its device record once made),
+`switch` with the vaults its key file gives it (kept in the data
+directory, `admin-risk.json`). `acknowledge-risk` runs on a server in
+server mode when its `tsm status` says the warning is due again (more
+vaults, or a lower protection level): it shows the warning for what it
+serves now and keeps the acknowledgement.
 
 ```text
-$ tsm server make bigbeast --vault fleet
+$ tsm server make bigbeast --vault fleet --accept-admin-risk
+Anyone who gains root or administrator rights on bigbeast can read every secret in the vaults it serves:
+  - fleet
+…
 Master password:
 bigbeast is a server now, serving fleet
 its key file: github:example-org/vaults/hosts/bigbeast.tsmx
 On bigbeast: tsm server switch
 bigbeast held the primary's keys: rotate them once it switched (manager app: Keys, the primary vault).
 
-$ tsm server switch
+$ tsm server switch --accept-admin-risk
+Anyone who gains root or administrator rights on bigbeast can read every secret in the vaults it serves:
+  - fleet
+…
 Master password:
 switched to server mode: github:example-org/vaults/hosts/bigbeast.tsmx
 started
