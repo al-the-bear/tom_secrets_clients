@@ -684,11 +684,21 @@ STORE_ALERT = {
     'seq': INT0, 'at': ref('timestamp'),
 }
 message('status', 'admin', 'a2s', 'A', 'Ask for the service state.', ['id'], id=ref('id'))
+PROTECTION = {'description': 'How the identity key\'s secret is protected, weakest first '
+              '(section 6.11).',
+              'enum': ['file', 'user', 'signature', 'tpm', 'system', 'measured']}
+ADMIN_RISK = {'description': 'The acknowledgement of the admin-breach warning (section 6.11).',
+              'type': 'object', 'required': ['acknowledged', 'by', 'level', 'vaults'],
+              'properties': {'acknowledged': {'const': True}, 'by': STR,
+                             'at': ref('timestamp'), 'level': PROTECTION,
+                             'vaults': {'type': 'array', 'items': STR},
+                             'warning': {'enum': ['standard', 'strong']}}}
 message('statusReport', 'admin', 's2a', 'A', 'The answer to status.',
         ['id', 'locked', 'lockMode', 'protocol', 'service', 'mode', 'stores', 'admins',
          'hardening'],
         id=ref('id'), locked=BOOL, lockMode={'enum': ['a', 'b', 'c']},
         realm={'description': '[D] The realm reported (section 6.15).', **ref('realmName')},
+        host={'description': 'The device it runs as (section 6.11).', **STR},
         realms={'description': '[D] Every realm of the device, from the default realm\'s '
                 'status only (section 6.15).',
                 'type': 'array', 'items': ref('realmInfo')},
@@ -753,12 +763,24 @@ message('statusReport', 'admin', 's2a', 'A', 'The answer to status.',
                                                  'pattern': '^[0-9a-f]{64}$'},
                                  'words': STR, 'since': ref('timestamp'),
                                  'kept': {'enum': ['keychain', 'dpapi', 'system', 'tpm',
-                                                   'file']}}},
+                                                   'file']},
+                                 'protection': PROTECTION,
+                                 'adHocSigned': {'description': 'A macOS service whose '
+                                                 'keychain item trusts an ad-hoc '
+                                                 'signature (section 6.11).', **BOOL}}},
         quickUnlock={'description': 'The quick unlock (section 6.4): never a key or a PIN.',
                      'type': 'object',
                      'required': ['pin', 'pinArmed', 'token', 'attemptsLeft'],
                      'properties': {'pin': BOOL, 'pinArmed': BOOL, 'token': BOOL,
                                     'attemptsLeft': INT0, 'until': ref('timestamp')}},
+        adminRisk={'description': 'Server mode, unlocked (section 6.11): the vaults it '
+                   'serves and its protection level now, the acknowledgement its operator '
+                   'gave on the machine, and whether one is due.',
+                   'type': 'object', 'required': ['needed', 'vaults', 'level'],
+                   'properties': {'needed': BOOL,
+                                  'reason': {'enum': ['unacknowledged', 'vaults', 'level']},
+                                  'vaults': {'type': 'array', 'items': STR},
+                                  'level': PROTECTION, 'acknowledgement': ADMIN_RISK}},
         stores={'type': 'array', 'items': STORE_STATUS}, admins=INT0,
         hardening={'type': 'object', 'additionalProperties': BOOL},
         hardeningWarnings={'description': 'Server mode (section 6.11): what the process '
@@ -768,7 +790,8 @@ message('statusReport', 'admin', 's2a', 'A', 'The answer to status.',
                                'type': 'object', 'required': ['kind', 'message'],
                                'properties': {
                                    'kind': {'enum': ['core_dumps', 'attach', 'memory_lock',
-                                                     'swap']},
+                                                     'swap', 'identity_store',
+                                                     'identity_signature']},
                                    'message': STR, 'limit': INT0,
                                    'areas': {'type': 'array', 'items': STR}}}},
         keepsUnwritten={'description': 'While unlocked: whether a save the remote cannot take '
@@ -1384,6 +1407,10 @@ message('host.token.set', 'admin', 'a2s', 'C',
         readOnly={'description': 'With check: whether the server is read-only (default '
                   'true).', **BOOL},
         password={'description': 'The master password (tsm).', **SEALED})
+message('host.adminRisk', 'admin', 'a2s', 'D',
+        'Record the acknowledgement of a server\'s admin-breach warning in its device record '
+        'and audit it (section 6.11).',
+        ['id', 'host', 'adminRisk'], id=ref('id'), host=STR, adminRisk=ADMIN_RISK)
 message('host.serverMode', 'admin', 'a2s', 'C',
         'Make a paired host a server: mark its record, move its grants into its key file and '
         'write the vaults chosen (section 6.11).',
@@ -1470,7 +1497,12 @@ message('pairedDevices', 'admin', 's2a', 'A', 'The answer to pair.list.',
                                                 'server reported the new place.', **STR},
                            'profile': dict(SECURITY_PROFILE, description='[C] Its security '
                                            'profile as verified (section 6.12): '
-                                           'production when unsigned or unknown.')}}})
+                                           'production when unsigned or unknown.'),
+                           'adminRisk': ADMIN_RISK,
+                           'identityProtection': dict(PROTECTION, description='How its '
+                                                      'service protects its identity key, '
+                                                      'as it last reported it (section '
+                                                      '6.11).')}}})
 message('subscribe', 'admin', 'a2s', 'A', 'Start the event stream on this connection.',
         ['id'], id=ref('id'))
 message('approve', 'admin', 'a2s', 'A', 'The answer to an approval prompt.',
@@ -2007,6 +2039,11 @@ message('linkKey', 'link', 'both', 'A', 'The sender\'s new approval-link public 
         ['id', 'device', 'x25519', 'mlKem768'], id=ref('id'), device=STR,
         x25519=ref('base64_32'),
         mlKem768={'description': '1,184 bytes, standard base64.', **ref('base64')})
+message('ping', 'link', 'h2a', 'D',
+        'The host checks that the approver still answers (section 9.7, the keepalive): sent '
+        'every 30 seconds; the approver answers pong.')
+message('pong', 'link', 'a2h', 'D',
+        'The approver\'s answer to the host\'s ping (section 9.7, the keepalive).')
 message('held', 'link', 'h2a', 'C',
         'A server\'s own lasting answer (an approval code answered there), for the approver '
         'to write into its key file (section 6.11).',

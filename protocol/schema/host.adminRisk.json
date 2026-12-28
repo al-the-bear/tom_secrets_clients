@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/host.adminRisk.json",
+  "title": "host.adminRisk",
+  "description": "Record the acknowledgement of a server's admin-breach warning in its device record and audit it (section 6.11). Endpoint: admin; direction: a2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "host",
+    "adminRisk"
+  ],
+  "properties": {
+    "op": {
+      "const": "host.adminRisk"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "host": {
+      "type": "string"
+    },
+    "adminRisk": {
+      "description": "The acknowledgement of the admin-breach warning (section 6.11).",
+      "type": "object",
+      "required": [
+        "acknowledged",
+        "by",
+        "level",
+        "vaults"
+      ],
+      "properties": {
+        "acknowledged": {
+          "const": true
+        },
+        "by": {
+          "type": "string"
+        },
+        "at": {
+          "$ref": "common.json#/$defs/timestamp"
+        },
+        "level": {
+          "description": "How the identity key's secret is protected, weakest first (section 6.11).",
+          "enum": [
+            "file",
+            "user",
+            "signature",
+            "tpm",
+            "system",
+            "measured"
+          ]
+        },
+        "vaults": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "warning": {
+          "enum": [
+            "standard",
+            "strong"
+          ]
+        }
+      }
+    },
+    "realm": {
+      "description": "[D] The realm (its local name); default the device's default realm (section 6.15).",
+      "$ref": "common.json#/$defs/realmName"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "D"
+  }
+}

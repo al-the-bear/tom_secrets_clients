@@ -232,6 +232,61 @@
               "dev-server",
               "dev-workstation"
             ]
+          },
+          "adminRisk": {
+            "description": "The acknowledgement of the admin-breach warning (section 6.11).",
+            "type": "object",
+            "required": [
+              "acknowledged",
+              "by",
+              "level",
+              "vaults"
+            ],
+            "properties": {
+              "acknowledged": {
+                "const": true
+              },
+              "by": {
+                "type": "string"
+              },
+              "at": {
+                "$ref": "common.json#/$defs/timestamp"
+              },
+              "level": {
+                "description": "How the identity key's secret is protected, weakest first (section 6.11).",
+                "enum": [
+                  "file",
+                  "user",
+                  "signature",
+                  "tpm",
+                  "system",
+                  "measured"
+                ]
+              },
+              "vaults": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "warning": {
+                "enum": [
+                  "standard",
+                  "strong"
+                ]
+              }
+            }
+          },
+          "identityProtection": {
+            "description": "How its service protects its identity key, as it last reported it (section 6.11).",
+            "enum": [
+              "file",
+              "user",
+              "signature",
+              "tpm",
+              "system",
+              "measured"
+            ]
           }
         }
       }

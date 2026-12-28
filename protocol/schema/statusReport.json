@@ -37,6 +37,10 @@
       "description": "[D] The realm reported (section 6.15).",
       "$ref": "common.json#/$defs/realmName"
     },
+    "host": {
+      "description": "The device it runs as (section 6.11).",
+      "type": "string"
+    },
     "realms": {
       "description": "[D] Every realm of the device, from the default realm's status only (section 6.15).",
       "type": "array",
@@ -257,6 +261,21 @@
             "tpm",
             "file"
           ]
+        },
+        "protection": {
+          "description": "How the identity key's secret is protected, weakest first (section 6.11).",
+          "enum": [
+            "file",
+            "user",
+            "signature",
+            "tpm",
+            "system",
+            "measured"
+          ]
+        },
+        "adHocSigned": {
+          "description": "A macOS service whose keychain item trusts an ad-hoc signature (section 6.11).",
+          "type": "boolean"
         }
       }
     },
@@ -285,6 +304,88 @@
         },
         "until": {
           "$ref": "common.json#/$defs/timestamp"
+        }
+      }
+    },
+    "adminRisk": {
+      "description": "Server mode, unlocked (section 6.11): the vaults it serves and its protection level now, the acknowledgement its operator gave on the machine, and whether one is due.",
+      "type": "object",
+      "required": [
+        "needed",
+        "vaults",
+        "level"
+      ],
+      "properties": {
+        "needed": {
+          "type": "boolean"
+        },
+        "reason": {
+          "enum": [
+            "unacknowledged",
+            "vaults",
+            "level"
+          ]
+        },
+        "vaults": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "level": {
+          "description": "How the identity key's secret is protected, weakest first (section 6.11).",
+          "enum": [
+            "file",
+            "user",
+            "signature",
+            "tpm",
+            "system",
+            "measured"
+          ]
+        },
+        "acknowledgement": {
+          "description": "The acknowledgement of the admin-breach warning (section 6.11).",
+          "type": "object",
+          "required": [
+            "acknowledged",
+            "by",
+            "level",
+            "vaults"
+          ],
+          "properties": {
+            "acknowledged": {
+              "const": true
+            },
+            "by": {
+              "type": "string"
+            },
+            "at": {
+              "$ref": "common.json#/$defs/timestamp"
+            },
+            "level": {
+              "description": "How the identity key's secret is protected, weakest first (section 6.11).",
+              "enum": [
+                "file",
+                "user",
+                "signature",
+                "tpm",
+                "system",
+                "measured"
+              ]
+            },
+            "vaults": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warning": {
+              "enum": [
+                "standard",
+                "strong"
+              ]
+            }
+          }
         }
       }
     },
@@ -427,7 +528,9 @@
               "core_dumps",
               "attach",
               "memory_lock",
-              "swap"
+              "swap",
+              "identity_store",
+              "identity_signature"
             ]
           },
           "message": {
