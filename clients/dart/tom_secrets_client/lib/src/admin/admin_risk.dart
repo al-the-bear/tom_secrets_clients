@@ -33,6 +33,12 @@ enum TomSecretsIdentityProtection {
   /// directory, the Windows service account, or a root service's file.
   system,
 
+  /// **[D]** On a confidential VM (SEV-SNP, TDX) whose slot key an approver
+  /// releases only to the attested launch measurement: the cloud's
+  /// hypervisor and a copy of its disk get no key, root inside the VM still
+  /// reads its memory.
+  confidential,
+
   /// Released only to the measured service (a measured key release).
   measured;
 
@@ -152,6 +158,12 @@ final class TomSecretsAdminRiskWarning {
   /// not the vaults as wholly exposed.
   bool get measured => protection == TomSecretsIdentityProtection.measured;
 
+  /// Whether the server runs on a confidential VM whose key an approver
+  /// releases only to its attested launch measurement: root inside the VM
+  /// still reads every vault, the hypervisor and a disk copy do not.
+  bool get confidential =>
+      protection == TomSecretsIdentityProtection.confidential;
+
   /// Always true: every server setup shows a warning, a measured key
   /// release the reduced one ([measured]).
   @Deprecated('every setup shows a warning; removed with 0.5.0')
@@ -180,7 +192,10 @@ final class TomSecretsAdminRiskWarning {
   /// The warning as `tsm` prints it.
   String get text {
     final lines = <String>[
-      if (measured)
+      if (confidential)
+        'Anyone who gains root or administrator rights inside $host\'s '
+            'confidential VM can read every secret in the vaults it serves:'
+      else if (measured)
         'Anyone who gains root or administrator rights on $host reads the '
             'values its grants give the programs there, as they receive '
             'them. The vaults it serves stay sealed in its enclave, whose '
@@ -197,15 +212,20 @@ final class TomSecretsAdminRiskWarning {
         'Safe even then: the secrets of these vaults no grant gives a '
             'program there, the vaults\' keys, the primary vault, other '
             'servers\' vaults and the approver keys.'
+      else if (confidential)
+        'Safe even then: the primary vault, other servers\' vaults and the '
+            'approver keys. The cloud\'s hypervisor and its operators, and '
+            'a copy of the VM\'s disk started elsewhere, get no key: an '
+            'approver releases it only to the attested launch measurement.'
       else
         'Safe even then: the primary vault, other servers\' vaults and the '
             'approver keys.',
       'What limits the damage: per-server vaults, short-lived derived '
           'credentials, the lag and unusual-use alerts, "This device was '
           'compromised" and rotating its secrets.',
-      if (measured)
+      if (measured || confidential)
         'It is asked again if the server\'s keys are ever protected less '
-            'than by the measured key release.'
+            'than by the release to its ${measured ? 'measured image' : 'attested launch measurement'}.'
       else
         'A measured key release, where this platform offers one (a Nitro '
             'enclave), reduces this warning to the values its grants give.',

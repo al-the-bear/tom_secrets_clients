@@ -1384,10 +1384,11 @@ its standard input.
 
 | Member | Type | Description |
 | --- | --- | --- |
-| `TomSecretsIdentityProtection` | enum | `file`, `user`, `signature`, `tpm`, `system`, `measured`, weakest first (`status.identity.protection`); `id`, `weak` (`file`, `user`), `isBelow(other)`, `of(id)`, `fromKept(kept, {rootKeepsFile})` (`keychain` → `signature`, `dpapi` → `user`, a root service's plain file → `system`). |
+| `TomSecretsIdentityProtection` | enum | `file`, `user`, `signature`, `tpm`, `system`, `confidential` (**[D]** a confidential VM's slot key released to its attested launch measurement), `measured`, weakest first (`status.identity.protection`); `id`, `weak` (`file`, `user`), `isBelow(other)`, `of(id)`, `fromKept(kept, {rootKeepsFile})` (`keychain` → `signature`, `dpapi` → `user`, a root service's plain file → `system`). |
 | `TomSecretsAdminRiskWeakening` | enum | What makes the warning stronger: `identityFile`, `identityUser`, `identitySignature`, `coreDumps`, `attach`, `swap`; `id` (`identity_file`, ...), `text` (tsm's wording). |
 | `TomSecretsAdminRiskWarning({required host, required vaults, required protection, adHocSigned, hardening})` | constructor | The warning for the server `host` serving `vaults` (sorted), its key at `protection`, `hardening` the kinds of `status.hardeningWarnings`. |
 | `measured` | `bool` | Whether the keys came through a measured key release (a Nitro enclave): the reduced warning, naming the values its grants give, not the vaults as wholly exposed; acknowledged at the level `measured`, asked again once the protection drops below it. |
+| `confidential` | `bool` | **[D]** Whether the server runs on a confidential VM: root inside it reads every vault it serves, the hypervisor and a disk copy get no key. |
 | `required` | `bool` | Deprecated, always true: every setup shows a warning (removed with 0.5.0). |
 | `weakenings`, `strong`, `level` | getters | What weakens the setup further; whether the stronger warning applies; `strong` or `standard`. |
 | `text` | `String` | The warning as `tsm` prints it: the vaults by name, what stays safe, what helps, the stronger part. |

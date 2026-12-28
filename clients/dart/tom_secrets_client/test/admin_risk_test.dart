@@ -147,6 +147,45 @@ void main() {
       );
     });
 
+    test('a confidential VM: root inside it reads every vault, the '
+        'hypervisor and a disk copy get no key; acknowledged at its level, '
+        'asked again when it drops', () {
+      final w = TomSecretsAdminRiskWarning(
+        host: 'cvm1',
+        vaults: ['ci'],
+        protection: TomSecretsIdentityProtection.confidential,
+      );
+      expect(w.confidential, isTrue);
+      expect(w.measured, isFalse);
+      expect(
+        w.text,
+        startsWith(
+          'Anyone who gains root or administrator rights inside cvm1\'s '
+          'confidential VM can read every secret in the vaults it serves:',
+        ),
+      );
+      expect(w.text, contains('hypervisor'));
+      expect(w.text, contains('attested launch measurement'));
+      expect(
+        TomSecretsIdentityProtection.system.isBelow(w.protection),
+        isTrue,
+      );
+      expect(
+        w.protection.isBelow(TomSecretsIdentityProtection.measured),
+        isTrue,
+      );
+      final ack = w.acknowledgement(by: 'alice', at: DateTime.utc(2026, 12));
+      expect(ack['level'], 'confidential');
+      expect(
+        tomSecretsAdminRiskRaised(
+          ack,
+          vaults: ['ci'],
+          protection: TomSecretsIdentityProtection.system,
+        ),
+        'level',
+      );
+    });
+
     test('is raised again when vaults grow or the level drops', () {
       final w = TomSecretsAdminRiskWarning(
         host: 'h',

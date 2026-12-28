@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.15
+
+- **[D]** The protection level `confidential` (`TomSecretsIdentityProtection`,
+  between `system` and `measured`): a server on a confidential VM whose
+  slot key an approver releases only to its attested launch measurement.
+  Its admin-breach warning (`TomSecretsAdminRiskWarning.confidential`)
+  names every vault it serves as read by root inside the VM and says that
+  the cloud's hypervisor and a copy of its disk get no key; acknowledged at
+  that level, asked again when it drops.
+
 ## 0.4.14
 
 - `tomSecretsReadEnclaveStatus` answers null when there is no status
