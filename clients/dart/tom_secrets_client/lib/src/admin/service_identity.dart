@@ -674,6 +674,12 @@ Future<({String password, Uint8List? keyFile})> tomSecretsOpenClaim({
 /// The marker the identity helper's handover line carries.
 const String tomSecretsIdentityHelperHandover = 'identityHelper';
 
+/// The argument the service executable is started with as an identity
+/// helper: a system-installed service then drops its group at once, without
+/// reading (or unsealing from the TPM) the user's identity key, which a
+/// helper never uses.
+const String tomSecretsIdentityHelperArgument = '--identity-helper';
+
 /// The primitives run by the service executable beside the admin
 /// ([executable], started in its helper mode): one JSON line in, one out,
 /// per call. `tsm` uses it, so that it links no post-quantum code itself.
@@ -698,7 +704,7 @@ final class TomSecretsIdentityHelper implements TomSecretsIdentityCrypto {
       try {
         process = _process = await Process.start(
           executable,
-          const [],
+          const [tomSecretsIdentityHelperArgument],
           environment: environment,
         );
       } on ProcessException {

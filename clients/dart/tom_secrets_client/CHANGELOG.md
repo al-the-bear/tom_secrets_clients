@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.10
+
+- The identity helper is started with `--identity-helper`
+  (`tomSecretsIdentityHelperArgument`): a system-installed service then
+  drops its group at once and never reads, or unseals from the TPM, the
+  user's identity key for a helper.
+
 ## 0.4.9
 
 - **What root on a server reads (protocol.md 6.11):**

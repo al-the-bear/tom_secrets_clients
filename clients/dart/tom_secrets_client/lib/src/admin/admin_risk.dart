@@ -26,7 +26,7 @@ enum TomSecretsIdentityProtection {
   /// A macOS keychain item that trusts the service's code signature alone.
   signature,
 
-  /// Sealed to the TPM by the Windows system install.
+  /// Sealed to the TPM by the Linux or Windows system install.
   tpm,
 
   /// Behind the system install's boundary: the Linux system install's
