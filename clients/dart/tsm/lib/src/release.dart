@@ -384,16 +384,47 @@ Future<int> _signEnclave(
   );
 }
 
+const String _pcr = r'pcr([0-9]|1[0-9]|2[0-3]):[0-9a-f]{64}';
+
 /// The pattern of a confidential VM's launch measurement state: SEV-SNP
 /// `measurement:<96 hex>`, TDX `mrtd:<96 hex>` with any of `rtmr0` to
-/// `rtmr2`.
+/// `rtmr2`; under Azure's paravisor the vTPM's PCRs `pcr<n>:<64 hex>`,
+/// after either or alone (protocol.md 6.11).
 final RegExp _cvmState = RegExp(
-  r'^(measurement:[0-9a-f]{96}|mrtd:[0-9a-f]{96}( rtmr[0-2]:[0-9a-f]{96})*)$',
+  '^((measurement:[0-9a-f]{96}|mrtd:[0-9a-f]{96}( rtmr[0-2]:[0-9a-f]{96})*)'
+  '( $_pcr)*|$_pcr( $_pcr)*)\$',
 );
+
+/// The platform of [state]: `--platform` when given (it must fit the
+/// state), else SEV-SNP or TDX by its first measurement; a state of PCRs
+/// needs `--platform azure-snp` or `azure-tdx`.
+String _cvmPlatform(String state, String? named) {
+  final pcrs = state.contains('pcr');
+  final snp = state.startsWith('measurement:');
+  final tdx = state.startsWith('mrtd:');
+  final platform = named ?? (pcrs ? null : (snp ? 'sev-snp' : 'tdx'));
+  final fits = switch (platform) {
+    'sev-snp' => snp && !pcrs,
+    'tdx' => tdx && !pcrs,
+    'azure-snp' => pcrs && !tdx,
+    'azure-tdx' => pcrs && !snp,
+    _ => false,
+  };
+  if (!fits) {
+    throw TsmFailure.usage(
+      platform == null
+          ? 'a state of PCRs is an Azure confidential VM\'s: name '
+                '--platform azure-snp or azure-tdx'
+          : '$state is no $platform launch measurement state',
+    );
+  }
+  return platform!;
+}
 
 /// `tsm release sign --cvm-measurement <state>`: a confidential VM's
 /// release statement (security.md, Measured key release, M2; platform
-/// `sev-snp` for `measurement:<hex>`, `tdx` for `mrtd:<hex> ...`), its
+/// `sev-snp` for `measurement:<hex>`, `tdx` for `mrtd:<hex> ...`,
+/// `--platform azure-snp|azure-tdx` for the vTPM's `pcr<n>:<hex>`), its
 /// version the service version the image runs, following
 /// `--previous-measurement <state>` when named.
 Future<int> _signConfidential(
@@ -407,15 +438,18 @@ Future<int> _signConfidential(
   for (final s in [state, ?previous]) {
     if (!_cvmState.hasMatch(s)) {
       throw TsmFailure.usage(
-        '$s is no launch measurement state (measurement:<96 hex>, or '
-        'mrtd:<96 hex> rtmr0:<96 hex> ...)',
+        '$s is no launch measurement state (measurement:<96 hex>, '
+        'mrtd:<96 hex> rtmr0:<96 hex> ..., or on Azure pcr<n>:<64 hex> ...)',
       );
     }
   }
-  final platform = state.startsWith('measurement:') ? 'sev-snp' : 'tdx';
-  if (previous != null &&
-      previous.startsWith('measurement:') != (platform == 'sev-snp')) {
-    throw TsmFailure.usage('--previous-measurement is another platform\'s');
+  final platform = _cvmPlatform(state, a.option('platform'));
+  if (previous != null) {
+    try {
+      _cvmPlatform(previous, platform);
+    } on TsmFailure {
+      throw TsmFailure.usage('--previous-measurement is another platform\'s');
+    }
   }
   return _signMeasured(
     c,

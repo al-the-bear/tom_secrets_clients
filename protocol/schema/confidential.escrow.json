@@ -19,7 +19,9 @@
     "platform": {
       "enum": [
         "sev-snp",
-        "tdx"
+        "tdx",
+        "azure-snp",
+        "azure-tdx"
       ]
     }
   },

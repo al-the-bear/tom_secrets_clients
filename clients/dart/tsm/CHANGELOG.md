@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.100
+
+- **`tsm release sign --cvm-measurement`** signs an Azure confidential VM
+  image's statement: a state of the vTPM's PCRs (`pcr<n>:<hex> ...`, with
+  or without the paravisor's measurement) with `--platform azure-snp` or
+  `azure-tdx`; a `--platform` that does not fit the state is a usage
+  error. `tsm server confidential --platform` takes the Azure platforms.
+  (Tests: service 0.130.0, core 0.6.26.)
+
 ## 0.2.99
 
 - **`tsm server confidential <host>`** sets what its approvers accept of a

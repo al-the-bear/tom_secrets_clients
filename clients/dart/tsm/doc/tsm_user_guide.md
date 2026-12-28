@@ -2161,7 +2161,7 @@ tsm release publish (GROUP | --host HOST) STATEMENT_FILE
 | `--version` | `sign`: the version, as the pipeline names it. |
 | `--program` | `sign`: the program's path where it is deployed (default the build's path). `keys add`: a path pattern the key may speak for, `*` within a path segment, `**` across (repeatable). |
 | `--previous`, `--previous-file` | `sign`: the version it follows, as a pinned state or as the old build (default: any version). |
-| `--platform` | `sign`: `<os>-<arch>`, e.g. `linux-x64` (default this machine's). |
+| `--platform` | `sign`: `<os>-<arch>`, e.g. `linux-x64` (default this machine's); with `--cvm-measurement`: `sev-snp`, `tdx`, `azure-snp` or `azure-tdx`. |
 | `--with-folder` | `sign`: include the build's folder, for a program installed where its user can write beside it. |
 | `--id` | `sign`: the statement's id (default `<name>-<version>-<platform>`). |
 | `--group` | `sign`: the group the statement is meant for (written as its `scope`, informative). |
@@ -2169,7 +2169,7 @@ tsm release publish (GROUP | --host HOST) STATEMENT_FILE
 | `--digest` | `sign`: an image release (platform `oci`) in place of `--file`: the image digest (`sha256:<hex>`; the first its hash, further ones the build's other per-platform manifests), `--program` the image repository, `--previous` the digest it follows. |
 | `--enclave-pcrs` | `sign`: an enclave release (platform `nitro`) in place of `--file`: the enclave image's measurements (`enclave.pcrs.json` of the build, or nitro-cli's answer) as its hash; `--program` defaults to `tom-secrets-enclave`; an approver takes it with `tsm server enclave-policy --release`. |
 | `--previous-pcrs` | `sign`: the measurements of the enclave image it follows. |
-| `--cvm-measurement` | `sign`: a confidential VM's release in place of `--file`: the image's launch measurement state (`measurement:<hex>` for SEV-SNP, `mrtd:<hex> rtmr0:<hex> ...` for TDX) as its hash, its platform `sev-snp` or `tdx` from it; `--program` defaults to `tom-secrets-cvm`, `--version` is the service version the image runs; an approver takes it with `tsm server confidential --release`. |
+| `--cvm-measurement` | `sign`: a confidential VM's release in place of `--file`: the image's launch measurement state (`measurement:<hex>` for SEV-SNP, `mrtd:<hex> rtmr0:<hex> ...` for TDX, on Azure the vTPM's PCRs `pcr<n>:<hex> ...`, alone or after either) as its hash, its platform `sev-snp` or `tdx` from it, or named with `--platform` (`azure-snp` or `azure-tdx` for a state of PCRs); `--program` defaults to `tom-secrets-cvm`, `--version` is the service version the image runs; an approver takes it with `tsm server confidential --release`. |
 | `--previous-measurement` | `sign`: the launch measurement of the image it follows. |
 | `--key-id` | `keys remove`: the key to remove. |
 | `--expires` | `keys add`: how long the key counts. |
@@ -2824,7 +2824,7 @@ tsm server confidential <host> [--platform sev-snp|tdx] [--release STATEMENT]
 | `--kms-key`, `--region`, `--principal` | With `enclave-policy`: the KMS key the group's sealed state is under, its region, and the parent instance's role the key policy releases to; given once, kept in the group's key file. |
 | `--release` | With `enclave-policy`: an enclave release statement (`tsm release sign --enclave-pcrs`) of one of the group's release keys; its image becomes the next one (the current one when there is none). With `confidential`: a confidential VM's (`--cvm-measurement`) of one of the host's release keys. |
 | `--finish`, `--cancel-next` | With `enclave-policy` or `confidential`: the next image becomes the current one, the old one no longer released; or the next image is dropped. |
-| `--platform` | With `confidential`: `sev-snp` or `tdx`, the confidential VM the server runs on; given once. |
+| `--platform` | With `confidential`: `sev-snp`, `tdx`, `azure-snp` or `azure-tdx` (under Azure's paravisor), the confidential VM the server runs on; given once. |
 | `--host-data` | With `confidential`: the host data its launcher sets (SEV-SNP `host_data`, TDX `mrconfigid`), hex, which a release then requires; empty: not checked. |
 | `--minimum-tcb` | With `confidential`: the least SEV-SNP TCB its approvers accept, `component=number` pairs of `bl`, `tee`, `snp`, `ucode`, `fmc` (e.g. `bl=4,snp=22`); a platform reporting less gets nothing (`tcb`); `""` drops it. |
 | `--accept-tcb-status` | With `confidential`: the TDX TCB statuses its approvers accept, as Intel's collateral gives them (e.g. `UpToDate,SWHardeningNeeded`); `""` every status but `Revoked`, the default. |

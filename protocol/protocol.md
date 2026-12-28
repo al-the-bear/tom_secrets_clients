@@ -2219,8 +2219,9 @@ whether it also gets the keys.
   name, a PCR the service extends root extends too, and Windows' TPM
   cannot check Authenticode; it protects only on a locked-down boot, never
   against the running service's memory.
-- **A confidential VM (recommended; built):** SEV-SNP or TDX, a single
-  server in server mode; an approver over the approval link checks the
+- **A confidential VM (recommended; built):** SEV-SNP or TDX, directly
+  (`sev-snp`, `tdx`) or under Azure's paravisor (`azure-snp`,
+  `azure-tdx`), a single server in server mode; an approver over the approval link checks the
   attestation report against the expected launch measurement and service
   version its approvers wrote into the key file, then sends the slot key
   sealed to the report's key. It stops the cloud's hypervisor and its
@@ -2282,15 +2283,35 @@ whether it also gets the keys.
     current, another platform's) is left unchecked and named; it refuses
     the release (`collateral`) only when the expectation requires
     collateral.
+- **Under Azure's paravisor** (`azure-snp`, `azure-tdx`; Azure's
+  DCasv5/ECasv5 and DCesv5/ECesv5 VMs) the guest reaches no hardware
+  report. Its evidence is the vTPM's HCL report (NV index 0x01400001): a
+  header (`HCLA`), the hardware report (SEV-SNP's attestation report, or
+  TDX's TD report), and the runtime data, a JSON document naming the
+  vTPM's attestation key (`keys`, `kid` `HCLAkPub`, RSA). With it,
+  `release_needed`'s `azure` carries a vTPM quote (TPMS_ATTEST, PCRs 0 to
+  23 of the SHA-256 bank) signed by that key (handle 0x81000003,
+  RSASSA-PKCS1-v1_5 with SHA-256), the PCR values, and on TDX the quote
+  Azure's instance metadata service made of the TD report
+  (`/acc/tdquote`). The approver checks the hardware report as above (on
+  SEV-SNP the HCL's own report with the certificates given, or AMD's; on
+  TDX the quote, whose report data must be the TD report's), that its
+  report data begins with the runtime data's hash (SHA-256, -384 or -512
+  as the HCL names) followed by zeros (`binding`), that the quote is
+  signed by the attestation key the runtime data names and covers the PCR
+  values (`signature`), and the collateral as for the hardware.
 - **The state** of a launch measurement: SEV-SNP `measurement:<96 hex>`;
   TDX `mrtd:<96 hex>` with any of `rtmr0` to `rtmr2` (RTMR3 is extended at
-  run time). An expected state matches when every measurement it names is
-  the report's.
+  run time); under Azure's paravisor the vTPM's PCRs, `pcr<n>:<64 hex>`
+  (0 to 23), after the paravisor's `measurement` or `mrtd` or alone (the
+  guest's own image is in the PCRs: what its boot measured). An expected
+  state matches when every measurement it names is the report's.
 - **The binding:** the guest's report data is SHA-512(lps(`tsm-cvm-release-v1`)
   || lps(the approval link session's handshake hash) || lps(its one-time
   hybrid `age` recipient) || lps(its service version)), lps a 4-byte
-  big-endian length. A report of another session, key or version does not
-  match (`binding`).
+  big-endian length. Under Azure's paravisor the vTPM quote's qualifying
+  data is SHA-256 of these 64 bytes. A report of another session, key or
+  version does not match (`binding`).
 - **The escrow and the expectation** are in the server's key file, its
   `server` section's member `confidential` `{platform, current?,
   currentVersion?, next?, nextVersion?, hostData?, tcb?{minimum?,
@@ -2299,8 +2320,10 @@ whether it also gets the keys.
   it with `host.confidential.set {host, platform?, release?, finish?,
   cancelNext?, hostData?, minimumTcb?, acceptedTcbStatuses?,
   requireCollateral?, escrow?, remove?}` (the master password typed
-  again from tsm): `platform` (`sev-snp`, `tdx`) starts it; `release`, a
-  confidential release statement (6.31, platform `sev-snp` or `tdx`, its
+  again from tsm): `platform` (`sev-snp`, `tdx`, `azure-snp`, `azure-tdx`)
+  starts it; `release`, a
+  confidential release statement (6.31, platform `sev-snp`, `tdx`,
+  `azure-snp` or `azure-tdx`, its
   `hash` a state, its `version` the service version the image runs) of one
   of the host's release keys, gives the next image (the current one when
   there is none); `finish` and `cancelNext` as for an enclave; `hostData`

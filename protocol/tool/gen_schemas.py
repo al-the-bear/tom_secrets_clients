@@ -686,12 +686,15 @@ STORE_ALERT = {
     'seq': INT0, 'at': ref('timestamp'),
 }
 message('status', 'admin', 'a2s', 'A', 'Ask for the service state.', ['id'], id=ref('id'))
+_CVM_PCR = r'pcr([0-9]|1[0-9]|2[0-3]):[0-9a-f]{64}'
 CVM_STATE = {'description': 'A confidential VM\'s launch measurement state: SEV-SNP '
                           'measurement:<96 hex>, TDX mrtd:<96 hex> with any of rtmr0 to '
-                          'rtmr2 (section 6.11).',
+                          'rtmr2; under Azure\'s paravisor the vTPM\'s PCRs pcr<n>:<64 hex> '
+                          '(SHA-256), after either or alone (section 6.11).',
              'type': 'string',
-             'pattern': r'^(measurement:[0-9a-f]{96}|mrtd:[0-9a-f]{96}( rtmr[0-2]:[0-9a-f]{96})*)$'}
-CVM_PLATFORM = {'enum': ['sev-snp', 'tdx']}
+             'pattern': r'^((measurement:[0-9a-f]{96}|mrtd:[0-9a-f]{96}( rtmr[0-2]:[0-9a-f]{96})*)'
+                        r'( ' + _CVM_PCR + r')*|' + _CVM_PCR + r'( ' + _CVM_PCR + r')*)$'}
+CVM_PLATFORM = {'enum': ['sev-snp', 'tdx', 'azure-snp', 'azure-tdx']}
 PROTECTION = {'description': 'How the identity key\'s secret is protected, weakest first '
               '(section 6.11).',
               'enum': ['file', 'user', 'signature', 'tpm', 'system', 'confidential',
@@ -2085,13 +2088,21 @@ message('renew', 'link', 'h2a', 'C',
         ['grantIds'], grantIds={'type': 'array', 'items': STR})
 message('release_needed', 'link', 'h2a', 'D',
         'A confidential server waits for its slot key (section 6.11): its evidence (a SEV-SNP '
-        'report with the certificates its host handed over, or a TDX quote) binding this '
+        'report with the certificates its host handed over, or a TDX quote; under Azure\'s '
+        'paravisor the vTPM\'s HCL report with the vTPM quote) binding this '
         'session\'s handshake hash, its one-time age recipient and its service version.',
         ['host', 'platform', 'evidence', 'recipient', 'version'], host=STR,
         platform=CVM_PLATFORM, evidence=STR,
         certificates={'description': 'SEV-SNP: the certificates by kind (vcek, vlek, ask, '
                       'ark), DER in base64.', 'type': 'object',
                       'additionalProperties': STR},
+        azure={'description': 'azure-snp and azure-tdx: the vTPM quote (TPMS_ATTEST) its '
+               'attestation key signed with the binding\'s SHA-256 as qualifying data, its '
+               'signature, the PCR values it covers (32 bytes each, in its order), and on TDX '
+               'the quote of the HCL report\'s TD report; base64.',
+               'type': 'object', 'required': ['tpmQuote', 'tpmSignature', 'pcrs'],
+               'properties': {'tpmQuote': STR, 'tpmSignature': STR, 'pcrs': STR,
+                              'tdxQuote': STR}},
         recipient={'description': 'A hybrid age recipient (age1pq1...).', **STR},
         version=STR)
 message('release_key', 'link', 'a2h', 'D',

@@ -98,9 +98,9 @@ void main() {
     expect(r.out, contains('0123456789abcdef0123456789abcdef'));
     expect(r.out, isNot(contains('QUFB')), reason: 'the secret stays put');
     expect(File(key).statSync().modeString(), 'rw-------');
-    final public =
-        jsonDecode(File('${root.path}/release-key.pub.json').readAsStringSync())
-            as Map;
+    final public = jsonDecode(
+      File('${root.path}/release-key.pub.json').readAsStringSync(),
+    ) as Map;
     expect(public['keyId'], '0123456789abcdef0123456789abcdef');
     expect(public.containsKey('key'), isTrue);
     expect('${public['key']}', isNot(contains('QUFB')));
@@ -247,10 +247,26 @@ void main() {
     final tdxStatement = (jsonDecode(t.out) as Map).cast<String, Object?>();
     expect(tdxStatement['platform'], 'tdx');
     expect(tdxStatement['previousHash'], 'mrtd:${'03' * 48}');
-    // Not a state, or the previous one another platform's: refused.
+    // Azure: the vTPM's PCRs, the platform named.
+    final pcrs = 'pcr4:${'04' * 32} pcr7:${'07' * 32}';
+    final az = await tsm([
+      'release', 'sign', '--key', '${root.path}/release-key.json', //
+      '--cvm-measurement', pcrs, '--platform', 'azure-snp',
+      '--version', '0.130.0',
+    ], env);
+    expect(az.code, 0, reason: az.err);
+    final azStatement = (jsonDecode(az.out) as Map).cast<String, Object?>();
+    expect(azStatement['platform'], 'azure-snp');
+    expect(azStatement['hash'], pcrs);
+    // Not a state, the previous one another platform's, PCRs without an
+    // Azure platform, or an Azure platform with a bare SEV-SNP state:
+    // refused.
     for (final args in [
       ['--cvm-measurement', 'measurement:00'],
       ['--cvm-measurement', snp, '--previous-measurement', tdx],
+      ['--cvm-measurement', pcrs],
+      ['--cvm-measurement', pcrs, '--platform', 'sev-snp'],
+      ['--cvm-measurement', snp, '--platform', 'azure-tdx'],
     ]) {
       final bad = await tsm([
         'release', 'sign', '--key', '${root.path}/release-key.json', //

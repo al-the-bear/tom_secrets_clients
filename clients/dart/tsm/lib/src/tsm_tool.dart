@@ -23,7 +23,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.99';
+const String tsmVersion = '0.2.100';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -1404,8 +1404,8 @@ final ToolDefinition tsmTool = ToolDefinition(
         OptionDefinition.option(
           name: 'platform',
           description:
-              'With confidential: sev-snp or tdx, the confidential VM the '
-              'server runs on.',
+              'With confidential: sev-snp, tdx, azure-snp or azure-tdx, the '
+              'confidential VM the server runs on.',
           valueName: 'platform',
         ),
         OptionDefinition.option(
@@ -1838,7 +1838,10 @@ final ToolDefinition tsmTool = ToolDefinition(
         ),
         OptionDefinition.option(
           name: 'platform',
-          description: 'sign: <os>-<arch> (default this machine\'s).',
+          description:
+              'sign: <os>-<arch> (default this machine\'s); with '
+              '--cvm-measurement: sev-snp, tdx, azure-snp or azure-tdx (a '
+              'state of PCRs needs an Azure one).',
           valueName: 'platform',
         ),
         OptionDefinition.flag(

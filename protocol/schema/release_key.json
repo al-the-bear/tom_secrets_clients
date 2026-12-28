@@ -16,9 +16,9 @@
       "type": "string"
     },
     "state": {
-      "description": "A confidential VM's launch measurement state: SEV-SNP measurement:<96 hex>, TDX mrtd:<96 hex> with any of rtmr0 to rtmr2 (section 6.11).",
+      "description": "A confidential VM's launch measurement state: SEV-SNP measurement:<96 hex>, TDX mrtd:<96 hex> with any of rtmr0 to rtmr2; under Azure's paravisor the vTPM's PCRs pcr<n>:<64 hex> (SHA-256), after either or alone (section 6.11).",
       "type": "string",
-      "pattern": "^(measurement:[0-9a-f]{96}|mrtd:[0-9a-f]{96}( rtmr[0-2]:[0-9a-f]{96})*)$"
+      "pattern": "^((measurement:[0-9a-f]{96}|mrtd:[0-9a-f]{96}( rtmr[0-2]:[0-9a-f]{96})*)( pcr([0-9]|1[0-9]|2[0-3]):[0-9a-f]{64})*|pcr([0-9]|1[0-9]|2[0-3]):[0-9a-f]{64}( pcr([0-9]|1[0-9]|2[0-3]):[0-9a-f]{64})*)$"
     }
   },
   "x-tsm": {
