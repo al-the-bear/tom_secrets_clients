@@ -28,7 +28,8 @@
         "platform",
         "expectation",
         "revoked",
-        "collateral"
+        "collateral",
+        "challenge"
       ]
     },
     "message": {

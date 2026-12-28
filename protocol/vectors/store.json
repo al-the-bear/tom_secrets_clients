@@ -1247,6 +1247,85 @@
    ]
   },
   {
+   "op": "confidential.challenge"
+  },
+  {
+   "op": "confidential.challenged",
+   "server": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "nonce": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "expires": "2026-12-28T18:02:00Z"
+  },
+  {
+   "op": "confidential.release",
+   "client": "acme-demo",
+   "realm": "cvm",
+   "host": "srv",
+   "nonce": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "platform": "sev-snp",
+   "evidence": "AAAA",
+   "certificates": {
+    "vcek": "AAAA",
+    "ask": "AAAA",
+    "ark": "AAAA"
+   },
+   "recipient": "age1pq1demo",
+   "version": "0.131.0"
+  },
+  {
+   "op": "confidential.released",
+   "sealed": "AAAA",
+   "state": "measurement:111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"
+  },
+  {
+   "op": "confidential.set",
+   "client": "acme-demo",
+   "realm": "cvm",
+   "host": "srv",
+   "expectation": {
+    "platform": "sev-snp",
+    "current": "measurement:111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "slotSecret": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+   }
+  },
+  {
+   "op": "confidential.get",
+   "client": "acme-demo",
+   "realm": "cvm",
+   "host": "srv"
+  },
+  {
+   "op": "confidential.remove",
+   "client": "acme-demo",
+   "realm": "cvm",
+   "host": "srv"
+  },
+  {
+   "op": "confidential.list",
+   "client": "acme-demo"
+  },
+  {
+   "op": "confidential.done",
+   "realm": "cvm",
+   "host": "srv",
+   "confidential": {
+    "platform": "sev-snp",
+    "escrowed": true
+   }
+  },
+  {
+   "op": "confidential.listed",
+   "servers": [
+    {
+     "realm": "cvm",
+     "host": "srv",
+     "confidential": {
+      "platform": "sev-snp",
+      "escrowed": true
+     }
+    }
+   ]
+  },
+  {
    "op": "enroll.request",
    "request": {
     "format": "tsm-enrollment-request",

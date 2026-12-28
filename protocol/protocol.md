@@ -2226,8 +2226,9 @@ whether it also gets the keys.
   version its approvers wrote into the key file, then sends the slot key
   sealed to the report's key. It stops the cloud's hypervisor and its
   operators and a copy of the VM's disk started elsewhere, not root inside
-  the VM: the level `confidential`, between `system` and `measured`. The
-  tsm server as the releasing party is not built.
+  the VM: the level `confidential`, between `system` and `measured`. When
+  no approver answers, the tsm server of the server's realm may release
+  it too, with the same check (below).
 - **A confidential VM's evidence** is checked as its vendor defines it:
   - SEV-SNP: the attestation report (version 2 or later, 1,184 bytes)
     signed with ECDSA P-384 (`r` and `s` little-endian, 72 bytes each, over
@@ -2319,7 +2320,8 @@ whether it also gets the keys.
   which only the server's and its approvers' slots open. An approver writes
   it with `host.confidential.set {host, platform?, release?, finish?,
   cancelNext?, hostData?, minimumTcb?, acceptedTcbStatuses?,
-  requireCollateral?, escrow?, remove?}` (the master password typed
+  requireCollateral?, escrow?, remove?, releaseServer?}` (the master
+  password typed
   again from tsm): `platform` (`sev-snp`, `tdx`, `azure-snp`, `azure-tdx`)
   starts it; `release`, a
   confidential release statement (6.31, platform `sev-snp`, `tdx`,
@@ -2336,7 +2338,12 @@ whether it also gets the keys.
   asks the server over its approval link for its slot key
   (`confidential.escrow`, 9.7), which it hands over once its machine gives
   evidence of that platform; `remove` gives it back first
-  (`confidential.restore`) and ends it. `host.confidential.get {host}` and
+  (`confidential.restore`) and ends it; `releaseServer` `{address,
+  client, realm, serverIdentity}` names a tsm server that may release it
+  too (its words compared; `false` takes it off), and the approver writes
+  the expectation with the escrowed slot key there (`confidential.set`)
+  before it writes the key file, and removes it from a tsm server it
+  replaces (`confidential.remove`). `host.confidential.get {host}` and
   both answer `confidential {confidential?}`, never the slot key, only
   `escrowed`. Refused: `malformed` (reason `confidential`: no single server
   in server mode, no platform named, another platform than set, a TCB
@@ -2357,6 +2364,40 @@ whether it also gets the keys.
   (`confidential_refused:<reason>`). `status.identity`
   names `protection` `confidential` and `confidential {platform,
   releasedBy, releasedAt}`.
+- **Release by the tsm server:** a server whose expectation names a
+  release server learns it from its key file and keeps it in its data
+  directory (`confidential-server.json`: `address`, `client`, `realm`),
+  so it is known before the key file opens. When no approver has released
+  the slot key 30 seconds into its start, and
+  every 30 seconds after, it asks that tsm server: a challenge, then a
+  release request whose evidence binds, in place of an approval link's
+  handshake hash, SHA-256(lps("tsm-cvm-server-release-v1") || lps(the tsm
+  server's identity fingerprint) || lps(the challenge's nonce)). The tsm
+  server runs the approvers' check (`tom_secrets_attestation`'s, with its
+  `store.confidential` services and roots) against the expectation a client
+  admin wrote into that realm, and answers the slot key sealed to the
+  guest's one-time key. It keeps the escrow in its sealed secret store
+  (`confidential/<client>`) and never answers it back. Every escrow written
+  or removed (`confidential_set`, `confidential_removed`), release
+  (`confidential_release`, the state, version, chip, address and collateral
+  left unchecked) and refusal (`confidential_refused:<reason>`) goes into
+  the realm's audit (6.17). The challenge and release paths are public
+  (the evidence is the proof) and limited to 20 requests a minute per
+  address; a challenge holds 2 minutes and is used once. The server's
+  `status.identity.confidential.releasedBy` then names `tsm
+  server` and the tsm server's address. The trade-off: whoever controls the tsm server (its owner,
+  root on its host, its secret store's key) can release the slot key to a
+  VM of the expected image, as an approver device can (security.md).
+
+  | Request | Answer | What |
+  | --- | --- | --- |
+  | `confidential.challenge` (`POST /v1/confidential/challenge`) | `confidential.challenged {server, nonce, expires}` | a single-use nonce (base64url, 32 bytes) and the tsm server's identity fingerprint |
+  | `confidential.release {client, realm, host, nonce, platform, evidence, certificates?, azure?, recipient, version}` (`POST /v1/confidential/release`) | `confidential.released {sealed, state}` | the evidence as in `release_needed`; `sealed` the slot key as an `age` file to `recipient`; refused `denied` with the reason of `release_refused`, or `challenge` (no open challenge) |
+  | `confidential.set {client, realm, host, expectation}` | `confidential.done {realm, host, confidential}` | a client admin (6.18): the expectation with its escrowed slot key (32 bytes); the answer never holds the key, only `escrowed` |
+  | `confidential.get {client, realm, host}` | `confidential.done {realm, host, confidential?}` | a client admin: what is expected |
+  | `confidential.remove {client, realm, host}` | `confidential.done {realm, host, removed}` | a client admin: the escrow deleted |
+  | `confidential.list {client}` | `confidential.listed {servers}` | a client admin: every escrow of the client's realms, `{realm, host, confidential}` |
+
 - **A copy of the disk in another confidential VM** launched with the
   same image has the expected measurement: what tells them apart is the
   host data its launcher sets, which an expectation may require where the
@@ -6334,7 +6375,7 @@ are specified and not built yet.
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 366 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 376 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for

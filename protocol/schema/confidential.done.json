@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/confidential.done.json",
+  "title": "confidential.done",
+  "description": "The answer to confidential.set, .get and .remove: the expectation in its public form (escrowed, never the slot key). Endpoint: store; direction: s2d; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "realm",
+    "host"
+  ],
+  "properties": {
+    "op": {
+      "const": "confidential.done"
+    },
+    "realm": {
+      "type": "string"
+    },
+    "host": {
+      "type": "string"
+    },
+    "confidential": {
+      "type": "object"
+    },
+    "removed": {
+      "type": "boolean"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "s2d",
+    "phase": "D"
+  }
+}

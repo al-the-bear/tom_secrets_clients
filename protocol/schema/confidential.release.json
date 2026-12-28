@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/confidential.release.json",
+  "title": "confidential.release",
+  "description": "POST /v1/confidential/release: a confidential server's release request, its evidence binding SHA-256(lps(tsm-cvm-server-release-v1) || lps(server) || lps(nonce)) in place of an approval link's handshake hash (section 6.11); public, answered confidential.released or error denied with the reason. Endpoint: store; direction: d2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "client",
+    "realm",
+    "host",
+    "nonce",
+    "platform",
+    "evidence",
+    "recipient",
+    "version"
+  ],
+  "properties": {
+    "op": {
+      "const": "confidential.release"
+    },
+    "client": {
+      "$ref": "common.json#/$defs/storeId"
+    },
+    "realm": {
+      "type": "string"
+    },
+    "host": {
+      "description": "The confidential server (its host name).",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,128}$"
+    },
+    "nonce": {
+      "type": "string"
+    },
+    "platform": {
+      "enum": [
+        "sev-snp",
+        "tdx",
+        "azure-snp",
+        "azure-tdx"
+      ]
+    },
+    "evidence": {
+      "type": "string"
+    },
+    "certificates": {
+      "description": "SEV-SNP: the certificates by kind (vcek, vlek, ask, ark), DER in base64.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "azure": {
+      "description": "azure-snp and azure-tdx: the vTPM quote (TPMS_ATTEST) its attestation key signed with the binding's SHA-256 as qualifying data, its signature, the PCR values it covers (32 bytes each, in its order), and on TDX the quote of the HCL report's TD report; base64.",
+      "type": "object",
+      "required": [
+        "tpmQuote",
+        "tpmSignature",
+        "pcrs"
+      ],
+      "properties": {
+        "tpmQuote": {
+          "type": "string"
+        },
+        "tpmSignature": {
+          "type": "string"
+        },
+        "pcrs": {
+          "type": "string"
+        },
+        "tdxQuote": {
+          "type": "string"
+        }
+      }
+    },
+    "recipient": {
+      "description": "A hybrid age recipient (age1pq1...).",
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "d2s",
+    "phase": "D"
+  }
+}

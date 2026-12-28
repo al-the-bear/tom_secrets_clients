@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/confidential.challenged.json",
+  "title": "confidential.challenged",
+  "description": "The answer to confidential.challenge: the server's fingerprint and the nonce (base64url) the evidence binds, open until expires (two minutes). Endpoint: store; direction: s2d; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "server",
+    "nonce",
+    "expires"
+  ],
+  "properties": {
+    "op": {
+      "const": "confidential.challenged"
+    },
+    "server": {
+      "type": "string"
+    },
+    "nonce": {
+      "type": "string"
+    },
+    "expires": {
+      "$ref": "common.json#/$defs/timestamp"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "store",
+    "direction": "s2d",
+    "phase": "D"
+  }
+}

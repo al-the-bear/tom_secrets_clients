@@ -89,6 +89,23 @@
             }
           }
         },
+        "releaseServer": {
+          "type": "object",
+          "properties": {
+            "address": {
+              "type": "string"
+            },
+            "client": {
+              "type": "string"
+            },
+            "realm": {
+              "type": "string"
+            },
+            "identity": {
+              "type": "string"
+            }
+          }
+        },
         "escrowed": {
           "type": "boolean"
         },

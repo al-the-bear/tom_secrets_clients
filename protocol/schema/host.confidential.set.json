@@ -78,6 +78,37 @@
       "description": "Refuse the release when the platform's collateral cannot be had or does not hold.",
       "type": "boolean"
     },
+    "releaseServer": {
+      "description": "The tsm server that releases the slot key too, the escrow kept there in the realm named (this device a client admin of the client); false: no tsm server any more (its escrow removed).",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "address",
+            "client",
+            "realm",
+            "serverIdentity"
+          ],
+          "properties": {
+            "address": {
+              "type": "string"
+            },
+            "client": {
+              "type": "string"
+            },
+            "realm": {
+              "type": "string"
+            },
+            "serverIdentity": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "const": false
+        }
+      ]
+    },
     "escrow": {
       "type": "boolean"
     },

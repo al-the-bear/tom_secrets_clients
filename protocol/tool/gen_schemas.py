@@ -2086,6 +2086,15 @@ message('renew', 'link', 'h2a', 'C',
         'Grants a server used that end soon, for the approver to renew in its key file '
         '(section 6.11).',
         ['grantIds'], grantIds={'type': 'array', 'items': STR})
+CVM_CERTIFICATES = {'description': 'SEV-SNP: the certificates by kind (vcek, vlek, ask, '
+                    'ark), DER in base64.', 'type': 'object', 'additionalProperties': STR}
+CVM_AZURE = {'description': 'azure-snp and azure-tdx: the vTPM quote (TPMS_ATTEST) its '
+             'attestation key signed with the binding\'s SHA-256 as qualifying data, its '
+             'signature, the PCR values it covers (32 bytes each, in its order), and on TDX '
+             'the quote of the HCL report\'s TD report; base64.',
+             'type': 'object', 'required': ['tpmQuote', 'tpmSignature', 'pcrs'],
+             'properties': {'tpmQuote': STR, 'tpmSignature': STR, 'pcrs': STR,
+                            'tdxQuote': STR}}
 message('release_needed', 'link', 'h2a', 'D',
         'A confidential server waits for its slot key (section 6.11): its evidence (a SEV-SNP '
         'report with the certificates its host handed over, or a TDX quote; under Azure\'s '
@@ -2093,16 +2102,7 @@ message('release_needed', 'link', 'h2a', 'D',
         'session\'s handshake hash, its one-time age recipient and its service version.',
         ['host', 'platform', 'evidence', 'recipient', 'version'], host=STR,
         platform=CVM_PLATFORM, evidence=STR,
-        certificates={'description': 'SEV-SNP: the certificates by kind (vcek, vlek, ask, '
-                      'ark), DER in base64.', 'type': 'object',
-                      'additionalProperties': STR},
-        azure={'description': 'azure-snp and azure-tdx: the vTPM quote (TPMS_ATTEST) its '
-               'attestation key signed with the binding\'s SHA-256 as qualifying data, its '
-               'signature, the PCR values it covers (32 bytes each, in its order), and on TDX '
-               'the quote of the HCL report\'s TD report; base64.',
-               'type': 'object', 'required': ['tpmQuote', 'tpmSignature', 'pcrs'],
-               'properties': {'tpmQuote': STR, 'tpmSignature': STR, 'pcrs': STR,
-                              'tdxQuote': STR}},
+        certificates=CVM_CERTIFICATES, azure=CVM_AZURE,
         recipient={'description': 'A hybrid age recipient (age1pq1...).', **STR},
         version=STR)
 message('release_key', 'link', 'a2h', 'D',
@@ -2113,7 +2113,7 @@ message('release_refused', 'link', 'a2h', 'D',
         'Nothing released (section 6.11), and why.', ['reason', 'message'],
         reason={'enum': ['format', 'signature', 'chain', 'debug', 'tcb', 'chip', 'binding',
                          'measurement', 'version', 'host_data', 'platform',
-                         'expectation', 'revoked', 'collateral']},
+                         'expectation', 'revoked', 'collateral', 'challenge']},
         message=STR)
 message('confidential.escrow', 'link', 'a2h', 'D',
         'Asks the server for its slot key, for the escrow in its key file (section 6.11); '
@@ -3204,6 +3204,14 @@ message('host.confidential.set', 'admin', 'a2s', 'D', 'Write what the approvers 
         minimumTcb=CVM_MINIMUM_TCB, acceptedTcbStatuses=CVM_ACCEPTED_STATUSES,
         requireCollateral={'description': 'Refuse the release when the platform\'s '
                            'collateral cannot be had or does not hold.', 'type': 'boolean'},
+        releaseServer={'description': 'The tsm server that releases the slot key too, the '
+                       'escrow kept there in the realm named (this device a client admin of '
+                       'the client); false: no tsm server any more (its escrow removed).',
+                       'oneOf': [{'type': 'object',
+                                  'required': ['address', 'client', 'realm', 'serverIdentity'],
+                                  'properties': {'address': STR, 'client': STR, 'realm': STR,
+                                                 'serverIdentity': STR}},
+                                 {'const': False}]},
         escrow=BOOL, remove=BOOL,
         password={'description': 'The master password (tsm).', **SEALED})
 message('confidential', 'admin', 's2a', 'D', 'Answers host.confidential.get and '
@@ -3218,8 +3226,54 @@ message('confidential', 'admin', 's2a', 'D', 'Answers host.confidential.get and 
                               'minimum': CVM_MINIMUM_TCB,
                               'accepted': CVM_ACCEPTED_STATUSES,
                               'required': BOOL}},
+                          'releaseServer': {'type': 'object', 'properties': {
+                              'address': STR, 'client': STR, 'realm': STR,
+                              'identity': STR}},
                           'escrowed': BOOL, 'by': STR,
                           'at': ref('timestamp')}})
+CVM_HOST = {'description': 'The confidential server (its host name).', 'type': 'string',
+            'pattern': '^[A-Za-z0-9._-]{1,128}$'}
+message('confidential.challenge', 'store', 'd2s', 'D', 'POST /v1/confidential/challenge: a '
+        'confidential server asks a single-use challenge for its release request (section '
+        '6.11).')
+message('confidential.challenged', 'store', 's2d', 'D', 'The answer to '
+        'confidential.challenge: the server\'s fingerprint and the nonce (base64url) the '
+        'evidence binds, open until expires (two minutes).', ['server', 'nonce', 'expires'],
+        server=STR, nonce=STR, expires=ref('timestamp'))
+message('confidential.release', 'store', 'd2s', 'D', 'POST /v1/confidential/release: a '
+        'confidential server\'s release request, its evidence binding '
+        'SHA-256(lps(tsm-cvm-server-release-v1) || lps(server) || lps(nonce)) in place of an '
+        'approval link\'s handshake hash (section 6.11); public, answered '
+        'confidential.released or error denied with the reason.',
+        ['client', 'realm', 'host', 'nonce', 'platform', 'evidence', 'recipient', 'version'],
+        client=ref('storeId'), realm=STR, host=CVM_HOST, nonce=STR, platform=CVM_PLATFORM,
+        evidence=STR, certificates=CVM_CERTIFICATES, azure=CVM_AZURE,
+        recipient={'description': 'A hybrid age recipient (age1pq1...).', **STR},
+        version=STR)
+message('confidential.released', 'store', 's2d', 'D', 'The slot key released by the tsm '
+        'server: an age file to the guest\'s one-time recipient, and the expected state its '
+        'evidence matched.', ['sealed', 'state'], sealed=STR, state=CVM_STATE)
+message('confidential.set', 'store', 'd2s', 'D', 'A client admin\'s signed request: keep a '
+        'confidential server\'s expectation with its escrowed slot key in one of the '
+        'client\'s realms, released by the server too (section 6.11).',
+        ['client', 'realm', 'host', 'expectation'], client=ref('storeId'), realm=STR,
+        host=CVM_HOST, expectation={'description': 'The expectation as the key file holds it, '
+                                    'with slotSecret (base64, 32 bytes).', 'type': 'object'})
+for _op, _what in [('confidential.get', 'what is kept for the server, never its slot key'),
+                   ('confidential.remove', 'remove the server\'s escrow')]:
+    message(_op, 'store', 'd2s', 'D', f'A client admin\'s signed request: {_what}.',
+            ['client', 'realm', 'host'], client=ref('storeId'), realm=STR, host=CVM_HOST)
+message('confidential.list', 'store', 'd2s', 'D', 'A client admin\'s signed request: every '
+        'confidential server whose escrow the client keeps.', ['client'],
+        client=ref('storeId'))
+message('confidential.done', 'store', 's2d', 'D', 'The answer to confidential.set, .get and '
+        '.remove: the expectation in its public form (escrowed, never the slot key).',
+        ['realm', 'host'], realm=STR, host=STR, confidential={'type': 'object'},
+        removed=BOOL)
+message('confidential.listed', 'store', 's2d', 'D', 'The answer to confidential.list.',
+        ['servers'], servers={'type': 'array', 'items': {
+            'type': 'object', 'required': ['realm', 'host'],
+            'properties': {'realm': STR, 'host': STR, 'confidential': {'type': 'object'}}}})
 IMAGE_DIGEST = {'type': 'string', 'pattern': r'^sha256:[0-9a-f]{64}$'}
 RELEASE_STATEMENT = {
     'description': 'The release statement tsm-release-v1 (section 9.4) with its signatures; '

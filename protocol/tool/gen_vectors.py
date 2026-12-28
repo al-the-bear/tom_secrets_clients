@@ -1928,6 +1928,27 @@ STORE_MESSAGES.extend([
                                     'created': '2026-12-01T10:00:00Z',
                                     'grants': {'uam': ['decrypt', 'encrypt', 'read']}}],
      'trusts': [_TRUST]},
+    # [D] A confidential server's slot key released by the tsm server
+    # (protocol.md 6.11).
+    {'op': 'confidential.challenge'},
+    {'op': 'confidential.challenged', 'server': 'a' * 43, 'nonce': 'b' * 43,
+     'expires': '2026-12-28T18:02:00Z'},
+    {'op': 'confidential.release', 'client': 'acme-demo', 'realm': 'cvm', 'host': 'srv',
+     'nonce': 'b' * 43, 'platform': 'sev-snp', 'evidence': 'AAAA',
+     'certificates': {'vcek': 'AAAA', 'ask': 'AAAA', 'ark': 'AAAA'},
+     'recipient': 'age1pq1demo', 'version': '0.131.0'},
+    {'op': 'confidential.released', 'sealed': 'AAAA', 'state': 'measurement:' + '11' * 48},
+    {'op': 'confidential.set', 'client': 'acme-demo', 'realm': 'cvm', 'host': 'srv',
+     'expectation': {'platform': 'sev-snp', 'current': 'measurement:' + '11' * 48,
+                     'slotSecret': 'A' * 43 + '='}},
+    {'op': 'confidential.get', 'client': 'acme-demo', 'realm': 'cvm', 'host': 'srv'},
+    {'op': 'confidential.remove', 'client': 'acme-demo', 'realm': 'cvm', 'host': 'srv'},
+    {'op': 'confidential.list', 'client': 'acme-demo'},
+    {'op': 'confidential.done', 'realm': 'cvm', 'host': 'srv',
+     'confidential': {'platform': 'sev-snp', 'escrowed': True}},
+    {'op': 'confidential.listed', 'servers': [
+        {'realm': 'cvm', 'host': 'srv',
+         'confidential': {'platform': 'sev-snp', 'escrowed': True}}]},
 ])
 
 STORE_MESSAGES.extend([
