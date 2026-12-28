@@ -99,21 +99,37 @@ void main() {
     },
   );
 
-  test('a measured key release needs no acknowledgement', () async {
-    final (:c, :err) = context(terminal: false);
-    expect(
-      await tsmAcknowledgeAdminRisk(
-        c,
-        TsmArgs(),
-        TomSecretsAdminRiskWarning(
-          host: 'h',
-          vaults: ['ci'],
-          protection: TomSecretsIdentityProtection.measured,
-        ),
-      ),
-      isNull,
+  test('a measured key release: the reduced warning, acknowledged at its '
+      'level, never by default', () async {
+    final warning = TomSecretsAdminRiskWarning(
+      host: 'h',
+      vaults: ['ci'],
+      protection: TomSecretsIdentityProtection.measured,
     );
-    expect(err.toString(), isEmpty);
+    var (:c, :err) = context(terminal: false);
+    await expectLater(
+      tsmAcknowledgeAdminRisk(c, TsmArgs(), warning),
+      throwsA(isA<TsmFailure>()),
+    );
+    (:c, :err) = context(terminal: false);
+    final ack = await tsmAcknowledgeAdminRisk(
+      c,
+      TsmArgs(options: {'accept-admin-risk': true}),
+      warning,
+    );
+    expect(ack['level'], 'measured');
+    expect(err.toString(), contains('reads the values its grants give'));
+    expect(err.toString(), isNot(contains('can read every secret')));
+    expect(
+      tsmAdminRiskLines({
+        'mode': 'server',
+        'identity': {'protection': 'measured'},
+      }),
+      [
+        'identity protection measured — its keys released only to the '
+            'measured enclave image',
+      ],
+    );
   });
 
   test('the expected protection of a server set up here', () {

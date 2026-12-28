@@ -49,6 +49,7 @@ import 'admin_risk.dart';
 import 'approval_watch.dart';
 import 'update_doctor.dart';
 import 'cloud_sync.dart';
+import 'enclave_parent.dart';
 import 'enclave_policy.dart';
 import 'kubernetes_sync.dart';
 import 'groups.dart';
@@ -1752,9 +1753,13 @@ String _keyFileReason(Map<String, Object?> report) {
 
 /// `tsm status [--json]`: the service, each store with its state, source
 /// and the age of its copy (and why it is on its copy), and the keys due a
-/// reminder.
+/// reminder. On a Nitro enclave's parent instance (no service of its own):
+/// the enclave's status as the parent relays it.
 Future<int> tsmStatus(TsmContext c, TsmArgs a) async {
   if ((await c.runtime.readInfo()) == null) {
+    if (await tomSecretsReadEnclaveStatus(c.runtime) case final relayed?) {
+      return tsmPrintEnclaveStatus(c, a, relayed);
+    }
     final inApp = await c.runtime.inAppRunning();
     // A service running where this tsm does not look (protocol.md 3.1).
     final elsewhere = inApp
@@ -3193,20 +3198,18 @@ Future<int> tsmServer(TsmContext c, TsmArgs a) async {
                 sealed: {'password': utf8.encode(await c.password())},
               );
         c.io.outln('$host is a server now, serving ${vaults.join(', ')}');
-        if (ack != null) {
-          try {
-            await admin.request('host.adminRisk', {
-              'host': host,
-              'adminRisk': ack,
-            });
-          } on TomSecretsAdminException catch (e) {
-            // A service older than the request records no acknowledgement.
-            if (e.kind != 'unsupported') rethrow;
-            c.io.err.writeln(
-              'tsm: this service records no acknowledgement (update it); '
-              'the warning was shown and accepted',
-            );
-          }
+        try {
+          await admin.request('host.adminRisk', {
+            'host': host,
+            'adminRisk': ack,
+          });
+        } on TomSecretsAdminException catch (e) {
+          // A service older than the request records no acknowledgement.
+          if (e.kind != 'unsupported') rethrow;
+          c.io.err.writeln(
+            'tsm: this service records no acknowledgement (update it); '
+            'the warning was shown and accepted',
+          );
         }
         c.io.outln('its key file: ${answer['hostKeys']}');
         c.io.outln('On $host: tsm server switch');
@@ -3282,16 +3285,14 @@ Future<int> tsmServer(TsmContext c, TsmArgs a) async {
           a,
           tsmWarningOfStatus(status, host: host),
         );
-        if (ack != null) {
-          tomSecretsWriteAdminRisk(
-            tomSecretsDataDirectory(environment: c.io.environment),
-            ack,
-          );
-          c.io.outln(
-            'acknowledged for ${(ack['vaults']! as List).join(', ')}; its '
-            'approvers record it from its audit at its next unlock',
-          );
-        }
+        tomSecretsWriteAdminRisk(
+          tomSecretsDataDirectory(environment: c.io.environment),
+          ack,
+        );
+        c.io.outln(
+          'acknowledged for ${(ack['vaults']! as List).join(', ')}; its '
+          'approvers record it from its audit at its next unlock',
+        );
         return TsmExit.ok;
       });
     case 'move-control':
@@ -3494,6 +3495,12 @@ Future<int> tsmDoctor(TsmContext c, TsmArgs a) async {
   if (a.option('image') case final image?) return tsmDoctorImage(c, a, image);
   if (a.flag('state')) return tsmDoctorState(c, a);
   if (a.flag('update')) return tsmDoctorUpdate(c, a);
+  // A Nitro enclave's parent instance, or one with enclaves enabled and no
+  // service of its own (security.md, Measured key release).
+  if ((await c.runtime.readInfo()) == null) {
+    if (await tsmDoctorEnclave(c, a) case final code?) return code;
+  }
+  final nitro = tsmNitroEnclavesEnabled(c.io.environment);
   // What each sealed credential is bound to (protocol.md 6.11, 6.31).
   final seals = await tsmReadSeals(a.all('credential'));
   return _withAdmin(c, (admin) async {
@@ -3514,6 +3521,9 @@ Future<int> tsmDoctor(TsmContext c, TsmArgs a) async {
       ...tomSecretsControlFindings(devices: devices, status: status),
       ...tsmSealFindings(seals),
       ...tsmAdminRiskFindings(status: status, devices: devices),
+      // A service of its own on an instance with Nitro Enclaves enabled:
+      // its keys are not behind the enclave.
+      ...tsmEnclaveFindings(nitroEnabled: nitro),
     ];
     // A Windows system install's identity key (protocol.md 6.31): sealed to
     // the TPM by a non-exportable key of its account, bound to no PCR.

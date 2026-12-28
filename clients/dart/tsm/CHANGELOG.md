@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.97
+
+- **`tsm enclave parent <config.json>`** starts a Nitro enclave's parent
+  (the service executable's `--enclave-parent`) and waits for its ready
+  line; `--foreground` runs it attached (a systemd unit), `--log` names the
+  log file of a background start.
+- **`tsm status` on a parent instance** reads the enclave's status through
+  the parent's status socket: its lock state, `identity protection
+  measured`, its image and whether the group expects it, the number of
+  vaults it serves; `--ready` and `--json` as for a service.
+- **`tsm doctor`** names `enclave_not_running` (Nitro Enclaves enabled and
+  no enclave running) and `enclave_unexpected` (an enclave whose image the
+  group's key file does not expect).
+- The admin-breach warning of a server at `measured` is the reduced one
+  (tom_secrets_client 0.4.14), acknowledged at that level; `tsm status`
+  says its keys are released only to the measured enclave image.
+
 ## 0.2.96
 
 - **`tsm server enclave-policy <group>`** (protocol.md 6.11): the group's

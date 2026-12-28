@@ -14,6 +14,7 @@ import 'package:tom_secrets_client/tom_secrets_client.dart'
     show TomSecretsClientException;
 
 import 'commands.dart';
+import 'enclave_parent.dart';
 import 'groups.dart';
 import 'helpers.dart';
 import 'release.dart';
@@ -22,7 +23,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.96';
+const String tsmVersion = '0.2.97';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -769,7 +770,9 @@ final ToolDefinition tsmTool = ToolDefinition(
       'The service, its stores with their state and the age of their copy, '
           'and the keys due a reminder; --device-key prints this device\'s '
           'key alone, for another device\'s Pairing screen; --ready answers '
-          'by its exit code whether it serves (a probe).',
+          'by its exit code whether it serves (a probe). On a Nitro '
+          'enclave\'s parent instance: the enclave\'s status as its parent '
+          'relays it (protection, image, key file), never a vault\'s name.',
       options: const [
         _json,
         OptionDefinition.flag(
@@ -1528,12 +1531,49 @@ final ToolDefinition tsmTool = ToolDefinition(
       ],
     ),
     _command(
+      'enclave',
+      'A Nitro enclave\'s parent instance (security.md, Measured key '
+          'release): enclave parent <config.json> starts the service '
+          'executable\'s parent mode (the client endpoint, the enclave\'s '
+          'channel, its sealed state and credentials, as the file names '
+          'them) and waits until it is ready; the enclave itself is started '
+          'with nitro-cli run-enclave. tsm status then shows the enclave\'s '
+          'status through the parent.',
+      options: const [
+        OptionDefinition.flag(
+          name: 'foreground',
+          description:
+              'Run the parent attached until it ends (a systemd unit), its '
+              'log on standard error.',
+        ),
+        OptionDefinition.option(
+          name: 'log',
+          description:
+              'Started in the background: its log file (default '
+              'enclave-parent.log in the runtime directory).',
+          valueName: 'file',
+        ),
+        OptionDefinition.option(
+          name: 'service',
+          description: 'The service executable (default: the one tsm finds).',
+          valueName: 'exe',
+        ),
+      ],
+      examples: const [
+        'tsm enclave parent /etc/tsm/enclave-parent.json',
+        'tsm enclave parent /etc/tsm/enclave-parent.json --foreground',
+      ],
+    ),
+    _command(
       'doctor',
       'Check this machine\'s setup and say what to fix: on a desktop, the '
           'servers it approves for (a server whose control files are still '
           'beside the primary vault, a control location shared with a '
           'server that may write there); on a server, the warnings of its '
-          'own status. With --state: where the state directory lies (a '
+          'own status; on a Nitro instance, an instance with enclaves '
+          'enabled that runs no enclave and an enclave whose image the '
+          'group\'s key file does not expect. With --state: where the state '
+          'directory lies (a '
           'container\'s own layer or memory is a finding). Exit 0 when '
           'nothing is found, 1 otherwise.',
       options: const [
@@ -2146,6 +2186,7 @@ const Map<String, _Command> _commands = {
   'tenant-keys': tsmTenantKeys,
   'remote': tsmRemote,
   'server': tsmServer,
+  'enclave': tsmEnclave,
   'doctor': tsmDoctor,
   'groups': tsmGroups,
   'release': tsmRelease,

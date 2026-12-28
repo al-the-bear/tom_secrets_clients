@@ -16,16 +16,15 @@ import 'commands.dart' show TsmArgs;
 import 'tsm_context.dart';
 
 /// Shows [warning] and takes its acknowledgement: `--accept-admin-risk`, or
-/// "yes" typed at a terminal. Answers the acknowledgement (null when no
-/// warning is due: a measured key release). Throws [TsmFailure] (`denied`)
-/// when it is not given; [note] is printed after the warning.
-Future<Map<String, Object?>?> tsmAcknowledgeAdminRisk(
+/// "yes" typed at a terminal. Answers the acknowledgement; a measured key
+/// release's is the reduced warning, at its level. Throws [TsmFailure]
+/// (`denied`) when it is not given; [note] is printed after the warning.
+Future<Map<String, Object?>> tsmAcknowledgeAdminRisk(
   TsmContext c,
   TsmArgs a,
   TomSecretsAdminRiskWarning warning, {
   String? note,
 }) async {
-  if (!warning.required) return null;
   c.io.err
     ..writeln()
     ..writeln(warning.text);
@@ -108,7 +107,8 @@ List<String> tsmAdminRiskLines(Map<Object?, Object?> status) {
     if (level != null)
       'identity protection $level'
           '${identity['adHocSigned'] == true ? ' (ad-hoc signed)' : ''}'
-          '${status['mode'] == 'server' && (level == 'user' || level == 'file') ? ' — only the user\'s account protects it' : ''}',
+          '${status['mode'] == 'server' && (level == 'user' || level == 'file') ? ' — only the user\'s account protects it' : ''}'
+          '${level == 'measured' ? ' — its keys released only to the measured enclave image' : ''}',
     if (risk?['needed'] == true)
       'admin risk not acknowledged (${risk!['reason']}): '
           'tsm server acknowledge-risk',

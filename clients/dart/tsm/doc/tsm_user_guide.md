@@ -961,6 +961,17 @@ store    team  current  file  on file  fetched just now
   swap), and on a development profile `core_dumps` and `attach`, which a
   production server cannot unlock without (see [`tsm start`](#tsm-start)).
 
+On a Nitro enclave's parent instance (see [`tsm enclave`](#tsm-enclave))
+there is no service of its own: `status` reads the enclave's status
+through the parent's status socket and says so (`note     relayed by the
+parent, ...`). It names the enclave's lock state and version, `identity
+protection measured — its keys released only to the measured enclave
+image`, its image (`image    pcr0:...  the image the group expects`, or
+`NOT an image the group's key file expects`) and how many vaults it
+serves, never their names; `--ready` answers whether the enclave serves,
+`--json` prints `{enclaveParent: true, parent, enclave?, error?}`. With no
+enclave connected it prints `enclave  not running` and exits 3.
+
 Errors: with no service running, `status` prints `not running` (with
 `--json`, `{"running": false}`) and exits 3, so a script can check it.
 While only the manager app's own service runs, it prints `runs inside the
@@ -2955,7 +2966,9 @@ tsm server enclave-policy web-api --finish
 ### `tsm doctor`
 
 Says what to fix about this machine's setup. On a desktop that approves
-for servers it reads their device records; on a server, its own status.
+for servers it reads their device records; on a server, its own status;
+on a Nitro enclave's parent instance, the enclave's status through its
+parent.
 
 ```text
 tsm doctor [--credential FILE ...] [--json]
@@ -3017,6 +3030,8 @@ a device settings container (device keys): ./rootfs/srv/tsm/device-settings.kdbx
 | `token_reaches_primary`, `token_writes` | A server's own status warns that its token reaches the primary's repository, or that a read-only server's token can write. |
 | `seal_pcrs`, `seal_none` | A sealed credential is bound to PCR values (an update stops an unattended restart), or not sealed at all. |
 | `adhoc_signature`, `state_newer` | With `--update`: an ad-hoc signed service on macOS; a state newer than the release about to be installed reads. |
+| `enclave_not_running` | The instance has Nitro Enclaves enabled (`/dev/nitro_enclaves`) but no enclave runs: no parent (`tsm enclave parent`), or a parent with no enclave connected (`nitro-cli run-enclave`). |
+| `enclave_unexpected` | The enclave runs an image the group's key file does not expect, so no key policy `tsm server enclave-policy` writes names it: KMS refuses it at its next start once the policy is written. |
 
 ```text
 $ tsm doctor
@@ -3028,7 +3043,45 @@ Exit 0 when nothing is found, 1 otherwise; `--json` prints
 `{seals: [{file, boundTo, error?}], findings: [{kind, host?, hosts?,
 message, fix}]}` (with `--image`
 `{findings: [{path, kind, fix}]}`, with `--state` `{state, findings:
-[{kind, message, fix, note?}]}`).
+[{kind, message, fix, note?}]}`; on a parent instance `{enclaveParent,
+identityProtection?, findings}`).
+
+### `tsm enclave`
+
+Starts the parent of a server whose keys live in a Nitro enclave (the
+service's operator guide, "In a Nitro enclave (AWS)"): the client
+endpoint, the enclave's channel, its sealed state and its credentials, as
+the parent's configuration file names them.
+
+```text
+tsm enclave parent <config.json> [--foreground] [--log FILE] [--service EXE]
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--foreground` | Run the parent attached until it ends, its log on standard error: the form for a systemd unit. |
+| `--log` | Started in the background: the file its log is appended to (default `enclave-parent.log` in the runtime directory). |
+| `--service` | The service executable whose parent mode runs (default the one `tsm` finds, as for `tsm start`). |
+
+In the background `tsm` waits for the parent's ready line and returns;
+the enclave is then started with `nitro-cli run-enclave`, and `tsm status`
+shows it through the parent. A parent already running is left as it is
+(`already running`).
+
+```text
+$ tsm enclave parent /etc/tsm/enclave-parent.json
+enclave parent started (pid 4242), log /run/user/1000/tsm/enclave-parent.log
+start the enclave: nitro-cli run-enclave --eif-path <the release's EIF> --cpu-count 2 --memory 2048; tsm status shows it
+```
+
+A systemd unit runs it in the foreground and starts the enclave after it
+(the enclave tries its parent for a minute):
+
+```ini
+[Service]
+ExecStart=/usr/local/bin/tsm enclave parent /etc/tsm/enclave-parent.json --foreground
+ExecStartPost=/usr/bin/nitro-cli run-enclave --eif-path /opt/tsm/tom-secrets-enclave.eif --cpu-count 2 --memory 2048
+```
 
 ### `tsm state`
 

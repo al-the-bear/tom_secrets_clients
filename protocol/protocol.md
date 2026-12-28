@@ -2160,8 +2160,9 @@ the machine reads every vault the server serves all the same.
   user's scope), `signature` (the macOS keychain item that trusts the
   service's code signature), `tpm` (sealed to the TPM by the Windows system
   install), `system` (the Linux or Windows system install's boundary, or a
-  root service's file), `measured` (released only to the measured service).
-  `user` and `file` are only the user's account.
+  root service's file), `measured` (a Nitro enclave's identity key, out of
+  the sealed state KMS released only to the measured image; `kept`
+  `measured`). `user` and `file` are only the user's account.
 - **The admin-breach warning.** Every server setup shows it before it goes
   on (`tsm pair --server`, `tsm server make`, `tsm server switch`, `tsm
   install --system`; the manager app's "This is a server", "Make it a
@@ -2171,7 +2172,11 @@ the machine reads every vault the server serves all the same.
   the approver keys stay safe; per-server vaults, short-lived derived
   credentials, the lag and unusual-use alerts, "This device was
   compromised" and rotation limit the damage; a measured key release
-  removes the warning where the platform offers one. It is stronger when
+  reduces it where the platform offers one. For a server at `measured` it
+  names the values its grants give the programs there, as they receive
+  them, not the vaults whole: the vaults and their keys stay in the
+  enclave, and are safe with the primary vault, other servers' vaults and
+  the approver keys. It is stronger when
   the setup weakens it further: the identity key behind the user's account
   only, an ad-hoc signed macOS service, core dumps, attaching or unencrypted
   swap. It is acknowledged with a checkbox in the app, `--accept-admin-risk`
@@ -2187,7 +2192,8 @@ the machine reads every vault the server serves all the same.
   device record (`adminRisk`, `identityProtection`). Every desktop service
   writes its own `identityProtection` into its record at its unlock.
 - **Raised again** when the served vaults grow beyond those it names or
-  the protection drops below its `level`: `status.adminRisk.needed` with
+  the protection drops below its `level` (an acknowledgement at `measured`
+  once the keys are protected less): `status.adminRisk.needed` with
   `reason` `vaults` or `level` (`tsm status`, `tsm doctor`), and the app
   asks again before it gives a server more vaults.
 
@@ -2213,7 +2219,7 @@ whether it also gets the keys.
   version its approvers wrote into the key file, then sends the slot key
   sealed to the report's key. It stops the hypervisor's operators, not
   root inside the VM.
-- **An enclave (recommended; the split built, its image not):** AWS
+- **An enclave (recommended; built):** AWS
   Nitro Enclaves; the keys and the vaults live in the enclave, KMS releases
   the key only to its attested image (PCR0 to PCR8), the parent reaches it
   over vsock, and every value served is recorded in the enclave's signed
@@ -2259,7 +2265,21 @@ whether it also gets the keys.
     the protocol's identity object with `pid`; then the client protocol's
     bytes; before each request the enclave asks `{check: n}` and the
     parent answers `{checked: n, problem}` from the connection's binding,
-    7.1) and `inbound` (`{port}`: a connection for the enclave's own port).
+    7.1), `inbound` (`{port}`: a connection for the enclave's own port)
+    and `status` (answered with the enclave's status for its parent, below).
+- **The enclave's status:** the enclave has no admin endpoint. Its parent
+  listens on `enclave-status.sock` in its runtime directory (mode 0600,
+  the user's alone; checked as a client checks the client endpoint, 3.3)
+  and answers each connection with one JSON line `{parent {version, pid,
+  started, connected, since?, expectedPcrs?}, enclave?, error?}`: `enclave`
+  the answer of a `status` stream, `statusReport`'s `locked`, `host`,
+  `lockMode`, `protocol`, `service`, `versions`, `mode`, `notReady`,
+  `securityProfile`, `sealedState`, `hardeningWarnings`, `identity`,
+  `hostKeys` without its `locator`, and `adminRisk` with `vaultCount` in
+  place of the vaults' names; no store, control location, slot key or link.
+  `error` is `no_enclave` while none is connected, else why the enclave
+  did not answer. The parent relays it and could alter it: it is for the
+  operator (`tsm status`, `tsm doctor`), and nothing is decided by it.
 - **Updates:** a new service version's expected measurements come with its
   release statement (6.31), signed by the release key: an enclave release,
   platform `nitro`, whose `hash` is the image's PCR state
