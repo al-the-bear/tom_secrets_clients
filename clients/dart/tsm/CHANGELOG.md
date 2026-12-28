@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.98
+
+- **`tsm server confidential <host>`** sets, escrows, updates and removes a
+  server's confidential VM expectation (`--platform sev-snp|tdx`,
+  `--release <statement>`, `--escrow`, `--finish`, `--cancel-next`,
+  `--host-data`, `--remove`, `--json`), through the service's
+  `host.confidential.get` / `.set`.
+- **`tsm release sign --cvm-measurement <state>`** signs a release
+  statement of a confidential VM image (platform `sev-snp` or `tdx`, the
+  launch measurement as its hash); `--previous-measurement` names the
+  image it follows.
+- The admin-breach warning and `tsm status` name the level
+  `confidential`.
+- Built on `tom_secrets_client` 0.4.15 (tests: service 0.128.0, core
+  0.6.24).
+
 ## 0.2.97
 
 - **`tsm enclave parent <config.json>`** starts a Nitro enclave's parent

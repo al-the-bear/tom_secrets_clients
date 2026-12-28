@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/release_refused.json",
+  "title": "release_refused",
+  "description": "Nothing released (section 6.11), and why. Endpoint: link; direction: a2h; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "reason",
+    "message"
+  ],
+  "properties": {
+    "op": {
+      "const": "release_refused"
+    },
+    "reason": {
+      "enum": [
+        "format",
+        "signature",
+        "chain",
+        "debug",
+        "tcb",
+        "chip",
+        "binding",
+        "measurement",
+        "version",
+        "host_data",
+        "platform",
+        "expectation"
+      ]
+    },
+    "message": {
+      "type": "string"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "link",
+    "direction": "a2h",
+    "phase": "D"
+  }
+}

@@ -543,6 +543,44 @@ Future<Map<String, Object?>> linkVectors(
     'grantIds': ['g-0001'],
   });
 
+  // A server on a confidential VM (6.11): its slot key escrowed, released
+  // at its start to its evidence, refused, given back.
+  await send('approver', {
+    'op': 'confidential.escrow',
+    'id': 21,
+    'platform': 'sev-snp',
+  });
+  await send('host', {
+    'op': 'ok',
+    'id': 21,
+    'slotSecret': base64.encode(List.filled(32, 0x5a)),
+  });
+  await send('host', {
+    'op': 'release_needed',
+    'host': 'bigbeast',
+    'platform': 'sev-snp',
+    'evidence': base64.encode(List.filled(1184, 0x11)),
+    'certificates': {'vcek': base64.encode(List.filled(64, 0x22))},
+    'recipient': 'age1pq1demo',
+    'version': '0.128.0',
+  });
+  await send('approver', {
+    'op': 'release_key',
+    'sealed': base64.encode(List.filled(96, 0x33)),
+    'state': 'measurement:${'44' * 48}',
+  });
+  await send('approver', {
+    'op': 'release_refused',
+    'reason': 'measurement',
+    'message': 'launch measurement is not an expected one',
+  });
+  await send('approver', {
+    'op': 'confidential.restore',
+    'id': 22,
+    'slotSecret': base64.encode(List.filled(32, 0x5a)),
+  });
+  await send('host', {'op': 'ok', 'id': 22});
+
   // The host's audit (7.7): the approver says what it holds, the host
   // sends the entries after it with the signed head covering them. The
   // chain is computed as the service computes it.

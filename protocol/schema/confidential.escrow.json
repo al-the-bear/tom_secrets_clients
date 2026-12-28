@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/confidential.escrow.json",
+  "title": "confidential.escrow",
+  "description": "Asks the server for its slot key, for the escrow in its key file (section 6.11); answered ok {slotSecret} once it checked that its machine gives platform evidence, else error unsupported. Endpoint: link; direction: a2h; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "platform"
+  ],
+  "properties": {
+    "op": {
+      "const": "confidential.escrow"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "platform": {
+      "enum": [
+        "sev-snp",
+        "tdx"
+      ]
+    }
+  },
+  "x-tsm": {
+    "endpoint": "link",
+    "direction": "a2h",
+    "phase": "D"
+  }
+}

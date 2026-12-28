@@ -47,6 +47,7 @@
             "signature",
             "tpm",
             "system",
+            "confidential",
             "measured"
           ]
         },

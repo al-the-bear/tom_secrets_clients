@@ -49,6 +49,7 @@ import 'admin_risk.dart';
 import 'approval_watch.dart';
 import 'update_doctor.dart';
 import 'cloud_sync.dart';
+import 'confidential.dart';
 import 'enclave_parent.dart';
 import 'enclave_policy.dart';
 import 'kubernetes_sync.dart';
@@ -3374,6 +3375,8 @@ Future<int> tsmServer(TsmContext c, TsmArgs a) async {
       );
     case 'enclave-policy':
       return tsmServerEnclavePolicy(c, a);
+    case 'confidential':
+      return tsmServerConfidential(c, a);
     default:
       throw TsmFailure.usage(
         'server takes make, switch, move-control, read-only, token or '

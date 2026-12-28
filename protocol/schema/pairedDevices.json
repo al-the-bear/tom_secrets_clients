@@ -260,6 +260,7 @@
                   "signature",
                   "tpm",
                   "system",
+                  "confidential",
                   "measured"
                 ]
               },
@@ -285,6 +286,7 @@
               "signature",
               "tpm",
               "system",
+              "confidential",
               "measured"
             ]
           }

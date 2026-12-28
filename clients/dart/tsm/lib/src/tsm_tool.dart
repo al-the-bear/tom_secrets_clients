@@ -23,7 +23,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.97';
+const String tsmVersion = '0.2.98';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -1385,8 +1385,14 @@ final ToolDefinition tsmTool = ToolDefinition(
           '<group> [--kms-key ARN --region R --principal ARN] [--release '
           '<statement>] [--finish | --cancel-next] writes the group\'s '
           'expected Nitro enclave and the KMS key policy that releases only '
-          'to it, with this machine\'s AWS identity, once you typed yes.',
+          'to it, with this machine\'s AWS identity, once you typed yes; '
+          'server confidential <host> [--platform sev-snp|tdx] [--release '
+          '<statement>] [--finish | --cancel-next] [--host-data HEX] '
+          '[--escrow | --remove] writes what its approvers expect of a server '
+          'on a confidential VM and escrows its slot key, released to its '
+          'attested launch measurement at each start.',
       options: const [
+        _json,
         OptionDefinition.option(
           name: 'control',
           description:
@@ -1394,6 +1400,32 @@ final ToolDefinition tsmTool = ToolDefinition(
               'requests and audit go to (github:<owner>/<repo>[/<path>] or '
               'file:<folder>); default beside the primary (L0).',
           valueName: 'locator',
+        ),
+        OptionDefinition.option(
+          name: 'platform',
+          description:
+              'With confidential: sev-snp or tdx, the confidential VM the '
+              'server runs on.',
+          valueName: 'platform',
+        ),
+        OptionDefinition.option(
+          name: 'host-data',
+          description:
+              'With confidential: the host data its launcher sets (SEV-SNP '
+              'host_data, TDX mrconfigid), hex; empty: not checked.',
+          valueName: 'hex',
+        ),
+        OptionDefinition.flag(
+          name: 'escrow',
+          description:
+              'With confidential: ask the server over its approval link for '
+              'its slot key; it keeps it nowhere at rest from then on.',
+        ),
+        OptionDefinition.flag(
+          name: 'remove',
+          description:
+              'With confidential: give the server its slot key back and end '
+              'its confidential release.',
         ),
         OptionDefinition.option(
           name: 'token-env',
@@ -1470,18 +1502,20 @@ final ToolDefinition tsmTool = ToolDefinition(
           description:
               'With enclave-policy: an enclave release statement (tsm '
               'release sign --enclave-pcrs) whose measurements become the '
-              'next image (the current one when there is none).',
+              'next image (the current one when there is none); with '
+              'confidential: a confidential VM\'s (--cvm-measurement).',
           valueName: 'file',
         ),
         OptionDefinition.flag(
           name: 'finish',
           description:
-              'With enclave-policy: the next image is the current one, the '
-              'old one no longer released.',
+              'With enclave-policy or confidential: the next image is the '
+              'current one, the old one no longer released.',
         ),
         OptionDefinition.flag(
           name: 'cancel-next',
-          description: 'With enclave-policy: the next image dropped.',
+          description:
+              'With enclave-policy or confidential: the next image dropped.',
         ),
         OptionDefinition.option(
           name: 'kms-endpoint',
@@ -1692,7 +1726,9 @@ final ToolDefinition tsmTool = ToolDefinition(
           'a host outside a group (its key file, or the primary). An image: '
           'release sign --digest sha256:<hex> ... --program <repository>. '
           'An enclave image: release sign --enclave-pcrs <enclave.pcrs.json> '
-          '[--previous-pcrs <file>] (platform nitro). '
+          '[--previous-pcrs <file>] (platform nitro). A confidential VM '
+          'image: release sign --cvm-measurement <state> '
+          '[--previous-measurement <state>] (platform sev-snp or tdx). '
           'Changes on an approver ask for '
           'the master password. The key is made and the statement signed by '
           'the service executable beside tsm.',
@@ -1760,6 +1796,22 @@ final ToolDefinition tsmTool = ToolDefinition(
           description:
               'sign: the measurements of the enclave image it follows.',
           valueName: 'file',
+        ),
+        OptionDefinition.option(
+          name: 'cvm-measurement',
+          description:
+              'sign: a confidential VM image\'s launch measurement '
+              '(measurement:<hex> for SEV-SNP, mrtd:<hex> rtmr0:<hex> ... for '
+              'TDX): its release, platform sev-snp or tdx, program '
+              'tom-secrets-cvm unless --program, --version the service '
+              'version it runs.',
+          valueName: 'state',
+        ),
+        OptionDefinition.option(
+          name: 'previous-measurement',
+          description:
+              'sign: the launch measurement of the image it follows.',
+          valueName: 'state',
         ),
         OptionDefinition.option(
           name: 'platform',

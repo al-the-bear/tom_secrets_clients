@@ -259,6 +259,7 @@
             "dpapi",
             "system",
             "tpm",
+            "measured",
             "file"
           ]
         },
@@ -270,6 +271,7 @@
             "signature",
             "tpm",
             "system",
+            "confidential",
             "measured"
           ]
         },
@@ -304,6 +306,27 @@
             },
             "expected": {
               "type": "boolean"
+            }
+          }
+        },
+        "confidential": {
+          "description": "[D] A server on a confidential VM (section 6.11): its platform, and who released its slot key when.",
+          "type": "object",
+          "required": [
+            "platform"
+          ],
+          "properties": {
+            "platform": {
+              "enum": [
+                "sev-snp",
+                "tdx"
+              ]
+            },
+            "releasedBy": {
+              "type": "string"
+            },
+            "releasedAt": {
+              "$ref": "common.json#/$defs/timestamp"
             }
           }
         }
@@ -370,6 +393,7 @@
             "signature",
             "tpm",
             "system",
+            "confidential",
             "measured"
           ]
         },
@@ -400,6 +424,7 @@
                 "signature",
                 "tpm",
                 "system",
+                "confidential",
                 "measured"
               ]
             },

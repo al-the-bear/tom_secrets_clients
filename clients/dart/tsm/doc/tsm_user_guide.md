@@ -2169,6 +2169,8 @@ tsm release publish (GROUP | --host HOST) STATEMENT_FILE
 | `--digest` | `sign`: an image release (platform `oci`) in place of `--file`: the image digest (`sha256:<hex>`; the first its hash, further ones the build's other per-platform manifests), `--program` the image repository, `--previous` the digest it follows. |
 | `--enclave-pcrs` | `sign`: an enclave release (platform `nitro`) in place of `--file`: the enclave image's measurements (`enclave.pcrs.json` of the build, or nitro-cli's answer) as its hash; `--program` defaults to `tom-secrets-enclave`; an approver takes it with `tsm server enclave-policy --release`. |
 | `--previous-pcrs` | `sign`: the measurements of the enclave image it follows. |
+| `--cvm-measurement` | `sign`: a confidential VM's release in place of `--file`: the image's launch measurement state (`measurement:<hex>` for SEV-SNP, `mrtd:<hex> rtmr0:<hex> ...` for TDX) as its hash, its platform `sev-snp` or `tdx` from it; `--program` defaults to `tom-secrets-cvm`, `--version` is the service version the image runs; an approver takes it with `tsm server confidential --release`. |
+| `--previous-measurement` | `sign`: the launch measurement of the image it follows. |
 | `--key-id` | `keys remove`: the key to remove. |
 | `--expires` | `keys add`: how long the key counts. |
 | `--json` | `keygen`: print the public half `{keyId, key}`; `keys list`: print `{group, releaseKeys}` (or `{host, releaseKeys}`). |
@@ -2801,6 +2803,9 @@ tsm server acknowledge-risk [--accept-admin-risk]
 tsm server enclave-policy <group> [--kms-key ARN --region R --principal ARN]
                                   [--release STATEMENT] [--finish | --cancel-next]
                                   [--kms-endpoint URL] [--yes | --dry-run]
+tsm server confidential <host> [--platform sev-snp|tdx] [--release STATEMENT]
+                               [--finish | --cancel-next] [--host-data HEX]
+                               [--escrow | --remove] [--json]
 ```
 
 | Option | Meaning |
@@ -2814,8 +2819,13 @@ tsm server enclave-policy <group> [--kms-key ARN --region R --principal ARN]
 | `--layout` | With `make` and `move-control`: `per_server` (L1, the default), `per_type` (L2), `separate_control` (L3) or `all_servers` (L4); the server guide says which to choose. |
 | `--service` | With `switch`: the service executable started again (default: as [`tsm start`](#tsm-start) finds it). |
 | `--kms-key`, `--region`, `--principal` | With `enclave-policy`: the KMS key the group's sealed state is under, its region, and the parent instance's role the key policy releases to; given once, kept in the group's key file. |
-| `--release` | With `enclave-policy`: an enclave release statement (`tsm release sign --enclave-pcrs`) of one of the group's release keys; its image becomes the next one (the current one when there is none). |
-| `--finish`, `--cancel-next` | With `enclave-policy`: the next image becomes the current one, the old one no longer released; or the next image is dropped. |
+| `--release` | With `enclave-policy`: an enclave release statement (`tsm release sign --enclave-pcrs`) of one of the group's release keys; its image becomes the next one (the current one when there is none). With `confidential`: a confidential VM's (`--cvm-measurement`) of one of the host's release keys. |
+| `--finish`, `--cancel-next` | With `enclave-policy` or `confidential`: the next image becomes the current one, the old one no longer released; or the next image is dropped. |
+| `--platform` | With `confidential`: `sev-snp` or `tdx`, the confidential VM the server runs on; given once. |
+| `--host-data` | With `confidential`: the host data its launcher sets (SEV-SNP `host_data`, TDX `mrconfigid`), hex, which a release then requires; empty: not checked. |
+| `--escrow` | With `confidential`: ask the server (linked) for its slot key; it keeps it nowhere at rest from then on. |
+| `--remove` | With `confidential`: give the server its slot key back (linked) and end its confidential release. |
+| `--json` | With `confidential`: print what is expected as JSON. |
 | `--kms-endpoint` | With `enclave-policy`: another KMS endpoint (default `AWS_ENDPOINT_URL_KMS`, else the region's). |
 | `--yes`, `--dry-run` | With `enclave-policy`: write the key policy without asking; or show it and write nothing. |
 | `--accept-admin-risk` | Acknowledge the admin-breach warning without being asked (see [What root on a server reads](#what-root-on-a-server-reads)); without it the warning asks for `yes` at a terminal, and a script stops. With `make`, `switch` and `acknowledge-risk`. |
@@ -2961,6 +2971,22 @@ once every member runs it:
 ```text
 tsm server enclave-policy web-api --release enclave-0.126.0.json
 tsm server enclave-policy web-api --finish
+```
+
+`confidential` runs on an approver, for a server in server mode on a
+confidential VM (security.md, Measured key release, M2; the service's
+operator guide, "On a confidential VM"). Without options it shows what the
+server's key file expects. Changes ask for the master password: the
+platform and the image's release statement first, then the escrow of the
+server's slot key, which an approver releases to its attested launch
+measurement and service version at each of its starts:
+
+```text
+$ tsm server confidential web1 --platform sev-snp --release cvm-0.128.0.json
+$ tsm server confidential web1 --escrow
+platform sev-snp
+current  measurement:b07af9620f3b839b4799... (0.128.0)
+escrow   its slot key is escrowed: released to its attested launch measurement at each start
 ```
 
 ### `tsm doctor`

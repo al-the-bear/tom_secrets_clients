@@ -219,6 +219,47 @@ void main() {
     expect(two.code, TsmExit.usage);
   });
 
+  test('sign --cvm-measurement: a confidential VM\'s release, platform '
+      'from the state, program tom-secrets-cvm', () async {
+    File('${root.path}/release-key.json').writeAsStringSync(
+      jsonEncode({
+        'key': {'ed25519': 'QUFB', 'mlDsa65': 'QkJC'},
+      }),
+    );
+    final snp = 'measurement:${'ab' * 48}';
+    final r = await tsm([
+      'release', 'sign', '--key', '${root.path}/release-key.json', //
+      '--cvm-measurement', snp, '--version', '0.128.0',
+    ], env);
+    expect(r.code, 0, reason: r.err);
+    final statement = (jsonDecode(r.out) as Map).cast<String, Object?>();
+    expect(statement['platform'], 'sev-snp');
+    expect(statement['program'], 'tom-secrets-cvm');
+    expect(statement['hash'], snp);
+    expect(statement['id'], 'tom-secrets-cvm-0.128.0-sev-snp');
+    final tdx = 'mrtd:${'01' * 48} rtmr0:${'02' * 48}';
+    final t = await tsm([
+      'release', 'sign', '--key', '${root.path}/release-key.json', //
+      '--cvm-measurement', tdx, '--version', '0.128.0',
+      '--previous-measurement', 'mrtd:${'03' * 48}',
+    ], env);
+    expect(t.code, 0, reason: t.err);
+    final tdxStatement = (jsonDecode(t.out) as Map).cast<String, Object?>();
+    expect(tdxStatement['platform'], 'tdx');
+    expect(tdxStatement['previousHash'], 'mrtd:${'03' * 48}');
+    // Not a state, or the previous one another platform's: refused.
+    for (final args in [
+      ['--cvm-measurement', 'measurement:00'],
+      ['--cvm-measurement', snp, '--previous-measurement', tdx],
+    ]) {
+      final bad = await tsm([
+        'release', 'sign', '--key', '${root.path}/release-key.json', //
+        ...args, '--version', '1',
+      ], env);
+      expect(bad.code, TsmExit.usage, reason: bad.err);
+    }
+  });
+
   test('sign without --key, --file or --version is a usage error', () async {
     final r = await tsm(['release', 'sign', '--version', '1'], env);
     expect(r.code, 2);

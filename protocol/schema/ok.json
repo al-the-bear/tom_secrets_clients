@@ -43,6 +43,10 @@
       "description": "[D] vault.relocate: whether the old copy was kept for vault.dropCopy (section 6.4).",
       "type": "boolean"
     },
+    "slotSecret": {
+      "description": "[D] confidential.escrow on the link: the server's slot secret, 32 bytes in base64 (section 6.11).",
+      "type": "string"
+    },
     "keyService": {
       "description": "[D] serverRealm.keys: the server's answer (key.done or key.listed, section 6.33).",
       "type": "object"

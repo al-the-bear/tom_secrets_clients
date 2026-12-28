@@ -108,7 +108,8 @@ List<String> tsmAdminRiskLines(Map<Object?, Object?> status) {
       'identity protection $level'
           '${identity['adHocSigned'] == true ? ' (ad-hoc signed)' : ''}'
           '${status['mode'] == 'server' && (level == 'user' || level == 'file') ? ' — only the user\'s account protects it' : ''}'
-          '${level == 'measured' ? ' — its keys released only to the measured enclave image' : ''}',
+          '${level == 'measured' ? ' — its keys released only to the measured enclave image' : ''}'
+          '${level == 'confidential' ? ' — its slot key released only to its attested launch measurement' : ''}',
     if (risk?['needed'] == true)
       'admin risk not acknowledged (${risk!['reason']}): '
           'tsm server acknowledge-risk',

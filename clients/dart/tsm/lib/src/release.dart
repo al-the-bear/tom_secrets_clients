@@ -135,19 +135,25 @@ Future<int> _sign(TsmContext c, TsmArgs a) async {
   final digests = a.all('digest');
   // An enclave release (protocol.md 6.11): the image's measurements.
   final pcrsFile = a.option('enclave-pcrs');
-  final kinds = [build, if (digests.isNotEmpty) 'digest', pcrsFile]
+  // [D] A confidential VM's release (security.md, Measured key release,
+  // M2): the image's launch measurement state.
+  final cvm = a.option('cvm-measurement');
+  final kinds = [build, if (digests.isNotEmpty) 'digest', pcrsFile, cvm]
       .whereType<String>()
       .length;
   if (keyFile == null || version == null || kinds != 1) {
     throw TsmFailure.usage(
       'release sign takes --key <file>, --version V and --file <build>, '
       '--digest sha256:<hex> (an image, repeatable) with --program '
-      '<repository>, or --enclave-pcrs <enclave.pcrs.json> (an enclave '
-      'image)',
+      '<repository>, --enclave-pcrs <enclave.pcrs.json> (an enclave '
+      'image), or --cvm-measurement <state> (a confidential VM image)',
     );
   }
   if (pcrsFile != null) {
     return _signEnclave(c, a, keyFile, version, pcrsFile);
+  }
+  if (cvm != null) {
+    return _signConfidential(c, a, keyFile, version, cvm);
   }
   if (digests.isNotEmpty) {
     final digest = RegExp(r'^sha256:[0-9a-f]{64}$');
@@ -362,16 +368,86 @@ Future<int> _signEnclave(
     }
   }
 
+  return _signMeasured(
+    c,
+    a,
+    keyFile,
+    version,
+    platform: tomSecretsEnclavePlatform,
+    program: a.option('program') ?? tomSecretsEnclaveProgram,
+    hash: state(pcrsFile),
+    previous: switch (a.option('previous-pcrs')) {
+      final String path => state(path),
+      _ => null,
+    },
+    what: 'enclave',
+  );
+}
+
+/// The pattern of a confidential VM's launch measurement state: SEV-SNP
+/// `measurement:<96 hex>`, TDX `mrtd:<96 hex>` with any of `rtmr0` to
+/// `rtmr2`.
+final RegExp _cvmState = RegExp(
+  r'^(measurement:[0-9a-f]{96}|mrtd:[0-9a-f]{96}( rtmr[0-2]:[0-9a-f]{96})*)$',
+);
+
+/// `tsm release sign --cvm-measurement <state>`: a confidential VM's
+/// release statement (security.md, Measured key release, M2; platform
+/// `sev-snp` for `measurement:<hex>`, `tdx` for `mrtd:<hex> ...`), its
+/// version the service version the image runs, following
+/// `--previous-measurement <state>` when named.
+Future<int> _signConfidential(
+  TsmContext c,
+  TsmArgs a,
+  String keyFile,
+  String version,
+  String state,
+) async {
+  final previous = a.option('previous-measurement');
+  for (final s in [state, ?previous]) {
+    if (!_cvmState.hasMatch(s)) {
+      throw TsmFailure.usage(
+        '$s is no launch measurement state (measurement:<96 hex>, or '
+        'mrtd:<96 hex> rtmr0:<96 hex> ...)',
+      );
+    }
+  }
+  final platform = state.startsWith('measurement:') ? 'sev-snp' : 'tdx';
+  if (previous != null &&
+      previous.startsWith('measurement:') != (platform == 'sev-snp')) {
+    throw TsmFailure.usage('--previous-measurement is another platform\'s');
+  }
+  return _signMeasured(
+    c,
+    a,
+    keyFile,
+    version,
+    platform: platform,
+    program: a.option('program') ?? 'tom-secrets-cvm',
+    hash: state,
+    previous: previous,
+    what: 'confidential VM',
+  );
+}
+
+/// Signs a measured image's release statement (an enclave, a confidential
+/// VM) through the service executable's helper mode.
+Future<int> _signMeasured(
+  TsmContext c,
+  TsmArgs a,
+  String keyFile,
+  String version, {
+  required String platform,
+  required String program,
+  required String hash,
+  required String? previous,
+  required String what,
+}) async {
   final key = _readJson(keyFile, 'the release key')['key'];
   if (key is! Map) throw TsmFailure.usage('$keyFile holds no release key');
-  final program = a.option('program') ?? tomSecretsEnclaveProgram;
-  final previous = switch (a.option('previous-pcrs')) {
-    final String path => state(path),
-    _ => null,
-  };
   final id =
       a.option('id') ??
-      '$program-$version-$tomSecretsEnclavePlatform'.replaceAll(
+      '$program-$version-$platform'.replaceAll(
         RegExp(r'[^A-Za-z0-9._-]'),
         '-',
       );
@@ -382,9 +458,9 @@ Future<int> _signEnclave(
     'statement': {
       'id': id,
       'program': program,
-      'platform': tomSecretsEnclavePlatform,
+      'platform': platform,
       'version': version,
-      'hash': state(pcrsFile),
+      'hash': hash,
       'previousHash': ?previous,
       'scope': ?(group == null ? null : 'group:$group'),
       'released': DateTime.now().toUtc().toIso8601String(),
@@ -393,7 +469,7 @@ Future<int> _signEnclave(
   final text = '${jsonEncode(answer['statement'])}\n';
   if (a.option('out') case final String path) {
     File(path).writeAsStringSync(text);
-    c.io.outln('enclave release $id ($program $version) written to $path');
+    c.io.outln('$what release $id ($program $version) written to $path');
   } else {
     c.io.out(text);
   }

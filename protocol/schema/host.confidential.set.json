@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/host.confidential.set.json",
+  "title": "host.confidential.set",
+  "description": "Write what the approvers expect of the confidential server host into its key file: its platform; a confidential release statement's launch measurement as the next image (the current one when there is none); the update finished or called off; the host data its launcher sets; the escrow of its slot key, asked of it over its approval link; or the confidential release removed, the slot key given back first (section 6.11). Answered confidential. Endpoint: admin; direction: a2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "host"
+  ],
+  "properties": {
+    "op": {
+      "const": "host.confidential.set"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "host": {
+      "type": "string"
+    },
+    "platform": {
+      "enum": [
+        "sev-snp",
+        "tdx"
+      ]
+    },
+    "release": {
+      "description": "A confidential release statement (platform sev-snp or tdx, section 6.31).",
+      "type": "object"
+    },
+    "finish": {
+      "type": "boolean"
+    },
+    "cancelNext": {
+      "type": "boolean"
+    },
+    "hostData": {
+      "description": "Hex, 48 bytes at most; empty: not checked.",
+      "type": "string",
+      "pattern": "^([0-9a-fA-F]{2}){0,48}$"
+    },
+    "escrow": {
+      "type": "boolean"
+    },
+    "remove": {
+      "type": "boolean"
+    },
+    "password": {
+      "description": "Sealed under the connection's bundle key like a bundle, the associated data naming the message and the field (section 6.4).",
+      "type": "object",
+      "required": [
+        "nonce",
+        "ciphertext"
+      ],
+      "properties": {
+        "nonce": {
+          "$ref": "common.json#/$defs/base64"
+        },
+        "ciphertext": {
+          "$ref": "common.json#/$defs/base64"
+        }
+      }
+    },
+    "realm": {
+      "description": "[D] The realm (its local name); default the device's default realm (section 6.15).",
+      "$ref": "common.json#/$defs/realmName"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "a2s",
+    "phase": "D"
+  }
+}

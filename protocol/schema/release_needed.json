@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/release_needed.json",
+  "title": "release_needed",
+  "description": "A confidential server waits for its slot key (section 6.11): its evidence (a SEV-SNP report with the certificates its host handed over, or a TDX quote) binding this session's handshake hash, its one-time age recipient and its service version. Endpoint: link; direction: h2a; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "host",
+    "platform",
+    "evidence",
+    "recipient",
+    "version"
+  ],
+  "properties": {
+    "op": {
+      "const": "release_needed"
+    },
+    "host": {
+      "type": "string"
+    },
+    "platform": {
+      "enum": [
+        "sev-snp",
+        "tdx"
+      ]
+    },
+    "evidence": {
+      "type": "string"
+    },
+    "certificates": {
+      "description": "SEV-SNP: the certificates by kind (vcek, vlek, ask, ark), DER in base64.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "recipient": {
+      "description": "A hybrid age recipient (age1pq1...).",
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    }
+  },
+  "x-tsm": {
+    "endpoint": "link",
+    "direction": "h2a",
+    "phase": "D"
+  }
+}

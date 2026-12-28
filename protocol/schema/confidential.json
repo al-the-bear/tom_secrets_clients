@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/confidential.json",
+  "title": "confidential",
+  "description": "Answers host.confidential.get and host.confidential.set: what the approvers expect, absent when nothing; never the slot key, only whether it is escrowed (section 6.11). Endpoint: admin; direction: s2a; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id"
+  ],
+  "properties": {
+    "op": {
+      "const": "confidential"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "confidential": {
+      "type": "object",
+      "required": [
+        "platform",
+        "escrowed"
+      ],
+      "properties": {
+        "platform": {
+          "enum": [
+            "sev-snp",
+            "tdx"
+          ]
+        },
+        "current": {
+          "description": "A confidential VM's launch measurement state: SEV-SNP measurement:<96 hex>, TDX mrtd:<96 hex> with any of rtmr0 to rtmr2 (section 6.11).",
+          "type": "string",
+          "pattern": "^(measurement:[0-9a-f]{96}|mrtd:[0-9a-f]{96}( rtmr[0-2]:[0-9a-f]{96})*)$"
+        },
+        "currentVersion": {
+          "type": "string"
+        },
+        "next": {
+          "description": "A confidential VM's launch measurement state: SEV-SNP measurement:<96 hex>, TDX mrtd:<96 hex> with any of rtmr0 to rtmr2 (section 6.11).",
+          "type": "string",
+          "pattern": "^(measurement:[0-9a-f]{96}|mrtd:[0-9a-f]{96}( rtmr[0-2]:[0-9a-f]{96})*)$"
+        },
+        "nextVersion": {
+          "type": "string"
+        },
+        "hostData": {
+          "type": "string"
+        },
+        "escrowed": {
+          "type": "boolean"
+        },
+        "by": {
+          "type": "string"
+        },
+        "at": {
+          "$ref": "common.json#/$defs/timestamp"
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "admin",
+    "direction": "s2a",
+    "phase": "D"
+  }
+}

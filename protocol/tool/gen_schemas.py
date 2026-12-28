@@ -429,6 +429,8 @@ message('ok', 'admin', 's2a', 'A', 'An admin request succeeded; the members its 
                   'old copy stays when kept (section 6.4).', 'type': 'string'},
         keptSource={'description': '[D] vault.relocate: whether the old copy was kept for '
                     'vault.dropCopy (section 6.4).', **BOOL},
+        slotSecret={'description': '[D] confidential.escrow on the link: the server\'s slot '
+                    'secret, 32 bytes in base64 (section 6.11).', **STR},
         keyService={'description': '[D] serverRealm.keys: the server\'s answer (key.done or '
                     'key.listed, section 6.33).', 'type': 'object'},
         realms={'description': '[D] serverRealm.list, serverRealm.create, serverRealm.adopt: the client\'s '
@@ -684,9 +686,16 @@ STORE_ALERT = {
     'seq': INT0, 'at': ref('timestamp'),
 }
 message('status', 'admin', 'a2s', 'A', 'Ask for the service state.', ['id'], id=ref('id'))
+CVM_STATE = {'description': 'A confidential VM\'s launch measurement state: SEV-SNP '
+                          'measurement:<96 hex>, TDX mrtd:<96 hex> with any of rtmr0 to '
+                          'rtmr2 (section 6.11).',
+             'type': 'string',
+             'pattern': r'^(measurement:[0-9a-f]{96}|mrtd:[0-9a-f]{96}( rtmr[0-2]:[0-9a-f]{96})*)$'}
+CVM_PLATFORM = {'enum': ['sev-snp', 'tdx']}
 PROTECTION = {'description': 'How the identity key\'s secret is protected, weakest first '
               '(section 6.11).',
-              'enum': ['file', 'user', 'signature', 'tpm', 'system', 'measured']}
+              'enum': ['file', 'user', 'signature', 'tpm', 'system', 'confidential',
+                       'measured']}
 ADMIN_RISK = {'description': 'The acknowledgement of the admin-breach warning (section 6.11).',
               'type': 'object', 'required': ['acknowledged', 'by', 'level', 'vaults'],
               'properties': {'acknowledged': {'const': True}, 'by': STR,
@@ -763,7 +772,7 @@ message('statusReport', 'admin', 's2a', 'A', 'The answer to status.',
                                                  'pattern': '^[0-9a-f]{64}$'},
                                  'words': STR, 'since': ref('timestamp'),
                                  'kept': {'enum': ['keychain', 'dpapi', 'system', 'tpm',
-                                                   'file']},
+                                                   'measured', 'file']},
                                  'protection': PROTECTION,
                                  'adHocSigned': {'description': 'A macOS service whose '
                                                  'keychain item trusts an ad-hoc '
@@ -779,7 +788,17 @@ message('statusReport', 'admin', 's2a', 'A', 'The answer to status.',
                                                  'currentVersion': STR,
                                                  'next': {'type': 'string', 'pattern': r'^pcr\d{1,2}:[0-9a-f]{96}( pcr\d{1,2}:[0-9a-f]{96})*$'},
                                                  'nextVersion': STR,
-                                                 'expected': BOOL}}}},
+                                                 'expected': BOOL}},
+                                 'confidential': {'description': '[D] A server on a '
+                                                  'confidential VM (section 6.11): its '
+                                                  'platform, and who released its slot '
+                                                  'key when.',
+                                                  'type': 'object',
+                                                  'required': ['platform'],
+                                                  'properties': {
+                                                      'platform': {'enum': ['sev-snp', 'tdx']},
+                                                      'releasedBy': STR,
+                                                      'releasedAt': ref('timestamp')}}}},
         quickUnlock={'description': 'The quick unlock (section 6.4): never a key or a PIN.',
                      'type': 'object',
                      'required': ['pin', 'pinArmed', 'token', 'attemptsLeft'],
@@ -2064,6 +2083,36 @@ message('renew', 'link', 'h2a', 'C',
         'Grants a server used that end soon, for the approver to renew in its key file '
         '(section 6.11).',
         ['grantIds'], grantIds={'type': 'array', 'items': STR})
+message('release_needed', 'link', 'h2a', 'D',
+        'A confidential server waits for its slot key (section 6.11): its evidence (a SEV-SNP '
+        'report with the certificates its host handed over, or a TDX quote) binding this '
+        'session\'s handshake hash, its one-time age recipient and its service version.',
+        ['host', 'platform', 'evidence', 'recipient', 'version'], host=STR,
+        platform=CVM_PLATFORM, evidence=STR,
+        certificates={'description': 'SEV-SNP: the certificates by kind (vcek, vlek, ask, '
+                      'ark), DER in base64.', 'type': 'object',
+                      'additionalProperties': STR},
+        recipient={'description': 'A hybrid age recipient (age1pq1...).', **STR},
+        version=STR)
+message('release_key', 'link', 'a2h', 'D',
+        'The slot key released (section 6.11): an age file to the guest\'s one-time '
+        'recipient, and the expected state its evidence matched.',
+        ['sealed'], sealed=STR, state=CVM_STATE)
+message('release_refused', 'link', 'a2h', 'D',
+        'Nothing released (section 6.11), and why.', ['reason', 'message'],
+        reason={'enum': ['format', 'signature', 'chain', 'debug', 'tcb', 'chip', 'binding',
+                         'measurement', 'version', 'host_data', 'platform',
+                         'expectation']},
+        message=STR)
+message('confidential.escrow', 'link', 'a2h', 'D',
+        'Asks the server for its slot key, for the escrow in its key file (section 6.11); '
+        'answered ok {slotSecret} once it checked that its machine gives platform '
+        'evidence, else error unsupported.', ['id', 'platform'], id=ref('id'),
+        platform=CVM_PLATFORM)
+message('confidential.restore', 'link', 'a2h', 'D',
+        'Gives the server its escrowed slot key back (section 6.11): it keeps it at rest '
+        'again. Answered ok.', ['id', 'slotSecret'], id=ref('id'),
+        slotSecret={'description': 'The slot secret, 32 bytes in base64.', **STR})
 message('hostState', 'link', 'h2a', 'C',
         'The host\'s key file state (server mode) and its stores\' states, as its status '
         'reports them (sections 6.3, 6.11): when an approver connects and whenever they '
@@ -3116,6 +3165,32 @@ message('enclave', 'admin', 's2a', 'D', 'Answers group.enclave.get: the group\'s
                                  'anyOf': [PCR_STATE, {'const': ''}]},
                      'currentVersion': STR, 'next': PCR_STATE, 'nextVersion': STR,
                      'by': STR, 'at': ref('timestamp')}})
+message('host.confidential.get', 'admin', 'a2s', 'D', 'What the approvers expect of the '
+        'confidential server host (section 6.11). Answered confidential.', ['id', 'host'],
+        id=ref('id'), host=STR)
+message('host.confidential.set', 'admin', 'a2s', 'D', 'Write what the approvers expect of '
+        'the confidential server host into its key file: its platform; a confidential release '
+        'statement\'s launch measurement as the next image (the current one when there is '
+        'none); the update finished or called off; the host data its launcher sets; the '
+        'escrow of its slot key, asked of it over its approval link; or the confidential '
+        'release removed, the slot key given back first (section 6.11). Answered '
+        'confidential.', ['id', 'host'], id=ref('id'), host=STR, platform=CVM_PLATFORM,
+        release={'description': 'A confidential release statement (platform sev-snp or tdx, '
+                 'section 6.31).', 'type': 'object'},
+        finish=BOOL, cancelNext=BOOL,
+        hostData={'description': 'Hex, 48 bytes at most; empty: not checked.',
+                  'type': 'string', 'pattern': '^([0-9a-fA-F]{2}){0,48}$'},
+        escrow=BOOL, remove=BOOL,
+        password={'description': 'The master password (tsm).', **SEALED})
+message('confidential', 'admin', 's2a', 'D', 'Answers host.confidential.get and '
+        'host.confidential.set: what the approvers expect, absent when nothing; never the '
+        'slot key, only whether it is escrowed (section 6.11).', ['id'], id=ref('id'),
+        confidential={'type': 'object', 'required': ['platform', 'escrowed'],
+                      'properties': {
+                          'platform': CVM_PLATFORM, 'current': CVM_STATE,
+                          'currentVersion': STR, 'next': CVM_STATE, 'nextVersion': STR,
+                          'hostData': STR, 'escrowed': BOOL, 'by': STR,
+                          'at': ref('timestamp')}})
 IMAGE_DIGEST = {'type': 'string', 'pattern': r'^sha256:[0-9a-f]{64}$'}
 RELEASE_STATEMENT = {
     'description': 'The release statement tsm-release-v1 (section 9.4) with its signatures; '
