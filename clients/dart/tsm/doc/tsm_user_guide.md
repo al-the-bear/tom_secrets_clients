@@ -2808,7 +2808,10 @@ tsm server confidential <host> [--platform sev-snp|tdx] [--release STATEMENT]
                                [--minimum-tcb PAIRS]
                                [--accept-tcb-status STATUSES]
                                [--require-collateral yes|no]
-                               [--escrow | --remove] [--json]
+                               [--escrow | --remove]
+                               [--release-server URL --release-client C
+                                --release-realm R | --release-server none]
+                               [--json]
 ```
 
 | Option | Meaning |
@@ -2831,6 +2834,9 @@ tsm server confidential <host> [--platform sev-snp|tdx] [--release STATEMENT]
 | `--require-collateral` | With `confidential`: `yes` refuses the release when AMD's or Intel's collateral cannot be fetched or does not hold (`collateral`); `no` (the default) releases anyway and names what was not checked in the approver's audit. A revoked key is refused either way. |
 | `--escrow` | With `confidential`: ask the server (linked) for its slot key; it keeps it nowhere at rest from then on. |
 | `--remove` | With `confidential`: give the server its slot key back (linked) and end its confidential release. |
+| `--release-server` | With `confidential`: the tsm server (`https://...`) that releases the slot key too when no approver answers; the escrow is written into the realm named there, this machine an admin of the client; `none` takes it off and removes the escrow there. |
+| `--release-client`, `--release-realm` | With `--release-server`: the client on that server and its realm, whose audit records each release. |
+| `--release-identity`, `--release-words` | With `--release-server`: the server's identity key (base64) in place of reading it, and its words, compared with the key's (asked at a terminal otherwise). |
 | `--json` | With `confidential`: print what is expected as JSON. |
 | `--kms-endpoint` | With `enclave-policy`: another KMS endpoint (default `AWS_ENDPOINT_URL_KMS`, else the region's). |
 | `--yes`, `--dry-run` | With `enclave-policy`: write the key policy without asking; or show it and write nothing. |
@@ -3003,6 +3009,17 @@ $ tsm server confidential web1 --minimum-tcb bl=4,snp=22 --require-collateral ye
 platform sev-snp
 current  measurement:b07af9620f3b839b4799... (0.128.0)
 tcb      minimum bl=4,snp=22  collateral required
+escrow   its slot key is escrowed: released to its attested launch measurement at each start
+```
+
+A tsm server that releases it when no approver is on line, the escrow
+kept in the client's realm `cvm` there:
+
+```text
+$ tsm server confidential web1 --release-server https://tsm.example.org --release-client acme --release-realm cvm --release-words moon-cloud-shovel-ribbon-glove-laurel-apple-hornet
+platform sev-snp
+current  measurement:b07af9620f3b839b4799... (0.128.0)
+server   https://tsm.example.org (acme/cvm) releases it too when no approver answers
 escrow   its slot key is escrowed: released to its attested launch measurement at each start
 ```
 

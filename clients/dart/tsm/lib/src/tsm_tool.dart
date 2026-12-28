@@ -23,7 +23,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.100';
+const String tsmVersion = '0.2.101';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -1388,9 +1388,11 @@ final ToolDefinition tsmTool = ToolDefinition(
           'to it, with this machine\'s AWS identity, once you typed yes; '
           'server confidential <host> [--platform sev-snp|tdx] [--release '
           '<statement>] [--finish | --cancel-next] [--host-data HEX] '
-          '[--escrow | --remove] writes what its approvers expect of a server '
-          'on a confidential VM and escrows its slot key, released to its '
-          'attested launch measurement at each start.',
+          '[--escrow | --remove] [--release-server URL --release-client C '
+          '--release-realm R | --release-server none] writes what its '
+          'approvers expect of a server on a confidential VM and escrows its '
+          'slot key, released to its attested launch measurement at each '
+          'start, by an approver or the tsm server named.',
       options: const [
         _json,
         OptionDefinition.option(
@@ -1449,6 +1451,42 @@ final ToolDefinition tsmTool = ToolDefinition(
           description:
               'With confidential: give the server its slot key back and end '
               'its confidential release.',
+        ),
+        OptionDefinition.option(
+          name: 'release-server',
+          description:
+              'With confidential: the tsm server that releases the slot key '
+              'too when no approver answers (https://...), the escrow kept '
+              'there; none takes it off.',
+          valueName: 'url',
+        ),
+        OptionDefinition.option(
+          name: 'release-client',
+          description:
+              'With --release-server: the client on it this machine is an '
+              'admin of.',
+          valueName: 'client',
+        ),
+        OptionDefinition.option(
+          name: 'release-realm',
+          description:
+              'With --release-server: the client\'s realm the escrow is kept '
+              'in, whose audit records every release.',
+          valueName: 'realm',
+        ),
+        OptionDefinition.option(
+          name: 'release-identity',
+          description:
+              'With --release-server: the server\'s identity key (base64), '
+              'in place of reading it.',
+          valueName: 'B64',
+        ),
+        OptionDefinition.option(
+          name: 'release-words',
+          description:
+              'With --release-server: the server\'s words, compared with '
+              'those of the key read.',
+          valueName: 'words',
         ),
         OptionDefinition.option(
           name: 'token-env',

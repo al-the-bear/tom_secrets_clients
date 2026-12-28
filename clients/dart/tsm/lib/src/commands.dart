@@ -4875,15 +4875,17 @@ Future<String> tsmServerIdentity(
   TsmContext c,
   String location,
   String? given,
-  String? words,
-) => _tsmServerIdentity(c, location, given, words);
+  String? words, {
+  String wordsOption = '--words',
+}) => _tsmServerIdentity(c, location, given, words, wordsOption: wordsOption);
 
 Future<String> _tsmServerIdentity(
   TsmContext c,
   String location,
   String? given,
-  String? words,
-) async {
+  String? words, {
+  String wordsOption = '--words',
+}) async {
   final url = Uri.tryParse(location.substring(4));
   if (url == null || url.host.isEmpty) {
     throw TsmFailure.usage(
@@ -4932,7 +4934,7 @@ Future<String> _tsmServerIdentity(
   if (!c.io.stdinIsTerminal()) {
     throw TsmFailure.usage(
       'compare the server\'s words with its owner and pass them: '
-      '--words $shown',
+      '$wordsOption $shown',
     );
   }
   c.io.outln('The server\'s words: $shown');

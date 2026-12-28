@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.101
+
+- **[D]** `tsm server confidential <host> --release-server <url>
+  --release-client <client> --release-realm <realm>` names a tsm server
+  that releases the confidential server's slot key when no approver
+  answers, the escrow kept in that realm (its words compared, or
+  `--release-identity` / `--release-words`); `--release-server none`
+  takes it off. The words' hint names the option they go with
+  (`--store-words`, `--release-words`).
+
 ## 0.2.100
 
 - **`tsm release sign --cvm-measurement`** signs an Azure confidential VM

@@ -16,7 +16,13 @@
 ///   `Revoked`) and `--require-collateral yes|no` what its approvers accept
 ///   of the platform; `--escrow` asks the server over its approval link
 ///   for its slot key, which it keeps nowhere at rest from then on;
-///   `--remove` gives the key back and ends it. Changes ask for the master
+///   `--remove` gives the key back and ends it;
+///   `--release-server <url>`, `--release-client <client>` and
+///   `--release-realm <realm>` name a tsm server
+///   that releases the key too when no approver answers, the escrow kept
+///   in that realm of the client (this machine its admin; the server's
+///   words compared, or `--release-identity` / `--release-words`), and
+///   `--release-server none` takes it off. Changes ask for the master
 ///   password.
 library;
 
@@ -30,6 +36,7 @@ import 'tsm_context.dart';
 Future<int> tsmServerConfidential(TsmContext c, TsmArgs a) async {
   final host = a.positionalAt(1, 'the server');
   final release = a.option('release');
+  final releaseServer = await _releaseServer(c, a);
   final fields = <String, Object?>{
     'host': host,
     'platform': ?a.option('platform'),
@@ -51,6 +58,7 @@ Future<int> tsmServerConfidential(TsmContext c, TsmArgs a) async {
       },
     if (a.flag('escrow')) 'escrow': true,
     if (a.flag('remove')) 'remove': true,
+    'releaseServer': ?releaseServer,
   };
   return tsmWithAdmin(c, (admin) async {
     final Map<String, Object?> answer;
@@ -96,6 +104,12 @@ Future<int> tsmServerConfidential(TsmContext c, TsmArgs a) async {
       );
     }
     if (e['hostData'] != null) c.io.outln('hostData ${e['hostData']}');
+    if (e['releaseServer'] case final Map r) {
+      c.io.outln(
+        'server   ${r['address']} (${r['client']}/${r['realm']}) releases '
+        'it too when no approver answers',
+      );
+    }
     if (e['tcb'] case final Map tcb) {
       final minimum = (tcb['minimum'] as Map?) ?? const {};
       final accepted = (tcb['accepted'] as List?) ?? const [];
@@ -116,6 +130,43 @@ Future<int> tsmServerConfidential(TsmContext c, TsmArgs a) async {
     );
     return TsmExit.ok;
   });
+}
+
+/// `--release-server` with its client and realm as `releaseServer`, the
+/// server's identity key checked by its words; `none` as `false`; null
+/// without the option.
+Future<Object?> _releaseServer(TsmContext c, TsmArgs a) async {
+  final server = a.option('release-server')?.trim();
+  if (server == null) return null;
+  if (server == 'none') return false;
+  final client = a.option('release-client')?.trim();
+  final realm = a.option('release-realm')?.trim();
+  final url = Uri.tryParse(server);
+  if (client == null ||
+      realm == null ||
+      url == null ||
+      !const {'https', 'http'}.contains(url.scheme) ||
+      url.host.isEmpty) {
+    throw TsmFailure.usage(
+      '--release-server takes the tsm server\'s https:// address, '
+      '--release-client and --release-realm (or none)',
+    );
+  }
+  final address = server.endsWith('/')
+      ? server.substring(0, server.length - 1)
+      : server;
+  return {
+    'address': address,
+    'client': client,
+    'realm': realm,
+    'serverIdentity': await tsmServerIdentity(
+      c,
+      'tsm:$address/$client/$realm/confidential',
+      a.option('release-identity')?.trim(),
+      a.option('release-words')?.trim(),
+      wordsOption: '--release-words',
+    ),
+  };
 }
 
 /// `bl=4,snp=22` as a map; `""` none.

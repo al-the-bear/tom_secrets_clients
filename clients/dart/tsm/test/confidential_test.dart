@@ -60,6 +60,64 @@ void main() {
     }
   });
 
+  test('the release server is read before anything is sent: without its '
+      'client or realm, an address that is no https URL, words that do not '
+      'name the key given or not confirmed, it is a usage error', () async {
+    final demo = await Demo.create();
+    final key = base64.encode(List.generate(64, (i) => i));
+    final words = tomSecretsIdentityWords(base64.decode(key));
+    for (final (args, says) in [
+      (['--release-server', 'https://tsm.example'], '--release-client'),
+      (
+        ['--release-server', 'ftp://tsm.example', '--release-client', 'c'],
+        '--release-client',
+      ),
+      (
+        [
+          '--release-server', 'https://tsm.example', //
+          '--release-client', 'c', '--release-realm', 'r',
+          '--release-identity', key, '--release-words', 'not-these-words',
+        ],
+        words,
+      ),
+      (
+        [
+          '--release-server', 'https://tsm.example', //
+          '--release-client', 'c', '--release-realm', 'r',
+          '--release-identity', key,
+        ],
+        'not confirmed',
+      ),
+    ]) {
+      final r = await demo.tsm(['server', 'confidential', 'web1', ...args]);
+      expect(r.code, 2, reason: '$args');
+      expect(r.err, contains(says), reason: '$args');
+    }
+  });
+
+  test('a release server whose words match is sent, and refused for a '
+      'host that is no server', () async {
+    final demo = await Demo.create();
+    final keychain = TomInMemorySecretStore();
+    final adminKey = tomSecretsRandomBytes();
+    final service = await demo.startInProcess(adminKey: adminKey);
+    addTearDown(service.stop);
+    await keychain.write(
+      tomSecretsAdminKeyHandle(service.startedAt),
+      base64.encode(adminKey),
+    );
+    expect((await demo.tsm(['unlock'], keychain: keychain)).code, 0);
+    final key = base64.encode(List.generate(64, (i) => i));
+    final r = await demo.tsm([
+      'server', 'confidential', 'web1', //
+      '--release-server', 'https://tsm.example/', '--release-client', 'c',
+      '--release-realm', 'r', '--release-identity', key,
+      '--release-words', tomSecretsIdentityWords(base64.decode(key)),
+    ], keychain: keychain);
+    expect(r.code, isNot(0));
+    expect(r.err, contains('server mode'));
+  });
+
   test('tsm status names a confidential server\'s release', () {
     expect(
       tsmAdminRiskLines({

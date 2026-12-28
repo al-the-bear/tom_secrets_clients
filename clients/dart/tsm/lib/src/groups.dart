@@ -110,6 +110,7 @@ Future<int> tsmGroups(TsmContext c, TsmArgs a) async {
             'tsm:$server/$client/$realm/enroll',
             a.option('store-identity')?.trim(),
             a.option('store-words')?.trim(),
+            wordsOption: '--store-words',
           ),
         };
       }
