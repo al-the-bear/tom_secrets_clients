@@ -133,14 +133,21 @@ Future<int> _sign(TsmContext c, TsmArgs a) async {
   final version = a.option('version');
   // An image release (protocol.md 6.31): its digests instead of a file.
   final digests = a.all('digest');
-  if (keyFile == null ||
-      version == null ||
-      (build == null) == digests.isEmpty) {
+  // An enclave release (protocol.md 6.11): the image's measurements.
+  final pcrsFile = a.option('enclave-pcrs');
+  final kinds = [build, if (digests.isNotEmpty) 'digest', pcrsFile]
+      .whereType<String>()
+      .length;
+  if (keyFile == null || version == null || kinds != 1) {
     throw TsmFailure.usage(
-      'release sign takes --key <file>, --version V and --file <build> or '
+      'release sign takes --key <file>, --version V and --file <build>, '
       '--digest sha256:<hex> (an image, repeatable) with --program '
-      '<repository>',
+      '<repository>, or --enclave-pcrs <enclave.pcrs.json> (an enclave '
+      'image)',
     );
+  }
+  if (pcrsFile != null) {
+    return _signEnclave(c, a, keyFile, version, pcrsFile);
   }
   if (digests.isNotEmpty) {
     final digest = RegExp(r'^sha256:[0-9a-f]{64}$');
@@ -332,4 +339,63 @@ Future<int> _publish(TsmContext c, TsmArgs a) async {
     );
     return TsmExit.ok;
   });
+}
+
+/// `tsm release sign --enclave-pcrs <file>`: an enclave release statement
+/// (platform `nitro`, protocol.md 6.11, 6.31): the measurements of the
+/// enclave image the build recorded (`enclave.pcrs.json`, or nitro-cli's
+/// answer) as its hash, following `--previous-pcrs <file>` when named.
+Future<int> _signEnclave(
+  TsmContext c,
+  TsmArgs a,
+  String keyFile,
+  String version,
+  String pcrsFile,
+) async {
+  String state(String path) {
+    try {
+      return tomSecretsNitroPcrState(
+        tomSecretsNitroPcrsOfJson(_readJson(path, 'the measurements')),
+      );
+    } on FormatException catch (e) {
+      throw TsmFailure.usage('$path: ${e.message}');
+    }
+  }
+
+  final key = _readJson(keyFile, 'the release key')['key'];
+  if (key is! Map) throw TsmFailure.usage('$keyFile holds no release key');
+  final program = a.option('program') ?? tomSecretsEnclaveProgram;
+  final previous = switch (a.option('previous-pcrs')) {
+    final String path => state(path),
+    _ => null,
+  };
+  final id =
+      a.option('id') ??
+      '$program-$version-$tomSecretsEnclavePlatform'.replaceAll(
+        RegExp(r'[^A-Za-z0-9._-]'),
+        '-',
+      );
+  final group = a.option('group');
+  final answer = await c.helperAsk({
+    'op': 'release.sign',
+    'key': key,
+    'statement': {
+      'id': id,
+      'program': program,
+      'platform': tomSecretsEnclavePlatform,
+      'version': version,
+      'hash': state(pcrsFile),
+      'previousHash': ?previous,
+      'scope': ?(group == null ? null : 'group:$group'),
+      'released': DateTime.now().toUtc().toIso8601String(),
+    },
+  });
+  final text = '${jsonEncode(answer['statement'])}\n';
+  if (a.option('out') case final String path) {
+    File(path).writeAsStringSync(text);
+    c.io.outln('enclave release $id ($program $version) written to $path');
+  } else {
+    c.io.out(text);
+  }
+  return TsmExit.ok;
 }

@@ -2131,6 +2131,9 @@ tsm release sign --key FILE --file BUILD --version V [--program PATH]
                  [--group GROUP | --host HOST] [--out FILE]
 tsm release sign --key FILE --digest sha256:<hex> ... --program REPOSITORY
                  --version V [--previous sha256:<hex>] [--id ID] [--out FILE]
+tsm release sign --key FILE --enclave-pcrs FILE --version V
+                 [--previous-pcrs FILE] [--program NAME] [--group GROUP]
+                 [--id ID] [--out FILE]
 tsm release keys add (GROUP | --host HOST) --public FILE --program PATTERN ...
                      [--expires 365d]
 tsm release keys remove (GROUP | --host HOST) --key-id ID
@@ -2153,6 +2156,8 @@ tsm release publish (GROUP | --host HOST) STATEMENT_FILE
 | `--group` | `sign`: the group the statement is meant for (written as its `scope`, informative). |
 | `--host` | `keys`, `publish`: a host outside a group in place of `GROUP`: its release keys in its key file (a server) or in the primary (any other host), the statements in `releases/<host>/` beside them. `sign`: written as the statement's `scope`. |
 | `--digest` | `sign`: an image release (platform `oci`) in place of `--file`: the image digest (`sha256:<hex>`; the first its hash, further ones the build's other per-platform manifests), `--program` the image repository, `--previous` the digest it follows. |
+| `--enclave-pcrs` | `sign`: an enclave release (platform `nitro`) in place of `--file`: the enclave image's measurements (`enclave.pcrs.json` of the build, or nitro-cli's answer) as its hash; `--program` defaults to `tom-secrets-enclave`; an approver takes it with `tsm server enclave-policy --release`. |
+| `--previous-pcrs` | `sign`: the measurements of the enclave image it follows. |
 | `--key-id` | `keys remove`: the key to remove. |
 | `--expires` | `keys add`: how long the key counts. |
 | `--json` | `keygen`: print the public half `{keyId, key}`; `keys list`: print `{group, releaseKeys}` (or `{host, releaseKeys}`). |
@@ -2782,6 +2787,9 @@ tsm server move-control <host> --to <locator> [--layout <layout>]
 tsm server read-only <host> on|off [--relay tsm:<url> ...]
 tsm server token <host> [--token-env VAR] [--allow-write]
 tsm server acknowledge-risk [--accept-admin-risk]
+tsm server enclave-policy <group> [--kms-key ARN --region R --principal ARN]
+                                  [--release STATEMENT] [--finish | --cancel-next]
+                                  [--kms-endpoint URL] [--yes | --dry-run]
 ```
 
 | Option | Meaning |
@@ -2794,6 +2802,11 @@ tsm server acknowledge-risk [--accept-admin-risk]
 | `--relay` | With `read-only`: a relay server (`tsm:<url>`) the server puts its waiting requests and audit into; repeatable; this device must keep its instance token (the app's Sharing › Relays); none given: the relays stay as they are. |
 | `--layout` | With `make` and `move-control`: `per_server` (L1, the default), `per_type` (L2), `separate_control` (L3) or `all_servers` (L4); the server guide says which to choose. |
 | `--service` | With `switch`: the service executable started again (default: as [`tsm start`](#tsm-start) finds it). |
+| `--kms-key`, `--region`, `--principal` | With `enclave-policy`: the KMS key the group's sealed state is under, its region, and the parent instance's role the key policy releases to; given once, kept in the group's key file. |
+| `--release` | With `enclave-policy`: an enclave release statement (`tsm release sign --enclave-pcrs`) of one of the group's release keys; its image becomes the next one (the current one when there is none). |
+| `--finish`, `--cancel-next` | With `enclave-policy`: the next image becomes the current one, the old one no longer released; or the next image is dropped. |
+| `--kms-endpoint` | With `enclave-policy`: another KMS endpoint (default `AWS_ENDPOINT_URL_KMS`, else the region's). |
+| `--yes`, `--dry-run` | With `enclave-policy`: write the key policy without asking; or show it and write nothing. |
 | `--accept-admin-risk` | Acknowledge the admin-breach warning without being asked (see [What root on a server reads](#what-root-on-a-server-reads)); without it the warning asks for `yes` at a terminal, and a script stops. With `make`, `switch` and `acknowledge-risk`. |
 
 `make` runs on a desktop that approves for the server (the same as the
@@ -2923,6 +2936,21 @@ A token is refused (exit 8) when it misses a repository
 write for a writable one (`token_cannot_write`); a server whose control
 files are still beside the primary gets none (move them first). GitHub
 listing it for more repositories than needed is a warning.
+
+`enclave-policy` runs on an approver: it writes the group's expected
+Nitro enclave into its key file (asking for the master password), then
+reads the KMS key's policy with this machine's AWS identity (the
+environment's `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, else the
+role it runs under; it needs `kms:GetKeyPolicy` and `kms:PutKeyPolicy`).
+It shows the policy with a statement per expected image and what it warns
+of, and writes it once you typed `yes` (security.md, Measured key
+release). An update, the next image's statement first, then `--finish`
+once every member runs it:
+
+```text
+tsm server enclave-policy web-api --release enclave-0.126.0.json
+tsm server enclave-policy web-api --finish
+```
 
 ### `tsm doctor`
 

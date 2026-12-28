@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.96
+
+- **`tsm server enclave-policy <group>`** (protocol.md 6.11): the group's
+  expected Nitro enclave written into its key file (`--kms-key`,
+  `--region`, `--principal`, `--release <enclave release statement>`,
+  `--finish`, `--cancel-next`; the master password asked), then the KMS
+  key policy read with this machine's AWS identity, shown with a statement
+  per expected image and what it warns of, and written once you typed yes
+  (`--yes`, `--dry-run`, `--kms-endpoint`).
+- **`tsm release sign --enclave-pcrs <file>`**: an enclave release
+  statement (platform `nitro`, the image's measurements as its hash, from
+  the build's `enclave.pcrs.json` or nitro-cli's answer;
+  `--previous-pcrs`).
+
 ## 0.2.95
 
 - `tsm install --system` (Linux) gives the group `tsm-identity` the TPM

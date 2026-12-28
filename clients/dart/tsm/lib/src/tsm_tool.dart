@@ -22,7 +22,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.95';
+const String tsmVersion = '0.2.96';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -1378,7 +1378,11 @@ final ToolDefinition tsmTool = ToolDefinition(
           'token <host> [--token-env VAR] guides to and checks its own '
           'GitHub token (all ask for the master password); server '
           'acknowledge-risk on the server acknowledges the admin-breach '
-          'warning for the vaults it serves now.',
+          'warning for the vaults it serves now; server enclave-policy '
+          '<group> [--kms-key ARN --region R --principal ARN] [--release '
+          '<statement>] [--finish | --cancel-next] writes the group\'s '
+          'expected Nitro enclave and the KMS key policy that releases only '
+          'to it, with this machine\'s AWS identity, once you typed yes.',
       options: const [
         OptionDefinition.option(
           name: 'control',
@@ -1439,6 +1443,60 @@ final ToolDefinition tsmTool = ToolDefinition(
               'as tsm start finds it).',
           valueName: 'path',
         ),
+        OptionDefinition.option(
+          name: 'kms-key',
+          description:
+              'With enclave-policy: the KMS key (ARN) the members\' sealed '
+              'state is under.',
+          valueName: 'arn',
+        ),
+        OptionDefinition.option(
+          name: 'region',
+          description: 'With enclave-policy: the KMS key\'s region.',
+          valueName: 'region',
+        ),
+        OptionDefinition.option(
+          name: 'principal',
+          description:
+              'With enclave-policy: the parent instance\'s role (ARN) the '
+              'key policy releases to.',
+          valueName: 'arn',
+        ),
+        OptionDefinition.option(
+          name: 'release',
+          description:
+              'With enclave-policy: an enclave release statement (tsm '
+              'release sign --enclave-pcrs) whose measurements become the '
+              'next image (the current one when there is none).',
+          valueName: 'file',
+        ),
+        OptionDefinition.flag(
+          name: 'finish',
+          description:
+              'With enclave-policy: the next image is the current one, the '
+              'old one no longer released.',
+        ),
+        OptionDefinition.flag(
+          name: 'cancel-next',
+          description: 'With enclave-policy: the next image dropped.',
+        ),
+        OptionDefinition.option(
+          name: 'kms-endpoint',
+          description:
+              'With enclave-policy: another KMS endpoint (default '
+              'AWS_ENDPOINT_URL_KMS, else the region\'s).',
+          valueName: 'url',
+        ),
+        OptionDefinition.flag(
+          name: 'yes',
+          description:
+              'With enclave-policy: write the key policy without asking.',
+        ),
+        OptionDefinition.flag(
+          name: 'dry-run',
+          description:
+              'With enclave-policy: show the key policy, write nothing.',
+        ),
         OptionDefinition.flag(
           name: 'accept-admin-risk',
           description:
@@ -1461,6 +1519,12 @@ final ToolDefinition tsmTool = ToolDefinition(
             'tsm:https://tsmrelay.tomspecs.dev',
         'tsm server token bigbeast',
         'tsm server token bigbeast --token-env TSM_SERVER_TOKEN',
+        'tsm server enclave-policy web-api --kms-key '
+            'arn:aws:kms:eu-central-1:111122223333:key/tsm-enclave --region '
+            'eu-central-1 --principal '
+            'arn:aws:iam::111122223333:role/tsm-enclave-parent --release '
+            'enclave-0.125.0.json',
+        'tsm server enclave-policy web-api --finish',
       ],
     ),
     _command(
@@ -1587,6 +1651,8 @@ final ToolDefinition tsmTool = ToolDefinition(
           'publish <group> <statement file>; --host H in place of <group>: '
           'a host outside a group (its key file, or the primary). An image: '
           'release sign --digest sha256:<hex> ... --program <repository>. '
+          'An enclave image: release sign --enclave-pcrs <enclave.pcrs.json> '
+          '[--previous-pcrs <file>] (platform nitro). '
           'Changes on an approver ask for '
           'the master password. The key is made and the statement signed by '
           'the service executable beside tsm.',
@@ -1640,6 +1706,20 @@ final ToolDefinition tsmTool = ToolDefinition(
           name: 'previous-file',
           description: 'sign: the build of the version it follows.',
           valueName: 'path',
+        ),
+        OptionDefinition.option(
+          name: 'enclave-pcrs',
+          description:
+              'sign: an enclave image\'s measurements (enclave.pcrs.json of '
+              'the release, or nitro-cli\'s answer): an enclave release, '
+              'platform nitro, program tom-secrets-enclave unless --program.',
+          valueName: 'file',
+        ),
+        OptionDefinition.option(
+          name: 'previous-pcrs',
+          description:
+              'sign: the measurements of the enclave image it follows.',
+          valueName: 'file',
         ),
         OptionDefinition.option(
           name: 'platform',

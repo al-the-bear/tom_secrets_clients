@@ -49,6 +49,7 @@ import 'admin_risk.dart';
 import 'approval_watch.dart';
 import 'update_doctor.dart';
 import 'cloud_sync.dart';
+import 'enclave_policy.dart';
 import 'kubernetes_sync.dart';
 import 'groups.dart';
 import 'state.dart';
@@ -3370,10 +3371,12 @@ Future<int> tsmServer(TsmContext c, TsmArgs a) async {
         a,
         a.positionalAt(1, 'the server (its device name)'),
       );
+    case 'enclave-policy':
+      return tsmServerEnclavePolicy(c, a);
     default:
       throw TsmFailure.usage(
-        'server takes make, switch, move-control, read-only or token, not '
-        '"$action"',
+        'server takes make, switch, move-control, read-only, token or '
+        'enclave-policy, not "$action"',
       );
   }
 }

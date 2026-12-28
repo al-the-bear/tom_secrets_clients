@@ -156,6 +156,69 @@ void main() {
     expect(ops.first['withFolder'], isTrue);
   });
 
+  test('sign --enclave-pcrs: an enclave release, the measurements of the '
+      'image (and the one it follows) as PCR states', () async {
+    File('${root.path}/release-key.json').writeAsStringSync(
+      jsonEncode({
+        'key': {'ed25519': 'QUFB', 'mlDsa65': 'QkJC'},
+      }),
+    );
+    // As the build writes it, and as nitro-cli answers.
+    File('${root.path}/enclave.pcrs.json').writeAsStringSync(
+      jsonEncode({
+        'version': '0.126.0',
+        'pcrs': {
+          '0': '02' * 48,
+          '1': '21' * 48,
+          '2': '32' * 48,
+          '8': '48' * 48,
+        },
+      }),
+    );
+    File('${root.path}/old.json').writeAsStringSync(
+      jsonEncode({
+        'Measurements': {
+          'HashAlgorithm': 'Sha384 { ... }',
+          'PCR0': '01' * 48,
+          'PCR1': '21' * 48,
+          'PCR2': '32' * 48,
+          'PCR8': '48' * 48,
+        },
+      }),
+    );
+    final r = await tsm([
+      'release', 'sign', '--key', '${root.path}/release-key.json', //
+      '--enclave-pcrs', '${root.path}/enclave.pcrs.json',
+      '--previous-pcrs', '${root.path}/old.json',
+      '--version', '0.126.0', '--group', 'web-api',
+    ], env);
+    expect(r.code, 0, reason: r.err);
+    final statement = (jsonDecode(r.out) as Map).cast<String, Object?>();
+    expect(statement['platform'], 'nitro');
+    expect(statement['program'], 'tom-secrets-enclave');
+    expect(statement['id'], 'tom-secrets-enclave-0.126.0-nitro');
+    expect(
+      statement['hash'],
+      'pcr0:${'02' * 48} pcr1:${'21' * 48} pcr2:${'32' * 48} '
+      'pcr8:${'48' * 48}',
+    );
+    expect(statement['previousHash'], startsWith('pcr0:${'01' * 48} '));
+    expect([for (final o in asked()) o['op']], ['release.sign']);
+    // A file that names no measurements, or with another kind: refused.
+    File('${root.path}/bad.json').writeAsStringSync('{}');
+    final bad = await tsm([
+      'release', 'sign', '--key', '${root.path}/release-key.json', //
+      '--enclave-pcrs', '${root.path}/bad.json', '--version', '1',
+    ], env);
+    expect(bad.code, TsmExit.usage);
+    final two = await tsm([
+      'release', 'sign', '--key', '${root.path}/release-key.json', //
+      '--enclave-pcrs', '${root.path}/enclave.pcrs.json', '--file', 'b',
+      '--version', '1',
+    ], env);
+    expect(two.code, TsmExit.usage);
+  });
+
   test('sign without --key, --file or --version is a usage error', () async {
     final r = await tsm(['release', 'sign', '--version', '1'], env);
     expect(r.code, 2);
