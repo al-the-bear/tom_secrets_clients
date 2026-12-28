@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.9
+
+- **What root on a server reads (protocol.md 6.11):**
+  `TomSecretsIdentityProtection` (the identity key's protection level,
+  `status.identity.protection`), `TomSecretsAdminRiskWarning` (the
+  admin-breach warning every server setup shows, stronger for a weak key,
+  an ad-hoc signed service, core dumps, attaching or unencrypted swap) and
+  `tomSecretsAdminRiskRaised` (when its acknowledgement is due again); the
+  acknowledgement given on the machine itself is kept in
+  `admin-risk.json` (`tomSecretsWriteAdminRisk`, `tomSecretsReadAdminRisk`).
+
 ## 0.4.8
 
 - **One runtime-directory rule for a service and its clients (protocol.md

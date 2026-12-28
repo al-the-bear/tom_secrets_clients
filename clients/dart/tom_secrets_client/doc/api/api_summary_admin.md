@@ -1377,6 +1377,24 @@ its standard input.
 | `tomSecretsCheckImageFolder(root, {display})` | function | The findings in a folder (an unpacked image). |
 | `tomSecretsCheckImage(image, {scratch, docker})` | function | The findings in an image, exported with Docker into `scratch`. |
 
+### Admin risk
+
+`lib/src/admin/admin_risk.dart`: what root or an administrator of a server machine reads (protocol.md 6.11): the identity key's protection level, the admin-breach warning every server setup shows, and when its acknowledgement is due again.
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `TomSecretsIdentityProtection` | enum | `file`, `user`, `signature`, `tpm`, `system`, `measured`, weakest first (`status.identity.protection`); `id`, `weak` (`file`, `user`), `isBelow(other)`, `of(id)`, `fromKept(kept, {rootKeepsFile})` (`keychain` → `signature`, `dpapi` → `user`, a root service's plain file → `system`). |
+| `TomSecretsAdminRiskWeakening` | enum | What makes the warning stronger: `identityFile`, `identityUser`, `identitySignature`, `coreDumps`, `attach`, `swap`; `id` (`identity_file`, ...), `text` (tsm's wording). |
+| `TomSecretsAdminRiskWarning({required host, required vaults, required protection, adHocSigned, hardening})` | constructor | The warning for the server `host` serving `vaults` (sorted), its key at `protection`, `hardening` the kinds of `status.hardeningWarnings`. |
+| `required` | `bool` | False for `measured`: a measured key release removes the warning. |
+| `weakenings`, `strong`, `level` | getters | What weakens the setup further; whether the stronger warning applies; `strong` or `standard`. |
+| `text` | `String` | The warning as `tsm` prints it: the vaults by name, what stays safe, what helps, the stronger part. |
+| `acknowledgement({required by, required at})` | method | `{acknowledged, by, at, level, vaults, warning?}`, as the device record's `adminRisk`, the audit and `status.adminRisk` carry it. |
+| `raisedSince(recorded)` | method | Why an acknowledgement is due against `recorded`, or null. |
+| `tomSecretsAdminRiskRaised(recorded, {required vaults, required protection})` | function | `unacknowledged`, `vaults` (a vault it did not name), `level` (a protection below the one it named), or null. |
+| `tomSecretsAdminRiskFile` | const | `admin-risk.json`: the acknowledgement given on the server machine itself, in its data directory. |
+| `tomSecretsWriteAdminRisk(dataDirectory, acknowledgement)`, `tomSecretsReadAdminRisk(dataDirectory)` | functions | Write and read that file (null: none, or not one). |
+
 ### Server token guide
 
 `lib/src/admin/server_token_guide.dart`: what a server machine's own GitHub token must be (protocol.md 6.14), for the app's dialog and `tsm server token`.

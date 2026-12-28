@@ -9,6 +9,7 @@
 library;
 
 export 'src/admin/admin_auth.dart';
+export 'src/admin/admin_risk.dart';
 export 'src/admin/admin_client.dart';
 export 'src/admin/byte_channel.dart';
 export 'src/admin/admin_keyring.dart';
