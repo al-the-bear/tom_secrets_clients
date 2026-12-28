@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.13
+
+- **[D]** The admin-breach warning of a server at `measured` (a Nitro
+  enclave) is the reduced one: `TomSecretsAdminRiskWarning.measured`, its
+  `text` naming the values the server's grants give the programs there,
+  not the vaults as wholly exposed. It is acknowledged at the level
+  `measured`, and `tomSecretsAdminRiskRaised` asks again (`level`) once the
+  protection drops below it. `required` is deprecated (always true; every
+  setup shows a warning) and goes with 0.5.0.
+- **[D]** `tomSecretsReadEnclaveStatus`: a Nitro enclave's status as its
+  parent relays it on `enclave-status.sock`
+  (`TomSecretsRuntime.enclaveStatusSocket`, protocol.md 6.11), the
+  directory, the socket and the peer checked as a client checks the client
+  endpoint.
+
 ## 0.4.12
 
 - **[D]** `tomSecretsPlanEnclavePolicy`: a KMS key's policy read through

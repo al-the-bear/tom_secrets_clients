@@ -56,7 +56,7 @@ void main() {
         vaults: ['ci', 'deploy'],
         protection: TomSecretsIdentityProtection.system,
       );
-      expect(w.required, isTrue);
+      expect(w.measured, isFalse);
       expect(w.strong, isFalse);
       expect(
         w.text,
@@ -112,14 +112,39 @@ void main() {
       expect(file.text, contains('sudo tsm install --system'));
     });
 
-    test('a measured key release removes it', () {
+    test('a measured key release reduces it to the values grants give, '
+        'asked again when the level drops', () {
       final w = TomSecretsAdminRiskWarning(
         host: 'h',
         vaults: ['ci'],
         protection: TomSecretsIdentityProtection.measured,
       );
-      expect(w.required, isFalse);
-      expect(w.raisedSince(null), isNull);
+      expect(w.measured, isTrue);
+      expect(
+        w.text,
+        startsWith(
+          'Anyone who gains root or administrator rights on h reads the '
+          'values its grants give the programs there',
+        ),
+      );
+      expect(w.text, contains('KMS releases only to the measured image'));
+      expect(w.text, contains('the vaults\' keys'));
+      expect(w.text, isNot(contains('can read every secret')));
+      expect(w.text, contains('asked again'));
+      // Acknowledged like the others, at its level.
+      expect(w.raisedSince(null), 'unacknowledged');
+      final ack = w.acknowledgement(by: 'alice', at: DateTime.utc(2026, 12));
+      expect(ack['level'], 'measured');
+      expect(w.raisedSince(ack), isNull);
+      // The keys protected less than the measured release: asked again.
+      expect(
+        tomSecretsAdminRiskRaised(
+          ack,
+          vaults: ['ci'],
+          protection: TomSecretsIdentityProtection.system,
+        ),
+        'level',
+      );
     });
 
     test('is raised again when vaults grow or the level drops', () {
@@ -170,6 +195,7 @@ void main() {
           protection: TomSecretsIdentityProtection.measured,
         ),
         isNull,
+        reason: 'a stronger protection needs nothing new',
       );
     });
   });

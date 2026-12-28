@@ -147,8 +147,15 @@ final class TomSecretsAdminRiskWarning {
   /// The hardening warning kinds.
   final Set<String> hardening;
 
-  /// Whether a warning is shown at all: a measured key release removes it.
-  bool get required => protection != TomSecretsIdentityProtection.measured;
+  /// Whether the keys came through a measured key release (a Nitro
+  /// enclave): the reduced warning, which names the values its grants give,
+  /// not the vaults as wholly exposed.
+  bool get measured => protection == TomSecretsIdentityProtection.measured;
+
+  /// Always true: every server setup shows a warning, a measured key
+  /// release the reduced one ([measured]).
+  @Deprecated('every setup shows a warning; removed with 0.5.0')
+  bool get required => true;
 
   /// What weakens the protection further (empty: the plain warning).
   List<TomSecretsAdminRiskWeakening> get weakenings => [
@@ -173,20 +180,35 @@ final class TomSecretsAdminRiskWarning {
   /// The warning as `tsm` prints it.
   String get text {
     final lines = <String>[
-      'Anyone who gains root or administrator rights on $host can read every '
-          'secret in the vaults it serves:',
+      if (measured)
+        'Anyone who gains root or administrator rights on $host reads the '
+            'values its grants give the programs there, as they receive '
+            'them. The vaults it serves stay sealed in its enclave, whose '
+            'keys KMS releases only to the measured image:'
+      else
+        'Anyone who gains root or administrator rights on $host can read '
+            'every secret in the vaults it serves:',
       if (vaults.isEmpty)
         '  (none yet: the vaults its approvers give it)'
       else
         for (final v in vaults) '  - $v',
       '',
-      'Safe even then: the primary vault, other servers\' vaults and the '
-          'approver keys.',
+      if (measured)
+        'Safe even then: the secrets of these vaults no grant gives a '
+            'program there, the vaults\' keys, the primary vault, other '
+            'servers\' vaults and the approver keys.'
+      else
+        'Safe even then: the primary vault, other servers\' vaults and the '
+            'approver keys.',
       'What limits the damage: per-server vaults, short-lived derived '
           'credentials, the lag and unusual-use alerts, "This device was '
           'compromised" and rotating its secrets.',
-      'A measured key release, where this platform offers one, removes this '
-          'warning.',
+      if (measured)
+        'It is asked again if the server\'s keys are ever protected less '
+            'than by the measured key release.'
+      else
+        'A measured key release, where this platform offers one (a Nitro '
+            'enclave), reduces this warning to the values its grants give.',
     ];
     if (strong) {
       lines
@@ -227,15 +249,14 @@ final class TomSecretsAdminRiskWarning {
 
 /// Why the admin-breach warning is due again for a server serving [vaults]
 /// at [protection], against its [recorded] acknowledgement: null when it
-/// covers them (or [protection] is `measured`); `unacknowledged`, `vaults`
-/// (a vault it did not name), `level` (a protection below the one it
-/// named).
+/// covers them; `unacknowledged`, `vaults` (a vault it did not name),
+/// `level` (a protection below the one it named: an acknowledgement at
+/// `measured` is asked again once the keys are protected less).
 String? tomSecretsAdminRiskRaised(
   Map<String, Object?>? recorded, {
   required Iterable<String> vaults,
   required TomSecretsIdentityProtection protection,
 }) {
-  if (protection == TomSecretsIdentityProtection.measured) return null;
   if (recorded == null || recorded['acknowledged'] != true) {
     return 'unacknowledged';
   }

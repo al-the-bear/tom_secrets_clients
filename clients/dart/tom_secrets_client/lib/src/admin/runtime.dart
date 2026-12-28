@@ -17,6 +17,7 @@ import 'dart:io';
 import 'package:tom_local_service/tom_local_service.dart';
 
 import '../../tom_secrets_client.dart';
+import 'enclave_status.dart' show tomSecretsEnclaveStatusSocketName;
 import 'windows_acl.dart' show tomSecretsWindowsAlso;
 
 export '../discovery.dart' show TomSecretsEndpointKind;
@@ -133,6 +134,11 @@ final class TomSecretsRuntime {
 
   /// `admin.port`.
   String get adminPortFile => _path(_adminPort);
+
+  /// **[D]** `enclave-status.sock`: where a Nitro enclave's parent answers
+  /// the enclave's status (protocol.md 6.11, `tsm status` on the parent
+  /// instance). Linux, macOS.
+  String get enclaveStatusSocket => _path(tomSecretsEnclaveStatusSocketName);
 
   /// `service.lock`.
   String get lockFile => _local.lockFile;

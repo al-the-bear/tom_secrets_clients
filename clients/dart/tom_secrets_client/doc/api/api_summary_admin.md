@@ -508,6 +508,7 @@ joined with the separator of the OS asked for (`\` for `windows`, else
 | `clientPortFile` | `String` | `client.port` |
 | `clientTokenFile` | `String` | `client.token` |
 | `adminPortFile` | `String` | `admin.port` |
+| `enclaveStatusSocket` | `String` | **[D]** `enclave-status.sock`: where a Nitro enclave's parent answers the enclave's status (Linux, macOS) |
 | `lockFile` | `String` | `service.lock` |
 | `infoFile` | `String` | `service.json` |
 | `inAppLockFile` | `String` | `in-app.lock`: the lock an in-app service holds while it runs (protocol.md 6.7); it opens no endpoint, so this file is how `tsm` and the app know it runs |
@@ -1386,7 +1387,8 @@ its standard input.
 | `TomSecretsIdentityProtection` | enum | `file`, `user`, `signature`, `tpm`, `system`, `measured`, weakest first (`status.identity.protection`); `id`, `weak` (`file`, `user`), `isBelow(other)`, `of(id)`, `fromKept(kept, {rootKeepsFile})` (`keychain` → `signature`, `dpapi` → `user`, a root service's plain file → `system`). |
 | `TomSecretsAdminRiskWeakening` | enum | What makes the warning stronger: `identityFile`, `identityUser`, `identitySignature`, `coreDumps`, `attach`, `swap`; `id` (`identity_file`, ...), `text` (tsm's wording). |
 | `TomSecretsAdminRiskWarning({required host, required vaults, required protection, adHocSigned, hardening})` | constructor | The warning for the server `host` serving `vaults` (sorted), its key at `protection`, `hardening` the kinds of `status.hardeningWarnings`. |
-| `required` | `bool` | False for `measured`: a measured key release removes the warning. |
+| `measured` | `bool` | Whether the keys came through a measured key release (a Nitro enclave): the reduced warning, naming the values its grants give, not the vaults as wholly exposed; acknowledged at the level `measured`, asked again once the protection drops below it. |
+| `required` | `bool` | Deprecated, always true: every setup shows a warning (removed with 0.5.0). |
 | `weakenings`, `strong`, `level` | getters | What weakens the setup further; whether the stronger warning applies; `strong` or `standard`. |
 | `text` | `String` | The warning as `tsm` prints it: the vaults by name, what stays safe, what helps, the stronger part. |
 | `acknowledgement({required by, required at})` | method | `{acknowledged, by, at, level, vaults, warning?}`, as the device record's `adminRisk`, the audit and `status.adminRisk` carry it. |
@@ -1394,6 +1396,25 @@ its standard input.
 | `tomSecretsAdminRiskRaised(recorded, {required vaults, required protection})` | function | `unacknowledged`, `vaults` (a vault it did not name), `level` (a protection below the one it named), or null. |
 | `tomSecretsAdminRiskFile` | const | `admin-risk.json`: the acknowledgement given on the server machine itself, in its data directory. |
 | `tomSecretsWriteAdminRisk(dataDirectory, acknowledgement)`, `tomSecretsReadAdminRisk(dataDirectory)` | functions | Write and read that file (null: none, or not one). |
+
+### Nitro enclaves
+
+**[D]** `lib/src/admin/enclave_policy.dart` and `lib/src/admin/enclave_status.dart`: the expected enclave images and the KMS key policy written from them (`tsm server enclave-policy`), and the enclave's status as its parent relays it (protocol.md 6.11).
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `tomSecretsEnclavePlatform`, `tomSecretsEnclaveProgram` | const | `nitro` and `tom-secrets-enclave`: an enclave release statement's platform and default program. |
+| `tomSecretsEnclavePolicySid`, `tomSecretsEnclavePolicyNextSid` | const | The key policy statements' `Sid`s: `TomSecretsEnclaveRelease` (the current image), `TomSecretsEnclaveReleaseNext` (during an update). |
+| `tomSecretsNitroPcrStatePattern`, `tomSecretsNitroPcrState(pcrs)`, `tomSecretsNitroPcrsOfState(state)`, `tomSecretsNitroPcrsOfJson(json)` | functions | The PCR state (`pcr0:<96 hex> pcr1:...`, index ascending), read back, and read from `enclave.pcrs.json`. |
+| `tomSecretsNitroKeyPolicyCondition(expectedPcrs)` | function | The `StringEqualsIgnoreCase` condition on `kms:RecipientAttestation:PCR<n>` (PCR0 also as `ImageSha384`). |
+| `tomSecretsEnclaveKeyPolicy(policy, {required principal, required current, next})` | function | The policy with its enclave statements written for `principal`, every other statement kept; `warnings` names statements that let it decrypt without an attestation. |
+| `tomSecretsEnclavePolicyPcrs(policy)` | function | The measurements its enclave statements release to: `current`, `next`. |
+| `tomSecretsEnclavePolicyText(policy)` | function | The policy as indented JSON. |
+| `TomSecretsKmsCall` | typedef | A KMS action and its request, answered decoded; signed by the caller's AWS identity. |
+| `TomSecretsEnclavePolicyPlan` | final class | `kmsKey`, `before`, `after`, `warnings`, `changed`, `apply()` (`PutKeyPolicy`). |
+| `tomSecretsPlanEnclavePolicy({required kms, required kmsKey, required principal, required current, next})` | function | Reads the key policy (`GetKeyPolicy`) and plans it. |
+| `tomSecretsEnclaveStatusSocketName` | const | `enclave-status.sock`. |
+| `tomSecretsReadEnclaveStatus(runtime, {timeout, inspector})` | function | The parent's answer on its status socket, `{parent, enclave?, error?}`, or null when no parent answers; the directory, the socket and the peer checked as a client checks the client endpoint (`service_untrusted` otherwise). The parent relays it and could alter it. |
 
 ### Server token guide
 
