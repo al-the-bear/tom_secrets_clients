@@ -2213,12 +2213,33 @@ whether it also gets the keys.
   version its approvers wrote into the key file, then sends the slot key
   sealed to the report's key. It stops the hypervisor's operators, not
   root inside the VM.
-- **An enclave (recommended, not built):** AWS Nitro Enclaves; the keys
-  and the vaults live in the enclave, KMS releases the key only to its
-  attested image (PCR0 to PCR8), the parent reaches it over vsock, and
-  every value served is recorded in the enclave's signed audit. Only this
-  form gives the level `measured`; the admin-breach warning then names the
-  values grants give, not the vaults.
+- **An enclave (recommended; its checks built, the enclave not):** AWS
+  Nitro Enclaves; the keys and the vaults live in the enclave, KMS releases
+  the key only to its attested image (PCR0 to PCR8), the parent reaches it
+  over vsock, and every value served is recorded in the enclave's signed
+  audit. Only this form gives the level `measured`; the admin-breach
+  warning then names the values grants give, not the vaults.
+- **An enclave's attestation document** is checked as KMS checks it:
+  - a COSE_Sign1 (CBOR, algorithm ES384, `-35` in the protected header)
+    over a map naming `module_id`, `digest` `SHA384`, `timestamp`
+    (milliseconds), `pcrs`, `certificate`, `cabundle`, and optionally
+    `public_key`, `user_data` and `nonce`;
+  - `cabundle` starts with the AWS Nitro Enclaves root (G1, SHA-256
+    fingerprint `641a0321a3e244efe456463195d606317ed7cdcc3c1756e09893f3c68f79bb5b`),
+    each certificate down to `certificate` valid at the check's time and
+    signed by the one before;
+  - the signature, over `["Signature1", protected, h'', payload]`, holds
+    under `certificate`'s key;
+  - a release refuses a debug-mode enclave (PCR0 to PCR2 all zero), a
+    document older than its window, another nonce, and any PCR the key
+    policy names that differs.
+- **The release** is KMS's `Decrypt` with a `Recipient` (the document,
+  whose `public_key` is the enclave's RSA key): its answer
+  `CiphertextForRecipient` is a CMS EnvelopedData, the content key wrapped
+  with RSAES-OAEP (SHA-256) to that key, the content AES-256-CBC. The key
+  policy allows it under `StringEqualsIgnoreCase` on
+  `kms:RecipientAttestation:PCR<n>` (and `ImageSha384` for PCR0), lower-case
+  hex.
 - **Updates:** a new service version's expected measurements come with its
   release statement (6.31), signed by the release key.
 
