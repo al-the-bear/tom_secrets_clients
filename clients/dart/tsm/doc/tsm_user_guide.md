@@ -755,7 +755,8 @@ server serves all the same.
 
 - **The protection level** is on the `identity protection` line of `tsm
   status` and in `tsm doctor`: `measured`, `system` (the Linux or Windows
-  system install), `tpm` (sealed to the TPM by the Windows system install),
+  system install), `tpm` (sealed to the TPM by the Linux or Windows system
+  install),
   `signature` (the macOS keychain item that trusts the service), `user`
   (Windows DPAPI in your account: any program of yours unseals it) or
   `file` (a plain file).
@@ -2493,7 +2494,12 @@ to `/opt/tom-secrets-manager` (root's), makes the service set-group-ID to
 the group, makes `/var/lib/tom-secrets-manager/identity` the group's alone
 (mode 2770), writes the record `/etc/tom-secrets-manager/system.json`, and
 links `/usr/local/bin/tsm` to the installed `tsm` (unless another file is
-there). `sudo ./bin/tsm install --system --plan` lists these steps and
+there), and gives the group the TPM device (`/dev/tpmrm0`, an ACL entry and
+the udev rule `/etc/udev/rules.d/70-tom-secrets-manager-tpm.rules`). With
+tpm2-tools installed (`sudo apt install tpm2-tools`), each user's identity
+key is then sealed to the TPM at its next start (`identity protection
+tpm`), so a copy of the identity directory opens nothing on another
+machine. `sudo ./bin/tsm install --system --plan` lists these steps and
 changes nothing.
 
 After the install `tsm start` starts the installed service, and every

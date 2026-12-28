@@ -68,6 +68,20 @@ final class TsmInstallStep {
       shown ?? (command == null ? 'write $file' : command!.join(' '));
 }
 
+/// The udev rule that gives the group `tsm-identity` the TPM resource
+/// manager (`/dev/tpmrm0`) at every boot, by an ACL entry beside its own
+/// group's (`tss`): the system-installed service seals the identity keys to
+/// the TPM (security.md, Where the identity key is kept).
+const String tomSecretsSystemTpmRule =
+    '/etc/udev/rules.d/70-tom-secrets-manager-tpm.rules';
+
+/// [tomSecretsSystemTpmRule]'s content.
+const String tomSecretsSystemTpmRuleText =
+    '# Tom Secrets Manager (tsm install --system): the system-installed\n'
+    '# service seals its identity keys to the TPM.\n'
+    'KERNEL=="tpmrm0", SUBSYSTEM=="tpmrm", '
+    'RUN+="/usr/bin/setfacl -m g:$tomSecretsSystemGroup:rw /dev/tpmrm0"\n';
+
 /// The steps that install the service whose `dart build cli` bundle holds
 /// [serviceExecutable] (`<root>/bin/tom_secrets_service`, its native
 /// libraries in `<root>/lib`) as the system install of [version] under
@@ -81,6 +95,7 @@ List<TsmInstallStep> tsmSystemInstallPlan({
   required bool libExists,
   required bool tsmBeside,
   required bool linkFree,
+  bool tpmPresent = false,
   String prefix = tomSecretsSystemPrefix,
 }) {
   final bin = File(serviceExecutable).parent.path;
@@ -159,6 +174,25 @@ List<TsmInstallStep> tsmSystemInstallPlan({
       '644',
       tomSecretsSystemRecord,
     ]),
+    // The TPM for the group (security.md, Where the identity key is
+    // kept): the service seals the identity keys to it with tpm2-tools.
+    TsmInstallStep('give the group the TPM', [
+      'mkdir',
+      '-p',
+      File(tomSecretsSystemTpmRule).parent.path,
+    ]),
+    TsmInstallStep.write(
+      'give the group the TPM',
+      tomSecretsSystemTpmRule,
+      tomSecretsSystemTpmRuleText,
+    ),
+    if (tpmPresent)
+      TsmInstallStep('give the group the TPM', [
+        'setfacl',
+        '-m',
+        'g:$tomSecretsSystemGroup:rw',
+        '/dev/tpmrm0',
+      ], optional: true),
     if (tsmBeside && linkFree)
       TsmInstallStep('link tsm for every user', [
         'ln',
@@ -184,6 +218,17 @@ List<TsmInstallStep> tsmSystemUninstallPlan({
       tomSecretsSystemTsmLink,
     ]),
   TsmInstallStep('remove the programs', ['rm', '-rf', prefix]),
+  TsmInstallStep('take the TPM from the group', [
+    'rm',
+    '-f',
+    tomSecretsSystemTpmRule,
+  ]),
+  TsmInstallStep('take the TPM from the group', [
+    'setfacl',
+    '-x',
+    'g:$tomSecretsSystemGroup',
+    '/dev/tpmrm0',
+  ], optional: true),
   TsmInstallStep('remove the record', ['rm', '-f', tomSecretsSystemRecord]),
   TsmInstallStep('remove the record', [
     'rmdir',

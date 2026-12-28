@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.95
+
+- `tsm install --system` (Linux) gives the group `tsm-identity` the TPM
+  device (`/dev/tpmrm0`, an ACL entry and the udev rule
+  `/etc/udev/rules.d/70-tom-secrets-manager-tpm.rules`), so the service
+  seals the identity keys to the TPM; `tsm uninstall --system` takes it
+  back.
+
 ## 0.2.94
 
 - **The admin-breach warning at every server setup (protocol.md 6.11):**

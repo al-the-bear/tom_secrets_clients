@@ -220,7 +220,7 @@ final class TsmContext {
     }
     final process = await Process.start(
       executable,
-      const [],
+      const [tomSecretsIdentityHelperArgument],
       environment: io.environment,
     );
     final stderrDone = process.stderr.drain<void>();

@@ -3884,6 +3884,7 @@ Future<int> tsmInstall(TsmContext c, TsmArgs a) async {
         0,
     libExists: Directory('${Directory(bin).parent.path}/lib').existsSync(),
     tsmBeside: File('$bin/tsm').existsSync(),
+    tpmPresent: File('/dev/tpmrm0').existsSync(),
     linkFree:
         link.existsSync() ||
         FileSystemEntity.typeSync(
