@@ -906,6 +906,159 @@
     ],
     "connections": 2
    }
+  },
+  {
+   "name": "runtime candidates: the first holds nothing, the client takes the one holding the service",
+   "environment": {
+    "TSM_RUNTIME_DIR": "{emptyDir}{listSep}{runtimeDir}"
+   },
+   "script": {
+    "rules": [
+     {
+      "match": {
+       "op": "get"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "value",
+         "id": "$id",
+         "value": "conn-value",
+         "encoding": "utf8",
+         "entry": {
+          "store": "fleet",
+          "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+          "source": "github",
+          "fetchedAt": "2026-11-13T08:59:30Z"
+         },
+         "bound": {
+          "env": "prod"
+         },
+         "version": {
+          "modified": "2026-11-01T12:00:00Z",
+          "revision": "b1946ac9"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "get",
+    "ref": "db.main"
+   },
+   "expect": {
+    "result": {
+     "value": {
+      "encoding": "utf8",
+      "base64": "Y29ubi12YWx1ZQ==",
+      "entry": {
+       "store": "fleet",
+       "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+       "source": "github",
+       "fetchedAtMs": 1794560370000
+      },
+      "bound": {
+       "env": "prod"
+      },
+      "version": {
+       "modifiedMs": 1793534400000,
+       "revision": "b1946ac9"
+      },
+      "masked": true,
+      "text": "conn-value"
+     }
+    },
+    "connections": 1
+   }
+  },
+  {
+   "name": "runtime candidates: the first holds the service, the later ones are not looked at",
+   "environment": {
+    "TSM_RUNTIME_DIR": "{runtimeDir}{listSep}{emptyDir}"
+   },
+   "script": {
+    "rules": [
+     {
+      "match": {
+       "op": "get"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "value",
+         "id": "$id",
+         "value": "conn-value",
+         "encoding": "utf8",
+         "entry": {
+          "store": "fleet",
+          "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+          "source": "github",
+          "fetchedAt": "2026-11-13T08:59:30Z"
+         },
+         "bound": {
+          "env": "prod"
+         },
+         "version": {
+          "modified": "2026-11-01T12:00:00Z",
+          "revision": "b1946ac9"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "get",
+    "ref": "db.main"
+   },
+   "expect": {
+    "result": {
+     "value": {
+      "encoding": "utf8",
+      "base64": "Y29ubi12YWx1ZQ==",
+      "entry": {
+       "store": "fleet",
+       "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+       "source": "github",
+       "fetchedAtMs": 1794560370000
+      },
+      "bound": {
+       "env": "prod"
+      },
+      "version": {
+       "modifiedMs": 1793534400000,
+       "revision": "b1946ac9"
+      },
+      "masked": true,
+      "text": "conn-value"
+     }
+    },
+    "connections": 1
+   }
+  },
+  {
+   "name": "runtime candidates: none holds the service (an empty entry skipped), not_running",
+   "noService": true,
+   "environment": {
+    "TSM_RUNTIME_DIR": "{emptyDir}{listSep}{runtimeDir}{listSep}"
+   },
+   "action": {
+    "do": "get",
+    "ref": "db.main",
+    "client": {
+     "retryWindowMs": 0
+    }
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "not_running"
+     }
+    }
+   }
   }
  ]
 }

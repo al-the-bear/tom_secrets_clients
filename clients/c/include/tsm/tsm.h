@@ -39,7 +39,7 @@ typedef struct tsm_client tsm_client;
 /* The protocol version this library speaks. */
 #define TSM_PROTOCOL_VERSION 1
 /* This library's version, sent in hello. */
-#define TSM_CLIENT_VERSION "0.5.0"
+#define TSM_CLIENT_VERSION "0.6.0"
 /* The most references one tsm_get_many carries. */
 #define TSM_MAX_GET_MANY 256
 /* How long a call is tried again after TSM_ERR_NOT_RUNNING by default, in
@@ -457,14 +457,49 @@ typedef struct tsm_endpoints {
 /* Reads one environment variable; NULL when unset. */
 typedef const char *(*tsm_getenv_fn)(const char *name, void *context);
 
+/* What a path is, as discovery reads it. */
+#define TSM_PATH_OTHER 0
+#define TSM_PATH_DIRECTORY 1
+#define TSM_PATH_LINK 2
+
+/* Reads path itself (a link not followed): its owner's uid, its permission
+ * bits and what it is (TSM_PATH_*); 0 when read, else nonzero. */
+typedef int (*tsm_lstat_fn)(const char *path, long long *owner, unsigned *mode, int *type, void *context);
+
+/* The most candidates tsm_runtime_candidates gives (TSM_RUNTIME_DIR may
+ * list several). */
+#define TSM_MAX_RUNTIME_CANDIDATES 8
+
 /*
- * The location of the service for operating_system ("linux", "macos",
- * "windows"), the environment and the numeric user id (only for the
- * /tmp/tsm-<uid> fallback). TSM_ERR_NOT_RUNNING when no runtime directory
- * can be named (Windows without LOCALAPPDATA and USERPROFILE).
+ * The candidate runtime directories in order (protocol.md 3.1), at most max
+ * into out; answers how many: TSM_RUNTIME_DIR alone when set (it may list
+ * several, separated by ':', ';' on Windows); on Linux $XDG_RUNTIME_DIR/tsm,
+ * /run/user/<uid>/tsm when that folder is a directory of the user's own
+ * closed to everyone else, /tmp/tsm-<uid>; on macOS $TMPDIR/tsm,
+ * /tmp/tsm-<uid>; on Windows the LOCALAPPDATA folder (none without
+ * LOCALAPPDATA and USERPROFILE). lstat_fn reads a path itself (NULL: this
+ * OS). A service binds in the first; a client takes the first holding its
+ * endpoint, else the first.
+ */
+size_t tsm_runtime_candidates(const char *operating_system, tsm_getenv_fn getenv_fn, void *context,
+                              long long uid, tsm_lstat_fn lstat_fn, void *lstat_context, char out[][1024],
+                              size_t max);
+
+/*
+ * Where a service of this user binds: the first candidate for
+ * operating_system ("linux", "macos", "windows"), the environment and the
+ * numeric user id. TSM_ERR_NOT_RUNNING when no runtime directory can be
+ * named (Windows without LOCALAPPDATA and USERPROFILE).
  */
 tsm_error_kind tsm_discover(const char *operating_system, tsm_getenv_fn getenv_fn, void *context,
                             long long uid, tsm_endpoints *out);
+
+/* tsm_discover with lstat_fn reading a path itself (NULL: this OS) and
+ * look_for ("client" or "admin"): the first candidate holding that endpoint,
+ * else the first (NULL: the first, where a service binds). */
+tsm_error_kind tsm_discover_with(const char *operating_system, tsm_getenv_fn getenv_fn, void *context,
+                                 long long uid, tsm_lstat_fn lstat_fn, void *lstat_context,
+                                 const char *look_for, tsm_endpoints *out);
 
 /* The port of a port file's text (decimal 1-65535, no sign or leading zero,
  * at most one trailing LF or CR LF), or 0 when unreadable. */

@@ -32,7 +32,7 @@ gateway and deploy bundles, with Bouncy Castle for ML-DSA-65.
 <dependency>
   <groupId>net.kyaw.tom</groupId>
   <artifactId>tom-secrets-client</artifactId>
-  <version>0.3.0</version>
+  <version>0.4.0</version>
 </dependency>
 ```
 
@@ -232,12 +232,14 @@ closes the connection). `DENIED`, `AMBIGUOUS` and `NOT_FOUND` are never retried;
 ## Configuration
 
 The library looks for the service in the runtime directory of the OS user:
+the first of these candidates (protocol.md 3.1) that holds the service's
+client endpoint, else the first:
 
 | OS | Where |
 | --- | --- |
-| any | `$TSM_RUNTIME_DIR` when set (containers, tests) |
-| Linux | `$XDG_RUNTIME_DIR/tsm/`, else `/tmp/tsm-<uid>/` |
-| macOS | `$TMPDIR/tsm/`, else `/tmp/tsm-<uid>/` |
+| any | `$TSM_RUNTIME_DIR` alone when set (containers, tests); it may list several directories (`:`, `;` on Windows) |
+| Linux | `$XDG_RUNTIME_DIR/tsm/`, then `/run/user/<uid>/tsm/` when that folder is the user's own (mode 0700), then `/tmp/tsm-<uid>/` |
+| macOS | `$TMPDIR/tsm/`, then `/tmp/tsm-<uid>/` |
 | Windows | `%LOCALAPPDATA%\TomSecretsManager\run\` (`client.port`, `client.token`) |
 
 - No socket or port file, an unreadable port file or a refused connection is
@@ -331,7 +333,7 @@ mvn -Prelease deploy              # signed and uploaded (server id central)
 
 ## Status
 
-Version 0.3.0, protocol version 1 with the features `binary`, `getFile` and `realms`.
+Version 0.4.0, protocol version 1 with the features `binary`, `getFile` and `realms`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames) and
 against a small service on a local socket; the conformance suite runs it

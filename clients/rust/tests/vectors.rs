@@ -13,9 +13,10 @@ use tom_secrets_client::frames::{
     MAX_REQUEST_PAYLOAD,
 };
 use tom_secrets_client::json::{self, Object, Value as Json};
+use tom_secrets_client::trust::{FileFacts, FileKind};
 use tom_secrets_client::{
-    discover, read_port_file, Binding, ErrorKind, Reference, Target, MAX_REALM_BYTES,
-    MAX_REFERENCE_BYTES, PROTOCOL_VERSION,
+    candidates, discover_with, read_port_file, Binding, ErrorKind, Reference, Target,
+    MAX_REALM_BYTES, MAX_REFERENCE_BYTES, PROTOCOL_VERSION,
 };
 
 fn vectors(name: &str) -> Json {
@@ -224,7 +225,25 @@ fn discovery() {
             .map(|(k, x)| (k.clone(), x.as_str().unwrap().to_owned()))
             .collect();
         let uid = c.get("uid").and_then(Json::as_i64).unwrap_or(0) as u32;
-        let found = discover(s(c, "os"), &env, || uid);
+        // The facts of /run/user/<uid> the case gives (missing: none).
+        let run_user = c.get("runUser").cloned();
+        let lstat = |path: &str| -> Option<FileFacts> {
+            let r = run_user.as_ref()?;
+            if path != format!("/run/user/{uid}") {
+                return None;
+            }
+            Some(FileFacts {
+                owner: r.get("owner").and_then(Json::as_i64).unwrap() as u32,
+                mode: u32::from_str_radix(r.get("mode").and_then(Json::as_str).unwrap(), 8)
+                    .unwrap(),
+                kind: match r.get("type").and_then(Json::as_str).unwrap() {
+                    "directory" => FileKind::Directory,
+                    "link" => FileKind::Link,
+                    _ => FileKind::Other,
+                },
+            })
+        };
+        let found = discover_with(s(c, "os"), &env, || uid, lstat, None);
         let expect = c.get("expect").unwrap();
         let Some(e) = found else {
             assert_eq!(s(expect, "notRunning"), "no_runtime_directory", "{c:?}");
@@ -234,6 +253,11 @@ fn discovery() {
         let admin = expect.get("admin").unwrap();
         let opt = |m: &Json, k: &str| m.get(k).and_then(Json::as_str).map(str::to_owned);
         assert_eq!(e.directory, s(expect, "directory"), "{c:?}");
+        let want: Vec<String> = list(expect, "candidates")
+            .iter()
+            .map(|x| x.as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(candidates(s(c, "os"), &env, || uid, lstat), want, "{c:?}");
         assert_eq!(e.client_socket, opt(client, "socket"), "{c:?}");
         assert_eq!(e.client_port_file, opt(client, "portFile"), "{c:?}");
         assert_eq!(e.client_token_file, opt(client, "tokenFile"), "{c:?}");

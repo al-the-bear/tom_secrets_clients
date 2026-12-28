@@ -3,10 +3,17 @@
 
 package net.kyaw.tom.secrets;
 
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.function.Function;
 import java.util.function.IntSupplier;
 
 /** Finding the service (protocol.md section 3). */
@@ -54,19 +61,44 @@ public final class Discovery {
     }
 
     /**
-     * The location of the service (3.1) for {@code operatingSystem} (others
-     * than {@code macos} and {@code windows} are treated as {@code linux}),
-     * {@code environment} and the numeric user id ({@code uid} is asked only
-     * for the {@code /tmp/tsm-<uid>} fallback). Empty when no runtime
-     * directory can be named (Windows without {@code LOCALAPPDATA} and
-     * {@code USERPROFILE}): the service is not running.
+     * A path itself as discovery reads it, a link not followed: its owner's
+     * numeric id, its permission bits and what it is ({@code directory},
+     * {@code link}, {@code socket}, {@code file}, {@code other}).
+     *
+     * @param owner the owner's numeric user id
+     * @param mode the permission bits
+     * @param type what it is
      */
-    public static Optional<Endpoints> discover(String operatingSystem, Map<String, String> environment, IntSupplier uid) {
+    public record PathFacts(int owner, int mode, String type) {}
+
+    /** {@code path} itself, read by this OS, or null when it cannot be read. */
+    public static PathFacts systemLstat(String path) {
+        PeerCheck.FileFacts f = PeerCheck.SYSTEM.lstat(path);
+        return f == null ? null : new PathFacts(f.owner(), f.mode(), f.type());
+    }
+
+    /**
+     * The candidate runtime directories in order (protocol.md 3.1): {@code
+     * TSM_RUNTIME_DIR} alone when set (it may list several, separated by
+     * {@code :}, {@code ;} on Windows); on Linux {@code $XDG_RUNTIME_DIR/tsm},
+     * {@code /run/user/<uid>/tsm} when that folder is a directory of the
+     * user's own closed to everyone else, {@code /tmp/tsm-<uid>}; on macOS
+     * {@code $TMPDIR/tsm}, {@code /tmp/tsm-<uid>}; on Windows the {@code
+     * LOCALAPPDATA} folder (none without {@code LOCALAPPDATA} and {@code
+     * USERPROFILE}). A service binds in the first; a client takes the first
+     * holding its endpoint, else the first.
+     */
+    public static List<String> candidates(String operatingSystem, Map<String, String> environment, IntSupplier uid,
+            Function<String, PathFacts> lstat) {
         boolean windows = "windows".equals(operatingSystem);
+        List<String> out = new ArrayList<>();
         String override = environment.getOrDefault("TSM_RUNTIME_DIR", "");
-        String directory;
         if (!override.isEmpty()) {
-            directory = strip(override, windows);
+            for (String entry : override.split(windows ? ";" : ":", -1)) {
+                if (!entry.isEmpty()) {
+                    out.add(strip(entry, windows));
+                }
+            }
         } else if (windows) {
             String local = environment.getOrDefault("LOCALAPPDATA", "");
             String profile = environment.getOrDefault("USERPROFILE", "");
@@ -76,12 +108,62 @@ public final class Discovery {
             } else if (!profile.isEmpty()) {
                 base = strip(profile, true) + "\\AppData\\Local";
             } else {
-                return Optional.empty();
+                return List.of();
             }
-            directory = base + "\\TomSecretsManager\\run";
+            out.add(base + "\\TomSecretsManager\\run");
         } else {
+            int user = uid.getAsInt();
             String value = environment.getOrDefault("macos".equals(operatingSystem) ? "TMPDIR" : "XDG_RUNTIME_DIR", "");
-            directory = value.startsWith("/") ? strip(value, false) + "/tsm" : "/tmp/tsm-" + uid.getAsInt();
+            if (value.startsWith("/")) {
+                out.add(strip(value, false) + "/tsm");
+            }
+            if (!"macos".equals(operatingSystem)) {
+                String run = "/run/user/" + user;
+                PathFacts facts = lstat.apply(run);
+                if (facts != null && "directory".equals(facts.type()) && facts.owner() == user
+                        && (facts.mode() & 077) == 0) {
+                    out.add(run + "/tsm");
+                }
+            }
+            out.add("/tmp/tsm-" + user);
+        }
+        return List.copyOf(new LinkedHashSet<>(out));
+    }
+
+    /**
+     * Where a service of this user binds (3.1): the first of {@link
+     * #candidates} for {@code operatingSystem} (others than {@code macos} and
+     * {@code windows} are treated as {@code linux}), {@code environment} and
+     * the numeric user id. Empty when no runtime directory can be named
+     * (Windows without {@code LOCALAPPDATA} and {@code USERPROFILE}): the
+     * service is not running.
+     */
+    public static Optional<Endpoints> discover(String operatingSystem, Map<String, String> environment, IntSupplier uid) {
+        return discover(operatingSystem, environment, uid, Discovery::systemLstat, null);
+    }
+
+    /**
+     * {@link #discover(String, Map, IntSupplier)} with {@code lstat} reading a
+     * path itself and {@code lookFor} ({@code client} or {@code admin}): the
+     * first candidate holding that endpoint, else the first (null: the first,
+     * where a service binds).
+     */
+    public static Optional<Endpoints> discover(String operatingSystem, Map<String, String> environment, IntSupplier uid,
+            Function<String, PathFacts> lstat, String lookFor) {
+        boolean windows = "windows".equals(operatingSystem);
+        List<String> found = candidates(operatingSystem, environment, uid, lstat);
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        String directory = found.get(0);
+        if (lookFor != null) {
+            String name = (windows ? "\\" : "/") + lookFor + (windows ? ".port" : ".sock");
+            for (String d : found) {
+                if (Files.exists(Path.of(d + name), LinkOption.NOFOLLOW_LINKS)) {
+                    directory = d;
+                    break;
+                }
+            }
         }
         if (windows) {
             return Optional.of(new Endpoints(directory, null, null,

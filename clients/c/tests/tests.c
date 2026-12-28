@@ -282,6 +282,28 @@ static const char *json_env(const char *name, void *context) {
     return tsm_json_get_str((const tsm_json *)context, name);
 }
 
+/* The facts of /run/user/<uid> a discovery case gives (context: the case). */
+static int case_lstat(const char *path, long long *owner, unsigned *mode, int *type, void *context) {
+    const tsm_json *c = (const tsm_json *)context, *run_user = tsm_json_get(c, "runUser");
+    long long uid = 0, o = 0;
+    char want[64];
+    const char *t;
+    if (!run_user) {
+        return -1;
+    }
+    tsm_json_get_int(c, "uid", &uid);
+    snprintf(want, sizeof want, "/run/user/%lld", uid);
+    if (strcmp(path, want) != 0) {
+        return -1;
+    }
+    tsm_json_get_int(run_user, "owner", &o);
+    *owner = o;
+    *mode = (unsigned)strtoul(tsm_json_get_str(run_user, "mode"), NULL, 8);
+    t = tsm_json_get_str(run_user, "type");
+    *type = strcmp(t, "directory") == 0 ? TSM_PATH_DIRECTORY : strcmp(t, "link") == 0 ? TSM_PATH_LINK : TSM_PATH_OTHER;
+    return 0;
+}
+
 static void test_discovery(void) {
     tsm_json *v = vectors("discovery.json");
     const tsm_json *cases = tsm_json_get(v, "cases"), *ports = tsm_json_get(v, "portFiles");
@@ -291,7 +313,8 @@ static void test_discovery(void) {
         long long uid = 0;
         tsm_endpoints e;
         tsm_json_get_int(c, "uid", &uid);
-        if (tsm_discover(tsm_json_get_str(c, "os"), json_env, (void *)tsm_json_get(c, "env"), uid, &e) != TSM_OK) {
+        if (tsm_discover_with(tsm_json_get_str(c, "os"), json_env, (void *)tsm_json_get(c, "env"), uid, case_lstat,
+                              (void *)c, NULL, &e) != TSM_OK) {
             CHECK(tsm_json_get_str(expect, "notRunning") &&
                       strcmp(tsm_json_get_str(expect, "notRunning"), "no_runtime_directory") == 0,
                   "discovery case %lu: not running", (unsigned long)i);
@@ -302,6 +325,18 @@ static void test_discovery(void) {
             const char *s;
 #define SAME(field, m, key) (s = tsm_json_get_str(m, key), strcmp(e.field, s ? s : "") == 0)
             CHECK(strcmp(e.directory, tsm_json_get_str(expect, "directory")) == 0, "directory %s", e.directory);
+            {
+                char found[TSM_MAX_RUNTIME_CANDIDATES][1024];
+                const tsm_json *want = tsm_json_get(expect, "candidates");
+                size_t n = tsm_runtime_candidates(tsm_json_get_str(c, "os"), json_env, (void *)tsm_json_get(c, "env"),
+                                                  uid, case_lstat, (void *)c, found, TSM_MAX_RUNTIME_CANDIDATES),
+                       k;
+                int same = want && n == want->count;
+                for (k = 0; same && k < n; k++) {
+                    same = strcmp(found[k], want->items[k]->string) == 0;
+                }
+                CHECK(same, "discovery case %lu candidates", (unsigned long)i);
+            }
             CHECK(SAME(client_socket, client, "socket") && SAME(client_port_file, client, "portFile") &&
                       SAME(client_token_file, client, "tokenFile") && SAME(admin_socket, admin, "socket") &&
                       SAME(admin_port_file, admin, "portFile"),
@@ -1547,11 +1582,57 @@ static void test_private_socket(void) {
 }
 #endif
 
+#ifndef _WIN32
+static const char *list_env(const char *name, void *context) {
+    return strcmp(name, "TSM_RUNTIME_DIR") == 0 ? (const char *)context : NULL;
+}
+
+/* A client takes the first candidate holding its endpoint, else the first;
+ * a service binds in the first (protocol.md 3.1). */
+static void test_look_for(void) {
+    char base[] = "/tmp/tsm_find_XXXXXX", a[64], b[64], list[160], sock[96];
+    tsm_endpoints e;
+    FILE *f;
+    if (!mkdtemp(base)) {
+        CHECK(0, "mkdtemp");
+        return;
+    }
+    snprintf(a, sizeof a, "%s/a", base);
+    snprintf(b, sizeof b, "%s/b", base);
+    mkdir(a, 0700);
+    mkdir(b, 0700);
+    snprintf(list, sizeof list, "%s:%s", a, b);
+    CHECK(tsm_discover_with("linux", list_env, list, 1000, NULL, NULL, "client", &e) == TSM_OK &&
+              strcmp(e.directory, a) == 0,
+          "no endpoint anywhere: the first");
+    snprintf(sock, sizeof sock, "%s/client.sock", b);
+    f = fopen(sock, "w");
+    if (f) {
+        fclose(f);
+    }
+    CHECK(tsm_discover_with("linux", list_env, list, 1000, NULL, NULL, "client", &e) == TSM_OK &&
+              strcmp(e.directory, b) == 0,
+          "the client endpoint in the second");
+    CHECK(tsm_discover_with("linux", list_env, list, 1000, NULL, NULL, "admin", &e) == TSM_OK &&
+              strcmp(e.directory, a) == 0,
+          "no admin endpoint: the first");
+    CHECK(tsm_discover("linux", list_env, list, 1000, &e) == TSM_OK && strcmp(e.directory, a) == 0,
+          "a service binds in the first");
+    remove(sock);
+    rmdir(a);
+    rmdir(b);
+    rmdir(base);
+}
+#endif
+
 int main(void) {
     int failed;
     tsm_mutex_init(&check_mu);
     test_references();
     test_discovery();
+#ifndef _WIN32
+    test_look_for();
+#endif
     test_frames();
     test_json();
     test_algorithms();

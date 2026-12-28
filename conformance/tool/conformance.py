@@ -371,9 +371,10 @@ def missing_requirements(case: dict) -> list[str]:
 
 
 def remove_runtime(rt: pathlib.Path):
-    """[rt] gone, also when a case made it a link (`tamper` `link`)."""
+    """[rt] gone, also when a case made it a link (`tamper` `link`), with the
+    folders beside it (the record, the empty candidate)."""
     real = rt.with_name(rt.name + '-real')
-    for path in (rt, real, rt.with_name(rt.name + '-rec')):
+    for path in (rt, real, rt.with_name(rt.name + '-rec'), rt.with_name(rt.name + '-empty')):
         if path.is_symlink():
             path.unlink()
         else:
@@ -469,8 +470,22 @@ def run_case(runner, lines: Lines, case: dict, index: int, validate,
         if case.get('environment'):
             # Variables the library reads for this case only (the node
             # service's TSM_NODE_SERVICE, protocol.md 3.3), beside
-            # TSM_RUNTIME_DIR.
-            request['environment'] = case['environment']
+            # TSM_RUNTIME_DIR; {runtimeDir} names the case's runtime
+            # directory, {emptyDir} a second one of the user's own that holds
+            # nothing, {listSep} the separator of a TSM_RUNTIME_DIR list
+            # (protocol.md 3.1).
+            empty = f'{runtime}-empty'
+            if any('{emptyDir}' in str(v) for v in case['environment'].values()):
+                (ROOT / empty).mkdir(exist_ok=True)
+                if PLATFORM != 'windows':
+                    os.chmod(ROOT / empty, 0o700)
+            request['environment'] = {
+                name: str(value)
+                .replace('{runtimeDir}', runtime)
+                .replace('{emptyDir}', empty)
+                .replace('{listSep}', ';' if PLATFORM == 'windows' else ':')
+                for name, value in case['environment'].items()
+            }
         if gateway is not None:
             # The fake gateway's address, group, approver keys, KMS
             # endpoints and the environment a function would have.

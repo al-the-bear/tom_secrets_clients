@@ -47,7 +47,10 @@ pub use client::{
     Client, ClientOptions, GetOptions, ProgressCallback, Request, RequestOptions, Welcome,
     CLIENT_FEATURES, CLIENT_VERSION, DEFAULT_RETRY_WINDOW, MAX_GET_MANY, PROTOCOL_VERSION,
 };
-pub use discovery::{current_operating_system, discover, read_port_file, Endpoints};
+pub use discovery::{
+    candidates, current_operating_system, discover, discover_with, read_port_file, Endpoints,
+    LookFor,
+};
 pub use error::{Error, ErrorInfo, ErrorKind, Result};
 pub use reference::{
     Binding, Reference, Target, DEFAULT_FIELD, MAX_REALM_BYTES, MAX_REFERENCE_BYTES,

@@ -26,7 +26,7 @@ const (
 	// MaxGetMany is the most references one GetMany carries.
 	MaxGetMany = 256
 	// ClientVersion is this library's version, sent in hello.
-	ClientVersion = "0.4.0"
+	ClientVersion = "0.5.0"
 	// DefaultRetryWindow is how long a call is tried again after
 	// not_running or a dropped connection unless [WithRetryWindow] says
 	// otherwise (protocol.md 6.31 retryWindowMs).
@@ -594,7 +594,7 @@ func readText(path string) (string, bool) {
 
 func (c *Client) connect(ctx context.Context) (*connection, error) {
 	o := c.opts
-	location, ok := Discover(o.operatingSystem, o.environment, os.Getuid)
+	location, ok := DiscoverWith(o.operatingSystem, o.environment, os.Getuid, nil, "client")
 	if !ok {
 		return nil, notRunning("no runtime directory can be named")
 	}

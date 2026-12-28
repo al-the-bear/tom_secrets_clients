@@ -252,7 +252,13 @@ public final class AllTests {
                 Map<String, String> env = new HashMap<>();
                 ((Map<String, Object>) c.get("env")).forEach((k, v) -> env.put(k, (String) v));
                 int uid = c.get("uid") instanceof Long ? ((Long) c.get("uid")).intValue() : 0;
-                var found = Discovery.discover((String) c.get("os"), env, () -> uid);
+                // The facts of /run/user/<uid> the case gives (missing: none).
+                Map<String, Object> runUser = (Map<String, Object>) c.get("runUser");
+                java.util.function.Function<String, Discovery.PathFacts> lstat = path ->
+                        runUser == null || !path.equals("/run/user/" + uid) ? null
+                                : new Discovery.PathFacts(((Long) runUser.get("owner")).intValue(),
+                                        Integer.parseInt((String) runUser.get("mode"), 8), (String) runUser.get("type"));
+                var found = Discovery.discover((String) c.get("os"), env, () -> uid, lstat, null);
                 Map<String, Object> expect = (Map<String, Object>) c.get("expect");
                 if (found.isEmpty()) {
                     equal(expect.get("notRunning"), "no_runtime_directory", c.toString());
@@ -262,12 +268,29 @@ public final class AllTests {
                 Map<String, Object> client = (Map<String, Object>) expect.get("client");
                 Map<String, Object> admin = (Map<String, Object>) expect.get("admin");
                 equal(e.directory(), expect.get("directory"), c.toString());
+                equal(Discovery.candidates((String) c.get("os"), env, () -> uid, lstat), expect.get("candidates"),
+                        c.toString());
                 equal(e.clientSocket(), client.get("socket"), c.toString());
                 equal(e.clientPortFile(), client.get("portFile"), c.toString());
                 equal(e.clientTokenFile(), client.get("tokenFile"), c.toString());
                 equal(e.adminSocket(), admin.get("socket"), c.toString());
                 equal(e.adminPortFile(), admin.get("portFile"), c.toString());
             }
+        });
+        test("discovery: a client takes the first candidate holding its endpoint, else the first", () -> {
+            java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("tsm_find_");
+            java.nio.file.Path a = java.nio.file.Files.createDirectory(dir.resolve("a"));
+            java.nio.file.Path b = java.nio.file.Files.createDirectory(dir.resolve("b"));
+            boolean windows = "windows".equals(Discovery.currentOperatingSystem());
+            String os = windows ? "windows" : "linux";
+            Map<String, String> env = Map.of("TSM_RUNTIME_DIR", a + (windows ? ";" : ":") + b);
+            java.util.function.Function<String, String> dirOf = lookFor ->
+                    Discovery.discover(os, env, () -> 1000, Discovery::systemLstat, lookFor).get().directory();
+            equal(dirOf.apply("client"), a.toString(), "no endpoint anywhere: the first");
+            java.nio.file.Files.writeString(b.resolve(windows ? "client.port" : "client.sock"), "");
+            equal(dirOf.apply("client"), b.toString(), "the client endpoint in the second");
+            equal(dirOf.apply("admin"), a.toString(), "no admin endpoint: the first");
+            equal(dirOf.apply(null), a.toString(), "a service binds in the first");
         });
         test("discovery: port files", () -> {
             for (Map<String, Object> c : list(discovery, "portFiles")) {

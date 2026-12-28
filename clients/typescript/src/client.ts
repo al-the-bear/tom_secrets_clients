@@ -420,7 +420,13 @@ export class SecretsClient {
   }
 
   async #connect(): Promise<Connection> {
-    const location = discover(this.#operatingSystem, this.#environment);
+    const location = discover(
+      this.#operatingSystem,
+      this.#environment,
+      undefined,
+      undefined,
+      'client',
+    );
     if (location.kind !== 'endpoints') {
       throw notRunning('no runtime directory can be named');
     }

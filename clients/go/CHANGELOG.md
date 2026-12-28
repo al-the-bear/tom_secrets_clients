@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0
+
+- **The runtime directory by protocol.md 3.1's candidates:** `Candidates` and `DiscoverWith` (with `lstat` and `lookFor`). On
+  Linux `/run/user/<uid>/tsm/` comes between `$XDG_RUNTIME_DIR/tsm/` and
+  `/tmp/tsm-<uid>/` when that folder is the user's own (mode 0700), and
+  `TSM_RUNTIME_DIR` may list several directories (`:`, `;` on Windows). The
+  client takes the first candidate holding the client endpoint, else the
+  first, so it finds a system-installed service from an SSH session without
+  `XDG_RUNTIME_DIR`. Tested against the discovery vectors (with the facts of
+  `/run/user/<uid>`) and the conformance suite's candidate cases.
+
 ## 0.4.0
 
 - Realms in references (protocol.md 4.8, the feature `realms`, which

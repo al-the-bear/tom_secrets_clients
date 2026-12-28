@@ -57,7 +57,7 @@ public final class SecretsClient implements AutoCloseable {
     /** The most references one {@code getMany} carries. */
     public static final int MAX_GET_MANY = 256;
     /** This library's version, sent in {@code hello}. */
-    public static final String CLIENT_VERSION = "0.3.0";
+    public static final String CLIENT_VERSION = "0.4.0";
     /**
      * The optional features (section 8) this library takes: binary frames,
      * {@code getFile} and realms in references (4.8).
@@ -422,7 +422,8 @@ public final class SecretsClient implements AutoCloseable {
     }
 
     private Connection connectOnce() throws SecretsException {
-        Discovery.Endpoints location = Discovery.discover(operatingSystem, environment, Discovery::processUid)
+        Discovery.Endpoints location = Discovery.discover(operatingSystem, environment, Discovery::processUid,
+                        Discovery::systemLstat, "client")
                 .orElseThrow(() -> SecretsException.notRunning("no runtime directory can be named"));
         // A node service (K-A): root's folder, socket and process; the
         // variable is ignored on Windows.

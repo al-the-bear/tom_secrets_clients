@@ -32,7 +32,7 @@ or fetch a release by its tag (CMake 3.18 or later):
 include(FetchContent)
 FetchContent_Declare(tsm_cpp
   GIT_REPOSITORY https://github.com/al-the-bear/tom_secrets_clients.git
-  GIT_TAG clients/cpp/v0.4.0
+  GIT_TAG clients/cpp/v0.5.0
   SOURCE_SUBDIR clients/cpp)
 FetchContent_MakeAvailable(tsm_cpp)
 target_link_libraries(my_program PRIVATE tsm::cpp)
@@ -257,8 +257,8 @@ one of them is compiled as C++20 to check the designated-initializer call.
 
 ## Status
 
-Version 0.4.0, over the C client in this repository (0.5.0; the release
-tag `clients/cpp/v0.4.0` pairs with `clients/c/v0.5.0`) (protocol version
+Version 0.5.0, over the C client in this repository (0.6.0; the release
+tag `clients/cpp/v0.5.0` pairs with `clients/c/v0.6.0`) (protocol version
 1, features `binary`, `getFile`, `passkey` and `realms`, as the C client
 names them); it checks who answers before it sends
 anything. The tests check the reference vectors through

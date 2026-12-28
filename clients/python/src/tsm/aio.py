@@ -631,7 +631,9 @@ class Client:
             future.exception()  # retrieved by the callers; never unhandled
 
     async def _connect(self) -> _Connection:
-        location = discovery.discover(self._operating_system, self._environment)
+        location = discovery.discover(
+            self._operating_system, self._environment, look_for="client"
+        )
         if not isinstance(location, discovery.Endpoints):
             raise not_running("no runtime directory can be named")
         token: Optional[str] = None

@@ -16,7 +16,8 @@ released only when its runner passes every table.
 
 ## What it checks
 
-- the connection: finding the service in the runtime directory, `hello` and
+- the connection: finding the service in the runtime directory (the first
+  candidate holding it, protocol.md 3.1), `hello` and
   `welcome`, the Windows client token, a service that restarts or drops the
   connection, and a call tried again within the retry window across a
   restart, a service down for a while and a dropped connection (protocol.md
@@ -168,7 +169,7 @@ gateway and KMS); a runner runs only the tables of the services its
 | `platforms` | only on these (`linux`, `macos`, `windows`), e.g. the Windows token |
 | `transport` | `unix` or `tcp` for the fake service; default `tcp` on Windows, else `unix` |
 | `requires` | `["root"]`: only where the driver runs as root on Linux, which has a second user (nobody); `["nonroot"]`: only where it does not run as root (the user's own files are no root's); elsewhere skipped |
-| `environment` | variables the runner gives the library for this case beside `TSM_RUNTIME_DIR`, e.g. `{"TSM_NODE_SERVICE": "1"}` (a node service, protocol.md 3.3) |
+| `environment` | variables the runner gives the library for this case beside `TSM_RUNTIME_DIR` (and over it), e.g. `{"TSM_NODE_SERVICE": "1"}` (a node service, protocol.md 3.3); the driver writes `{runtimeDir}` as the case's runtime directory, `{emptyDir}` as a second directory of the user's own that holds nothing, and `{listSep}` as the separator of a `TSM_RUNTIME_DIR` list (`:`, `;` on Windows; protocol.md 3.1) |
 | `serviceUser` | `other`: the fake service runs as nobody (root only), writing its record beside the runtime directory |
 | `tamper` | steps on the runtime directory once the fake service is ready: `{chmod: {path, mode}}` (an octal string), `{chown: {path, user}}` (`other` or `self`; root only), `{link: true}` (the directory moved to `<n>-real`, a link left in its place), `{write: {path, text}}`, `{remove: path}`; a `path` is relative to the directory, `.` the directory itself |
 | `action` | what the runner does (below) |

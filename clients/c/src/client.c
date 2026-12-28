@@ -561,7 +561,8 @@ static tsm_error_kind connect_once(tsm_client *client, connection **out) {
     tsm_error_kind rc;
     long long deadline;
     *out = NULL;
-    if (tsm_discover(client->os, process_getenv, client, tsm_process_uid(), &location) != TSM_OK) {
+    if (tsm_discover_with(client->os, process_getenv, client, tsm_process_uid(), NULL, NULL, "client",
+                          &location) != TSM_OK) {
         return tsm_not_running("no runtime directory can be named");
     }
     if (strcmp(client->os, "windows") == 0) {

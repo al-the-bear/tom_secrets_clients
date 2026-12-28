@@ -41,7 +41,7 @@ or fetch a release by its tag (CMake 3.18 or later):
 include(FetchContent)
 FetchContent_Declare(tsm
   GIT_REPOSITORY https://github.com/al-the-bear/tom_secrets_clients.git
-  GIT_TAG clients/c/v0.5.0
+  GIT_TAG clients/c/v0.6.0
   SOURCE_SUBDIR clients/c)
 FetchContent_MakeAvailable(tsm)
 target_link_libraries(my_program PRIVATE tsm::tsm)
@@ -270,12 +270,14 @@ out only with `wait_on_rate_limit`.
 ## Configuration
 
 The library looks for the service in the runtime directory of the OS user:
+the first of these candidates (protocol.md 3.1) that holds the service's
+client endpoint, else the first:
 
 | OS | Where |
 | --- | --- |
-| any | `$TSM_RUNTIME_DIR` when set (containers, tests), or the `runtime_dir` option |
-| Linux | `$XDG_RUNTIME_DIR/tsm/`, else `/tmp/tsm-<uid>/` |
-| macOS | `$TMPDIR/tsm/`, else `/tmp/tsm-<uid>/` |
+| any | `$TSM_RUNTIME_DIR` alone when set (containers, tests), or the `runtime_dir` option; either may list several directories (`:`, `;` on Windows) |
+| Linux | `$XDG_RUNTIME_DIR/tsm/`, then `/run/user/<uid>/tsm/` when that folder is the user's own (mode 0700), then `/tmp/tsm-<uid>/` |
+| macOS | `$TMPDIR/tsm/`, then `/tmp/tsm-<uid>/` |
 | Windows | `%LOCALAPPDATA%\TomSecretsManager\run\` (`client.port`, `client.token`) |
 
 - No socket or port file, an unreadable port file or a refused connection is
@@ -361,7 +363,7 @@ deep in the file system, with a build folder below it, can exceed that
 
 ## Status
 
-Version 0.5.0, protocol version 1 with the features `binary`, `getFile`,
+Version 0.6.0, protocol version 1 with the features `binary`, `getFile`,
 `passkey` and `realms`; it checks who answers before it sends anything and tries a
 call again across a service restart.
 The tests check the library against every vector of the protocol document

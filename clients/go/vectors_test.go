@@ -11,9 +11,11 @@ package tsm
 import (
 	"encoding/hex"
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"testing"
 )
 
@@ -230,7 +232,20 @@ func TestDiscovery(t *testing.T) {
 		if u, ok := c["uid"].(float64); ok {
 			uid = int(u)
 		}
-		endpoints, ok := Discover(c["os"].(string), environment, func() int { return uid })
+		// The facts of /run/user/<uid> the case gives (missing: none).
+		runUser, _ := c["runUser"].(object)
+		lstat := func(path string) (FileFacts, error) {
+			if runUser == nil || path != "/run/user/"+strconv.Itoa(uid) {
+				return FileFacts{}, fs.ErrNotExist
+			}
+			mode, _ := strconv.ParseUint(runUser["mode"].(string), 8, 32)
+			return FileFacts{
+				Owner: strconv.Itoa(int(runUser["owner"].(float64))),
+				Mode:  fs.FileMode(mode),
+				Type:  runUser["type"].(string),
+			}, nil
+		}
+		endpoints, ok := DiscoverWith(c["os"].(string), environment, func() int { return uid }, lstat, "")
 		expect := c["expect"].(object)
 		if !ok {
 			if expect["notRunning"] != "no_runtime_directory" {
@@ -247,6 +262,13 @@ func TestDiscovery(t *testing.T) {
 			ClientTokenFile: str(client, "tokenFile"),
 			AdminSocket:     str(admin, "socket"),
 			AdminPortFile:   str(admin, "portFile"),
+		}
+		var candidates []any
+		for _, d := range Candidates(c["os"].(string), environment, func() int { return uid }, lstat) {
+			candidates = append(candidates, d)
+		}
+		if !reflect.DeepEqual(candidates, expect["candidates"]) {
+			t.Errorf("%v %v: candidates %v, want %v", c["os"], c["env"], candidates, expect["candidates"])
 		}
 		if endpoints != want {
 			t.Errorf("%v %v: %+v, want %+v", c["os"], c["env"], endpoints, want)

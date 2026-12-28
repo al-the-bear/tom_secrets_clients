@@ -235,12 +235,14 @@ payload closes the connection). `KindDenied`, `KindAmbiguous` and
 ## Configuration
 
 The library looks for the service in the runtime directory of the OS user:
+the first of these candidates (protocol.md 3.1) that holds the service's
+client endpoint, else the first:
 
 | OS | Where |
 | --- | --- |
-| any | `$TSM_RUNTIME_DIR` when set (containers, tests) |
-| Linux | `$XDG_RUNTIME_DIR/tsm/`, else `/tmp/tsm-<uid>/` |
-| macOS | `$TMPDIR/tsm/`, else `/tmp/tsm-<uid>/` |
+| any | `$TSM_RUNTIME_DIR` alone when set (containers, tests); it may list several directories (`:`, `;` on Windows) |
+| Linux | `$XDG_RUNTIME_DIR/tsm/`, then `/run/user/<uid>/tsm/` when that folder is the user's own (mode 0700), then `/tmp/tsm-<uid>/` |
+| macOS | `$TMPDIR/tsm/`, then `/tmp/tsm-<uid>/` |
 | Windows | `%LOCALAPPDATA%\TomSecretsManager\run\` (`client.port`, `client.token`) |
 
 - No socket or port file, an unreadable port file or a refused connection is
@@ -321,7 +323,7 @@ go test -race ./...
 
 ## Status
 
-Version 0.4.0, protocol version 1 with the features `binary`, `getFile` and `realms`.
+Version 0.5.0, protocol version 1 with the features `binary`, `getFile` and `realms`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames), the
 checks of who answers against recorded facts and real endpoints of the OS,

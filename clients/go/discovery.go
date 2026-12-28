@@ -46,16 +46,27 @@ func stripSeparators(path string, windows bool) string {
 	return path[:end]
 }
 
-// Discover finds the service (3.1) for operatingSystem (others than "macos"
-// and "windows" are treated as "linux"), environment and the numeric user
-// id (uid is called only for the /tmp/tsm-<uid> fallback). ok is false when
-// no runtime directory can be named (Windows without LOCALAPPDATA and
-// USERPROFILE): the service is not running.
-func Discover(operatingSystem string, environment map[string]string, uid func() int) (endpoints Endpoints, ok bool) {
+// Candidates are the candidate runtime directories in order (protocol.md
+// 3.1): TSM_RUNTIME_DIR alone when set (it may list several, separated by
+// ":", ";" on Windows); on Linux $XDG_RUNTIME_DIR/tsm, /run/user/<uid>/tsm
+// when that folder is a directory of the user's own closed to everyone
+// else, /tmp/tsm-<uid>; on macOS $TMPDIR/tsm, /tmp/tsm-<uid>; on Windows
+// the LOCALAPPDATA folder (none without LOCALAPPDATA and USERPROFILE). A
+// service binds in the first; a client takes the first holding its
+// endpoint, else the first. lstat reads a path itself (nil: this OS).
+func Candidates(operatingSystem string, environment map[string]string, uid func() int, lstat func(path string) (FileFacts, error)) []string {
 	windows := operatingSystem == "windows"
-	var directory string
+	var out []string
 	if override := environment["TSM_RUNTIME_DIR"]; override != "" {
-		directory = stripSeparators(override, windows)
+		separator := ":"
+		if windows {
+			separator = ";"
+		}
+		for _, entry := range strings.Split(override, separator) {
+			if entry != "" {
+				out = append(out, stripSeparators(entry, windows))
+			}
+		}
 	} else if windows {
 		local, profile := environment["LOCALAPPDATA"], environment["USERPROFILE"]
 		var base string
@@ -65,18 +76,71 @@ func Discover(operatingSystem string, environment map[string]string, uid func() 
 		case profile != "":
 			base = stripSeparators(profile, true) + `\AppData\Local`
 		default:
-			return Endpoints{}, false
+			return nil
 		}
-		directory = base + `\TomSecretsManager\run`
+		out = append(out, base+`\TomSecretsManager\run`)
 	} else {
+		user := uid()
 		variable := "XDG_RUNTIME_DIR"
 		if operatingSystem == "macos" {
 			variable = "TMPDIR"
 		}
 		if value := environment[variable]; strings.HasPrefix(value, "/") {
-			directory = stripSeparators(value, false) + "/tsm"
-		} else {
-			directory = "/tmp/tsm-" + strconv.Itoa(uid())
+			out = append(out, stripSeparators(value, false)+"/tsm")
+		}
+		if operatingSystem != "macos" {
+			if lstat == nil {
+				lstat = lstatFacts
+			}
+			run := "/run/user/" + strconv.Itoa(user)
+			facts, err := lstat(run)
+			if err == nil && facts.Type == "directory" &&
+				facts.Owner == strconv.Itoa(user) && facts.Mode.Perm()&0o077 == 0 {
+				out = append(out, run+"/tsm")
+			}
+		}
+		out = append(out, "/tmp/tsm-"+strconv.Itoa(user))
+	}
+	seen := map[string]bool{}
+	var unique []string
+	for _, d := range out {
+		if !seen[d] {
+			seen[d] = true
+			unique = append(unique, d)
+		}
+	}
+	return unique
+}
+
+// Discover finds where a service of this user binds (3.1): the first of
+// [Candidates] for operatingSystem (others than "macos" and "windows" are
+// treated as "linux"), environment and the numeric user id. ok is false
+// when no runtime directory can be named (Windows without LOCALAPPDATA and
+// USERPROFILE): the service is not running.
+func Discover(operatingSystem string, environment map[string]string, uid func() int) (endpoints Endpoints, ok bool) {
+	return DiscoverWith(operatingSystem, environment, uid, nil, "")
+}
+
+// DiscoverWith is [Discover] with lstat reading a path itself (nil: this
+// OS) and lookFor "client" or "admin": the first candidate holding that
+// endpoint, else the first ("" the first, where a service binds).
+func DiscoverWith(operatingSystem string, environment map[string]string, uid func() int, lstat func(path string) (FileFacts, error), lookFor string) (endpoints Endpoints, ok bool) {
+	windows := operatingSystem == "windows"
+	candidates := Candidates(operatingSystem, environment, uid, lstat)
+	if len(candidates) == 0 {
+		return Endpoints{}, false
+	}
+	directory := candidates[0]
+	if lookFor != "" {
+		name, separator := lookFor+".sock", "/"
+		if windows {
+			name, separator = lookFor+".port", `\`
+		}
+		for _, d := range candidates {
+			if _, err := os.Lstat(d + separator + name); err == nil {
+				directory = d
+				break
+			}
 		}
 	}
 	if windows {

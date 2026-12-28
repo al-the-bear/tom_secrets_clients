@@ -7,7 +7,8 @@
 // endpoint.
 
 import * as assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 
@@ -23,6 +24,7 @@ import {
   type Message,
 } from '../src/frames';
 import {
+  candidates,
   discover,
   maxRealmBytes,
   maxReferenceBytes,
@@ -181,11 +183,18 @@ describe('discovery.json', () => {
   const v = vectors('discovery.json');
   for (const c of v['cases'] as Json[]) {
     test(`${String(c['os'])} ${JSON.stringify(c['env'])}`, () => {
-      const location = discover(
-        c['os'] as string,
-        c['env'] as Record<string, string>,
-        () => (typeof c['uid'] === 'number' ? c['uid'] : undefined),
-      );
+      // The facts of /run/user/<uid> the case gives (missing: none).
+      const runUser = c['runUser'] as Json | undefined;
+      const uid = () => (typeof c['uid'] === 'number' ? c['uid'] : undefined);
+      const lstat = (path: string) =>
+        runUser !== undefined && path === `/run/user/${String(c['uid'])}`
+          ? {
+              owner: runUser['owner'] as number,
+              mode: Number.parseInt(runUser['mode'] as string, 8),
+              type: runUser['type'] as 'directory' | 'link',
+            }
+          : undefined;
+      const location = discover(c['os'] as string, c['env'] as Record<string, string>, uid, lstat);
       const expected = c['expect'] as Json;
       if (location.kind === 'noRuntimeDirectory') {
         assert.deepEqual({ notRunning: location.reason }, expected);
@@ -194,6 +203,10 @@ describe('discovery.json', () => {
       const client = expected['client'] as Json;
       const admin = expected['admin'] as Json;
       assert.equal(location.directory, expected['directory']);
+      assert.deepEqual(
+        candidates(c['os'] as string, c['env'] as Record<string, string>, uid, lstat),
+        expected['candidates'],
+      );
       assert.equal(location.clientSocket, client['socket']);
       assert.equal(location.clientPortFile, client['portFile']);
       assert.equal(location.clientTokenFile, client['tokenFile']);
@@ -201,6 +214,30 @@ describe('discovery.json', () => {
       assert.equal(location.adminPortFile, admin['portFile']);
     });
   }
+  test('a client takes the first candidate holding its endpoint, else the first', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tsm_find_'));
+    try {
+      const a = join(dir, 'a');
+      const b = join(dir, 'b');
+      mkdirSync(a);
+      mkdirSync(b);
+      const windows = process.platform === 'win32';
+      const os = windows ? 'windows' : 'linux';
+      const env = { TSM_RUNTIME_DIR: `${a}${windows ? ';' : ':'}${b}` };
+      const dirOf = (lookFor?: 'client' | 'admin') => {
+        const l = discover(os, env, undefined, undefined, lookFor);
+        assert.equal(l.kind, 'endpoints');
+        return l.kind === 'endpoints' ? l.directory : '';
+      };
+      assert.equal(dirOf('client'), a);
+      writeFileSync(join(b, windows ? 'client.port' : 'client.sock'), '');
+      assert.equal(dirOf('client'), b);
+      assert.equal(dirOf('admin'), a);
+      assert.equal(dirOf(), a);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
   for (const c of v['portFiles'] as Json[]) {
     test(`port file ${JSON.stringify(c['text'])}`, () => {
       assert.equal(readPortFile(c['text'] as string), c['port'] ?? undefined);

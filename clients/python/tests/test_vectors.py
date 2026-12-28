@@ -11,7 +11,13 @@ import unittest
 
 import tsm
 from tsm import _frames
-from tsm.discovery import Endpoints, NoRuntimeDirectory, discover, read_port_file
+from tsm.discovery import (
+    Endpoints,
+    NoRuntimeDirectory,
+    candidates,
+    discover,
+    read_port_file,
+)
 
 _VECTORS = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "protocol", "vectors"
@@ -159,7 +165,14 @@ class Discovery(unittest.TestCase):
     def test_cases(self):
         for c in self.v["cases"]:
             with self.subTest(os=c["os"], env=c["env"]):
-                location = discover(c["os"], c["env"], lambda: c["uid"])
+                run_user = c.get("runUser")
+
+                def lstat(path, c=c, run_user=run_user):
+                    if run_user is None or path != f"/run/user/{c['uid']}":
+                        return None
+                    return (run_user["owner"], int(run_user["mode"], 8), run_user["type"])
+
+                location = discover(c["os"], c["env"], lambda: c["uid"], lstat)
                 expected = c["expect"]
                 if isinstance(location, NoRuntimeDirectory):
                     self.assertEqual({"notRunning": location.reason}, expected)
@@ -167,11 +180,32 @@ class Discovery(unittest.TestCase):
                 self.assertIsInstance(location, Endpoints)
                 client, admin = expected["client"], expected["admin"]
                 self.assertEqual(location.directory, expected["directory"])
+                self.assertEqual(
+                    candidates(c["os"], c["env"], lambda: c["uid"], lstat),
+                    expected["candidates"],
+                )
                 self.assertEqual(location.client_socket, client.get("socket"))
                 self.assertEqual(location.client_port_file, client.get("portFile"))
                 self.assertEqual(location.client_token_file, client.get("tokenFile"))
                 self.assertEqual(location.admin_socket, admin.get("socket"))
                 self.assertEqual(location.admin_port_file, admin.get("portFile"))
+
+    def test_look_for(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            a, b = os.path.join(d, "a"), os.path.join(d, "b")
+            os.mkdir(a)
+            os.mkdir(b)
+            osname = "windows" if os.name == "nt" else "linux"
+            sep = ";" if os.name == "nt" else ":"
+            env = {"TSM_RUNTIME_DIR": a + sep + b}
+            endpoint = "client.port" if os.name == "nt" else "client.sock"
+            self.assertEqual(discover(osname, env, look_for="client").directory, a)
+            open(os.path.join(b, endpoint), "w").close()
+            self.assertEqual(discover(osname, env, look_for="client").directory, b)
+            self.assertEqual(discover(osname, env).directory, a)
+            self.assertEqual(discover(osname, env, look_for="admin").directory, a)
 
     def test_port_files(self):
         for c in self.v["portFiles"]:

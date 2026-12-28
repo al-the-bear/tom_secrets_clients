@@ -24,6 +24,7 @@ export {
   type Welcome,
 } from './client';
 export {
+  candidates,
   currentOperatingSystem,
   discover,
   readPortFile,

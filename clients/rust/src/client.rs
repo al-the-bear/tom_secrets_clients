@@ -14,7 +14,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::discovery::{self, discover, read_port_file, strip_line_end};
+use crate::discovery::{self, read_port_file, strip_line_end};
 use crate::error::{Error, ErrorInfo, ErrorKind, Result};
 use crate::frames::{
     decode_payload, encode_frame, FrameReader, FRAME_BINARY, FRAME_JSON, MAX_ANSWER_PAYLOAD,
@@ -670,8 +670,14 @@ impl Client {
 
     fn connect_once(&self) -> Result<Arc<Connection>> {
         let o = &self.options;
-        let location = discover(&o.operating_system, &o.environment, discovery::process_uid)
-            .ok_or_else(|| Error::not_running("no runtime directory can be named"))?;
+        let location = discovery::discover_with(
+            &o.operating_system,
+            &o.environment,
+            discovery::process_uid,
+            discovery::system_lstat,
+            Some(discovery::LookFor::Client),
+        )
+        .ok_or_else(|| Error::not_running("no runtime directory can be named"))?;
         let mut token = None;
         // A node service (K-A): root's folder, socket and process; the
         // variable means nothing on Windows.
