@@ -3381,10 +3381,12 @@ changed, the head signed by the pinned identity key and matching the last
 record — keeps them and acknowledges them (`store.audit.ack`, on the
 subscription or as a request); a batch that does not check is not
 acknowledged and raises `audit_broken`. The server keeps the records until
-every client admin acknowledged them, then 30 days more. Each instance
-keeps its own chain of a realm, as it keeps its own head log (6.21): a
-client admin's device receives the chain of the instance it is subscribed
-to (the owner reads every instance's in the store's audit trail). The
+every client admin acknowledged them, then 30 days more. A realm has one
+chain whichever instance of the server (6.24) records: the instances
+append to it in order through the server's database, and each passes its
+records to the others, so a client admin's device subscribed to any
+instance receives every record; records of other instances may arrive out
+of order, and the device sorts them and reads a gap with `store.audit`. The
 client admin's apps compute the alerts of 7.8 from it: a device that was
 listed and is refused as not listed (`revokedDevice`), a device fetching a
 vault it never fetched before (`newVault`), more distinct vaults fetched
@@ -3745,7 +3747,10 @@ detected, not prevented:
   nothing; the proofs are RFC 6962's audit and consistency paths,
   verified as RFC 9162 2.1.3.2 and 2.1.4.2, `leaves` named by their leaf
   hashes in hex). A head already in the log is not appended again. The
-  log is kept across restarts (the relay's `logs/<client>/<realm>.json`).
+  log is kept across restarts in the server's database (6.24), one log per
+  realm that every instance appends to: an index another instance took
+  first is chosen again, a leaf is in the log once, and every instance
+  signs the same size and root.
   The server signs a **tree head** `{server, client, realm, size, root,
   time, signature}` with its identity key after every append and at least
   every minute: the composite signature, context `tsm-store-sth-v1`, over
@@ -4058,11 +4063,13 @@ holding the client's id, name, policy, admin list and state (`active`,
 are rows of that tenant. A request never names the tenant: it is the
 client of the device that authenticated (6.17), or of the client admin or
 owner whose signature verified (6.18). The same database holds the used
-nonces, a change counter, the secret store and the owner proposals
-waiting for signatures (6.26). The server migrates it at every start; a
+nonces, a change counter, the secret store, the owner proposals waiting
+for signatures (6.26) and the realms' head logs (6.21) and audit chains
+(6.17). The server migrates it at every start; a
 server that finds the files of an older one (`tenancy.json`,
-`secrets.json`, `owner-proposals.json`) takes them in once and keeps them
-as `*.migrated`.
+`secrets.json`, `owner-proposals.json`, and a realm's
+`logs/<client>/<realm>.json` and `realm-audit/<client>/<realm>.*` at the
+realm's first use) takes them in once and keeps them as `*.migrated`.
 
 **Several instances.** Server instances that share one database, one
 bucket and the server's keys serve one store:
@@ -4086,10 +4093,9 @@ bucket and the server's keys serve one store:
 - an owner proposal (6.26) is the database's, so any instance lists and
   cosigns it; a cosignature reads, extends and writes it (or deletes the
   one it completes) under a session lock of the database every instance
-  takes, and only the instance that deleted it applies the request, once.
-
-A realm's head log is kept per instance (6.21): one instance serves
-each realm until the log moves into the database.
+  takes, and only the instance that deleted it applies the request, once;
+- a realm's head log (6.21) and audit chain (6.17) are the database's:
+  any instance serves any realm, its devices see one log and one chain.
 
 ### 6.25 Backups **[D]**
 
