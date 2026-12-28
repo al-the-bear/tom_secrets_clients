@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.99
+
+- **`tsm server confidential <host>`** sets what its approvers accept of a
+  confidential VM's platform: `--minimum-tcb bl=4,snp=22` (the least
+  SEV-SNP TCB), `--accept-tcb-status UpToDate,...` (the TDX statuses
+  accepted) and `--require-collateral yes|no` (whether collateral that
+  cannot be had refuses the release); the expectation's `tcb` line shows
+  them. A pair or answer it cannot read is a usage error, sent nowhere.
+  (Tests: service 0.129.0, core 0.6.25.)
+
 ## 0.2.98
 
 - **`tsm server confidential <host>`** sets, escrows, updates and removes a

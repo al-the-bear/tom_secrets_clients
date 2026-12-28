@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/host.confidential.set.json",
   "title": "host.confidential.set",
-  "description": "Write what the approvers expect of the confidential server host into its key file: its platform; a confidential release statement's launch measurement as the next image (the current one when there is none); the update finished or called off; the host data its launcher sets; the escrow of its slot key, asked of it over its approval link; or the confidential release removed, the slot key given back first (section 6.11). Answered confidential. Endpoint: admin; direction: a2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "description": "Write what the approvers expect of the confidential server host into its key file: its platform; a confidential release statement's launch measurement as the next image (the current one when there is none); the update finished or called off; the host data its launcher sets; the escrow of its slot key, asked of it over its approval link; what its approvers accept of its platform's TCB and collateral; or the confidential release removed, the slot key given back first (section 6.11). Answered confidential. Endpoint: admin; direction: a2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
   "type": "object",
   "required": [
     "op",
@@ -39,6 +39,42 @@
       "description": "Hex, 48 bytes at most; empty: not checked.",
       "type": "string",
       "pattern": "^([0-9a-fA-F]{2}){0,48}$"
+    },
+    "minimumTcb": {
+      "description": "SEV-SNP: the least SPL each named TCB component must report; {} none.",
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "bl",
+          "tee",
+          "snp",
+          "ucode",
+          "fmc"
+        ]
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 255
+      }
+    },
+    "acceptedTcbStatuses": {
+      "description": "TDX: the TCB statuses accepted; [] every status but Revoked.",
+      "type": "array",
+      "items": {
+        "enum": [
+          "UpToDate",
+          "SWHardeningNeeded",
+          "ConfigurationNeeded",
+          "ConfigurationAndSWHardeningNeeded",
+          "OutOfDate",
+          "OutOfDateConfigurationNeeded"
+        ]
+      }
+    },
+    "requireCollateral": {
+      "description": "Refuse the release when the platform's collateral cannot be had or does not hold.",
+      "type": "boolean"
     },
     "escrow": {
       "type": "boolean"

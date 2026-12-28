@@ -26,7 +26,9 @@
         "version",
         "host_data",
         "platform",
-        "expectation"
+        "expectation",
+        "revoked",
+        "collateral"
       ]
     },
     "message": {

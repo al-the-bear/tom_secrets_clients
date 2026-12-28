@@ -2247,8 +2247,40 @@ whether it also gets the keys.
     authentication data), zero-padded); the PCK chain up to the Intel SGX
     Root CA (SHA-256 `44a0196b…b674d3`). A TD whose attributes allow
     debugging is refused;
-  - not checked: the TCB's status against AMD's and Intel's current
-    collateral (revocation lists, TCB info, the QE identity).
+- **The platform against its collateral**, after the evidence held,
+  fetched by the approver and kept for an hour:
+  - SEV-SNP: AMD's revocation list of the product (KDS
+    `/vcek/v1/<product>/crl`, signed by the ARK) must revoke neither the
+    ASK nor the VCEK (`revoked`); the reported TCB must reach the minimum
+    the expectation sets per component (`bl`, `tee`, `snp`, `ucode`, on
+    Turin `fmc`; `tcb`);
+  - TDX: Intel's PCS collateral: the PCK CA's revocation list
+    (`/sgx/certification/v4/pckcrl?ca=<platform|processor>&encoding=der`,
+    signed by the PCK certificate's CA) and the root CA's
+    (`IntelSGXRootCA.der`, signed by the root) must revoke neither the PCK
+    certificate, its CA nor the TCB signing key (`revoked`); the TCB info
+    of the PCK certificate's FMSPC (`/tdx/certification/v4/tcb?fmspc=`)
+    and the TD Quoting Enclave's identity
+    (`/tdx/certification/v4/qe/identity`), each signed with ECDSA P-256
+    over its member's JSON text by the TCB signing key of their issuer
+    chain header up to the Intel SGX Root CA, current (`issueDate`,
+    `nextUpdate`), give the status as Intel's quote verification computes
+    it: the first TCB level the PCK certificate's SGX components and
+    PCESVN and the TD report's TEE_TCB_SVN reach (from index 2 when the
+    TDX module's major version is not 0), the TDX module's identity
+    (`TDX_<major>`, its signer and attributes; its level by its SVN), and
+    the QE's identity (its signer, product id, attributes and
+    MISCSELECT; its level by its ISVSVN). The status is the worst of the
+    three (`UpToDate`, `SWHardeningNeeded`, `ConfigurationNeeded`,
+    `ConfigurationAndSWHardeningNeeded`, `OutOfDate`,
+    `OutOfDateConfigurationNeeded`, `Revoked`): `Revoked` is refused
+    (`revoked`), a status the expectation does not accept, a platform or
+    module no level covers, a module or QE not Intel's are refused
+    (`tcb`).
+  - Collateral that could not be had or does not hold (not signed, not
+    current, another platform's) is left unchecked and named; it refuses
+    the release (`collateral`) only when the expectation requires
+    collateral.
 - **The state** of a launch measurement: SEV-SNP `measurement:<96 hex>`;
   TDX `mrtd:<96 hex>` with any of `rtmr0` to `rtmr2` (RTMR3 is extended at
   run time). An expected state matches when every measurement it names is
@@ -2260,24 +2292,31 @@ whether it also gets the keys.
   match (`binding`).
 - **The escrow and the expectation** are in the server's key file, its
   `server` section's member `confidential` `{platform, current?,
-  currentVersion?, next?, nextVersion?, hostData?, slotSecret?, by, at}`,
+  currentVersion?, next?, nextVersion?, hostData?, tcb?{minimum?,
+  accepted?, required?}, slotSecret?, by, at}`,
   which only the server's and its approvers' slots open. An approver writes
   it with `host.confidential.set {host, platform?, release?, finish?,
-  cancelNext?, hostData?, escrow?, remove?}` (the master password typed
+  cancelNext?, hostData?, minimumTcb?, acceptedTcbStatuses?,
+  requireCollateral?, escrow?, remove?}` (the master password typed
   again from tsm): `platform` (`sev-snp`, `tdx`) starts it; `release`, a
   confidential release statement (6.31, platform `sev-snp` or `tdx`, its
   `hash` a state, its `version` the service version the image runs) of one
   of the host's release keys, gives the next image (the current one when
   there is none); `finish` and `cancelNext` as for an enclave; `hostData`
   (hex; empty: not checked) the host data its launcher sets (SEV-SNP
-  `host_data`, TDX `mrconfigid`), which a release then requires; `escrow`
+  `host_data`, TDX `mrconfigid`), which a release then requires;
+  `minimumTcb` (SEV-SNP, component → least SPL; `{}` none),
+  `acceptedTcbStatuses` (TDX; `[]` every status but `Revoked`; `Revoked`
+  cannot be accepted) and `requireCollateral` set what its approvers
+  accept of the platform (`tcb`); `escrow`
   asks the server over its approval link for its slot key
   (`confidential.escrow`, 9.7), which it hands over once its machine gives
   evidence of that platform; `remove` gives it back first
   (`confidential.restore`) and ends it. `host.confidential.get {host}` and
   both answer `confidential {confidential?}`, never the slot key, only
   `escrowed`. Refused: `malformed` (reason `confidential`: no single server
-  in server mode, no platform named, another platform than set),
+  in server mode, no platform named, another platform than set, a TCB
+  component or status that is none),
   `denied` (reason `release_<reason>`, also `release_platform`),
   `unavailable` (reason `link`: the server not linked).
 - **At rest:** once its key file escrows its slot key, the server keeps it
@@ -2290,7 +2329,8 @@ whether it also gets the keys.
   release within its time (10 minutes) the start stops (`unavailable`,
   reason `confidential`, naming the last refusal). The approver audits
   each release (`confidential_release`, the state matched, the version, the
-  chip) and refusal (`confidential_refused:<reason>`). `status.identity`
+  chip, the TCB status, the collateral left unchecked) and refusal
+  (`confidential_refused:<reason>`). `status.identity`
   names `protection` `confidential` and `confidential {platform,
   releasedBy, releasedAt}`.
 - **A copy of the disk in another confidential VM** launched with the

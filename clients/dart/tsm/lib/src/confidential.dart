@@ -11,9 +11,13 @@
 ///   release sign --cvm-measurement`) gives the next image, the current one
 ///   when there is none; `--finish` and `--cancel-next` as for an enclave;
 ///   `--host-data <hex>` the host data its launcher sets (empty: not
-///   checked); `--escrow` asks the server over its approval link for its
-///   slot key, which it keeps nowhere at rest from then on; `--remove`
-///   gives the key back and ends it. Changes ask for the master password.
+///   checked); `--minimum-tcb bl=4,snp=22` (SEV-SNP; `""` none),
+///   `--accept-tcb-status UpToDate,...` (TDX; `""` every status but
+///   `Revoked`) and `--require-collateral yes|no` what its approvers accept
+///   of the platform; `--escrow` asks the server over its approval link
+///   for its slot key, which it keeps nowhere at rest from then on;
+///   `--remove` gives the key back and ends it. Changes ask for the master
+///   password.
 library;
 
 import 'dart:convert';
@@ -33,6 +37,18 @@ Future<int> tsmServerConfidential(TsmContext c, TsmArgs a) async {
     if (a.flag('finish')) 'finish': true,
     if (a.flag('cancel-next')) 'cancelNext': true,
     'hostData': ?a.option('host-data'),
+    if (a.option('minimum-tcb') case final m?) 'minimumTcb': _minimumTcb(m),
+    if (a.option('accept-tcb-status') case final s?)
+      'acceptedTcbStatuses': [
+        for (final x in s.split(','))
+          if (x.trim().isNotEmpty) x.trim(),
+      ],
+    if (a.option('require-collateral') case final r?)
+      'requireCollateral': switch (r) {
+        'yes' || 'true' => true,
+        'no' || 'false' => false,
+        _ => throw TsmFailure.usage('--require-collateral is yes or no'),
+      },
     if (a.flag('escrow')) 'escrow': true,
     if (a.flag('remove')) 'remove': true,
   };
@@ -80,6 +96,17 @@ Future<int> tsmServerConfidential(TsmContext c, TsmArgs a) async {
       );
     }
     if (e['hostData'] != null) c.io.outln('hostData ${e['hostData']}');
+    if (e['tcb'] case final Map tcb) {
+      final minimum = (tcb['minimum'] as Map?) ?? const {};
+      final accepted = (tcb['accepted'] as List?) ?? const [];
+      c.io.outln(
+        'tcb      '
+                '${minimum.isEmpty ? '' : 'minimum ${[for (final MapEntry(:key, :value) in minimum.entries) '$key=$value'].join(',')}  '}'
+                '${accepted.isEmpty ? '' : 'accepted ${accepted.join(',')}  '}'
+                '${tcb['required'] == true ? 'collateral required' : ''}'
+            .trimRight(),
+      );
+    }
     c.io.outln(
       e['escrowed'] == true
           ? 'escrow   its slot key is escrowed: released to its attested '
@@ -89,6 +116,24 @@ Future<int> tsmServerConfidential(TsmContext c, TsmArgs a) async {
     );
     return TsmExit.ok;
   });
+}
+
+/// `bl=4,snp=22` as a map; `""` none.
+Map<String, int> _minimumTcb(String text) {
+  final out = <String, int>{};
+  for (final part in text.split(',')) {
+    if (part.trim().isEmpty) continue;
+    final kv = part.split('=');
+    final value = kv.length == 2 ? int.tryParse(kv[1].trim()) : null;
+    if (value == null) {
+      throw TsmFailure.usage(
+        '--minimum-tcb takes component=number pairs (bl, tee, snp, ucode, '
+        'fmc), e.g. bl=4,snp=22',
+      );
+    }
+    out[kv[0].trim()] = value;
+  }
+  return out;
 }
 
 Map<String, Object?> _readStatement(String path) {

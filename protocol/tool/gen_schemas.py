@@ -2102,7 +2102,7 @@ message('release_refused', 'link', 'a2h', 'D',
         'Nothing released (section 6.11), and why.', ['reason', 'message'],
         reason={'enum': ['format', 'signature', 'chain', 'debug', 'tcb', 'chip', 'binding',
                          'measurement', 'version', 'host_data', 'platform',
-                         'expectation']},
+                         'expectation', 'revoked', 'collateral']},
         message=STR)
 message('confidential.escrow', 'link', 'a2h', 'D',
         'Asks the server for its slot key, for the escrow in its key file (section 6.11); '
@@ -3168,11 +3168,21 @@ message('enclave', 'admin', 's2a', 'D', 'Answers group.enclave.get: the group\'s
 message('host.confidential.get', 'admin', 'a2s', 'D', 'What the approvers expect of the '
         'confidential server host (section 6.11). Answered confidential.', ['id', 'host'],
         id=ref('id'), host=STR)
+CVM_MINIMUM_TCB = {
+    'description': 'SEV-SNP: the least SPL each named TCB component must report; {} none.',
+    'type': 'object', 'propertyNames': {'enum': ['bl', 'tee', 'snp', 'ucode', 'fmc']},
+    'additionalProperties': {'type': 'integer', 'minimum': 0, 'maximum': 255}}
+CVM_ACCEPTED_STATUSES = {
+    'description': 'TDX: the TCB statuses accepted; [] every status but Revoked.',
+    'type': 'array', 'items': {'enum': [
+        'UpToDate', 'SWHardeningNeeded', 'ConfigurationNeeded',
+        'ConfigurationAndSWHardeningNeeded', 'OutOfDate', 'OutOfDateConfigurationNeeded']}}
 message('host.confidential.set', 'admin', 'a2s', 'D', 'Write what the approvers expect of '
         'the confidential server host into its key file: its platform; a confidential release '
         'statement\'s launch measurement as the next image (the current one when there is '
         'none); the update finished or called off; the host data its launcher sets; the '
-        'escrow of its slot key, asked of it over its approval link; or the confidential '
+        'escrow of its slot key, asked of it over its approval link; what its approvers '
+        'accept of its platform\'s TCB and collateral; or the confidential '
         'release removed, the slot key given back first (section 6.11). Answered '
         'confidential.', ['id', 'host'], id=ref('id'), host=STR, platform=CVM_PLATFORM,
         release={'description': 'A confidential release statement (platform sev-snp or tdx, '
@@ -3180,6 +3190,9 @@ message('host.confidential.set', 'admin', 'a2s', 'D', 'Write what the approvers 
         finish=BOOL, cancelNext=BOOL,
         hostData={'description': 'Hex, 48 bytes at most; empty: not checked.',
                   'type': 'string', 'pattern': '^([0-9a-fA-F]{2}){0,48}$'},
+        minimumTcb=CVM_MINIMUM_TCB, acceptedTcbStatuses=CVM_ACCEPTED_STATUSES,
+        requireCollateral={'description': 'Refuse the release when the platform\'s '
+                           'collateral cannot be had or does not hold.', 'type': 'boolean'},
         escrow=BOOL, remove=BOOL,
         password={'description': 'The master password (tsm).', **SEALED})
 message('confidential', 'admin', 's2a', 'D', 'Answers host.confidential.get and '
@@ -3189,7 +3202,12 @@ message('confidential', 'admin', 's2a', 'D', 'Answers host.confidential.get and 
                       'properties': {
                           'platform': CVM_PLATFORM, 'current': CVM_STATE,
                           'currentVersion': STR, 'next': CVM_STATE, 'nextVersion': STR,
-                          'hostData': STR, 'escrowed': BOOL, 'by': STR,
+                          'hostData': STR,
+                          'tcb': {'type': 'object', 'properties': {
+                              'minimum': CVM_MINIMUM_TCB,
+                              'accepted': CVM_ACCEPTED_STATUSES,
+                              'required': BOOL}},
+                          'escrowed': BOOL, 'by': STR,
                           'at': ref('timestamp')}})
 IMAGE_DIGEST = {'type': 'string', 'pattern': r'^sha256:[0-9a-f]{64}$'}
 RELEASE_STATEMENT = {

@@ -2805,6 +2805,9 @@ tsm server enclave-policy <group> [--kms-key ARN --region R --principal ARN]
                                   [--kms-endpoint URL] [--yes | --dry-run]
 tsm server confidential <host> [--platform sev-snp|tdx] [--release STATEMENT]
                                [--finish | --cancel-next] [--host-data HEX]
+                               [--minimum-tcb PAIRS]
+                               [--accept-tcb-status STATUSES]
+                               [--require-collateral yes|no]
                                [--escrow | --remove] [--json]
 ```
 
@@ -2823,6 +2826,9 @@ tsm server confidential <host> [--platform sev-snp|tdx] [--release STATEMENT]
 | `--finish`, `--cancel-next` | With `enclave-policy` or `confidential`: the next image becomes the current one, the old one no longer released; or the next image is dropped. |
 | `--platform` | With `confidential`: `sev-snp` or `tdx`, the confidential VM the server runs on; given once. |
 | `--host-data` | With `confidential`: the host data its launcher sets (SEV-SNP `host_data`, TDX `mrconfigid`), hex, which a release then requires; empty: not checked. |
+| `--minimum-tcb` | With `confidential`: the least SEV-SNP TCB its approvers accept, `component=number` pairs of `bl`, `tee`, `snp`, `ucode`, `fmc` (e.g. `bl=4,snp=22`); a platform reporting less gets nothing (`tcb`); `""` drops it. |
+| `--accept-tcb-status` | With `confidential`: the TDX TCB statuses its approvers accept, as Intel's collateral gives them (e.g. `UpToDate,SWHardeningNeeded`); `""` every status but `Revoked`, the default. |
+| `--require-collateral` | With `confidential`: `yes` refuses the release when AMD's or Intel's collateral cannot be fetched or does not hold (`collateral`); `no` (the default) releases anyway and names what was not checked in the approver's audit. A revoked key is refused either way. |
 | `--escrow` | With `confidential`: ask the server (linked) for its slot key; it keeps it nowhere at rest from then on. |
 | `--remove` | With `confidential`: give the server its slot key back (linked) and end its confidential release. |
 | `--json` | With `confidential`: print what is expected as JSON. |
@@ -2986,6 +2992,17 @@ $ tsm server confidential web1 --platform sev-snp --release cvm-0.128.0.json
 $ tsm server confidential web1 --escrow
 platform sev-snp
 current  measurement:b07af9620f3b839b4799... (0.128.0)
+escrow   its slot key is escrowed: released to its attested launch measurement at each start
+```
+
+What its approvers accept of the platform: a least SEV-SNP TCB, and AMD's
+revocation list required:
+
+```text
+$ tsm server confidential web1 --minimum-tcb bl=4,snp=22 --require-collateral yes
+platform sev-snp
+current  measurement:b07af9620f3b839b4799... (0.128.0)
+tcb      minimum bl=4,snp=22  collateral required
 escrow   its slot key is escrowed: released to its attested launch measurement at each start
 ```
 

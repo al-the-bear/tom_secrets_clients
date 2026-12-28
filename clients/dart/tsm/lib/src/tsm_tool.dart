@@ -23,7 +23,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.98';
+const String tsmVersion = '0.2.99';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -1414,6 +1414,29 @@ final ToolDefinition tsmTool = ToolDefinition(
               'With confidential: the host data its launcher sets (SEV-SNP '
               'host_data, TDX mrconfigid), hex; empty: not checked.',
           valueName: 'hex',
+        ),
+        OptionDefinition.option(
+          name: 'minimum-tcb',
+          description:
+              'With confidential: the least SEV-SNP TCB its approvers accept, '
+              'component=number pairs (bl, tee, snp, ucode, fmc), e.g. '
+              'bl=4,snp=22; "" none.',
+          valueName: 'pairs',
+        ),
+        OptionDefinition.option(
+          name: 'accept-tcb-status',
+          description:
+              'With confidential: the TDX TCB statuses its approvers accept, '
+              'e.g. UpToDate,SWHardeningNeeded; "" every status but Revoked.',
+          valueName: 'statuses',
+        ),
+        OptionDefinition.option(
+          name: 'require-collateral',
+          description:
+              'With confidential: yes refuses the release when AMD\'s or '
+              'Intel\'s collateral cannot be had or does not hold; no '
+              'releases anyway, naming what was not checked.',
+          valueName: 'yes|no',
         ),
         OptionDefinition.flag(
           name: 'escrow',

@@ -47,6 +47,46 @@
         "hostData": {
           "type": "string"
         },
+        "tcb": {
+          "type": "object",
+          "properties": {
+            "minimum": {
+              "description": "SEV-SNP: the least SPL each named TCB component must report; {} none.",
+              "type": "object",
+              "propertyNames": {
+                "enum": [
+                  "bl",
+                  "tee",
+                  "snp",
+                  "ucode",
+                  "fmc"
+                ]
+              },
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              }
+            },
+            "accepted": {
+              "description": "TDX: the TCB statuses accepted; [] every status but Revoked.",
+              "type": "array",
+              "items": {
+                "enum": [
+                  "UpToDate",
+                  "SWHardeningNeeded",
+                  "ConfigurationNeeded",
+                  "ConfigurationAndSWHardeningNeeded",
+                  "OutOfDate",
+                  "OutOfDateConfigurationNeeded"
+                ]
+              }
+            },
+            "required": {
+              "type": "boolean"
+            }
+          }
+        },
         "escrowed": {
           "type": "boolean"
         },

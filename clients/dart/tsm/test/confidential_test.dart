@@ -43,6 +43,23 @@ void main() {
     expect(set.err, contains('server mode'));
   });
 
+  test('the TCB options are read before anything is sent: a minimum that '
+      'is no component=number pair, a collateral answer that is no yes or '
+      'no, are usage errors', () async {
+    final demo = await Demo.create();
+    for (final args in [
+      ['--minimum-tcb', 'bl'],
+      ['--minimum-tcb', 'bl=four'],
+      ['--require-collateral', 'maybe'],
+    ]) {
+      final r = await demo.tsm([
+        'server', 'confidential', 'web1', ...args, //
+      ]);
+      expect(r.code, 2, reason: '$args');
+      expect(r.err, contains(args.first), reason: '$args');
+    }
+  });
+
   test('tsm status names a confidential server\'s release', () {
     expect(
       tsmAdminRiskLines({
