@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.11
+
+- **[D]** A Nitro enclave's measurements and the KMS key policy that
+  releases only to the expected images (security.md, Measured key release;
+  protocol.md 6.11, 6.31): the PCR state `pcr0:<hex> pcr1:<hex> ...`
+  (`tomSecretsNitroPcrState`, `tomSecretsNitroPcrsOfState`, read from
+  nitro-cli's answer or `enclave.pcrs.json` with
+  `tomSecretsNitroPcrsOfJson`), the key policy's condition
+  (`tomSecretsNitroKeyPolicyCondition`, moved here from tom_secrets_core,
+  which re-exports it) and the policy written with the enclave statements
+  for the current and the next image, every other statement kept, the ones
+  that let the role decrypt without an attestation warned of
+  (`tomSecretsEnclaveKeyPolicy`, read back with
+  `tomSecretsEnclavePolicyPcrs`).
+
 ## 0.4.10
 
 - The identity helper is started with `--identity-helper`
