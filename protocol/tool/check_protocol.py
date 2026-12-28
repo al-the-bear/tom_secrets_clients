@@ -349,7 +349,8 @@ def main() -> int:
             pass
     for name, label in (('policy', 'tsm-enroll-policy-v1'),
                         ('groupMembers', 'tsm-groupmembers-v1'),
-                        ('release', 'tsm-release-v1')):
+                        ('release', 'tsm-release-v1'),
+                        ('releaseImages', 'tsm-release-v2')):
         check(tp.document_signed_bytes(label, work[name]).hex() ==
               work[f'{name}SignedBytesHex'], f'workloads.json: {name} signed bytes')
         check(f'`{label}`' in doc, f'protocol.md does not name the label `{label}`')

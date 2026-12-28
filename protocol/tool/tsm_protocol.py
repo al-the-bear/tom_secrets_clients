@@ -792,6 +792,11 @@ ADMISSION_FIELDS.update({
     'tsm-groupmembers-v1': ['group', 'version', 'members', 'approvers', 'written', 'writer'],
     'tsm-release-v1': ['id', 'scope', 'program', 'platform', 'version', 'previousHash', 'hash',
                        'released', 'releaseKey'],
+    # A release statement naming further digests (an image release's
+    # `images`): the same members, then `images`, so no digest is added
+    # after signing (6.31).
+    'tsm-release-v2': ['id', 'scope', 'program', 'platform', 'version', 'previousHash', 'hash',
+                       'released', 'releaseKey', 'images'],
 })
 
 

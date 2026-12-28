@@ -4645,7 +4645,12 @@ keeps it:
   refresh of their key file. A member takes a statement only when a
   release key of its key file signed it with both algorithms, the key has
   not expired and its scope covers the program; a refused one is logged
-  and audited (`release_refused:<reason>`). When a grant's pin no longer
+  and audited (`release_refused:<reason>`). A statement that names
+  further digests (`images`, an image release below) is signed as
+  `tsm-release-v2`, whose signed members end with `images`, and is
+  verified only under that label: a digest added to a statement after it
+  was signed breaks its signatures (`release_signature`). A statement
+  without `images` stays `tsm-release-v1`. When a grant's pin no longer
   holds (7.3), a taken statement for that program on this platform whose
   `previousHash` (if any) is the recorded state's and whose `hash` is the
   program as it is now carries the grant: the new state becomes the
@@ -4669,7 +4674,7 @@ keeps it:
   a pattern the key's scope covers), `hash` the new image digest
   (`sha256:<hex>`), `previousHash` the digest it follows, `images` the
   further digests of the same build (the per-platform manifests of an
-  index). A pod's grant pinned to an image digest (`k8s ... image
+  index), signed with the rest (`tsm-release-v2`). A pod's grant pinned to an image digest (`k8s ... image
   <digest>`, 6.29) whose pod now runs another image is carried when a
   taken image release of the pod image's repository names the grant's
   digest (or the digest a release recorded before) as `previousHash` and
@@ -5612,6 +5617,7 @@ with a uid, a realm-bound object has `lps("tsm-realm:" + uid)` between
 | **[D]** group key file | `tsm-groupkeys-v1` | `group`, `version`, `writer`, `written`, `members`, `vaults`, `grants`, `pins`, `versionsSeen`, `policy`, `releaseKeys`, `tokens`, `approvers`, `server`, `config`, `moved` (JSON members as canonical JSON) | `hosts/groups/<group>.tsmx` (6.28) |
 | **[D]** group members | `tsm-groupmembers-v1` | `group`, `version`, `members`, `approvers` (canonical JSON), `written`, `writer` | `gateway.session`, the group's control location (6.28, 6.30) |
 | **[D]** release | `tsm-release-v1` | `id`, `scope`, `program`, `platform`, `version`, `previousHash`, `hash`, `released`, `releaseKey` | `releases/<group>/`, the group key file (6.31) |
+| **[D]** release naming further digests | `tsm-release-v2` | `id`, `scope`, `program`, `platform`, `version`, `previousHash`, `hash`, `released`, `releaseKey`, `images` (canonical JSON) | `releases/<group>/` (6.31): a statement with `images`; verified only under this label |
 | **[D]** client-admin request | `tsm-store-request-v1` | `server`, `client`, `device`, `body` (the JSON text), `nonce`, `time` | `store.signed` (6.18) |
 
 - **[C]** A **device change** `{id, action, device, outerKey?, preparedBy,

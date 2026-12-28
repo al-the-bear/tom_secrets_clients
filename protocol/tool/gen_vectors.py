@@ -1675,6 +1675,13 @@ RELEASE = {
     'hash': _hex('web-api 2.4.1'), 'released': '2026-12-16T12:00:00Z',
     'releaseKey': _hex('release key id', 16),
 }
+RELEASE_IMAGES = {
+    'id': 'web-api-2-4-1', 'scope': 'group:web-api', 'program': 'registry.example/web-api',
+    'platform': 'oci', 'version': '2.4.1', 'previousHash': 'sha256:' + _hex('image 2.4.0'),
+    'hash': 'sha256:' + _hex('image 2.4.1 index'),
+    'images': ['sha256:' + _hex('image 2.4.1 amd64'), 'sha256:' + _hex('image 2.4.1 arm64')],
+    'released': '2026-12-16T12:00:00Z', 'releaseKey': _hex('release key id', 16),
+}
 GROUP_MEMBERS = {
     'group': 'web-api', 'version': 7,
     'members': [{'device': 'web-api-7f3k', 'identity': _hex('member identity fingerprint'),
@@ -2009,7 +2016,8 @@ def workloads() -> dict:
         'note': 'The workload formats of sections 6.27 to 6.31 from fixed inputs: an '
                 'enrollment token, its proof key and the proof over a request\'s signed '
                 'bytes; the binding a platform proof carries; an enrollment policy, a group '
-                'member statement and a release statement with their signed bytes; and the '
+                'member statement and a release statement (and one naming further image '
+                'digests, tsm-release-v2) with their signed bytes; and the '
                 'headers of a KMS-sealed bundle and of sealed state, with their AAD and '
                 'the data key id their KMS wrapping is bound to, and headers that are refused. Signatures, the KMS '
                 'wrapping and the AES-256-GCM sealing are not computed here.',
@@ -2025,6 +2033,9 @@ def workloads() -> dict:
                                                                GROUP_MEMBERS).hex(),
         'release': RELEASE,
         'releaseSignedBytesHex': tp.document_signed_bytes('tsm-release-v1', RELEASE).hex(),
+        'releaseImages': RELEASE_IMAGES,
+        'releaseImagesSignedBytesHex': tp.document_signed_bytes('tsm-release-v2',
+                                                                RELEASE_IMAGES).hex(),
         'gateway': _gateway_vectors(),
         'bundle': {'headerHex': bundle_header.hex(), 'parsed': bundle},
         'sealedState': {'headerHex': state_header.hex(), 'parsed': state},
