@@ -17,6 +17,7 @@ import 'errors.dart';
 import 'frames.dart';
 import 'peer_check.dart';
 import 'reference.dart';
+import 'env_profile.dart';
 import 'value.dart';
 import 'version.dart';
 
@@ -54,8 +55,8 @@ final class TomSecretsWelcome {
 const int tomSecretsProtocol = 1;
 
 /// The features this library takes (protocol.md 8): binary frames,
-/// `getFile`, `match` and `propose` [B], `passkey` [C], and realms in
-/// references [D].
+/// `getFile`, `match` and `propose` [B], `passkey` [C], realms in
+/// references and environment profiles [D].
 const List<String> tomSecretsClientFeatures = [
   'binary',
   'getFile',
@@ -63,6 +64,7 @@ const List<String> tomSecretsClientFeatures = [
   'propose',
   'passkey',
   'realms',
+  'profiles',
 ];
 
 /// How long a call is tried again after `not_running` or a dropped
@@ -241,6 +243,7 @@ final class TomSecretsClient {
     TomSecretsProgressCallback? onProgress,
     bool waitOnRateLimit = false,
     String? command,
+    TomSecretsEnvPlan? profile,
   }) async {
     if (requests.isEmpty || requests.length > tomSecretsMaxGetMany) {
       throw ArgumentError.value(
@@ -260,6 +263,7 @@ final class TomSecretsClient {
         if (!wait) 'wait': false,
         if (timeout != null) 'timeoutMs': timeout.inMilliseconds,
         'command': ?command,
+        'profile': ?profile?.request,
       },
       onProgress: onProgress,
       waitOnRateLimit: waitOnRateLimit,
@@ -275,6 +279,67 @@ final class TomSecretsClient {
       for (var i = 0; i < results.length; i++)
         _resultOf(requests[i].reference, results[i]),
     ];
+  }
+
+  /// **[D]** The plan of environment profile [profile] under [dims]
+  /// (protocol.md 5.9): its variables with their references, deliveries and
+  /// the overlays that won, never a value. Fails as `unsupported` when the
+  /// service does not offer the feature `profiles`; a profile that does not
+  /// resolve as the service answers it (`not_found`, `malformed` with its
+  /// reason).
+  Future<TomSecretsEnvPlan> resolveProfile(
+    String profile, {
+    Map<String, String> dims = const {},
+  }) async {
+    final connection = await _connected();
+    _requireFeatures(connection, 'profile.resolve', const ['profiles']);
+    if (_namesRealm(profile)) await _requireRealms();
+    final answer = await _request({
+      'op': 'profile.resolve',
+      'profile': profile,
+      'dims': dims,
+    });
+    if (answer['op'] != 'profile.plan') {
+      throw _protocolError('profile.resolve was answered ${answer['op']}');
+    }
+    return TomSecretsEnvPlan.fromJson(answer);
+  }
+
+  /// **[D]** Loads environment profile [profile] under [dims] (protocol.md
+  /// 5.9): its plan, then every variable's value in one `getMany` naming
+  /// the profile (one approval for all of them). A profile changed between
+  /// the two is resolved once more. [command] is the program the caller
+  /// starts with the values, as for [getMany]. Dispose the answer.
+  Future<TomSecretsLoadedProfile> loadProfile(
+    String profile, {
+    Map<String, String> dims = const {},
+    bool wait = true,
+    Duration? timeout,
+    TomSecretsProgressCallback? onProgress,
+    bool waitOnRateLimit = false,
+    String? command,
+  }) async {
+    for (var attempt = 0; ; attempt++) {
+      final plan = await resolveProfile(profile, dims: dims);
+      if (plan.variables.isEmpty) return TomSecretsLoadedProfile(plan, []);
+      try {
+        final results = await getMany(
+          [
+            for (final v in plan.variables)
+              TomSecretRequest(v.reference, dimensions: plan.dimensions),
+          ],
+          wait: wait,
+          timeout: timeout,
+          onProgress: onProgress,
+          waitOnRateLimit: waitOnRateLimit,
+          command: command,
+          profile: plan,
+        );
+        return TomSecretsLoadedProfile(plan, results);
+      } on TomSecretsClientException catch (e) {
+        if (attempt > 0 || e.details['reason'] != 'profile_changed') rethrow;
+      }
+    }
   }
 
   /// **[B]** Reads an attachment or a typed key as bytes, over binary
@@ -870,6 +935,7 @@ final class _Connection {
           'passkeyCandidates' ||
           'passkeyAssertion' ||
           'passkeyCreated' ||
+          'profile.plan' ||
           'error':
         _complete(id! as int, message);
       default:

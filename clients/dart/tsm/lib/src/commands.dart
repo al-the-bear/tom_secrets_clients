@@ -239,6 +239,20 @@ final RegExp _variable = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
 /// in its environment, only when all of them were answered, and its exit
 /// code is tsm's.
 Future<int> tsmRun(TsmContext c, TsmArgs a) async {
+  // [D] `tsm run --profile` (or an `env://` --env-file) is `tsm env`.
+  final profile = a.option('profile') ?? _envUrl(a.option('env-file'));
+  if (profile != null) {
+    if ([
+      ...a.all('map'),
+      ...a.all('file'),
+      ...a.all('pipe'),
+    ].isNotEmpty) {
+      throw TsmFailure.usage(
+        'a profile names every variable: no --map, --file or --pipe beside it',
+      );
+    }
+    return _envRun(c, a, profile);
+  }
   final files = <(String, String)>[
     for (final f in a.all('file')) _realmPair(c, _pair(f, 'file')),
   ];
@@ -337,7 +351,7 @@ Future<int> tsmRun(TsmContext c, TsmArgs a) async {
       }
       try {
         temp ??= _privateDirectory();
-        environment[name] = _writePrivate(temp, name, file);
+        environment[name] = _writePrivate(temp, name, file.name, file.bytes);
       } finally {
         file.dispose();
       }
@@ -388,6 +402,227 @@ Future<int> tsmRun(TsmContext c, TsmArgs a) async {
     await _endPipes(served);
     _removePrivate(temp);
   }
+}
+
+/// **[D]** `tsm env <profile> [--dim name=value]… -- <command> [args…]`
+/// (protocol.md 5.9): the profile's plan from the service (its variables,
+/// the overlays its dimensions choose, never a value), then every value in
+/// one `getMany` naming the profile, so one approval covers them all and a
+/// lasting one names this command, this profile and its dimensions
+/// (`tsm-env`, protocol.md 7.3). The command starts only when every
+/// variable was answered, each delivered as its profile says (`env` in
+/// the environment, `file` a temporary file only the user reads, `pipe` a
+/// named pipe served once), as `tsm run` does; its exit code is tsm's.
+/// `<profile>@name=value[,name=value]` is the short form of `--dim`.
+/// `--check` lists the plan without reading a value (`--json` as JSON) and
+/// fails where the run would.
+Future<int> tsmEnv(TsmContext c, TsmArgs a) =>
+    _envRun(c, a, a.positionalAt(0, 'the profile'));
+
+/// The profile of `--env-file env://<profile>?name=value&…`, with its
+/// dimensions in the short form; null for an env file.
+String? _envUrl(String? envFile) {
+  const scheme = 'env://';
+  if (envFile == null || !envFile.startsWith(scheme)) return null;
+  final rest = envFile.substring(scheme.length);
+  final q = rest.indexOf('?');
+  final profile = Uri.decodeComponent(q < 0 ? rest : rest.substring(0, q));
+  if (profile.isEmpty) throw TsmFailure.usage('env:// names no profile');
+  if (q < 0) return profile;
+  final dims = [
+    for (final part in rest.substring(q + 1).split('&'))
+      if (part.isNotEmpty) Uri.decodeQueryComponent(part),
+  ];
+  return dims.isEmpty ? profile : '$profile@${dims.join(',')}';
+}
+
+final RegExp _profileDims = RegExp(
+  r'^(.+)@([A-Za-z_][A-Za-z0-9_.-]*=[^,=]*(?:,[A-Za-z_][A-Za-z0-9_.-]*=[^,=]*)*)$',
+);
+
+/// `<profile>[@name=value[,name=value]]` and `--dim name=value` as the
+/// profile and its dimensions (a `--dim` wins over the short form).
+(String, Map<String, String>) tsmProfileSpec(
+  String spec,
+  List<String> dims,
+) {
+  final match = _profileDims.firstMatch(spec);
+  final values = <String, String>{};
+  var profile = spec;
+  if (match != null) {
+    profile = match.group(1)!;
+    for (final d in match.group(2)!.split(',')) {
+      final (name, value) = _pair(d, 'dim');
+      values[name] = value;
+    }
+  }
+  for (final d in dims) {
+    final (name, value) = _pair(d, 'dim');
+    values[name] = value;
+  }
+  return (profile, values);
+}
+
+Future<int> _envRun(TsmContext c, TsmArgs a, String spec) async {
+  final (named, dims) = tsmProfileSpec(spec, a.all('dim'));
+  final profile = _inRealm(c, named);
+  final check = a.flag('check');
+  final command = a.passthrough;
+  if (!check && command.isEmpty) {
+    throw TsmFailure.usage('name the command after --');
+  }
+  final program = check
+      ? null
+      : c.io.resolveCommand(
+          command.first,
+          c.io.environment,
+          Directory.current.path,
+        );
+  if (!check && program == null) {
+    throw TsmFailure.usage('no program ${command.first} to start');
+  }
+  final client = await _client(c);
+  final environment = <String, String>{};
+  final served = <TsmServedPipe>[];
+  Directory? temp;
+  try {
+    if (check) {
+      final plan = await client.resolveProfile(profile, dims: dims);
+      return _envCheck(c, plan, json: a.flag('json'));
+    }
+    final loaded = await client.loadProfile(
+      profile,
+      dims: dims,
+      onProgress: (p) => _progress(c, p),
+      command: program,
+    );
+    try {
+      final plan = loaded.plan;
+      int? failed;
+      for (var i = 0; i < loaded.results.length; i++) {
+        final error = loaded.results[i].error;
+        if (error != null) {
+          c.io.err.write('tsm: ${plan.variables[i].name}: ');
+          failed ??= c.clientError(error);
+        }
+      }
+      if (failed != null) return failed;
+      for (var i = 0; i < loaded.results.length; i++) {
+        final v = plan.variables[i];
+        final value = loaded.results[i].value!;
+        switch (v.delivery) {
+          case TomSecretsEnvDelivery.env:
+            if (value.encoding == TomSecretEncoding.base64) {
+              c.io.err.writeln(
+                'tsm: ${v.name}: the value is binary and cannot be an '
+                'environment variable (deliver it as file or pipe)',
+              );
+              return TsmExit.of('malformed');
+            }
+            environment[v.name] = value.text;
+          case TomSecretsEnvDelivery.file:
+            temp ??= _privateDirectory();
+            environment[v.name] = _writePrivate(
+              temp,
+              v.name,
+              'value',
+              value.bytes,
+            );
+          case TomSecretsEnvDelivery.pipe:
+            if (Platform.isWindows) {
+              throw TsmFailure.usage(
+                '${v.name} is delivered by pipe, which Windows does not have',
+              );
+            }
+            temp ??= _privateDirectory();
+            final pipe = tsmServePipe(temp, v.name, 'value', value.bytes);
+            served.add(pipe);
+            environment[v.name] = pipe.path;
+        }
+      }
+    } finally {
+      loaded.dispose();
+    }
+  } on TomSecretsClientException catch (e) {
+    await _endPipes(served);
+    _removePrivate(temp);
+    return c.clientError(e);
+  } on Object {
+    await _endPipes(served);
+    _removePrivate(temp);
+    rethrow;
+  } finally {
+    await client.close();
+  }
+  try {
+    final code = await c.io.runCommand([
+      program!,
+      ...command.sublist(1),
+    ], environment);
+    c.processExitCode = code;
+    return code;
+  } finally {
+    await _endPipes(served);
+    _removePrivate(temp);
+  }
+}
+
+/// `tsm env --check`: the plan, never a value; fails on what would fail at
+/// run time on this machine (a pipe on Windows).
+int _envCheck(TsmContext c, TomSecretsEnvPlan plan, {required bool json}) {
+  final pipes = Platform.isWindows
+      ? [
+          for (final v in plan.variables)
+            if (v.delivery == TomSecretsEnvDelivery.pipe) v.name,
+        ]
+      : const <String>[];
+  if (json) {
+    c.io.out(
+      '${const JsonEncoder.withIndent('  ').convert({
+        'profile': plan.profile,
+        'dimensions': plan.dimensions,
+        'description': plan.description,
+        'digest': plan.digest,
+        'variables': [
+          for (final v in plan.variables)
+            {
+              'name': v.name,
+              'reference': v.reference,
+              'delivery': v.delivery.wireName,
+              'profile': v.profile,
+              'bound': v.bound,
+            },
+        ],
+        if (pipes.isNotEmpty) 'refused': {'pipe': pipes},
+      })}\n',
+    );
+  } else {
+    final dims = plan.dimensions.entries
+        .map((e) => '${e.key}=${e.value}')
+        .join(', ');
+    c.io.out(
+      '${plan.profile}${dims.isEmpty ? '' : ' ($dims)'}: '
+      '${plan.variables.length} variables\n',
+    );
+    if (plan.description.isNotEmpty) c.io.out('  ${plan.description}\n');
+    for (final v in plan.variables) {
+      final overlay = v.bound.isEmpty
+          ? ''
+          : ', overlay ${v.bound.entries.map((e) => '${e.key}:${e.value}').join(',')}';
+      final from = v.profile == plan.profile ? '' : ', from ${v.profile}';
+      c.io.out(
+        '  ${v.name}  ${v.delivery.wireName}  ${v.reference}$overlay$from\n',
+      );
+    }
+  }
+  if (pipes.isNotEmpty) {
+    c.io.err.writeln(
+      'tsm: ${pipes.join(', ')}: delivered by pipe, which Windows does not '
+      'have',
+    );
+    return TsmExit.usage;
+  }
+  return TsmExit.ok;
 }
 
 Future<void> _endPipes(List<TsmServedPipe> pipes) async {
@@ -572,15 +807,20 @@ bool _isRunning(int processId) {
 
 /// Writes [file] as `<dir>/<variable>/<its name>` (mode 600 on Unix) and
 /// answers the path.
-String _writePrivate(Directory dir, String variable, TomSecretFile file) {
+String _writePrivate(
+  Directory dir,
+  String variable,
+  String name,
+  List<int> bytes,
+) {
   final sub = Directory('${dir.path}${Platform.pathSeparator}$variable')
     ..createSync();
-  final base = file.name.split(RegExp(r'[/\\]')).last;
+  final base = name.split(RegExp(r'[/\\]')).last;
   final path =
       '${sub.path}${Platform.pathSeparator}${base.isEmpty ? 'value' : base}';
   final out = File(path)..createSync();
   if (!Platform.isWindows) Process.runSync('chmod', ['600', path]);
-  out.writeAsBytesSync(file.bytes, flush: true);
+  out.writeAsBytesSync(bytes, flush: true);
   return path;
 }
 

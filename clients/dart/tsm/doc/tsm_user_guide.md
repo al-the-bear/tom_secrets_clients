@@ -378,12 +378,14 @@ started only when all were answered, its exit code tsm's.
 ```text
 tsm run [--map VAR=ref]… [--env-file FILE] [--file VAR=ref]…
         [--pipe VAR=ref]… [--dim name=value]… -- <command> [args…]
+tsm run --profile <profile>[@name=value,…] -- <command> [args…]
 ```
 
 | Option | Meaning |
 | --- | --- |
 | `--map` | An environment variable and its reference, `VAR=ref`; repeated. |
-| `--env-file` | A file of `VAR=ref` lines. It holds no secrets, so it can be committed beside the project. One file is read; given twice, the last one counts. |
+| `--env-file` | A file of `VAR=ref` lines. It holds no secrets, so it can be committed beside the project. One file is read; given twice, the last one counts. `'env://<profile>?name=value'` (quoted) names an environment profile instead, as `--profile` does. |
+| `--profile` | **[D]** Run with an environment profile kept in a vault: the same as [`tsm env`](#tsm-env) (`<profile>[@name=value,…]`). |
 | `--file` | A value as a temporary file, its path in `VAR`, deleted when the command ends; a certificate or PGP key entry gives its private key. |
 | `--pipe` | A value served once through a named pipe, its path in `VAR`, removed as soon as the command has read it (Linux and macOS). |
 | `--dim` | A dimension value for every reference, `name=value`; repeated. |
@@ -505,6 +507,78 @@ Errors: those of [`tsm get`](#tsm-get) for each reference, before the
 command starts; a binary value mapped to a variable is `malformed`
 (exit 8); `--file` from a service that does not offer it is `unsupported`
 (exit 10). Once the command started, the exit code is the command's.
+
+### `tsm env`
+
+```text
+tsm env <profile>[@name=value[,name=value]] [--dim name=value]… -- <command> [args…]
+tsm env <profile>[@name=value,…] [--dim name=value]… --check [--json]
+```
+
+Runs a command with an **environment profile** kept in a vault: an entry
+of type `env-profile` that lists the variables, the reference each is read
+from and how it reaches the command (`env`, `file` or `pipe`), the
+dimensions it takes (required ones, allowed values, defaults) and the
+profiles it includes. The profile is edited and shared like any entry, so
+a project needs no env file of its own, and its overlays work as for any
+entry: `Profiles/@env:prod/Web` is the profile under `env=prod`.
+
+```sh
+tsm env fleet/Profiles/Web@env=prod -- ./server --port 8080
+tsm env fleet/Profiles/Web --dim env=prod -- ./server --port 8080
+```
+
+- `tsm` asks the service for the profile's plan, then reads every
+  variable in one request: **one approval** for the command, the profile
+  and its dimensions. "Always" writes a `tsm-env` grant naming this
+  command, this folder, these arguments and the profile's plan, so a
+  profile changed in any variable, reference, delivery or dimension asks
+  again.
+- The command starts only when every variable was answered; each is
+  delivered as the profile says, as with `tsm run`'s `--map`, `--file` and
+  `--pipe`; signals reach the command and its exit code is tsm's.
+- `@name=value[,…]` is the short form of `--dim`; a `--dim` wins. Shells
+  read `?`, `*` and `[` themselves: quote a profile reference holding one.
+- `tsm run --profile <profile>[@…]` is the same command, and so is
+  `tsm run --env-file 'env://<profile>?env=prod&region=eu'` (quoted: the
+  shell would read `?` and `&`). A profile names every variable: `--map`,
+  `--file` and `--pipe` are refused beside it.
+
+**`--check`** lists the plan and reads no value: each variable, its
+delivery, the reference and, where an overlay won, its binding, and the
+profile (or include) that names it. It fails where the run would: a
+required dimension missing, a value not allowed, a variable named twice, a
+cycle of includes, a reference that does not resolve, a `pipe` on Windows.
+`--json` prints the plan as JSON, with its digest.
+
+```text
+$ tsm env fleet/Profiles/Web@env=prod --check
+fleet/Profiles/Web (env=prod): 3 variables
+  the web shop
+  MAIL  env  fleet/Mail, from fleet/Profiles/Base
+  DB_URL  env  fleet/Db#URL, overlay env:prod
+  DB_PASSWORD  pipe  fleet/Db, overlay env:prod
+```
+
+**Which delivery to choose.** A variable in the environment is readable
+by every process of the user while the command runs, and every child
+inherits it (see [`tsm run`](#tsm-run)). Mark the sensitive variables
+`file` or `pipe` in the profile, once, for everyone who runs it. A
+variable that names no delivery is `env`, except on a device whose
+security profile is `production`: there a variable read from a `system`
+vault defaults to `pipe` (Linux and macOS; Windows has no such pipe and
+keeps `env`).
+
+**From `--env-file` to a profile:** make an entry of type "Environment
+profile" in the vault, list each `VAR=reference` line of the file as a
+variable, and replace `tsm run --env-file deploy.tsm.env` by
+`tsm env <the entry>`. A line's `[env:prod]` binding becomes the profile's
+dimension `env`, given at the run (`@env=prod`).
+
+Errors: a profile that does not resolve is `not_found` (exit 6), a
+definition that does not read or a dimension refused `malformed` (exit 8);
+a service without environment profiles answers `unsupported` (exit 10).
+The values' errors are those of [`tsm run`](#tsm-run).
 
 ## The service on a headless host
 
@@ -1378,7 +1452,7 @@ given several times (or comma-separated) takes any of its values:
 | `--host` H | the grants of host `H` |
 | `--hosts-in` CIDR | the grants of the devices with an address in the range (`10.8.0.0/24`, `fd00::/8`); each device writes its own LAN and VPN addresses into its record at every sync |
 | `--label` L | the grants of the devices with label `L` (see [`tsm devices`](#tsm-devices)) |
-| `--kind` K | `tsm-run`, `tsm-get`, `helper` (git's and Docker's helpers), `browser`, `program`, `script`, `folder`, `interpreter`, `client-token`, `ssh-agent` |
+| `--kind` K | `tsm-run`, `tsm-env`, `tsm-get`, `helper` (git's and Docker's helpers), `browser`, `program`, `script`, `folder`, `interpreter`, `client-token`, `ssh-agent` |
 | `--program` P | a grant whose subject names a program, script, folder, command, caller, parent or launcher under the path `P` |
 | `--secret` S | the secret exactly as granted: a reference, `'store NAME'`, `all` |
 | `--store` NAME | the grants naming that store (not the `all` grants) |
@@ -1456,7 +1530,7 @@ would revoke 2 grants: run it again with --yes
 $ tsm grants revoke --host build1 --never-used --yes
 revoked 2 grants; 2 take effect at the next refresh of their hosts
 $ tsm grants --kind nonsense
-tsm: "nonsense" is no kind (tsm-run, tsm-get, helper, browser, program, script, folder, interpreter, client-token, ssh-agent)
+tsm: "nonsense" is no kind (tsm-run, tsm-env, tsm-get, helper, browser, program, script, folder, interpreter, client-token, ssh-agent)
 [exit code 2]
 ```
 

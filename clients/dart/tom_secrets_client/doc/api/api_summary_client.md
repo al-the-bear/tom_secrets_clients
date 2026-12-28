@@ -25,6 +25,9 @@
   - [TomSecretsPasskeyCreated](#tomsecretspasskeycreated)
   - [TomSecretRequest](#tomsecretrequest)
   - [TomSecretResult](#tomsecretresult)
+  - [TomSecretsEnvVariable](#tomsecretsenvvariable)
+  - [TomSecretsEnvPlan](#tomsecretsenvplan)
+  - [TomSecretsLoadedProfile](#tomsecretsloadedprofile)
   - [TomSecretsProgress](#tomsecretsprogress)
   - [TomSecretsClientException](#tomsecretsclientexception)
   - [TomSecretsLocation](#tomsecretslocation)
@@ -38,6 +41,7 @@
 - [Enums](#enums)
   - [TomSecretsErrorKind](#tomsecretserrorkind)
   - [TomSecretEncoding](#tomsecretencoding)
+  - [TomSecretsEnvDelivery](#tomsecretsenvdelivery)
   - [TomSecretSource](#tomsecretsource)
   - [TomSecretsPending](#tomsecretspending)
   - [TomSecretsEndpointKind](#tomsecretsendpointkind)
@@ -79,6 +83,9 @@ Object
 ├── TomSecretsPasskeyCreated
 ├── TomSecretRequest
 ├── TomSecretResult
+├── TomSecretsEnvVariable
+├── TomSecretsEnvPlan
+├── TomSecretsLoadedProfile
 ├── TomSecretsProgress
 ├── TomSecretsLocation (sealed)
 │   ├── TomSecretsEndpoints
@@ -153,7 +160,9 @@ TomSecretsClient({
 | `open()` | `Future<void>` | Connects, unless a connection is open |
 | `close()` | `Future<void>` | Closes the connection; a later call connects again |
 | `get(String reference, {String? field, Map<String, String>? dimensions, bool wait = true, Duration? timeout, bool wantClientToken = false, TomSecretsProgressCallback? onProgress, bool waitOnRateLimit = false, String? command})` | `Future<TomSecretValue>` | Reads one secret; the reference is parsed locally first; `wait: false` answers at once (`locked`, or `denied` reason `approval_needed` with the prompt left to the approvers); `timeout` is sent as `timeoutMs`; `wantClientToken` asks for a client token with an "always" approval; `waitOnRateLimit` waits out `rateLimited` and sends again; `command` is the real path of the program the caller starts with the value (`tsm run`; the service believes it only from its own `tsm`, protocol.md 5.2, 7.3) |
-| `getMany(List<TomSecretRequest> requests, {bool wait = true, Duration? timeout, TomSecretsProgressCallback? onProgress, bool waitOnRateLimit = false, String? command})` | `Future<List<TomSecretResult>>` | Reads 1 to 256 secrets under one approval prompt; results in request order; an empty or too long list is an `ArgumentError`; `command` as for `get` |
+| `getMany(List<TomSecretRequest> requests, {bool wait = true, Duration? timeout, TomSecretsProgressCallback? onProgress, bool waitOnRateLimit = false, String? command, TomSecretsEnvPlan? profile})` | `Future<List<TomSecretResult>>` | Reads 1 to 256 secrets under one approval prompt; results in request order; an empty or too long list is an `ArgumentError`; `command` as for `get`; `profile` names the plan whose values these are (5.9) |
+| `resolveProfile(String profile, {Map<String, String> dims})` | `Future<TomSecretsEnvPlan>` | **[D]** The plan of an environment profile, never a value; `unsupported` without the service's feature `profiles` |
+| `loadProfile(String profile, {Map<String, String> dims, bool wait, Duration? timeout, TomSecretsProgressCallback? onProgress, bool waitOnRateLimit, String? command})` | `Future<TomSecretsLoadedProfile>` | **[D]** The plan, then every value in one `getMany` naming it (one approval); a profile changed between the two resolved once more |
 | `getFile(String reference, {String? field, Map<String, String>? dimensions, bool wait = true, Duration? timeout, TomSecretsProgressCallback? onProgress, String? command})` | `Future<TomSecretFile>` | Reads an attachment or a typed key as bytes over binary frames, checked against its SHA-256; `unsupported` when the service lacks the features `binary` and `getFile`; `command` as for `get` |
 | `match(String url, {String? frameUrl, bool wait = true, Duration? timeout})` | `Future<List<TomSecretsLoginCandidate>>` | The login entries of a web page this client's grants cover, never a value (protocol.md 5.5); only for the browser host and the helpers (`denied`, `not_allowed_op` otherwise); `unsupported` when the service lacks the feature `match` |
 | `propose({required String url, required String userName, required String password, String? title})` | `Future<void>` | A login for the user to save in the manager app (protocol.md 5.5); only for the browser host with a grant; `unavailable` (`no_app`) with no app attached; `unsupported` when the service lacks the feature `propose` |
@@ -611,6 +620,56 @@ const TomSecretResult.error(TomSecretsClientException error)
 
 ---
 
+### TomSecretsEnvVariable
+
+**[D]** One variable of an environment profile's plan (protocol.md 5.9):
+never a value.
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `TomSecretsEnvVariable({name, reference, delivery, profile, bound})` | constructor | A variable |
+| `TomSecretsEnvVariable.fromJson(json)` | factory | From a plan's `variables` member |
+| `name` | `String` | The environment variable |
+| `reference` | `String` | The reference its value is read from |
+| `delivery` | `TomSecretsEnvDelivery` | How it reaches the command |
+| `profile` | `String` | The profile (or include) naming it |
+| `bound` | `Map<String, String>` | The overlay bindings that won |
+
+---
+
+### TomSecretsEnvPlan
+
+**[D]** A profile's plan as `profile.plan` answers it.
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `TomSecretsEnvPlan({profile, dimensions, description, variables, digest})` | constructor | A plan |
+| `TomSecretsEnvPlan.fromJson(json)` | factory | From a `profile.plan` answer |
+| `profile` | `String` | The profile's reference |
+| `dimensions` | `Map<String, String>` | The dimensions every variable is read under |
+| `description` | `String` | The profile's description |
+| `variables` | `List<TomSecretsEnvVariable>` | The variables, the includes' first |
+| `digest` | `String` | SHA-256 of the plan |
+| `request` | `Map<String, Object?>` | The `profile` member of a `getMany` reading its values |
+
+---
+
+### TomSecretsLoadedProfile
+
+**[D]** A profile with its values, one result per variable; `dispose`
+overwrites them.
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `TomSecretsLoadedProfile(plan, results)` | constructor | A loaded profile |
+| `plan` | `TomSecretsEnvPlan` | The plan read |
+| `results` | `List<TomSecretResult>` | One per variable, in its order |
+| `firstError` | `TomSecretResult?` | The first result that failed, or null |
+| `environment` | `Map<String, String>` | The `env` variables' text values by name; a `StateError` when one failed or is binary |
+| `dispose()` | `void` | Overwrites every value |
+
+---
+
 ### TomSecretsProgress
 
 A progress notice, passed to a call's `onProgress`.
@@ -894,6 +953,18 @@ How the service sent a value.
 | --- | --- |
 | `utf8` | Text |
 | `base64` | Bytes (base64 on the wire) |
+
+---
+
+### TomSecretsEnvDelivery
+
+**[D]** How a profile's variable reaches the command; `wireName`, `of(name)`.
+
+| Value | Description |
+| --- | --- |
+| `env` | In the environment |
+| `file` | A temporary file only the user reads, its path in the variable |
+| `pipe` | A named pipe served once, its path in the variable (Linux, macOS) |
 
 ---
 

@@ -970,6 +970,76 @@ unanswered, `denied` (reason `refused`, `timeout`).
    data, the public key as DER SubjectPublicKeyInfo and its COSE algorithm.
    Audited (`passkey-create <rpId>`).
 
+### 5.9 Environment profiles [D]
+
+An environment profile is an entry of type `env-profile` (`tsm.type`)
+whose field `tsm.profile` holds its definition as JSON (version 1):
+
+```json
+{
+  "version": 1,
+  "description": "the web shop",
+  "dimensions": {"env": {"required": true, "values": ["dev", "prod"]},
+                 "region": {"default": "eu"}},
+  "includes": ["fleet/Profiles/Base"],
+  "variables": [
+    {"name": "DB_URL", "reference": "fleet/Db#URL"},
+    {"name": "DB_PASSWORD", "reference": "fleet/Db", "delivery": "pipe"}
+  ]
+}
+```
+
+A variable names an environment variable (`[A-Za-z_][A-Za-z0-9_]*`, at
+most 128 characters), a reference and optionally its delivery: `env` (in
+the environment), `file` (the path of a file only the user reads) or `pipe`
+(the path of a named pipe served once; Linux and macOS). A dimension may be
+required, may list its allowed values, and may have a default (one of its
+values). Overlays apply to the profile entry itself as to any entry: the
+overlay its dimensions choose is the profile.
+
+Two messages, under the feature `profiles`:
+
+- `profile.resolve {id, profile, dims?}` answers `profile.plan {id,
+  profile, dimensions, description, variables, entry, digest}`: the plan,
+  never a value, and asked of no approver (it reads no secret). The
+  service resolves it so:
+  1. the profile entry under the dimensions given (its overlay wins),
+     then each default the given ones leave out (and the entry again);
+     a required dimension missing is `malformed` (reason
+     `dimension_required`), a value not allowed `malformed` (reason
+     `dimension_value`);
+  2. its includes with the same values, depth first, the includes'
+     variables first; a cycle, or deeper than 8, is `malformed` (reason
+     `include_cycle`);
+  3. every variable once across them all (`malformed`, reason
+     `duplicate_variable`), at most 256 (reason `too_many`), every
+     reference resolving under the plan's dimensions (`not_found` or
+     `ambiguous`, reason `variable`, naming it). No such profile is
+     `not_found` (reason `profile`); another entry `malformed` (reason
+     `not_a_profile`); a definition that does not read `malformed` (reason
+     `profile`).
+
+  Each variable of `variables` is `{name, reference, delivery, profile,
+  entry {store, path, uuid}, bound}`: `profile` the profile naming it,
+  `bound` the dimension values of the overlay its reference resolved to.
+  A variable whose profile names no delivery gets `pipe` when its
+  reference is in a `system` vault and the device's security profile is
+  `production` (6.12), where the OS has named pipes; else `env`.
+  `digest` is the SHA-256 (hex) of the canonical JSON of `{dimensions,
+  profile, variables: [{delivery, name, reference}]}`, members sorted.
+- A `getMany` (5.3) reading a plan's values names it with `profile
+  {ref, dims, digest}`, each reference one of the plan's with the plan's
+  dimensions. Only from the service's own `tsm` (`tsm env`, `tsm run
+  --profile`) is it believed: the service resolves the plan again, refuses
+  a digest that changed (`malformed`, reason `profile_changed`, with the
+  new `digest`) and a reference that is no variable of it (`malformed`,
+  reason `profile`), and decides the request for the identity carrying the
+  profile (7.1 `profile`), so the prompt and the audit name it and a
+  lasting answer is a `tsm-env` grant (7.3). From any other client the
+  member is ignored.
+
+The profile and its variables are of one realm (4.8): the profile's.
+
 ## 6. The admin endpoint
 
 ### 6.0 Who answers
@@ -5262,6 +5332,7 @@ object shown, matched and audited is:
 | `browserExtension` | **[B]** the browser host only: the extension it serves, `<family>:<id>` (`chromium:<id>`, `firefox:<id>`, `safari:<bundle id>`), read from its measured arguments once admitted (5.5) |
 | `tsm` | `true` when the client is the service's own `tsm` (named `tsm` and one of the admin executables it admits, 6.1); absent for any other program, a program named `tsm` included |
 | `command` | the service's own `tsm` only: the program `tsm run` starts, as its request named it (5.2), a real path |
+| `profile` | **[D]** the service's own `tsm` only: the environment profile `tsm env` runs the command with, `{ref, dims, digest}`, as the service checked it against the profile's plan (5.9) |
 | `injection` | the injection variables the process was started with, by name, sorted; absent when its environment could not be read |
 | `unit` | Linux: the systemd system unit the process runs in, from `/proc/<pid>/cgroup` (the cgroup v2 path, else v1's `name=systemd` one): the first `.service` of the path, so a unit's delegated sub-cgroups cannot name another; absent outside a service, under a user manager (`user@<uid>.service`, whose units a user names himself) and on other OSes |
 | `pod` | **[D]** a node service only (6.29): the pod the process runs in, `{cluster, namespace, serviceAccount, pod, podUid, container, image?, imageDigest?, exeHash?}`; the pod UID and container from its cgroup (the first path segment naming a pod, `…pod<uid>.slice` or `pod<uid>`, and the container's scope after it), the rest from the node's kubelet; `exeHash` the SHA-256 (hex) of the program's file as the node reads it in the container's file system (`/proc/<pid>/root/<exe>`). Its `exe`, `script` and `cwd` are paths inside the container |
@@ -5311,7 +5382,7 @@ A **grant** of the allow list:
 | --- | --- |
 | `id` | the grant's id |
 | `host` | the host it holds on; a service applies only its own host's grants |
-| `subject` | `exe <path>`, `script <interpreter> <path>`, `interpreter <path>`, `folder <path> [interpreter]`, `exe-token <path> <tokenId>`, `tsm-run <tsm path> => <working directory> => <command path> => <arguments>` (`tsm run` of the service's own `tsm` in that folder, starting that command with those arguments), `tsm-get <launcher path or -> => <caller> => <tsm path>` (`tsm get` of the service's own `tsm`, called by that program, its script for an interpreter, which that launcher started; `-` when it could not be read), or **[B]** `exe-from <parent path> => <path>` (the executable started by that parent: `ssh` started by `git`), or **[B]** `exe-from-extension <family>:<id> <browser path> => <browser host path>` (the browser host started by that browser for that extension, 5.5), or `exe-from-chain <launcher path> => <parent path> => <path>` (a helper's call: the helper started by its tool, started by that launcher; an `exe-from` subject does not name a helper's call whose launcher was read), or **[D]** `k8s <cluster>/<namespace>/<serviceAccount>[ image <sha256 digest> \| signer <identity>\|<issuer>][ exe <path in the container>[ sha256:<hex>]]` (a program in a pod of that service account, on a node service, 6.29; `sha256:<hex>` pins the program's file, so a program replaced in the container's writable layer is not covered; `signer` any image a Sigstore signature of that identity and OIDC issuer signs, 6.31), or **[D]** `gateway aws:<account>:<role>` / `gateway gcp:<project>:<email>` / `gateway azure:<tenant>:<objectId>` / `gateway k8s:<cluster>/<namespace>/<sa>` (a function at the network gateway with that platform identity, 6.30; it names nothing else, and nothing else names the function) |
+| `subject` | `exe <path>`, `script <interpreter> <path>`, `interpreter <path>`, `folder <path> [interpreter]`, `exe-token <path> <tokenId>`, `tsm-run <tsm path> => <working directory> => <command path> => <arguments>` (`tsm run` of the service's own `tsm` in that folder, starting that command with those arguments), `tsm-get <launcher path or -> => <caller> => <tsm path>` (`tsm get` of the service's own `tsm`, called by that program, its script for an interpreter, which that launcher started; `-` when it could not be read), or **[D]** `tsm-env <digest> <tsm path> => <working directory> => <command path> => <arguments>` (`tsm env`, or `tsm run --profile`, of the service's own `tsm` in that folder, starting that command with the environment profile whose plan has that digest, 5.9: the profile, its dimensions and each variable's reference and delivery), or **[B]** `exe-from <parent path> => <path>` (the executable started by that parent: `ssh` started by `git`), or **[B]** `exe-from-extension <family>:<id> <browser path> => <browser host path>` (the browser host started by that browser for that extension, 5.5), or `exe-from-chain <launcher path> => <parent path> => <path>` (a helper's call: the helper started by its tool, started by that launcher; an `exe-from` subject does not name a helper's call whose launcher was read), or **[D]** `k8s <cluster>/<namespace>/<serviceAccount>[ image <sha256 digest> \| signer <identity>\|<issuer>][ exe <path in the container>[ sha256:<hex>]]` (a program in a pod of that service account, on a node service, 6.29; `sha256:<hex>` pins the program's file, so a program replaced in the container's writable layer is not covered; `signer` any image a Sigstore signature of that identity and OIDC issuer signs, 6.31), or **[D]** `gateway aws:<account>:<role>` / `gateway gcp:<project>:<email>` / `gateway azure:<tenant>:<objectId>` / `gateway k8s:<cluster>/<namespace>/<sa>` (a function at the network gateway with that platform identity, 6.30; it names nothing else, and nothing else names the function) |
 | `secret` | a canonical reference (4.5), `store <name>` or `all`; **[B]** for the ssh-agent `ssh-key [host <fingerprint>[,<fingerprint>…]] [forward] <target>` (7.6) |
 | `decision` | `allow`, `never` or `confirm` (allowed, each use confirmed: a value request it decides asks `approval_needed` with `confirmOnly`; a service that knows only `allow` and `never` refuses it) |
 | `created`, `lastUsed` | times |
@@ -5322,18 +5393,20 @@ A **grant** of the allow list:
 | `signatures` | the signature list, items `{alg, keyId, sig}` (section 9) |
 
 Matching: the most specific subject wins (exe-from-extension,
-exe-from-chain, tsm-run or tsm-get, then exe-from and `k8s` with `image`
+exe-from-chain, tsm-run, tsm-env or tsm-get, then exe-from and `k8s` with `image`
 or `exe`, then exe, script, exe-token and `k8s` alone, then folder, then
 interpreter); a program in a pod (`identity.pod`) is named by a `k8s`
 subject alone and a `k8s` subject names nothing else, since its paths are
 its container's; the browser host is named by an
 `exe-from-extension` subject of its extension alone, never by a subject of
 its browser or its executable; the service's own `tsm` hands the values on,
-so it is named by a `tsm-run` or `tsm-get` subject alone (a helper's call by
-its helper subjects), never by one of `tsm` itself, its folder or its parent,
-and a `tsm run` that names no command, or a `tsm get` whose caller could not
-be read, gets no lasting grant (decision 67). A pinned `tsm-run` grant pins
-the command it starts, a pinned `tsm-get` grant the caller. A pin covers the
+so it is named by a `tsm-run`, `tsm-env` or `tsm-get` subject alone (a
+helper's call by its helper subjects), never by one of `tsm` itself, its
+folder or its parent, and a `tsm run` that names no command, or a `tsm get`
+whose caller could not be read, gets no lasting grant (decision 67). A run
+with a profile is named by a `tsm-env` subject alone, of that plan's digest:
+a profile changed in any variable, reference, delivery or dimension asks
+again. A pinned `tsm-run` or `tsm-env` grant pins the command it starts, a pinned `tsm-get` grant the caller. A pin covers the
 program's file and, when the user can write the folder it is in, every entry
 of that folder (each file by its SHA-256, each folder and link by name), so a
 module or library planted or changed beside the program asks again (decision
@@ -5352,7 +5425,7 @@ seen hold on it for good (6.8).
 every criterion it gives, one of several values of a criterion being
 enough: `hosts`; `hostsIn` (address ranges in CIDR: the devices whose record
 names an address in one); `labels` (the devices labelled so, `device.label`);
-`kinds` (`tsm-run`, `tsm-get`, `helper` for `exe-from-chain`, `browser` for
+`kinds` (`tsm-run`, `tsm-env`, `tsm-get`, `helper` for `exe-from-chain`, `browser` for
 `exe-from-extension`, `program` for `exe` and `exe-from`, `script`,
 `folder`, `interpreter`, `client-token` for `exe-token`, `ssh-agent` for an
 `ssh-key …` secret); `program` (a path prefix of any path the subject
@@ -5728,6 +5801,7 @@ service (it holds no shipped audit of itself).
   | `propose` | **[B]** `propose`, `accepted`, and the admin event `proposal` |
   | `passkey` | **[C]** `passkeys`, `passkeyCandidates`, `passkeyGet`, `passkeyAssertion`, `passkeyCreate`, `passkeyCreated` |
   | `realms` | **[D]** the realm prefix and binding in references (4.8), `entry.realm` in a value; no new message |
+  | `profiles` | **[D]** `profile.resolve`, `profile.plan`, and a `getMany`'s `profile` member (5.9) |
 
   A client sends a feature's messages only when `welcome.features` names it,
   and names in `hello.features` the features it takes; the service sends
@@ -6388,7 +6462,7 @@ are specified and not built yet.
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 376 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 378 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for
@@ -7255,3 +7329,11 @@ part-service) leaves these open; this document fixes them:
 99. **[D]** Every component reports its versions and serves `/health`,
     `/ready` and loopback `/metrics`, none of which names a secret or a
     program, so operating it needs no access to what it protects.
+100. **[D]** An environment profile's lasting grant is a subject of its
+     own, `tsm-env`, naming the digest of the profile's plan, not a
+     `tsm-run` subject with more members: the signed grant object keeps
+     its format, a `tsm-run` grant written before never covers a run with a
+     profile, and a profile changed in any variable, reference, delivery or
+     dimension asks again. `profile.resolve` is answered without a grant:
+     it answers which entries a profile names and never a value, and every
+     value it plans is decided by the grants when `getMany` reads it.

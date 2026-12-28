@@ -16,6 +16,10 @@ enum TomSecretsGrantKind {
   /// The service's own `tsm run` (`tsm-run`).
   tsmRun('tsm-run', 'tsm run'),
 
+  /// **[D]** The service's own `tsm env` with an environment profile
+  /// (`tsm-env`, protocol.md 5.9).
+  tsmEnv('tsm-env', 'tsm env'),
+
   /// The service's own `tsm get` (`tsm-get`).
   tsmGet('tsm-get', 'tsm get'),
 
@@ -62,6 +66,7 @@ TomSecretsGrantKind tomSecretsGrantKindOf(String subject, String secret) {
   if (secret.startsWith('ssh-key')) return TomSecretsGrantKind.sshAgent;
   return switch (subject.split(' ').first) {
     'tsm-run' => TomSecretsGrantKind.tsmRun,
+    'tsm-env' => TomSecretsGrantKind.tsmEnv,
     'tsm-get' => TomSecretsGrantKind.tsmGet,
     'exe-from-chain' => TomSecretsGrantKind.helper,
     'exe-from-extension' => TomSecretsGrantKind.browser,
@@ -104,6 +109,11 @@ List<String> tomSecretsGrantPrograms(String subject) {
       // `<tsm> => <folder> => <command> => <arguments>`: not the arguments.
       final parts = rest.split(' => ');
       return chain(parts.take(3).join(' => '));
+    case 'tsm-env':
+      // `<digest> <tsm> => <folder> => <command> => <arguments>`.
+      final cut = rest.indexOf(' ');
+      if (cut < 0) return const [];
+      return chain(rest.substring(cut + 1).split(' => ').take(3).join(' => '));
     case 'exe-from-extension':
       // `<family>:<id> <browser> => <host>`.
       final cut = rest.indexOf(' ');

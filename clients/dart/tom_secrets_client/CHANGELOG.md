@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.16
+
+- **[D]** Environment profiles (protocol.md 5.9): `resolveProfile` (the
+  plan of a profile, never a value), `loadProfile` (the plan, then every
+  value in one `getMany` naming it, so one approval covers them all; a
+  profile changed between the two is resolved once more), `getMany`'s
+  `profile`, the types `TomSecretsEnvPlan`, `TomSecretsEnvVariable`,
+  `TomSecretsEnvDelivery`, `TomSecretsLoadedProfile`, and the feature
+  `profiles` in `hello`.
+- The grant kind `tsm-env` (`TomSecretsGrantKind.tsmEnv`) and its programs.
+
 ## 0.4.15
 
 - **[D]** The protection level `confidential` (`TomSecretsIdentityProtection`,

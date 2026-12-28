@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.102
+
+- **[D]** `tsm env <profile>[@name=value,…] [--dim name=value]… --
+  <command>`: a command run with an environment profile kept in a vault,
+  every variable in one request (one approval for the command, the
+  profile and its dimensions), each delivered as the profile says (`env`,
+  `file`, `pipe`), the command started only when all were answered, its
+  exit code tsm's; `--check` (and `--json`) lists the plan without a
+  value and fails where the run would. `tsm run --profile` and
+  `tsm run --env-file 'env://<profile>?env=prod'` are the same.
+
 ## 0.2.101
 
 - **[D]** `tsm server confidential <host> --release-server <url>

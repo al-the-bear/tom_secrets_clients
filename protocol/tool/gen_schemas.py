@@ -99,6 +99,14 @@ COMMON = {
                      'tsm': {'description': "The service's own tsm (section 7.1).", 'const': True},
                      'command': {'description': 'The program tsm run starts, as its request named '
                                  'it (sections 5.2, 7.3).', **STR},
+                     'profile': {'description': '[D] The environment profile tsm env runs the '
+                                 'command with, as the service checked it (section 5.9).',
+                                 'type': 'object', 'required': ['ref', 'dims', 'digest'],
+                                 'properties': {'ref': STR,
+                                                'dims': {'type': 'object',
+                                                         'additionalProperties': STR},
+                                                'digest': {'type': 'string',
+                                                           'pattern': '^[0-9a-f]{64}$'}}},
                      'injection': {'description': 'The injection variables the process was started '
                                    'with, by name (section 7.1).',
                                    'type': 'array', 'items': STR},
@@ -295,7 +303,13 @@ message('getMany', 'client', 'c2s', 'A', 'Read several secrets under one approva
         ['id', 'refs'], id=ref('id'),
         refs={'type': 'array', 'minItems': 1, 'maxItems': 256,
               'items': {'type': 'object', 'required': ['ref'], 'properties': GET_FIELDS}},
-        wait=BOOL, timeoutMs=INT0, command=STR)
+        wait=BOOL, timeoutMs=INT0, command=STR,
+        profile={'description': '[D] The environment profile whose values these are '
+                 '(section 5.9), believed only from the service\'s own tsm.',
+                 'type': 'object', 'required': ['ref', 'digest'],
+                 'properties': {'ref': STR,
+                                'dims': {'type': 'object', 'additionalProperties': STR},
+                                'digest': {'type': 'string', 'pattern': '^[0-9a-f]{64}$'}}})
 ERROR_FIELDS = dict(kind=ref('errorKind'), message={'type': 'string', 'maxLength': 1024},
                     details={'type': 'object'})
 message('values', 'client', 's2c', 'A', 'The answer to getMany, results in request order.',
@@ -368,6 +382,28 @@ message('passkeyCreated', 'client', 's2c', 'C', 'The answer to passkeyCreate.',
         ['id', 'credentialId', 'authenticatorData', 'attestationObject', 'publicKey',
          'publicKeyAlgorithm'], id=ref('id'), credentialId=B64URL, authenticatorData=B64URL,
         attestationObject=B64URL, publicKey=B64URL, publicKeyAlgorithm={'type': 'integer'})
+DIMS_MAP = {'type': 'object', 'additionalProperties': STR}
+message('profile.resolve', 'client', 'c2s', 'D', 'The plan of an environment profile '
+        '(section 5.9): never a value.', ['id', 'profile'], id=ref('id'),
+        profile=ref('reference'), dims=DIMS_MAP, wait=BOOL, timeoutMs=INT0)
+message('profile.plan', 'client', 's2c', 'D', 'The answer to profile.resolve: the variables '
+        'with their references, deliveries and the overlays that won, never a value.',
+        ['id', 'profile', 'dimensions', 'variables', 'digest'], id=ref('id'),
+        profile=STR, dimensions=DIMS_MAP,
+        variables={'type': 'array', 'maxItems': 256, 'items': {
+            'type': 'object',
+            'required': ['name', 'reference', 'delivery', 'profile', 'entry', 'bound'],
+            'properties': {
+                'name': {'type': 'string', 'pattern': '^[A-Za-z_][A-Za-z0-9_]{0,127}$'},
+                'reference': STR, 'delivery': {'enum': ['env', 'file', 'pipe']},
+                'profile': STR,
+                'entry': {'type': 'object', 'required': ['store', 'path', 'uuid'],
+                          'properties': {'store': STR, 'path': STR, 'uuid': STR}},
+                'bound': DIMS_MAP}}},
+        entry={'type': 'object'},
+        digest={'type': 'string', 'pattern': '^[0-9a-f]{64}$'})
+# The profile's own description (a member named as message()'s parameter).
+MESSAGES[-1][7]['description'] = STR
 
 # ---- admin endpoint (section 6) -----------------------------------------
 # The admin features offered in `challenge` and taken in `auth` / `claim`.

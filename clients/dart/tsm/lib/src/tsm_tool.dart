@@ -23,7 +23,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.101';
+const String tsmVersion = '0.2.102';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -65,7 +65,7 @@ const _grantFilters = <OptionDefinition>[
   OptionDefinition.multi(
     name: 'kind',
     description:
-        'tsm-run, tsm-get, helper, browser, program, script, folder, '
+        'tsm-run, tsm-env, tsm-get, helper, browser, program, script, folder, '
         'interpreter, client-token, ssh-agent.',
     valueName: 'kind',
   ),
@@ -298,8 +298,17 @@ final ToolDefinition tsmTool = ToolDefinition(
         ),
         OptionDefinition.option(
           name: 'env-file',
-          description: 'A file of VAR=ref lines (no secrets: commit it).',
+          description:
+              'A file of VAR=ref lines (no secrets: commit it), or '
+              "'env://<profile>?name=value' (quoted): that profile.",
           valueName: 'path',
+        ),
+        OptionDefinition.option(
+          name: 'profile',
+          description:
+              'Run with an environment profile, as tsm env '
+              '(<profile>[@name=value,…]).',
+          valueName: 'profile',
         ),
         _dim,
         OptionDefinition.multi(
@@ -321,8 +330,34 @@ final ToolDefinition tsmTool = ToolDefinition(
       ],
       examples: const [
         'tsm run --map BOT_TOKEN=telegram.bot_token -- ./bot',
+        'tsm run --profile fleet/Profiles/Web@env=prod -- ./server',
         'tsm run --file TLS_KEY=web/Cert -- ./server',
         'tsm run --pipe TOKEN_FILE=telegram.bot_token -- ./bot',
+      ],
+    ),
+    _command(
+      'env',
+      'Run a command with an environment profile kept in a vault: its '
+          'variables fetched at once (one approval for the command, the '
+          'profile and its dimensions), each delivered as the profile says '
+          '(env, file, pipe), the command started only when all were '
+          'answered. --check lists the plan without a value.',
+      options: const [
+        _dim,
+        OptionDefinition.flag(
+          name: 'check',
+          description:
+              'List each variable, its delivery and the reference or overlay '
+              'that won, never a value; fail where the run would.',
+        ),
+        OptionDefinition.flag(
+          name: 'json',
+          description: 'With --check: the plan as JSON.',
+        ),
+      ],
+      examples: const [
+        'tsm env fleet/Profiles/Web@env=prod -- ./server --port 8080',
+        'tsm env fleet/Profiles/Web --dim env=prod --check',
       ],
     ),
     _command(
@@ -2273,6 +2308,7 @@ typedef _Command = Future<int> Function(TsmContext c, TsmArgs a);
 const Map<String, _Command> _commands = {
   'get': tsmGet,
   'run': tsmRun,
+  'env': tsmEnv,
   'ref': tsmRef,
   'start': tsmStart,
   'pair': tsmPair,

@@ -302,6 +302,30 @@
           "description": "The program tsm run starts, as its request named it (sections 5.2, 7.3).",
           "type": "string"
         },
+        "profile": {
+          "description": "[D] The environment profile tsm env runs the command with, as the service checked it (section 5.9).",
+          "type": "object",
+          "required": [
+            "ref",
+            "dims",
+            "digest"
+          ],
+          "properties": {
+            "ref": {
+              "type": "string"
+            },
+            "dims": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
         "injection": {
           "description": "The injection variables the process was started with, by name (section 7.1).",
           "type": "array",

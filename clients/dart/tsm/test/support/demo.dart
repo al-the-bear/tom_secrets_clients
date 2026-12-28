@@ -220,6 +220,39 @@ final class Demo {
     return cert;
   }
 
+  /// **[D]** Adds entry [title] with [fields] to [store]'s vault (`team`
+  /// or the primary), in group [group]; before the service starts.
+  Future<void> addEntry(
+    String store,
+    String group,
+    String title,
+    Map<String, String> fields, {
+    String password = '',
+  }) async {
+    final path = store == 'team' ? teamPath : primaryPath;
+    final file = await KdbxFormat().read(
+      File(path).readAsBytesSync(),
+      Credentials(
+        ProtectedValue.fromString(
+          store == 'team' ? teamPassword : primaryPassword,
+        ),
+      ),
+    );
+    final parent =
+        file.body.rootGroup.groups
+            .where((g) => g.name.get() == group)
+            .firstOrNull ??
+        file.createGroup(parent: file.body.rootGroup, name: group);
+    final entry = KdbxEntry.create(file, parent)
+      ..setString(KdbxKeyCommon.TITLE, PlainValue(title))
+      ..setString(KdbxKeyCommon.PASSWORD, ProtectedValue.fromString(password));
+    for (final MapEntry(:key, :value) in fields.entries) {
+      entry.setString(KdbxKey(key), PlainValue(value));
+    }
+    parent.addEntry(entry);
+    File(path).writeAsBytesSync(await file.save());
+  }
+
   /// Moves the primary vault under outer encryption (`primary.kdbx.tsmx`,
   /// format 1) with a new repository key, which it answers, and names it
   /// in the bootstrap; before the service starts.

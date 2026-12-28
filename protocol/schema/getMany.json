@@ -48,6 +48,29 @@
     },
     "command": {
       "type": "string"
+    },
+    "profile": {
+      "description": "[D] The environment profile whose values these are (section 5.9), believed only from the service's own tsm.",
+      "type": "object",
+      "required": [
+        "ref",
+        "digest"
+      ],
+      "properties": {
+        "ref": {
+          "type": "string"
+        },
+        "dims": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
     }
   },
   "x-tsm": {

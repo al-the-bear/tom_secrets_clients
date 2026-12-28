@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/profile.resolve.json",
+  "title": "profile.resolve",
+  "description": "The plan of an environment profile (section 5.9): never a value. Endpoint: client; direction: c2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "profile"
+  ],
+  "properties": {
+    "op": {
+      "const": "profile.resolve"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "profile": {
+      "$ref": "common.json#/$defs/reference"
+    },
+    "dims": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "wait": {
+      "type": "boolean"
+    },
+    "timeoutMs": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "x-tsm": {
+    "endpoint": "client",
+    "direction": "c2s",
+    "phase": "D"
+  }
+}
