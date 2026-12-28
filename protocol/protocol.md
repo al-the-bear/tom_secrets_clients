@@ -4058,10 +4058,11 @@ holding the client's id, name, policy, admin list and state (`active`,
 are rows of that tenant. A request never names the tenant: it is the
 client of the device that authenticated (6.17), or of the client admin or
 owner whose signature verified (6.18). The same database holds the used
-nonces, a change counter and the secret store. The server migrates it at
-every start; a server that finds the files of an older one
-(`tenancy.json`, `secrets.json`) takes them in once and keeps them as
-`*.migrated`.
+nonces, a change counter, the secret store and the owner proposals
+waiting for signatures (6.26). The server migrates it at every start; a
+server that finds the files of an older one (`tenancy.json`,
+`secrets.json`, `owner-proposals.json`) takes them in once and keeps them
+as `*.migrated`.
 
 **Several instances.** Server instances that share one database, one
 bucket and the server's keys serve one store:
@@ -4081,7 +4082,11 @@ bucket and the server's keys serve one store:
   writes;
 - a change that finds the tenancy changed by another instance since the
   request read it is answered `unavailable` with reason `retry`, and the
-  device sends the request again.
+  device sends the request again;
+- an owner proposal (6.26) is the database's, so any instance lists and
+  cosigns it; a cosignature reads, extends and writes it (or deletes the
+  one it completes) under a session lock of the database every instance
+  takes, and only the instance that deleted it applies the request, once.
 
 A realm's head log is kept per instance (6.21): one instance serves
 each realm until the log moves into the database.
@@ -4194,7 +4199,9 @@ and a key counts once:
   needed, expires}` (with `signerLabels`, `request` decoded, `nonce`,
   `time`, `threshold`, `proposedBy`, `created`); `id` is 16 characters of
   lower-case base32; the time check of 6.18 applies when it is proposed,
-  the nonce stays used;
+  the nonce stays used; the proposals are kept in the server's database
+  (6.24), at most 64 at once (one more is `rate_limited`, reason
+  `proposals`), and every instance of the server serves them;
 - `owner.cosign {id, signature: {key, signature}}` adds one key's
   signature to a proposal (no envelope: the signature over the proposal's
   bytes, `lps(server) || lps(body) || lps(nonce) || lps(time)`, is the
