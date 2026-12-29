@@ -1517,7 +1517,10 @@ its keys:
 - `tsm.realm-device` and `tsm.realm-key` (base64 of its two 32-byte seeds,
   Ed25519 then ML-DSA-65): the realm key, an approver key listed in the
   vault's device list, which every device of the user authenticates with.
-  A slot key's session is not built on the server yet.
+  A server-mode host's key file (6.10) names the vault with the server's
+  identity key and no realm key when the host is listed by its slot key
+  only: the host then reads it through a slot key's session (6.11, 6.17
+  step 2), and writes nothing there.
 
 `vault.create` of a `tsm:` vault names `serverIdentity`. The service, as
 this device (its approver key an admin of the server's client), opens a
@@ -2113,7 +2116,14 @@ dropped unread):
    the container).
 4. The vaults it lists are opened with their keys and served, resolved
    under its configuration; its grants, revocations and approval records
-   are the allow list (7.3), each checked against the approvers' keys.
+   are the allow list (7.3), each checked against the approvers' keys. A
+   `tsm:` vault (6.16) listed with the server's identity key and no realm
+   key is read through a session from the host's slot key (6.17 step 2,
+   under its host name): read-only, so a save of it is refused (`denied`,
+   reason `read_only`) before anything is sent; the refresh, the head log
+   check (6.21) and a new session after `session` are as for a realm key's,
+   and a host the vault's list no longer names loses it at its next
+   request (`not_listed`).
 
 A bootstrap whose key file is not this host's `hosts/<host>.tsmx` is
 refused (`unavailable`, reason `host_keys`). A key file that is missing,
@@ -3282,7 +3292,10 @@ once per session:
    the device, its key and the realm; `access`
    the vaults it may read and write. For a slot key the token comes as
    `sealedToken` instead: an `age` file (6.6) to the slot key's hybrid
-   recipient, which only that device opens.
+   recipient, which only that device opens. A device that asked with its
+   slot key takes only a `sealedToken`: an answer with a plain `token` is
+   refused (`malformed`, reason `sealed_token`), since a server that hands
+   such a session out in the clear has not checked who asks.
 
 A nonce is single-use and lives 60 seconds (`store.challengeSeconds`).
 Requests then carry
