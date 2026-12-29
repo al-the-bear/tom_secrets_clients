@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+- **[D]** `office-credential-tsm get|store|update|erase|version`, tsm under
+  a fourth name, the office applications' password helper (Webwork, the
+  Forge's office editor), JSON on standard input: `get {key, name,
+  toModify?, timeoutMs?}` answers `{"password"}` for the file the key names
+  (`OfficeModifyPassword` with `toModify`), or nothing (no service, no
+  login, a refusal, `timeoutMs` over, default 20 s); `store` proposes a
+  password, named after the file; `update {from, to}` moves the file's key
+  after a save; `erase` is ignored. `tsm integrations install office` links
+  it beside tsm.
+
 ## 0.2.102
 
 - **[D]** `tsm env <profile>[@name=value,…] [--dim name=value]… --

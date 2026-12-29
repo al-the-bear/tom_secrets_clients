@@ -44,6 +44,13 @@ released only when its runner passes every table.
   (`profile_changed`) resolved once more, the service's refusals passed
   through with no value read, and a service without the feature refusing
   locally as `unsupported`;
+- file keys (protocol.md 5.5, 5.7): `hello` takes the feature `fileKeys`,
+  `match` and `propose` sent with a file's key in place of a url (with
+  `pick`, the file's name and the password to modify), `rekeyFile` and its
+  count of entries, a text that is no file key refused locally, a service
+  without the feature refusing locally as `unsupported`, and the service's
+  refusals passed through; only the libraries whose runners offer the
+  actions (the helpers build on the Dart library);
 - concurrency and sequences on one client;
 - what every library must report when the service breaks the protocol;
 - the function libraries (the gateway table): a session taken with the
@@ -244,6 +251,9 @@ seeds.
 | `getFile` | `ref`, `field?` | `{file: {name, size, base64}}` or `{error: E}` |
 | `resolveProfile` | `profile`, `dims` | `{plan: P}` or `{error: E}` |
 | `loadProfile` | `profile`, `dims` | `{plan: P, results: [{value: V} or {error: E}]}` or `{error: E}` |
+| `matchFile` | `fileKey`, `userName?`, `pick?` | `{candidates: [{entryId, title, userName, matchedUrl, hasTotp}]}` or `{error: E}`, plus `progress` |
+| `proposeFile` | `fileKey`, `title`, `password`, `userName?`, `toModify?` | `{accepted: {known}}` or `{error: E}` |
+| `rekeyFile` | `fromKey`, `toKey` | `{entries}` or `{error: E}` |
 | `parse` | `ref`, `realms`?, `canonicalOnly`? | `{parsed, canonical}` (the vectors' shape) or `{error: E}`; with `realms: true` parsed with the realm grammar of protocol.md 4.8 and `parsed` has `realm` and `realmGiven`, else by 4.1 alone; with `canonicalOnly: true` only `{canonical}` |
 | `format` | `parsed` | `{formatted}`; a `realm` in `parsed` is written as the prefix |
 | `concurrent` | `actions` | `{results: [...]}`, the actions started together, results in their order |
@@ -280,7 +290,8 @@ breaks the protocol (an answer frame over 1 MiB, an unknown frame type, a
 malformed payload, an `error` without `id`, a file failing its SHA-256) is
 `internal`; a reference that does not parse, two different fields, and a
 request over 64 KiB are refused locally as `malformed` with the reasons
-`<rule of 4.6>`, `field_twice` and `frame`; a dropped connection is tried
+`<rule of 4.6>`, `field_twice` and `frame`; a text that is no file key
+(protocol.md 5.7) as `malformed` with the reason `fileKey`; a dropped connection is tried
 again within the retry window and then `not_running`.
 
 ## Gates
@@ -289,11 +300,10 @@ again within the retry window and then `not_running`.
   `errorKind`, `not_running` and `service_untrusted`) is expected by some
   case; every message of
   the client endpoint is sent by a client or served by a script in some case,
-  except `match`, `matches`, `propose` and `accepted` (phase B) and the
-  passkey messages (`passkeys`, `passkeyGet`, `passkeyCreate` and their
-  answers, phase C): only the browser host and the helpers ask them, which
-  build on the Dart library, and its own tests cover them; every action is
-  used. The gateway table uses both its actions and expects every reason a
+  except the passkey messages (`passkeys`, `passkeyGet`, `passkeyCreate` and
+  their answers, phase C): only the browser host asks them, and the Dart
+  library's own tests cover them (`match`, `propose` and `rekeyFile` are
+  covered by the file-key table); every action is used. The gateway table uses both its actions and expects every reason a
   session is refused for and every way a bundle does not open.
 - **Parity** (`parity_gate.sh`): an expected value changed, then the value the
   fake service sends changed, then a refusal's expected reason, then a

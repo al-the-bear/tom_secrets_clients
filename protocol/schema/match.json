@@ -2,12 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/match.json",
   "title": "match",
-  "description": "Logins matching a page (browser host, helpers). Endpoint: client; direction: c2s; phase B. Unknown members are ignored by the reader (protocol.md section 8).",
+  "description": "Logins matching a page (browser host, helpers) or a file (helpers, feature fileKeys). Endpoint: client; direction: c2s; phase B. Unknown members are ignored by the reader (protocol.md section 8).",
   "type": "object",
   "required": [
     "op",
-    "id",
-    "url"
+    "id"
   ],
   "properties": {
     "op": {
@@ -18,6 +17,10 @@
     },
     "url": {
       "type": "string"
+    },
+    "fileKey": {
+      "description": "[D] The helpers, feature fileKeys: the logins of this file (rule file, section 5.7) in place of a page's.",
+      "$ref": "common.json#/$defs/fileKey"
     },
     "frameUrl": {
       "type": "string"
@@ -38,6 +41,18 @@
       "minimum": 0
     }
   },
+  "oneOf": [
+    {
+      "required": [
+        "url"
+      ]
+    },
+    {
+      "required": [
+        "fileKey"
+      ]
+    }
+  ],
   "x-tsm": {
     "endpoint": "client",
     "direction": "c2s",

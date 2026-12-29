@@ -23,7 +23,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.2.102';
+const String tsmVersion = '0.3.0';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -194,9 +194,10 @@ final ToolDefinition tsmTool = ToolDefinition(
       'Show, install or remove the developer-tool integrations: ssh (the '
           "service's agent as IdentityAgent in ~/.ssh/config), git "
           '(credential.helper tsm in ~/.gitconfig, git-credential-tsm beside '
-          'tsm), aws (credential_process per profile in ~/.aws/config) and '
+          'tsm), aws (credential_process per profile in ~/.aws/config), '
           'docker (credHelpers or credsStore in ~/.docker/config.json, '
-          'docker-credential-tsm beside tsm). Each is a marked block, or for '
+          'docker-credential-tsm beside tsm) and office '
+          '(office-credential-tsm beside tsm). Each is a marked block, or for '
           "Docker the product's own keys; nothing outside them changes.",
       options: const [
         OptionDefinition.option(

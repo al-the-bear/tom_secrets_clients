@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.17
+
+- **[D]** File keys (protocol.md 5.5, 5.7, the feature `fileKeys`):
+  `tomSecretsFileKey` (the key of a file's bytes,
+  `tom-file:sha256:<hex>`), `tomSecretsIsFileKey`,
+  `tomSecretsOfficeModifyPasswordField`, and for the helpers
+  `TomSecretsClient.matchFile` (the logins naming a file, with `pick`),
+  `proposeFile` (a file's password, named after the file, to open or to
+  modify it) and `rekeyFile` (a file's key moved after a save). A text that
+  is no file key is refused locally (`malformed`, reason `fileKey`).
+- **[D]** The integration `office`: `office-credential-tsm` beside `tsm`
+  (`tomSecretsOfficeHelperName`), no configuration file.
+
 ## 0.4.16
 
 - **[D]** Environment profiles (protocol.md 5.9): `resolveProfile` (the

@@ -162,7 +162,7 @@ void main() {
     final json = jsonDecode((await integrations(['--json'])).text) as List;
     expect(
       [for (final s in json) (s as Map)['current']],
-      [true, true, false, false],
+      [true, true, false, false, false],
     );
     await integrations(['uninstall', 'ssh']);
     await integrations(['uninstall', 'git']);

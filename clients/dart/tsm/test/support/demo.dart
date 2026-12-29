@@ -485,6 +485,28 @@ final class Demo {
     return TsmRun(code, out.takeBytes(), err.toString());
   }
 
+  /// **[D]** Runs tsm as `office-credential-tsm` with [args], the office
+  /// application's JSON [input] on standard input.
+  Future<TsmRun> officeCredential(List<String> args, [String? input]) async {
+    final out = BytesBuilder();
+    final err = StringBuffer();
+    final lines = [?input];
+    final code = await tsmOfficeCredential(
+      args,
+      TsmIo(
+        writeOut: out.add,
+        err: err,
+        readSecret: (_) async => null,
+        readLine: () async => lines.isEmpty ? null : lines.removeAt(0),
+        environment: environment,
+        keychain: () async => null,
+        executableDirectory: '/nonexistent',
+        runCommand: (command, env) async => 0,
+      ),
+    );
+    return TsmRun(code, out.takeBytes(), err.toString());
+  }
+
   /// How often the last [tsm] run asked for the password on the terminal.
   int passwordPrompts = 0;
 }

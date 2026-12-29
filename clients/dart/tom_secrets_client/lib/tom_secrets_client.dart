@@ -22,6 +22,7 @@ export 'src/client.dart'
         tomSecretsMaxGetMany,
         tomSecretsProtocol;
 export 'src/discovery.dart';
+export 'src/file_key.dart';
 export 'src/env_profile.dart';
 export 'src/errors.dart';
 export 'src/frames.dart';

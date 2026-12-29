@@ -935,4 +935,108 @@ void main() {
       );
     });
   });
+
+  group('file keys [D]', () {
+    final key = tomSecretsFileKey(utf8.encode('demo office file'));
+    final next = tomSecretsFileKey(utf8.encode('demo office file, saved'));
+
+    test(
+      'the key of a file: the prefix and the SHA-256 in lower-case hex',
+      () async {
+        // The group's tearDown closes a client.
+        await startWith((c, r) {});
+        expect(
+          tomSecretsFileKey(const []),
+          'tom-file:sha256:'
+          'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+        );
+        expect(tomSecretsIsFileKey(key), isTrue);
+        expect(tomSecretsIsFileKey(key.toUpperCase()), isFalse);
+        expect(tomSecretsIsFileKey('$key '), isFalse);
+        expect(tomSecretsIsFileKey('https://example.com'), isFalse);
+        expect(tomSecretsIsFileKey('tom-file:sha256:abc'), isFalse);
+      },
+    );
+
+    test('matchFile, proposeFile and rekey send the file key', () async {
+      await startWith((c, r) {
+        final id = r['id']! as int;
+        switch (r['op']) {
+          case 'match':
+            c.send({
+              'op': 'matches',
+              'id': id,
+              'candidates': [
+                {
+                  'entryId': 'personal/~0f3c2a1b4d5e6f708192a3b4c5d6e7f8',
+                  'title': 'budget.ods',
+                  'userName': '',
+                  'matchedUrl': key,
+                  'hasTotp': false,
+                },
+              ],
+            });
+          case 'rekeyFile':
+            c.send({'op': 'rekeyed', 'id': id, 'entries': 1});
+          default:
+            c.send({'op': 'accepted', 'id': id});
+        }
+      });
+      service.welcome = fakeWelcome(features: ['match', 'propose', 'fileKeys']);
+      final found = await client.matchFile(key, pick: true);
+      expect(found.single.title, 'budget.ods');
+      expect(found.single.matchedUrl, key);
+      expect(service.received.last, {
+        'op': 'match',
+        'id': service.received.last['id'],
+        'fileKey': key,
+        'pick': true,
+      });
+      await client.proposeFile(
+        fileKey: key,
+        title: 'budget.ods',
+        password: 'demo-file-pw',
+        toModify: true,
+      );
+      expect(service.received.last, {
+        'op': 'propose',
+        'id': service.received.last['id'],
+        'fileKey': key,
+        'title': 'budget.ods',
+        'userName': '',
+        'password': 'demo-file-pw',
+        'toModify': true,
+      });
+      expect(await client.rekeyFile(key, next), 1);
+      expect(service.received.last, {
+        'op': 'rekeyFile',
+        'id': service.received.last['id'],
+        'fromKey': key,
+        'toKey': next,
+      });
+    });
+
+    test('a service without fileKeys: unsupported, nothing sent; a text that '
+        'is no file key is refused locally', () async {
+      await startWith((c, r) => c.send({'op': 'accepted', 'id': r['id']}));
+      service.welcome = fakeWelcome(features: ['match', 'propose']);
+      await expectLater(
+        client.matchFile(key),
+        _fails(TomSecretsErrorKind.unsupported),
+      );
+      await expectLater(
+        client.rekeyFile(key, next),
+        _fails(TomSecretsErrorKind.unsupported),
+      );
+      await expectLater(
+        client.matchFile('https://example.com'),
+        _fails(TomSecretsErrorKind.malformed),
+      );
+      await expectLater(
+        client.rekeyFile(key, key.toUpperCase()),
+        _fails(TomSecretsErrorKind.malformed),
+      );
+      expect(service.received.where((m) => m['op'] != 'hello'), isEmpty);
+    });
+  });
 }

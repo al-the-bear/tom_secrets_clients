@@ -1,14 +1,16 @@
 // Copyright (c) 2026 Peter Nicolai Alexis Kyaw
 // SPDX-License-Identifier: BSD-3-Clause
 
-/// The developer-tool helpers (part-os-integration): `git-credential-tsm`
-/// and **[C]** `docker-credential-tsm`, further names of `tsm` (multi-call:
+/// The developer-tool helpers (part-os-integration): `git-credential-tsm`,
+/// **[C]** `docker-credential-tsm` and **[D]** `office-credential-tsm`,
+/// further names of `tsm` (multi-call:
 /// `tsm` reads the name it was started under), and `tsm integrations`, which
 /// writes and removes the tools' configuration in marked blocks
 /// (`TomSecretsIntegrations`). The AWS and kubectl helpers are `tsm`
 /// commands (`aws-credentials`, `kube-credential`).
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -140,9 +142,10 @@ Future<int> tsmGitCredential(List<String> arguments, TsmIo io) async {
 /// `tsm aws-credentials <ref>` per `--profile`) in `~/.aws/config`, and
 /// Docker's `credHelpers` (`--registry`) or `credsStore`
 /// (`--every-registry`) in `~/.docker/config.json` with
-/// `docker-credential-tsm` beside tsm. `uninstall aws --profile` and
-/// `uninstall docker --registry` remove one. Nothing outside the blocks (for
-/// Docker: the product's keys) changes.
+/// `docker-credential-tsm` beside tsm; **[D]** `office-credential-tsm`
+/// beside tsm (office applications find it on `PATH`). `uninstall aws
+/// --profile` and `uninstall docker --registry` remove one. Nothing outside
+/// the blocks (for Docker: the product's keys) changes.
 Future<int> tsmIntegrations(TsmContext c, TsmArgs a) async {
   final action = a.positional.isEmpty ? 'status' : a.positional.first;
   final env = c.io.environment;
@@ -164,11 +167,14 @@ Future<int> tsmIntegrations(TsmContext c, TsmArgs a) async {
     path: env['PATH'],
   );
   TomSecretsIntegration kind() {
-    final name = a.positionalAt(1, 'the integration (ssh, git, aws or docker)');
+    final name = a.positionalAt(
+      1,
+      'the integration (ssh, git, aws, docker or office)',
+    );
     return TomSecretsIntegration.values.firstWhere(
       (i) => i.name == name,
       orElse: () => throw TsmFailure.usage(
-        'unknown integration $name: ssh, git, aws or docker',
+        'unknown integration $name: ssh, git, aws, docker or office',
       ),
     );
   }
@@ -415,5 +421,171 @@ List<String> _dockerRegistries(Map<String, String> environment) {
     ];
   } on FormatException {
     return const [];
+  }
+}
+
+/// **[D]** The name office applications run the helper under.
+const String tsmOfficeCredentialName = tomSecretsOfficeHelperName;
+
+/// **[D]** How long `office-credential-tsm get` waits for an answer when
+/// the request names no `timeoutMs`.
+const Duration tsmOfficeDefaultTimeout = Duration(seconds: 20);
+
+/// **[D]** `office-credential-tsm <get|store|update|erase|version>`
+/// (protocol.md 5.5, 5.7): an office application (Webwork, the Forge's
+/// office editor) asks for a protected file's password by the file's key,
+/// `tom-file:sha256:<hex>` (`tomSecretsFileKey` of its bytes), one JSON
+/// object on standard input:
+///
+/// - `get {key, name, toModify?, timeoutMs?}`: the login naming the file
+///   the service's `match` with `fileKey` and `pick` answers (the helper's
+///   grants decide, else the user picks it in the app), printed as
+///   `{"password": …}`: its `Password`, or with `toModify` its
+///   `OfficeModifyPassword`. Nothing is printed when there is no service,
+///   nothing matches, the user refuses, or `timeoutMs` (default 20 s) is
+///   over; the application then asks the user.
+/// - `store {key, name, password, toModify?}` (the password opened the
+///   file): proposed to the app with the file's name as the title; a
+///   password the vaults hold for the file already is ignored.
+/// - `update {from, to}` (the file was saved, so its key changed): the key
+///   moved on the logins the helper's grants cover; prints
+///   `{"entries": n}`.
+/// - `erase`: ignored.
+/// - `version`: tsm's version.
+///
+/// The exit code is 0 but for a usage error: a helper that answers nothing
+/// lets the application go on.
+Future<int> tsmOfficeCredential(List<String> arguments, TsmIo io) async {
+  final action = arguments.isEmpty ? '' : arguments.first;
+  if (action == 'version') {
+    io.out('$tsmOfficeCredentialName (tsm $tsmVersion)\n');
+    return 0;
+  }
+  if (!const {'get', 'store', 'update', 'erase'}.contains(action)) {
+    io.err.writeln(
+      'usage: $tsmOfficeCredentialName <get|store|update|erase|version>',
+    );
+    return 1;
+  }
+  final input = StringBuffer();
+  while (true) {
+    final line = await io.readLine();
+    if (line == null) break;
+    input.writeln(line);
+  }
+  if (action == 'erase') return 0;
+  final Object? json;
+  try {
+    json = jsonDecode(input.toString());
+  } on FormatException {
+    io.err.writeln('$tsmOfficeCredentialName: $action takes a JSON object');
+    return 1;
+  }
+  if (json is! Map) {
+    io.err.writeln('$tsmOfficeCredentialName: $action takes a JSON object');
+    return 1;
+  }
+  var waited = false;
+  void waiting(TomSecretsProgress _) {
+    if (waited) return;
+    waited = true;
+    io.err.writeln('waiting for Tom Secrets Manager…');
+  }
+
+  TomSecretsClient? client;
+  Future<TomSecretsClient> connect() async =>
+      client ??= await TomSecretsClient.connect(
+        clientName: tsmOfficeCredentialName,
+        environment: io.environment,
+      );
+  try {
+    switch (action) {
+      case 'get':
+        final key = json['key'];
+        final toModify = json['toModify'] == true;
+        final ms = json['timeoutMs'];
+        final timeout = ms is int && ms >= 0
+            ? Duration(milliseconds: ms)
+            : tsmOfficeDefaultTimeout;
+        if (key is! String || !tomSecretsIsFileKey(key)) return 0;
+        Future<String?> lookup() async {
+          final c = await connect();
+          final found = await c.matchFile(
+            key,
+            pick: true,
+            timeout: timeout,
+            onProgress: waiting,
+          );
+          if (found.isEmpty) return null;
+          final value = await c.get(
+            found.first.entryId,
+            field: toModify ? tomSecretsOfficeModifyPasswordField : 'Password',
+            timeout: timeout,
+            onProgress: waiting,
+          );
+          try {
+            return value.text;
+          } finally {
+            value.dispose();
+          }
+        }
+
+        final String? password;
+        try {
+          password = await lookup().timeout(timeout);
+        } on TimeoutException {
+          return 0;
+        } on TomSecretsClientException {
+          return 0;
+        }
+        if (password != null) io.out('${jsonEncode({'password': password})}\n');
+        return 0;
+      case 'store':
+        final key = json['key'];
+        final name = json['name'];
+        final password = json['password'];
+        if (key is! String ||
+            !tomSecretsIsFileKey(key) ||
+            name is! String ||
+            name.isEmpty ||
+            password is! String) {
+          io.err.writeln(
+            '$tsmOfficeCredentialName: store takes key, name and password',
+          );
+          return 1;
+        }
+        try {
+          await (await connect()).proposeFile(
+            fileKey: key,
+            title: name,
+            password: password,
+            toModify: json['toModify'] == true,
+          );
+        } on TomSecretsClientException {
+          // No app to propose to: the application goes on.
+        }
+        return 0;
+      case 'update':
+        final from = json['from'];
+        final to = json['to'];
+        if (from is! String ||
+            to is! String ||
+            !tomSecretsIsFileKey(from) ||
+            !tomSecretsIsFileKey(to)) {
+          io.err.writeln('$tsmOfficeCredentialName: update takes from and to');
+          return 1;
+        }
+        var entries = 0;
+        try {
+          entries = await (await connect()).rekeyFile(from, to);
+        } on TomSecretsClientException {
+          // Not running or locked: the key stays; the next store proposes.
+        }
+        io.out('${jsonEncode({'entries': entries})}\n');
+        return 0;
+    }
+    return 0;
+  } finally {
+    await client?.close();
   }
 }

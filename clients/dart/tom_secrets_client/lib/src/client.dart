@@ -13,6 +13,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' as crypto;
 
 import 'discovery.dart';
+import 'file_key.dart';
 import 'errors.dart';
 import 'frames.dart';
 import 'peer_check.dart';
@@ -56,7 +57,7 @@ const int tomSecretsProtocol = 1;
 
 /// The features this library takes (protocol.md 8): binary frames,
 /// `getFile`, `match` and `propose` [B], `passkey` [C], realms in
-/// references and environment profiles [D].
+/// references, environment profiles and file keys [D].
 const List<String> tomSecretsClientFeatures = [
   'binary',
   'getFile',
@@ -65,6 +66,7 @@ const List<String> tomSecretsClientFeatures = [
   'passkey',
   'realms',
   'profiles',
+  'fileKeys',
 ];
 
 /// How long a call is tried again after `not_running` or a dropped
@@ -479,6 +481,107 @@ final class TomSecretsClient {
       throw _protocolError('propose was answered ${answer['op']}');
     }
     return answer['known'] == true;
+  }
+
+  /// **[D]** The login entries naming the file [fileKey]
+  /// (`tom-file:sha256:<hex>`, protocol.md 5.7 the `file` rule) that this
+  /// client's grants cover, never a value (`match` with `fileKey`, 5.5).
+  /// For the helpers only; any other client gets `denied` (reason
+  /// `not_allowed_op`). [pick] asks for one login, as git's lookup does:
+  /// the one the grants decide, else the one the user picks at the app's
+  /// prompt. Fails as `unsupported` when the service does not offer
+  /// `fileKeys`, and throws [ArgumentError] for a text that is no file key.
+  Future<List<TomSecretsLoginCandidate>> matchFile(
+    String fileKey, {
+    String? userName,
+    bool pick = false,
+    bool wait = true,
+    Duration? timeout,
+    TomSecretsProgressCallback? onProgress,
+  }) async {
+    _checkFileKey(fileKey, 'fileKey');
+    _requireFeatures(await _connected(), 'match', const ['match', 'fileKeys']);
+    final answer = await _request({
+      'op': 'match',
+      'fileKey': fileKey,
+      'userName': ?userName,
+      if (pick) 'pick': true,
+      if (!wait) 'wait': false,
+      if (timeout != null) 'timeoutMs': timeout.inMilliseconds,
+    }, onProgress: onProgress);
+    if (answer['op'] != 'matches') {
+      throw _protocolError('match was answered ${answer['op']}');
+    }
+    return [
+      for (final c in (answer['candidates'] as List? ?? const []))
+        if (c is Map) TomSecretsLoginCandidate.fromJson(c.cast()),
+    ];
+  }
+
+  /// **[D]** Proposes the password of the file [fileKey] for the user to save
+  /// in the manager app (`propose` with `fileKey`, protocol.md 5.5): [title]
+  /// the file's name, [toModify] when it is the password to modify (kept in
+  /// the entry field `OfficeModifyPassword`). For the helpers with a grant;
+  /// with no app attached `unavailable` (reason `no_app`). Answers whether
+  /// the vaults hold that password for the file already (then not
+  /// proposed).
+  Future<bool> proposeFile({
+    required String fileKey,
+    required String title,
+    required String password,
+    String userName = '',
+    bool toModify = false,
+  }) async {
+    _checkFileKey(fileKey, 'fileKey');
+    _requireFeatures(await _connected(), 'propose', const [
+      'propose',
+      'fileKeys',
+    ]);
+    final answer = await _request({
+      'op': 'propose',
+      'fileKey': fileKey,
+      'title': title,
+      'userName': userName,
+      'password': password,
+      if (toModify) 'toModify': true,
+    });
+    if (answer['op'] != 'accepted') {
+      throw _protocolError('propose was answered ${answer['op']}');
+    }
+    return answer['known'] == true;
+  }
+
+  /// **[D]** Moves the file key [fromKey] to [toKey] on the login entries
+  /// this client's grants cover (`rekeyFile`, protocol.md 5.5): a file saved
+  /// with new bytes keeps its password. The service writes the vaults
+  /// itself, without a prompt; an entry no grant covers is left alone. For
+  /// the helpers only. Answers how many entries were changed.
+  Future<int> rekeyFile(String fromKey, String toKey) async {
+    _checkFileKey(fromKey, 'fromKey');
+    _checkFileKey(toKey, 'toKey');
+    _requireFeatures(await _connected(), 'rekeyFile', const ['fileKeys']);
+    final answer = await _request({
+      'op': 'rekeyFile',
+      'fromKey': fromKey,
+      'toKey': toKey,
+    });
+    if (answer['op'] != 'rekeyed') {
+      throw _protocolError('rekeyFile was answered ${answer['op']}');
+    }
+    final entries = answer['entries'];
+    return entries is int ? entries : 0;
+  }
+
+  /// Refuses [key] locally (`malformed`, reason `fileKey`) when it is no
+  /// file key (protocol.md 5.7), before anything is sent.
+  static void _checkFileKey(String key, String name) {
+    if (!tomSecretsIsFileKey(key)) {
+      throw TomSecretsClientException(
+        TomSecretsErrorKind.malformed,
+        '$name is no tom-file:sha256:<hex> key',
+        details: {'reason': 'fileKey'},
+      );
+    }
   }
 
   /// **[C]** The passkeys of the relying party [rpId] for the page [url]
@@ -936,6 +1039,7 @@ final class _Connection {
           'passkeyAssertion' ||
           'passkeyCreated' ||
           'profile.plan' ||
+          'rekeyed' ||
           'error':
         _complete(id! as int, message);
       default:

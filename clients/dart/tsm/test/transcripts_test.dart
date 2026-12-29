@@ -51,6 +51,9 @@ enum Program {
 
   /// `docker-credential-tsm`.
   docker,
+
+  /// **[D]** `office-credential-tsm`.
+  office,
 }
 
 /// One command of a session.
@@ -87,6 +90,9 @@ final class Step {
           ? shellLine(args, program: 'docker-credential-tsm')
           : 'echo ${input.single} | '
                 '${shellLine(args, program: 'docker-credential-tsm')}',
+    Program.office =>
+      "echo '${input.single}' | "
+          '${shellLine(args, program: 'office-credential-tsm')}',
   };
 }
 
@@ -288,7 +294,27 @@ const approvedSessions = <String, List<Step>>{
     Step(['get'], program: Program.docker, input: ['ghcr.io']),
     Step(['get'], program: Program.docker, input: ['quay.io'], code: 1),
   ],
+  'office-credential': [
+    Step(
+      ['get'],
+      program: Program.office,
+      input: ['{"key":"$transcriptFileKey","name":"report.docx"}'],
+    ),
+    Step(
+      ['update'],
+      program: Program.office,
+      input: ['{"from":"$transcriptFileKey","to":"$transcriptSavedKey"}'],
+    ),
+  ],
 };
+
+/// **[D]** The key of the demo office file the office helper is asked for.
+const transcriptFileKey =
+    'tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8';
+
+/// **[D]** The key of the demo office file once saved.
+const transcriptSavedKey =
+    'tom-file:sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08';
 
 /// The service version a transcript shows.
 const transcriptServiceVersion = '0.26.2';
@@ -445,8 +471,10 @@ final class Installation {
   static Future<Installation> start({
     TomSecretsAccessPolicy? policy = const AllowAll(),
     Set<String>? helperExecutables,
+    Future<void> Function(Demo demo)? prepare,
   }) async {
     final demo = await Demo.create();
+    await prepare?.call(demo);
     final keychain = TomInMemorySecretStore();
     final key = tomSecretsRandomBytes();
     final service = await demo.startInProcess(
@@ -461,9 +489,8 @@ final class Installation {
     final home = Directory('${demo.dir}/home')..createSync();
     final bin = Directory('${demo.dir}/bin')..createSync();
     // The helpers are links to tsm, on Windows copies of it: it is there.
-    File(
-      '${bin.path}/tsm${Platform.isWindows ? '.exe' : ''}',
-    ).writeAsStringSync('');
+    File('${bin.path}/tsm${Platform.isWindows ? '.exe' : ''}')
+        .writeAsStringSync('');
     demo.environmentOverrides = {
       'HOME': home.path,
       'PATH': Platform.isWindows
@@ -515,6 +542,10 @@ final class Installation {
       ),
       Program.git => await demo.gitCredential(step.args, step.input),
       Program.docker => await demo.dockerCredential(step.args, step.input),
+      Program.office => await demo.officeCredential(
+        step.args,
+        step.input.single,
+      ),
     };
     return (code: r.code, err: r.err, out: '${r.text}$played');
   }
@@ -584,6 +615,10 @@ void main() {
       helperExecutables: {
         tomSecretsIdentityOf(tomSecretsProcessInfo(pid)!).exe,
       },
+      // An office file's login the office helper finds by the file's key.
+      prepare: (demo) => demo.addEntry('team', 'Office', 'report.docx', {
+        'URL': transcriptFileKey,
+      }, password: 'demo-report-pw'),
     );
     // The app: every prompt answered "Always" with the first login offered.
     final admin = await TomSecretsAdminClient.connect(

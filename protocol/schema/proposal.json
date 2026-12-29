@@ -2,12 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/proposal.json",
   "title": "proposal",
-  "description": "A login the browser host proposed. Endpoint: admin; direction: s2a; phase B. Unknown members are ignored by the reader (protocol.md section 8).",
+  "description": "A login the browser host or a helper proposed. Endpoint: admin; direction: s2a; phase B. Unknown members are ignored by the reader (protocol.md section 8).",
   "type": "object",
   "required": [
     "op",
-    "url",
-    "userName",
     "password"
   ],
   "properties": {
@@ -16,6 +14,10 @@
     },
     "url": {
       "type": "string"
+    },
+    "fileKey": {
+      "description": "[D] A file's password (section 5.7): title names the file.",
+      "$ref": "common.json#/$defs/fileKey"
     },
     "title": {
       "type": "string"
@@ -26,11 +28,29 @@
     "password": {
       "type": "string"
     },
+    "toModify": {
+      "description": "[D] With fileKey: the password to modify the file.",
+      "type": "boolean"
+    },
     "realm": {
       "description": "[D] The realm the event is of: always named by a further realm's events, and by unlock_needed (section 6.15).",
       "$ref": "common.json#/$defs/realmName"
     }
   },
+  "oneOf": [
+    {
+      "required": [
+        "url",
+        "userName"
+      ]
+    },
+    {
+      "required": [
+        "fileKey",
+        "title"
+      ]
+    }
+  ],
   "x-tsm": {
     "endpoint": "admin",
     "direction": "s2a",

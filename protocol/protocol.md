@@ -23,7 +23,7 @@ can never reach an admin operation by mistake:
 
 | Endpoint | Who | Messages |
 | --- | --- | --- |
-| client | any program of the service's OS user | `hello`, `get`, `getMany`; **[B]** `getFile`, `match`, `propose`; **[C]** `passkeys`, `passkeyGet`, `passkeyCreate` |
+| client | any program of the service's OS user | `hello`, `get`, `getMany`; **[B]** `getFile`, `match`, `propose`; **[C]** `passkeys`, `passkeyGet`, `passkeyCreate`; **[D]** `rekeyFile` |
 | admin | the manager app and `tsm` | the challenge (`challenge`, `identify`, `identity`, `auth`, `authed`, `claim`, `claimed`), then the admin requests of section 6 |
 
 A third, the **approval link** between a host's service and the manager apps
@@ -652,8 +652,9 @@ command line can show it.
 | Request | Answer | What |
 | --- | --- | --- |
 | **[B]** `getFile {id, ref, dimensions?, field?, wait?, timeoutMs?, command?}` | `file {id, name, size}`, binary chunks (2.5), `end {id, sha256}` | an attachment or a typed key as bytes, for the ssh-agent and `tsm run --file` |
-| **[B]** `match {id, url, frameUrl?, userName?, pick?, wait?, timeoutMs?}` | `matches {id, candidates[{entryId, title, userName, matchedUrl, hasTotp, realm?}]}` | the login entries matching a page, never a value; only for the browser host and the helpers, others get `denied` (reason `not_allowed_op`); `pick` (the helpers) asks for one login of the host; the browser host's match that no grant covers asks the approvers (a browser prompt); audited |
-| **[B]** `propose {id, url, title?, userName, password, wait?, timeoutMs?}` | `accepted {id, known?}` | a login for the app to save, passed to the attached app as the event `proposal`; with no app attached `unavailable` (reason `no_app`); only for the browser host or a helper holding a grant; a helper's credential the vaults hold already is not passed on (`known`) |
+| **[B]** `match {id, url?, fileKey?, frameUrl?, userName?, pick?, wait?, timeoutMs?}` | `matches {id, candidates[{entryId, title, userName, matchedUrl, hasTotp, realm?}]}` | the login entries matching a page, or **[D]** a file (`fileKey`, the helpers only), never a value; exactly one of `url` and `fileKey`; only for the browser host and the helpers, others get `denied` (reason `not_allowed_op`); `pick` (the helpers) asks for one login of the host or file; the browser host's match that no grant covers asks the approvers (a browser prompt); audited |
+| **[B]** `propose {id, url?, fileKey?, title?, userName?, password, toModify?, wait?, timeoutMs?}` | `accepted {id, known?}` | a login for the app to save, passed to the attached app as the event `proposal`; with no app attached `unavailable` (reason `no_app`); only for the browser host or a helper holding a grant; a helper's credential the vaults hold already is not passed on (`known`); `url` with `userName`, or **[D]** a helper's file password with `fileKey` and `title` (the file's name) |
+| **[D]** `rekeyFile {id, fromKey, toKey}` | `rekeyed {id, entries}` | a helper moves a file key to the file's new key on the entries its grants cover, without a prompt; feature `fileKeys` |
 
 **`getFile`** is checked and decided as `get` is (5.6) and answered with the
 value as bytes: `file` names the field (an attachment field
@@ -680,8 +681,11 @@ client's measured executable (7.1), never by what `hello` says:
   `tsm-browser-host` (`.exe` on Windows) beside the service's executable
   (its real path); it may send `match` and `propose`;
 - the **helpers** are `tsm` beside the service, under any of its names
-  (`git-credential-tsm`, `docker-credential-tsm`: links or copies of it);
-  they may send `match` (also with `pick`) and `propose`.
+  (`git-credential-tsm`, `docker-credential-tsm`, `office-credential-tsm`:
+  links or copies of it); they may send `match` (also with `pick` and, with
+  the feature `fileKeys`, `fileKey`), `propose` and `rekeyFile`. A
+  `fileKey` or a `rekeyFile` from the browser host is `denied` (reason
+  `not_allowed_op`): the browser host keeps web URLs.
 
 Any other client is answered `denied` (reason `not_allowed_op`), which
 counts as a refusal (section 11).
@@ -813,7 +817,8 @@ rule (only entries whose URL's host is the page's):
    connected (a pick has no approval code): no candidate.
 
 **`propose`** carries `url`, `userName`, `password` and an optional
-`title` (else `malformed`, reason `propose`). It is answered for the
+`title`, or **[D]** a file's `fileKey`, `title` and `password` (below;
+else `malformed`, reason `propose`). It is answered for the
 browser host and the helpers only when an `allow` grant names the client
 (any secret). A helper's proposal (git's `store`, DP-52) of a credential
 a login of the vaults matching `url` (5.7) holds already, user name and
@@ -822,6 +827,41 @@ Otherwise the service passes the login to every attached manager app as the
 event `proposal` (6.5), keeps nothing, and answers `accepted`; with no app
 attached it answers `unavailable` (reason `no_app`). A locked service waits
 for an unlock as `get` does. Every `propose` is audited without the values.
+
+**[D] A file's password** (feature `fileKeys`; the helpers only, so an
+office application's helper fills the password of a document it opens).
+A login entry names a file by its key (5.7) in its URL fields, and:
+
+- **`match` with `fileKey`** in place of `url` answers the logins carrying
+  that key (the rule `file`, 5.7), `matchedUrl` the key; with `pick` it
+  answers one of them as for a host: the one the grants cover, else the
+  approvers' pick at a prompt (whose `url` is the key), else none. A
+  `match` with both `url` and `fileKey`, or with neither, is `malformed`
+  (reason `match`).
+- **`propose` with `fileKey`** carries `title` (the file's name), the
+  `password` and an optional `userName` and `toModify` (the password to
+  modify the file, kept in the entry's field `OfficeModifyPassword`; the
+  entry's `Password` opens it). A login carrying the key that holds that
+  password already (in `Password`, or with `toModify` in
+  `OfficeModifyPassword`) is answered `known`; otherwise the event
+  `proposal` names `fileKey`, `title` and `toModify`, and the app offers to
+  add the key to the entry of that title or to save a new login.
+- **`rekeyFile {fromKey, toKey}`** follows a file whose bytes changed (it
+  was saved): on every login carrying `fromKey` that the client's `allow`
+  grants cover (an entry's reference, its vault, or every secret), the
+  service adds `toKey` and removes `fromKey` in the same URL field, writes
+  each vault changed (as a `save` does, merged with a branch that moved),
+  and answers `rekeyed` with how many entries it changed; a vault that
+  cannot be written answers the error its `save` would (`store` naming
+  it), the vaults written before it keeping the new key. It raises no
+  prompt: an entry no grant covers is left alone, and none at all answers
+  `entries` `0`. A system vault's entry is never changed. Every
+  `rekeyFile` is audited (`refs` `rekeyFile <entries>`), never a key's
+  file name.
+- A text that is no file key (upper-case hex, a web URL, a shorter
+  digest) is `malformed`: from the service with the reason of its request
+  (`match`, `propose`, `rekeyFile`), and a client library refuses it
+  before it sends anything, with the reason `fileKey`.
 
 ### 5.6 What the service checks, in order
 
@@ -853,6 +893,14 @@ For a `get` (and each reference of a `getMany`):
 
 How an entry's URLs match a page (`match`, the OS autofill). An entry's URLs
 are its `URL` field and every field whose name begins with `KP2A_URL`.
+
+- **[D] A file key** names a file instead of a page:
+  `tom-file:sha256:<64 lower-case hex>`, the SHA-256 of the file's bytes as
+  stored. It is no web URL: a file key never matches a page, and a page
+  never matches a file key. It matches only a `match` with `fileKey`, by
+  the rule `file`: the entry URL equals the key exactly (no normalising,
+  upper-case hex is no key), whatever `tsm.urlMatch` says, except that
+  `never` stays never. Of several, the last used first, then by title.
 
 - **Normalising:** only `http` and `https` URLs are web URLs (others, such
   as `androidapp://`, never match); a text without a scheme is read as
@@ -1758,7 +1806,7 @@ After `subscribe` the service pushes events on that connection (no `id`):
 | **[C]** `host_state` | `host` | a host this device approves for sent a new key file or store state over the approval link (9.7); `hosts.state` reads it |
 | **[C]** `audit_alert` | `host, kind, message?` | the audit of a host this device approves for is behind, broken or unsigned (7.7, `kind` `lag`, `broken`, `unsigned`), told once per kind; `kind` null when it cleared |
 | `rate_limited` | `identity, until` | an identity is held back |
-| **[B]** `proposal` | `url, title?, userName, password` | a login the browser host proposed |
+| **[B]** `proposal` | `url?, fileKey?, title?, userName?, password, toModify?` | a login the browser host or a helper proposed (`url` with `userName`); **[D]** a file's password (`fileKey` with `title`, 5.5) |
 | **[C]** `devicechange_needed` | `approvalId, host, change{id, action, device, outerKey?, preparedBy, created}` | a paired host asks this device to approve a device change (9.4, 9.7); the id qualified as `<host>/<id>` |
 | **[C]** `devicechange_closed` | `approvalId, host, outcome` (`approved`, `refused`, `cancelled`) | such a change was answered or ended |
 | **[C]** `device_change` | `changeId, action, device, state` (`pending`, `done`, `refused`, `failed`), `approvers?`, `approver?`, `rewritten?[]`, `reason?` | a device change this device prepared waits, was carried out (`approver`; `rewritten` the stores written again), refused or failed |
@@ -5832,6 +5880,7 @@ service (it holds no shipped audit of itself).
   | `passkey` | **[C]** `passkeys`, `passkeyCandidates`, `passkeyGet`, `passkeyAssertion`, `passkeyCreate`, `passkeyCreated` |
   | `realms` | **[D]** the realm prefix and binding in references (4.8), `entry.realm` in a value; no new message |
   | `profiles` | **[D]** `profile.resolve`, `profile.plan`, and a `getMany`'s `profile` member (5.9) |
+  | `fileKeys` | **[D]** `fileKey` in `match` and `propose`, `rekeyFile`, `rekeyed`, and `fileKey` / `toModify` in the event `proposal` (5.5, 5.7) |
 
   A client sends a feature's messages only when `welcome.features` names it,
   and names in `hello.features` the features it takes; the service sends
@@ -6456,7 +6505,7 @@ defaults):
 
 | What | Limit |
 | --- | --- |
-| `get`, `getMany` and **[B]** `getFile`, `match`, `propose` and **[C]** `passkeys`, `passkeyGet`, `passkeyCreate` | a token bucket of 20 per second, bursts of 50 |
+| `get`, `getMany` and **[B]** `getFile`, `match`, `propose` and **[C]** `passkeys`, `passkeyGet`, `passkeyCreate` and **[D]** `rekeyFile` | a token bucket of 20 per second, bursts of 50 |
 | refusals (`denied`, `not_found`, `ambiguous`) | ten in a minute make the identity wait 10 s per request for ten minutes |
 | open connections | 16 per identity, 256 in all; one over is answered `rate_limited` at its `hello` and closed |
 | pending prompts | one per identity and reference, at most three per identity; three refusals in ten minutes hold the identity back ten minutes |
@@ -6492,7 +6541,7 @@ are specified and not built yet.
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 378 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 380 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for
@@ -7367,3 +7416,11 @@ part-service) leaves these open; this document fixes them:
      dimension asks again. `profile.resolve` is answered without a grant:
      it answers which entries a profile names and never a value, and every
      value it plans is decided by the grants when `getMany` reads it.
+101. **[D]** A file's password is found by the file's content, not its
+     path: the key is the SHA-256 of its bytes (5.7), kept in the entry's
+     URL fields so that the vault format, the merge and the editors need
+     nothing new, and never matched against a page. A saved file has new
+     bytes, so the helper moves the key (`rekeyFile`) without a prompt but
+     only on entries its grants already cover: it learns no password by it
+     and cannot reach an entry it could not read. The request is named
+     `rekeyFile` because `rekey` is the approval link's key renewal (9.7).

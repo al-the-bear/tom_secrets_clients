@@ -317,6 +317,38 @@ void main() {
       );
     });
 
+    test('office [D]: only office-credential-tsm beside tsm; status names '
+        'a link to another program and a folder off PATH; repair and '
+        'uninstall', () async {
+      final i = integrations();
+      final link = '${home.path}/bin/office-credential-tsm';
+      var state = await i.status(TomSecretsIntegration.office);
+      expect(state.installed, isFalse);
+      expect(state.file, link);
+      state = await i.install(TomSecretsIntegration.office);
+      expect(state.installed, isTrue);
+      expect(state.current, isTrue, reason: '${state.problems}');
+      expect(Link(link).targetSync(), tsm);
+      expect(state.toJson()['integration'], 'office');
+      final offPath = integrations(path: '/usr/bin');
+      state = await offPath.status(TomSecretsIntegration.office);
+      expect(state.current, isFalse);
+      expect(state.problems.single, contains('the office applications'));
+      Link(link)
+        ..deleteSync()
+        ..createSync('/bin/sh');
+      state = await i.status(TomSecretsIntegration.office);
+      expect(state.problems.single, contains('does not lead to'));
+      expect(await i.repair(), contains(TomSecretsIntegration.office));
+      expect(Link(link).targetSync(), tsm);
+      state = await i.uninstall(TomSecretsIntegration.office);
+      expect(state.installed, isFalse);
+      expect(
+        FileSystemEntity.typeSync(link, followLinks: false),
+        FileSystemEntityType.notFound,
+      );
+    }, testOn: '!windows');
+
     test('docker: credHelpers per registry and credsStore, the user\'s keys '
         'kept, docker-credential-tsm beside tsm; one registry removed; '
         'uninstall restores the rest and removes the link', () async {

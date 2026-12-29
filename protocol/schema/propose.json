@@ -7,8 +7,6 @@
   "required": [
     "op",
     "id",
-    "url",
-    "userName",
     "password"
   ],
   "properties": {
@@ -21,6 +19,10 @@
     "url": {
       "type": "string"
     },
+    "fileKey": {
+      "description": "[D] The helpers, feature fileKeys: the file the password opens (section 5.7), in place of url; title names the file.",
+      "$ref": "common.json#/$defs/fileKey"
+    },
     "title": {
       "type": "string"
     },
@@ -30,6 +32,10 @@
     "password": {
       "type": "string"
     },
+    "toModify": {
+      "description": "[D] With fileKey: the password to modify the file, kept as OfficeModifyPassword.",
+      "type": "boolean"
+    },
     "wait": {
       "type": "boolean"
     },
@@ -38,6 +44,20 @@
       "minimum": 0
     }
   },
+  "oneOf": [
+    {
+      "required": [
+        "url",
+        "userName"
+      ]
+    },
+    {
+      "required": [
+        "fileKey",
+        "title"
+      ]
+    }
+  ],
   "x-tsm": {
     "endpoint": "client",
     "direction": "c2s",

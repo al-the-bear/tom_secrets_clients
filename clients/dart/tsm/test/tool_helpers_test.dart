@@ -17,6 +17,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:tom_secrets_client/tom_secrets_client.dart'
+    show tomSecretsFileKey, tomSecretsOfficeModifyPasswordField;
 import 'package:tom_secrets_service/tom_secrets_service.dart';
 import 'package:tom_secrets_tsm/tom_secrets_tsm.dart';
 
@@ -240,6 +242,135 @@ void main() {
     });
   });
 
+  group('office-credential-tsm [D]', () {
+    late Demo demo;
+    final key = tomSecretsFileKey('demo report.docx'.codeUnits);
+    final saved = tomSecretsFileKey('demo report.docx, saved'.codeUnits);
+    final other = tomSecretsFileKey('demo other.xlsx'.codeUnits);
+
+    setUp(() async {
+      demo = await Demo.create();
+      await demo.addEntry('team', 'Office', 'report.docx', {
+        'URL': key,
+        tomSecretsOfficeModifyPasswordField: 'demo-modify-pw',
+      }, password: 'demo-open-pw');
+      await demo.addEntry('team', 'Office', 'other.xlsx', {
+        'URL': other,
+      }, password: 'demo-other-open-pw');
+    });
+
+    test(
+      'no service: get answers nothing, exit 0; usage and version',
+      () async {
+        final r = await demo.officeCredential([
+          'get',
+        ], jsonEncode({'key': key, 'name': 'report.docx', 'timeoutMs': 2000}));
+        expect(r.code, 0);
+        expect(r.text, isEmpty);
+        expect((await demo.officeCredential(['nope'])).code, 1);
+        expect(
+          (await demo.officeCredential(['version'])).text,
+          contains('tsm $tsmVersion'),
+        );
+        final erase = await demo.officeCredential(['erase'], '{}');
+        expect(erase.code, 0);
+        expect(erase.text, isEmpty);
+      },
+    );
+
+    test('get: the user picks the login once, then the password to open and '
+        'to modify are answered; store proposes only an unknown password; '
+        'update moves the key; a timeout answers nothing', () async {
+      final self = {tomSecretsIdentityOf(tomSecretsProcessInfo(pid)!).exe};
+      final adminKey = tomSecretsRandomBytes();
+      await demo.startInProcess(
+        adminKey: adminKey,
+        policy: null,
+        helperExecutables: self,
+      );
+      final admin = await TomSecretsAdminClient.connect(demo.runtime, adminKey);
+      addTearDown(admin.close);
+      await admin.unlock(primaryPassword);
+      await admin.request('subscribe');
+
+      final needed = admin.events.firstWhere(
+        (e) => e['op'] == 'approval_needed',
+      );
+      final first = demo.officeCredential([
+        'get',
+      ], jsonEncode({'key': key, 'name': 'report.docx'}));
+      final event = await needed;
+      expect(event['url'], key);
+      final pick = (event['pick']! as List).cast<Map>().single;
+      expect(pick['title'], 'report.docx');
+      await admin.request('approve', {
+        'approvalId': event['approvalId'],
+        'decision': 'always',
+        'secret': 'ref',
+        'pick': pick['entryId'],
+      });
+      final r = await first;
+      expect(r.code, 0, reason: '$r');
+      expect(jsonDecode(r.text), {'password': 'demo-open-pw'});
+
+      final modify = await demo.officeCredential([
+        'get',
+      ], jsonEncode({'key': key, 'name': 'report.docx', 'toModify': true}));
+      expect(jsonDecode(modify.text), {'password': 'demo-modify-pw'});
+
+      final proposals = <Map<String, Object?>>[];
+      final watch = admin.events.listen((e) {
+        if (e['op'] == 'proposal') proposals.add(e);
+      });
+      await demo.officeCredential(
+        ['store'],
+        jsonEncode({
+          'key': key,
+          'name': 'report.docx',
+          'password': 'demo-open-pw',
+        }),
+      );
+      final stored = await demo.officeCredential(
+        ['store'],
+        jsonEncode({
+          'key': key,
+          'name': 'report.docx',
+          'password': 'demo-other-pw',
+          'toModify': true,
+        }),
+      );
+      expect(stored.code, 0);
+      final bad = await demo.officeCredential(['store'], jsonEncode({}));
+      expect(bad.code, 1);
+
+      final moved = await demo.officeCredential([
+        'update',
+      ], jsonEncode({'from': key, 'to': saved}));
+      expect(jsonDecode(moved.text), {'entries': 1});
+      final after = await demo.officeCredential([
+        'get',
+      ], jsonEncode({'key': saved, 'name': 'report.docx'}));
+      expect(jsonDecode(after.text), {'password': 'demo-open-pw'});
+      final old = await demo.officeCredential([
+        'get',
+      ], jsonEncode({'key': key, 'name': 'report.docx', 'timeoutMs': 2000}));
+      expect(old.text, isEmpty);
+      // Nobody answers the pick: nothing, once the wait is over.
+      final late = await demo.officeCredential([
+        'get',
+      ], jsonEncode({'key': other, 'name': 'other.xlsx', 'timeoutMs': 300}));
+      expect(late.code, 0);
+      expect(late.text, isEmpty);
+
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await watch.cancel();
+      expect(proposals, hasLength(1));
+      expect(proposals.single['fileKey'], key);
+      expect(proposals.single['title'], 'report.docx');
+      expect(proposals.single['toModify'], isTrue);
+    });
+  });
+
   test('tsm integrations: aws per profile and docker per registry, shown '
       'and removed', () async {
     final demo = await Demo.create();
@@ -295,7 +426,7 @@ void main() {
     final json = jsonDecode((await integrations(['--json'])).text) as List;
     expect(
       [for (final s in json) (s as Map)['integration']],
-      ['ssh', 'git', 'aws', 'docker'],
+      ['ssh', 'git', 'aws', 'docker', 'office'],
     );
     expect((json[2] as Map)['profiles'], {'ci': 'team/Cloud/AWS session'});
     expect((json[3] as Map)['registries'], [

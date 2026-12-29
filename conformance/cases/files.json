@@ -1,0 +1,682 @@
+{
+ "note": "File keys (protocol.md 5.5, 5.7, the client feature fileKeys): a helper asks match and propose by a file's key, tom-file:sha256:<64 lower-case hex>, in place of a url, and moves a key with rekeyFile; a text that is no file key (upper-case hex, a web URL, a short digest) is refused locally as malformed (reason fileKey) and nothing is sent; a service without the feature: refused locally as unsupported; the service's refusals pass through. The service's own file rule (the key equal, never a page) is the service's tests'.",
+ "cases": [
+  {
+   "name": "matchFile sends match with the file key and no url; hello takes fileKeys",
+   "script": {
+    "welcome": {
+     "features": [
+      "match",
+      "propose",
+      "fileKeys"
+     ]
+    },
+    "rules": [
+     {
+      "match": {
+       "op": "match",
+       "fileKey": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "matches",
+         "id": "$id",
+         "candidates": [
+          {
+           "entryId": "team/~0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+           "title": "report.docx",
+           "userName": "",
+           "matchedUrl": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+           "hasTotp": false
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "matchFile",
+    "fileKey": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8"
+   },
+   "expect": {
+    "result": {
+     "candidates": [
+      {
+       "entryId": "team/~0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+       "title": "report.docx",
+       "userName": "",
+       "matchedUrl": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+       "hasTotp": false
+      }
+     ]
+    },
+    "sent": [
+     {
+      "op": "hello",
+      "client": {
+       "name": "conformance-runner"
+      },
+      "features": {
+       "$includes": [
+        "match",
+        "propose",
+        "fileKeys"
+       ]
+      }
+     },
+     {
+      "op": "match",
+      "id": "$any",
+      "fileKey": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+      "url": "$absent",
+      "pick": "$absent"
+     }
+    ]
+   }
+  },
+  {
+   "name": "matchFile with pick waits for the approvers' pick and reports progress",
+   "script": {
+    "welcome": {
+     "features": [
+      "match",
+      "propose",
+      "fileKeys"
+     ]
+    },
+    "rules": [
+     {
+      "match": {
+       "op": "match",
+       "fileKey": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+       "pick": true
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "progress",
+         "id": "$id",
+         "pending": "approval"
+        }
+       },
+       {
+        "send": {
+         "op": "matches",
+         "id": "$id",
+         "candidates": [
+          {
+           "entryId": "team/~0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+           "title": "report.docx",
+           "userName": "",
+           "matchedUrl": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+           "hasTotp": false
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "matchFile",
+    "fileKey": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+    "pick": true
+   },
+   "expect": {
+    "result": {
+     "candidates": [
+      {
+       "entryId": "team/~0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+       "title": "report.docx",
+       "userName": "",
+       "matchedUrl": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+       "hasTotp": false
+      }
+     ],
+     "progress": [
+      {
+       "pending": "approval"
+      }
+     ]
+    },
+    "sent": [
+     {
+      "op": "hello",
+      "client": {
+       "name": "conformance-runner"
+      },
+      "features": {
+       "$includes": [
+        "match",
+        "propose",
+        "fileKeys"
+       ]
+      }
+     },
+     {
+      "op": "match",
+      "id": "$any",
+      "fileKey": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+      "pick": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "matchFile of a file no login names: no candidate",
+   "script": {
+    "welcome": {
+     "features": [
+      "match",
+      "propose",
+      "fileKeys"
+     ]
+    },
+    "rules": [
+     {
+      "match": {
+       "op": "match",
+       "fileKey": "tom-file:sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "matches",
+         "id": "$id",
+         "candidates": []
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "matchFile",
+    "fileKey": "tom-file:sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+   },
+   "expect": {
+    "result": {
+     "candidates": []
+    }
+   }
+  },
+  {
+   "name": "a file key in upper case is no key: refused locally, nothing sent",
+   "script": {
+    "welcome": {
+     "features": [
+      "match",
+      "propose",
+      "fileKeys"
+     ]
+    }
+   },
+   "action": {
+    "do": "matchFile",
+    "fileKey": "tom-file:sha256:5E884898DA28047151D0E56F8DC6292773603D0D6AABBDD62A11EF721D1542D8"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "malformed",
+      "reason": "fileKey"
+     }
+    },
+    "notSent": [
+     "match"
+    ]
+   }
+  },
+  {
+   "name": "a web URL is no file key: refused locally",
+   "script": {
+    "welcome": {
+     "features": [
+      "match",
+      "propose",
+      "fileKeys"
+     ]
+    }
+   },
+   "action": {
+    "do": "matchFile",
+    "fileKey": "https://example.com/report.docx"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "malformed",
+      "reason": "fileKey"
+     }
+    },
+    "notSent": [
+     "match"
+    ]
+   }
+  },
+  {
+   "name": "a service without fileKeys: refused locally as unsupported",
+   "script": {
+    "welcome": {
+     "features": [
+      "match",
+      "propose"
+     ]
+    }
+   },
+   "action": {
+    "do": "matchFile",
+    "fileKey": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "unsupported"
+     }
+    },
+    "notSent": [
+     "match"
+    ]
+   }
+  },
+  {
+   "name": "the browser host's refusal passes through (not_allowed_op)",
+   "script": {
+    "welcome": {
+     "features": [
+      "match",
+      "propose",
+      "fileKeys"
+     ]
+    },
+    "rules": [
+     {
+      "match": {
+       "op": "match"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "error",
+         "id": "$id",
+         "kind": "denied",
+         "message": "match of a file is for the helpers",
+         "details": {
+          "reason": "not_allowed_op"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "matchFile",
+    "fileKey": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "denied",
+      "reason": "not_allowed_op"
+     }
+    }
+   }
+  },
+  {
+   "name": "proposeFile sends the file key, its name and the password to modify; a known one is said so",
+   "script": {
+    "welcome": {
+     "features": [
+      "match",
+      "propose",
+      "fileKeys"
+     ]
+    },
+    "rules": [
+     {
+      "match": {
+       "op": "propose",
+       "fileKey": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "accepted",
+         "id": "$id",
+         "known": true
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "proposeFile",
+    "fileKey": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+    "title": "report.docx",
+    "password": "demo-modify-pw",
+    "toModify": true
+   },
+   "expect": {
+    "result": {
+     "accepted": {
+      "known": true
+     }
+    },
+    "sent": [
+     {
+      "op": "hello",
+      "client": {
+       "name": "conformance-runner"
+      },
+      "features": {
+       "$includes": [
+        "match",
+        "propose",
+        "fileKeys"
+       ]
+      }
+     },
+     {
+      "op": "propose",
+      "id": "$any",
+      "fileKey": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+      "title": "report.docx",
+      "password": "demo-modify-pw",
+      "toModify": true,
+      "url": "$absent"
+     }
+    ]
+   }
+  },
+  {
+   "name": "proposeFile of a new password reaches the app; no app attached: unavailable",
+   "script": {
+    "welcome": {
+     "features": [
+      "match",
+      "propose",
+      "fileKeys"
+     ]
+    },
+    "rules": [
+     {
+      "match": {
+       "op": "propose",
+       "password": "demo-open-pw"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "accepted",
+         "id": "$id"
+        }
+       }
+      ]
+     },
+     {
+      "match": {
+       "op": "propose"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "error",
+         "id": "$id",
+         "kind": "unavailable",
+         "message": "no app is attached",
+         "details": {
+          "reason": "no_app"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "sequence",
+    "actions": [
+     {
+      "do": "proposeFile",
+      "fileKey": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+      "title": "report.docx",
+      "password": "demo-open-pw"
+     },
+     {
+      "do": "proposeFile",
+      "fileKey": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+      "title": "report.docx",
+      "password": "demo-other-pw"
+     }
+    ]
+   },
+   "expect": {
+    "result": {
+     "steps": [
+      {
+       "accepted": {
+        "known": false
+       }
+      },
+      {
+       "error": {
+        "kind": "unavailable",
+        "reason": "no_app"
+       }
+      }
+     ]
+    },
+    "sent": [
+     {
+      "op": "hello",
+      "client": {
+       "name": "conformance-runner"
+      },
+      "features": {
+       "$includes": [
+        "match",
+        "propose",
+        "fileKeys"
+       ]
+      }
+     },
+     {
+      "op": "propose",
+      "id": "$any",
+      "fileKey": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+      "title": "report.docx",
+      "password": "demo-open-pw",
+      "toModify": "$absent"
+     },
+     {
+      "op": "propose",
+      "id": "$any",
+      "fileKey": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+      "title": "report.docx",
+      "password": "demo-other-pw",
+      "toModify": "$absent"
+     }
+    ]
+   }
+  },
+  {
+   "name": "rekeyFile moves the key: the entries changed",
+   "script": {
+    "welcome": {
+     "features": [
+      "match",
+      "propose",
+      "fileKeys"
+     ]
+    },
+    "rules": [
+     {
+      "match": {
+       "op": "rekeyFile",
+       "fromKey": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+       "toKey": "tom-file:sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "rekeyed",
+         "id": "$id",
+         "entries": 2
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "rekeyFile",
+    "fromKey": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+    "toKey": "tom-file:sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+   },
+   "expect": {
+    "result": {
+     "entries": 2
+    },
+    "sent": [
+     {
+      "op": "hello",
+      "client": {
+       "name": "conformance-runner"
+      },
+      "features": {
+       "$includes": [
+        "match",
+        "propose",
+        "fileKeys"
+       ]
+      }
+     },
+     {
+      "op": "rekeyFile",
+      "id": "$any",
+      "fromKey": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+      "toKey": "tom-file:sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+     }
+    ]
+   }
+  },
+  {
+   "name": "rekeyFile of a key no covered entry carries: none changed",
+   "script": {
+    "welcome": {
+     "features": [
+      "match",
+      "propose",
+      "fileKeys"
+     ]
+    },
+    "rules": [
+     {
+      "match": {
+       "op": "rekeyFile"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "rekeyed",
+         "id": "$id",
+         "entries": 0
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "rekeyFile",
+    "fromKey": "tom-file:sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "toKey": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8"
+   },
+   "expect": {
+    "result": {
+     "entries": 0
+    }
+   }
+  },
+  {
+   "name": "rekeyFile whose vault cannot be written: the save's error passes through",
+   "script": {
+    "welcome": {
+     "features": [
+      "match",
+      "propose",
+      "fileKeys"
+     ]
+    },
+    "rules": [
+     {
+      "match": {
+       "op": "rekeyFile"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "error",
+         "id": "$id",
+         "kind": "denied",
+         "message": "the server is read-only",
+         "details": {
+          "reason": "read_only",
+          "store": "team"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "rekeyFile",
+    "fromKey": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+    "toKey": "tom-file:sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "denied",
+      "reason": "read_only"
+     }
+    }
+   }
+  },
+  {
+   "name": "rekeyFile to a value that is no file key: refused locally",
+   "script": {
+    "welcome": {
+     "features": [
+      "match",
+      "propose",
+      "fileKeys"
+     ]
+    }
+   },
+   "action": {
+    "do": "rekeyFile",
+    "fromKey": "tom-file:sha256:5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+    "toKey": "tom-file:sha256:abc"
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "malformed",
+      "reason": "fileKey"
+     }
+    },
+    "notSent": [
+     "rekeyFile"
+    ]
+   }
+  }
+ ]
+}

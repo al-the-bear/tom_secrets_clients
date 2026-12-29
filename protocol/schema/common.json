@@ -92,6 +92,11 @@
         }
       }
     },
+    "fileKey": {
+      "description": "[D] The key of a file (section 5.7): its SHA-256 as stored.",
+      "type": "string",
+      "pattern": "^tom-file:sha256:[0-9a-f]{64}$"
+    },
     "errorKind": {
       "enum": [
         "locked",

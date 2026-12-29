@@ -12,11 +12,13 @@ import 'package:tom_secrets_tsm/tom_secrets_tsm.dart';
 
 Future<void> main(List<String> arguments) async {
   // Multi-call (part-os-integration): git runs tsm as git-credential-tsm,
-  // Docker as docker-credential-tsm.
+  // Docker as docker-credential-tsm, office applications as
+  // office-credential-tsm.
   final io = TsmIo.system();
   final code = switch (tsmInvokedName(Platform.executable)) {
     tsmGitCredentialName => await tsmGitCredential(arguments, io),
     tsmDockerCredentialName => await tsmDockerCredential(arguments, io),
+    tsmOfficeCredentialName => await tsmOfficeCredential(arguments, io),
     _ => await tsmMain(arguments, io),
   };
   try {

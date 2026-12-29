@@ -64,12 +64,9 @@ GATEWAY_TLS = '../clients/dart/tom_secrets_provider/test/fixtures/gateway_demo'
 GENERATED = 'references.json'
 GENERATED_REALMS = 'references_realms.json'
 
-# Client-endpoint messages no library call produces, with why.
+# Client-endpoint messages no library call produces, with why. (match,
+# propose and rekeyFile with a file key are library calls, the files table.)
 NOT_A_LIBRARY_CALL = {
-    'match': 'phase B; only the browser host and the helpers ask it (5.5)',
-    'matches': 'the answer to match',
-    'propose': 'phase B; only the browser host sends it (5.5)',
-    'accepted': 'the answer to propose',
     'passkeys': 'phase C; only the browser host asks it (5.8)',
     'passkeyCandidates': 'the answer to passkeys',
     'passkeyGet': 'phase C; only the browser host asks it (5.8)',

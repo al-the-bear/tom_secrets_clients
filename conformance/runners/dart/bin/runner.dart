@@ -177,6 +177,50 @@ Future<Map<String, Object?>> _run(
         loaded.dispose();
         return out;
       });
+    case 'matchFile':
+      final progress = <Map<String, Object?>>[];
+      final result = await _guard(() async {
+        final found = await client.matchFile(
+          action['fileKey']! as String,
+          userName: action['userName'] as String?,
+          pick: action['pick'] as bool? ?? false,
+          onProgress: (p) => progress.add(_progress(p)),
+        );
+        return {
+          'candidates': [
+            for (final c in found)
+              {
+                'entryId': c.entryId,
+                'title': c.title,
+                'userName': c.userName,
+                'matchedUrl': c.matchedUrl,
+                'hasTotp': c.hasTotp,
+              },
+          ],
+        };
+      });
+      return {...result, if (progress.isNotEmpty) 'progress': progress};
+    case 'proposeFile':
+      return _guard(() async {
+        final known = await client.proposeFile(
+          fileKey: action['fileKey']! as String,
+          title: action['title']! as String,
+          password: action['password']! as String,
+          userName: action['userName'] as String? ?? '',
+          toModify: action['toModify'] as bool? ?? false,
+        );
+        return {
+          'accepted': {'known': known},
+        };
+      });
+    case 'rekeyFile':
+      return _guard(() async {
+        final entries = await client.rekeyFile(
+          action['fromKey']! as String,
+          action['toKey']! as String,
+        );
+        return {'entries': entries};
+      });
     case 'concurrent':
       final actions = (action['actions']! as List).cast<Map>();
       final results = await Future.wait([

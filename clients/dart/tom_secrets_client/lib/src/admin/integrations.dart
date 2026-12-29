@@ -13,6 +13,7 @@
 /// | `git` | `~/.gitconfig` | `[credential]`, `helper = tsm` | `git-credential-tsm` beside `tsm`: a symbolic link, on Windows a hard link or a copy |
 /// | `aws` | `~/.aws/config` (at its end) | per profile `[profile <name>]` (`[default]`), `credential_process = <tsm> aws-credentials <ref>` | — |
 /// | `docker` | `~/.docker/config.json` | none: JSON has no comments, so the product's own keys are its block — `credHelpers` entries `"<registry>": "tsm"`, or `"credsStore": "tsm"` for every registry; no other key changes | `docker-credential-tsm` beside `tsm`, as git's |
+/// | `office` | none: the office applications find the helper on `PATH` | none | `office-credential-tsm` beside `tsm`, as git's |
 ///
 /// kubectl's kubeconfig is not written: a kubeconfig `user` names the exec
 /// plugin itself (`tsm kube-credential <ref>`), as the tsm user guide shows.
@@ -106,7 +107,15 @@ enum TomSecretsIntegration {
   /// (`credHelpers` per registry, or `credsStore`, in
   /// `~/.docker/config.json`).
   docker,
+
+  /// **[D]** Office applications (Webwork, the Forge's office editor) ask
+  /// the helper `office-credential-tsm` for a protected file's password;
+  /// no configuration file, only the helper beside `tsm`.
+  office,
 }
+
+/// **[D]** The name office applications run the helper under.
+const String tomSecretsOfficeHelperName = 'office-credential-tsm';
 
 /// The name Docker runs the helper under (`credHelpers` value `tsm`).
 const String tomSecretsDockerHelperName = 'docker-credential-tsm';
@@ -223,6 +232,8 @@ final class TomSecretsIntegrations {
     TomSecretsIntegration.git => gitConfig,
     TomSecretsIntegration.aws => awsConfig,
     TomSecretsIntegration.docker => dockerConfig,
+    TomSecretsIntegration.office =>
+      helperLinkOf(tomSecretsOfficeHelperName) ?? tomSecretsOfficeHelperName,
   };
 
   /// `git-credential-tsm` beside `tsm`, or null when `tsm` is not known.
@@ -243,6 +254,7 @@ final class TomSecretsIntegrations {
       switch (integration) {
         TomSecretsIntegration.git => tomSecretsGitHelperName,
         TomSecretsIntegration.docker => tomSecretsDockerHelperName,
+        TomSecretsIntegration.office => tomSecretsOfficeHelperName,
         _ => null,
       };
 
@@ -380,6 +392,7 @@ final class TomSecretsIntegrations {
     TomSecretsIntegration integration,
   ) async {
     final file = fileOf(integration);
+    if (integration == TomSecretsIntegration.office) return _officeStatus();
     final text = await _read(file);
     if (integration == TomSecretsIntegration.docker) {
       return _dockerStatus(file, text);
@@ -424,6 +437,7 @@ final class TomSecretsIntegrations {
           problems.add('the profile $p is also defined outside the block');
         }
       case TomSecretsIntegration.docker:
+      case TomSecretsIntegration.office:
         throw StateError('unreachable');
     }
     return TomSecretsIntegrationState(
@@ -434,6 +448,34 @@ final class TomSecretsIntegrations {
       problems: problems,
       hosts: hosts,
       profiles: profiles,
+    );
+  }
+
+  /// **[D]** The office helper: installed when the helper is beside `tsm`
+  /// (or a package put it on `PATH`).
+  Future<TomSecretsIntegrationState> _officeStatus() async {
+    final file = fileOf(TomSecretsIntegration.office);
+    final link = helperLinkOf(tomSecretsOfficeHelperName);
+    final installed =
+        packagedHelperOf(tomSecretsOfficeHelperName) != null ||
+        (link != null &&
+            FileSystemEntity.typeSync(link, followLinks: false) !=
+                FileSystemEntityType.notFound);
+    if (!installed) {
+      return TomSecretsIntegrationState(
+        TomSecretsIntegration.office,
+        installed: false,
+        current: false,
+        file: file,
+      );
+    }
+    final problems = await _linkProblems(tomSecretsOfficeHelperName);
+    return TomSecretsIntegrationState(
+      TomSecretsIntegration.office,
+      installed: true,
+      current: problems.isEmpty,
+      file: file,
+      problems: problems,
     );
   }
 
@@ -487,6 +529,10 @@ final class TomSecretsIntegrations {
     List<String> dockerRegistries = const [],
     bool dockerEveryRegistry = false,
   }) async {
+    if (integration == TomSecretsIntegration.office) {
+      await _link(tomSecretsOfficeHelperName);
+      return status(integration);
+    }
     final file = fileOf(integration);
     final text = await _read(file) ?? '';
     switch (integration) {
@@ -536,6 +582,8 @@ final class TomSecretsIntegrations {
           tomSecretsWithBlock(text, awsBlock(profiles)),
           privateDirectory: true,
         );
+      case TomSecretsIntegration.office:
+        throw StateError('unreachable');
       case TomSecretsIntegration.docker:
         final json = _dockerJson(text);
         final registries = {
@@ -570,7 +618,10 @@ final class TomSecretsIntegrations {
     String? dockerRegistry,
   }) async {
     final file = fileOf(integration);
-    final text = await _read(file);
+    // The office helper has no file of its own: only the link goes.
+    final text = integration == TomSecretsIntegration.office
+        ? null
+        : await _read(file);
     var gone = true;
     switch (integration) {
       case TomSecretsIntegration.docker:
@@ -715,8 +766,11 @@ final class TomSecretsIntegrations {
     if (!onPath) {
       problems.add(
         '$dir is not on PATH: '
-        '${name == tomSecretsDockerHelperName ? 'Docker' : 'git'} will not '
-        'find it',
+        '${switch (name) {
+          tomSecretsDockerHelperName => 'Docker',
+          tomSecretsOfficeHelperName => 'the office applications',
+          _ => 'git',
+        }} will not find it',
       );
     }
     return problems;

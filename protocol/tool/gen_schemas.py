@@ -53,6 +53,8 @@ COMMON = {
                    'properties': {'name': {'type': 'string', 'maxLength': 256},
                                   'version': {'type': 'string', 'maxLength': 64},
                                   'language': {'type': 'string', 'maxLength': 32}}},
+    'fileKey': {'description': '[D] The key of a file (section 5.7): its SHA-256 as stored.',
+                'type': 'string', 'pattern': r'^tom-file:sha256:[0-9a-f]{64}$'},
     'errorKind': {'enum': ['locked', 'denied', 'not_found', 'ambiguous', 'needs_unlock',
                            'unavailable', 'offline', 'token_expired', 'malformed', 'timeout',
                            'rate_limited', 'unsupported', 'internal']},
@@ -256,6 +258,9 @@ COMMON = {
 # to host, h2a host to approver, both either side. `also` names further
 # endpoints a message is used on with the same members.
 MESSAGES = []
+# Messages whose members come in alternative sets: each set is required in
+# full and exactly one is present (a oneOf of required lists).
+ALTERNATIVES = {}
 
 
 def message(op, endpoint, direction, phase, description, required=(), also=(), **properties):
@@ -330,8 +335,12 @@ message('file', 'client', 's2c', 'B', 'The start of a getFile answer.', ['id', '
         id=ref('id'), name=STR, size=INT0)
 message('end', 'client', 's2c', 'B', 'The end of a getFile answer, after its binary chunks.',
         ['id', 'sha256'], id=ref('id'), sha256={'type': 'string', 'pattern': '^[0-9a-f]{64}$'})
-message('match', 'client', 'c2s', 'B', 'Logins matching a page (browser host, helpers).',
-        ['id', 'url'], id=ref('id'), url=STR, frameUrl=STR,
+message('match', 'client', 'c2s', 'B', 'Logins matching a page (browser host, helpers) '
+        'or a file (helpers, feature fileKeys).',
+        ['id'], id=ref('id'), url=STR,
+        fileKey={'description': '[D] The helpers, feature fileKeys: the logins of this file '
+                 '(rule file, section 5.7) in place of a page\'s.', **ref('fileKey')},
+        frameUrl=STR,
         userName={'description': 'Only this user\'s logins.', **STR},
         pick={'description': 'The helpers: one login of the host, decided by the grants or '
               'picked by the user (section 5.5).', **BOOL},
@@ -347,11 +356,26 @@ message('matches', 'client', 's2c', 'B', 'The answer to match: candidates, never
                                      'realms (section 6.15); a further realm\'s entryId is '
                                      'prefixed <realm>:.', **STR}}}})
 message('propose', 'client', 'c2s', 'B', 'A login for the app to save (browser host, helpers).',
-        ['id', 'url', 'userName', 'password'], id=ref('id'), url=STR, title=STR,
-        userName=STR, password=STR, wait=BOOL, timeoutMs=INT0)
+        ['id', 'password'], id=ref('id'), url=STR,
+        fileKey={'description': '[D] The helpers, feature fileKeys: the file the password '
+                 'opens (section 5.7), in place of url; title names the file.',
+                 **ref('fileKey')},
+        title=STR, userName=STR, password=STR,
+        toModify={'description': '[D] With fileKey: the password to modify the file, kept '
+                  'as OfficeModifyPassword.', **BOOL},
+        wait=BOOL, timeoutMs=INT0)
+ALTERNATIVES['match'] = [['url'], ['fileKey']]
+ALTERNATIVES['propose'] = [['url', 'userName'], ['fileKey', 'title']]
 message('accepted', 'client', 's2c', 'B', 'The answer to propose.', ['id'], id=ref('id'),
         known={'description': 'A helper\'s credential the vaults hold already: not passed '
                'on (DP-52).', **BOOL})
+message('rekeyFile', 'client', 'c2s', 'D', 'A helper moves a file key to the file\'s new key '
+        '(feature fileKeys, section 5.5).', ['id', 'fromKey', 'toKey'], id=ref('id'),
+        fromKey=ref('fileKey'), toKey=ref('fileKey'))
+message('rekeyed', 'client', 's2c', 'D', 'The answer to rekeyFile.', ['id', 'entries'],
+        id=ref('id'),
+        entries={'description': 'How many entries now carry toKey in place of fromKey.',
+                 **INT0})
 B64URL = {'type': 'string', 'pattern': r'^[A-Za-z0-9_-]*$'}
 message('passkeys', 'client', 'c2s', 'C', 'The passkeys of a page (browser host).',
         ['id', 'url', 'rpId'], id=ref('id'), url=STR, rpId=STR,
@@ -2071,8 +2095,13 @@ message('key_expiry', 'admin', 's2a', 'A', 'A key the product rotates expires so
         daysLeft={'type': 'integer'})
 message('rate_limited', 'admin', 's2a', 'A', 'An identity is held back.',
         ['identity', 'until'], identity=ref('identity'), until=ref('timestamp'))
-message('proposal', 'admin', 's2a', 'B', 'A login the browser host proposed.',
-        ['url', 'userName', 'password'], url=STR, title=STR, userName=STR, password=STR)
+message('proposal', 'admin', 's2a', 'B', 'A login the browser host or a helper proposed.',
+        ['password'], url=STR,
+        fileKey={'description': '[D] A file\'s password (section 5.7): title names the file.',
+                 **ref('fileKey')},
+        title=STR, userName=STR, password=STR,
+        toModify={'description': '[D] With fileKey: the password to modify the file.', **BOOL})
+ALTERNATIVES['proposal'] = [['url', 'userName'], ['fileKey', 'title']]
 message('security_profile', 'admin', 's2a', 'C',
         'A device\'s security profile was set (section 6.12).',
         ['device', 'profile'], device=STR, profile=SECURITY_PROFILE)
@@ -3524,6 +3553,7 @@ def schema_for(op, endpoint, direction, phase, description, required, also, prop
         props['realm'] = {'description': '[D] The realm the event is of: always named by a '
                           'further realm\'s events, and by unlock_needed (section 6.15).',
                           **ref('realmName')}
+    alternatives = ALTERNATIVES.get(op)
     return {
         '$schema': DRAFT,
         '$id': BASE + f'{op}.json',
@@ -3535,6 +3565,7 @@ def schema_for(op, endpoint, direction, phase, description, required, also, prop
         'type': 'object',
         'required': ['op', *required],
         'properties': props,
+        **({'oneOf': [{'required': a} for a in alternatives]} if alternatives else {}),
         'x-tsm': {'endpoint': endpoint, 'direction': direction, 'phase': phase,
                   **({'alsoOn': also} if also else {})},
     }

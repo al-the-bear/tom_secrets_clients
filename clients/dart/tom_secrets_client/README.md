@@ -60,6 +60,7 @@ machine for a call to succeed; without one every call fails as `notRunning`.
 | `getMany` | Reads 1 to 256 secrets under one approval prompt; results in request order |
 | `getFile` | Reads an attachment or a typed key as bytes over binary frames, checked against its SHA-256 (needs a service offering `binary` and `getFile`) |
 | `match`, `propose` | For the browser host and the developer-tool helpers: the login entries of a web page (never a value), and a login proposed for the manager app (needs a service offering `match` and `propose`) |
+| `matchFile`, `proposeFile`, `rekeyFile` | For the helpers (`office-credential-tsm`): the logins naming a file by its key (`tomSecretsFileKey` of its bytes), a file's password proposed, and a file's key moved after it was saved (needs a service offering `fileKeys`) |
 | `passkeys`, `passkeyGet`, `passkeyCreate` | For the browser host: a page's passkeys by name, a sign-in the service signs, a new passkey the user confirms in the app; never a key (needs a service offering `passkey`) |
 | Waiting | The service waits for an unlock or an approval up to a timeout; progress notices say why, with the approval code when no approver is connected |
 | Rate limits | `rateLimited` is waited out and the request sent again on request |

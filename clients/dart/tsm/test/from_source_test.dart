@@ -119,6 +119,7 @@ void main() {
           'tsm',
           'git-credential-tsm',
           'docker-credential-tsm',
+          'office-credential-tsm',
           'tom_secrets_service',
         ]) {
           expect(

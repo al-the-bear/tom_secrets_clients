@@ -1132,11 +1132,11 @@ TomSecretsIntegrations({
 | `fileOf(integration)` | `String` | The file of an integration |
 | `sshBlock({hosts})` | `List<String>` | The ssh block for the host patterns (`Host *` by default) |
 | `awsBlock(profiles)` | `List<String>` | **[C]** The AWS block: per profile its section (`[default]` for the default one) and `credential_process = <tsm> aws-credentials <ref>`, each word quoted as botocore splits it (shlex; the Windows rules on Windows) |
-| `helperLinkOf(name)` | `String?` | **[C]** The helper `name` (`git-credential-tsm`, `docker-credential-tsm`) beside `tsm` |
+| `helperLinkOf(name)` | `String?` | **[C]** The helper `name` (`git-credential-tsm`, `docker-credential-tsm`, `office-credential-tsm`) beside `tsm` |
 | `packagedHelperOf(name)` | `String?` | The helper `name` a package put on `PATH` (the Debian package's `/usr/bin`) leading to this `tsm`, taken as it is instead of linked beside it; null on Windows and when there is none |
 | `status(integration)` | `Future<TomSecretsIntegrationState>` | The state of an integration |
-| `install(integration, {hosts, awsProfiles, dockerRegistries, dockerEveryRegistry})` | `Future<TomSecretsIntegrationState>` | Writes its block (and for git and Docker the helper link): **[C]** the AWS profiles added to those the block has, the Docker registries to `credHelpers` and with `dockerEveryRegistry` `credsStore`; `StateError` when the endpoint or `tsm` is not known, when AWS has no profile or one is defined outside the block, when Docker has nothing to name or its file is no JSON object |
-| `uninstall(integration, {awsProfile, dockerRegistry})` | `Future<TomSecretsIntegrationState>` | Removes its block (and for git and Docker the helper link); **[C]** with `awsProfile` or `dockerRegistry` only that one (the link stays while something is left) |
+| `install(integration, {hosts, awsProfiles, dockerRegistries, dockerEveryRegistry})` | `Future<TomSecretsIntegrationState>` | Writes its block (and for git and Docker the helper link; **[D]** for office only the helper link): **[C]** the AWS profiles added to those the block has, the Docker registries to `credHelpers` and with `dockerEveryRegistry` `credsStore`; `StateError` when the endpoint or `tsm` is not known, when AWS has no profile or one is defined outside the block, when Docker has nothing to name or its file is no JSON object |
+| `uninstall(integration, {awsProfile, dockerRegistry})` | `Future<TomSecretsIntegrationState>` | Removes its block (and for git and Docker the helper link; **[D]** for office only the link); **[C]** with `awsProfile` or `dockerRegistry` only that one (the link stays while something is left) |
 | `repair()` | `Future<List<TomSecretsIntegration>>` | Installs again every installed integration that no longer names this machine's agent, helper or tsm, with the hosts, profiles and registries it has; answers those it repaired |
 
 ### TomSecretsChunkAssembler
@@ -1483,7 +1483,9 @@ A developer tool the product configures: `ssh` (the service's agent as
 `git-credential-tsm`, `credential.helper tsm` in `~/.gitconfig`), **[C]**
 `aws` (`credential_process = tsm aws-credentials <ref>` per profile in
 `~/.aws/config`), `docker` (the credential helper `docker-credential-tsm`,
-`credHelpers` or `credsStore` in `~/.docker/config.json`).
+`credHelpers` or `credsStore` in `~/.docker/config.json`), **[D]** `office`
+(the office applications' helper `office-credential-tsm` beside `tsm`; no
+file).
 
 ---
 
@@ -1551,6 +1553,7 @@ Why an endpoint is not trusted (`details.reason` of `service_untrusted`).
 | `tomSecretsBlockBegin` | `String` | The first line of a block the product writes, `# >>> tom secrets >>>` |
 | `tomSecretsGitHelperName` | `String` | The name git runs the helper under: `git-credential-tsm` |
 | `tomSecretsDockerHelperName` | `String` | **[C]** The name Docker runs the helper under: `docker-credential-tsm` |
+| `tomSecretsOfficeHelperName` | `String` | **[D]** The name office applications run the helper under: `office-credential-tsm` |
 | `tomSecretsBlockEnd` | `String` | The last line of a block the product writes, `# <<< tom secrets <<<` |
 | `tomSecretsBundleInfo` | `String` | The HKDF info of the bundle key, `tsm-bundle-v1` |
 | `tomSecretsBundleNonceBytes` | `int` | The length of a sealed bundle's nonce (12) |
