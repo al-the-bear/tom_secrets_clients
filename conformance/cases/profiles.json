@@ -1,0 +1,438 @@
+{
+ "note": "Environment profiles (protocol.md 5.9, the client feature profiles): resolveProfile answers the plan and never a value; loadProfile reads the plan, then every value in one getMany naming the profile (profile {ref, dims, digest}); a profile that does not resolve sends no getMany; a service without the feature: refused locally as unsupported.",
+ "cases": [
+  {
+   "name": "resolveProfile reads the plan, never a value; hello takes profiles",
+   "script": {
+    "welcome": {
+     "features": [
+      "profiles"
+     ]
+    },
+    "rules": [
+     {
+      "match": {
+       "op": "profile.resolve",
+       "profile": "fleet/Profiles/Web"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "profile.plan",
+         "id": "$id",
+         "profile": "fleet/Profiles/Web",
+         "dimensions": {
+          "env": "prod"
+         },
+         "description": "the demo web shop",
+         "variables": [
+          {
+           "name": "DB_URL",
+           "reference": "fleet/Db#URL",
+           "delivery": "env",
+           "profile": "fleet/Profiles/Web",
+           "entry": {
+            "store": "fleet",
+            "path": "Db",
+            "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8"
+           },
+           "bound": {
+            "env": "prod"
+           }
+          },
+          {
+           "name": "DB_PASSWORD",
+           "reference": "fleet/Db",
+           "delivery": "pipe",
+           "profile": "fleet/Profiles/Web",
+           "entry": {
+            "store": "fleet",
+            "path": "Db",
+            "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8"
+           },
+           "bound": {
+            "env": "prod"
+           }
+          }
+         ],
+         "entry": {
+          "store": "fleet",
+          "path": "Profiles/Web",
+          "uuid": "1f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+          "bound": {}
+         },
+         "digest": "3333333333333333333333333333333333333333333333333333333333333333"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "resolveProfile",
+    "profile": "fleet/Profiles/Web",
+    "dims": {
+     "env": "prod"
+    }
+   },
+   "expect": {
+    "result": {
+     "plan": {
+      "profile": "fleet/Profiles/Web",
+      "dimensions": {
+       "env": "prod"
+      },
+      "digest": "3333333333333333333333333333333333333333333333333333333333333333",
+      "variables": [
+       {
+        "name": "DB_URL",
+        "reference": "fleet/Db#URL",
+        "delivery": "env"
+       },
+       {
+        "name": "DB_PASSWORD",
+        "reference": "fleet/Db",
+        "delivery": "pipe"
+       }
+      ]
+     }
+    },
+    "sent": [
+     {
+      "op": "hello",
+      "protocol": 1,
+      "client": {
+       "name": "conformance-runner",
+       "version": "$any",
+       "language": "$any"
+      },
+      "features": {
+       "$includes": [
+        "profiles"
+       ]
+      }
+     },
+     {
+      "op": "profile.resolve",
+      "id": "$any",
+      "profile": "fleet/Profiles/Web",
+      "dims": {
+       "env": "prod"
+      }
+     }
+    ],
+    "notSent": [
+     "getMany"
+    ]
+   }
+  },
+  {
+   "name": "loadProfile reads the plan, then every value in one getMany naming the profile",
+   "script": {
+    "welcome": {
+     "features": [
+      "profiles"
+     ]
+    },
+    "rules": [
+     {
+      "match": {
+       "op": "profile.resolve",
+       "profile": "fleet/Profiles/Web"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "profile.plan",
+         "id": "$id",
+         "profile": "fleet/Profiles/Web",
+         "dimensions": {
+          "env": "prod"
+         },
+         "description": "the demo web shop",
+         "variables": [
+          {
+           "name": "DB_URL",
+           "reference": "fleet/Db#URL",
+           "delivery": "env",
+           "profile": "fleet/Profiles/Web",
+           "entry": {
+            "store": "fleet",
+            "path": "Db",
+            "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8"
+           },
+           "bound": {
+            "env": "prod"
+           }
+          },
+          {
+           "name": "DB_PASSWORD",
+           "reference": "fleet/Db",
+           "delivery": "pipe",
+           "profile": "fleet/Profiles/Web",
+           "entry": {
+            "store": "fleet",
+            "path": "Db",
+            "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8"
+           },
+           "bound": {
+            "env": "prod"
+           }
+          }
+         ],
+         "entry": {
+          "store": "fleet",
+          "path": "Profiles/Web",
+          "uuid": "1f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+          "bound": {}
+         },
+         "digest": "3333333333333333333333333333333333333333333333333333333333333333"
+        }
+       }
+      ]
+     },
+     {
+      "match": {
+       "op": "getMany"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "values",
+         "id": "$id",
+         "results": [
+          {
+           "op": "value",
+           "value": "prod-db-url",
+           "encoding": "utf8",
+           "entry": {
+            "store": "fleet",
+            "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+            "source": "github",
+            "fetchedAt": "2026-11-13T08:59:30Z"
+           },
+           "bound": {
+            "env": "prod"
+           },
+           "version": {
+            "modified": "2026-11-01T12:00:00Z",
+            "revision": "b1946ac9"
+           }
+          },
+          {
+           "op": "value",
+           "value": "prod-db-password",
+           "encoding": "utf8",
+           "entry": {
+            "store": "fleet",
+            "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+            "source": "github",
+            "fetchedAt": "2026-11-13T08:59:30Z"
+           },
+           "bound": {
+            "env": "prod"
+           },
+           "version": {
+            "modified": "2026-11-01T12:00:00Z",
+            "revision": "b1946ac9"
+           }
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "loadProfile",
+    "profile": "fleet/Profiles/Web",
+    "dims": {
+     "env": "prod"
+    }
+   },
+   "expect": {
+    "result": {
+     "plan": {
+      "profile": "fleet/Profiles/Web",
+      "dimensions": {
+       "env": "prod"
+      },
+      "digest": "3333333333333333333333333333333333333333333333333333333333333333",
+      "variables": [
+       {
+        "name": "DB_URL",
+        "reference": "fleet/Db#URL",
+        "delivery": "env"
+       },
+       {
+        "name": "DB_PASSWORD",
+        "reference": "fleet/Db",
+        "delivery": "pipe"
+       }
+      ]
+     },
+     "results": [
+      {
+       "value": {
+        "encoding": "utf8",
+        "base64": "cHJvZC1kYi11cmw=",
+        "entry": {
+         "store": "fleet",
+         "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+         "source": "github",
+         "fetchedAtMs": 1794560370000
+        },
+        "bound": {
+         "env": "prod"
+        },
+        "version": {
+         "modifiedMs": 1793534400000,
+         "revision": "b1946ac9"
+        },
+        "masked": true,
+        "text": "prod-db-url"
+       }
+      },
+      {
+       "value": {
+        "encoding": "utf8",
+        "base64": "cHJvZC1kYi1wYXNzd29yZA==",
+        "entry": {
+         "store": "fleet",
+         "uuid": "0f3c2a1b4d5e6f708192a3b4c5d6e7f8",
+         "source": "github",
+         "fetchedAtMs": 1794560370000
+        },
+        "bound": {
+         "env": "prod"
+        },
+        "version": {
+         "modifiedMs": 1793534400000,
+         "revision": "b1946ac9"
+        },
+        "masked": true,
+        "text": "prod-db-password"
+       }
+      }
+     ]
+    },
+    "sent": [
+     {
+      "op": "hello",
+      "protocol": 1,
+      "client": {
+       "name": "conformance-runner",
+       "version": "$any",
+       "language": "$any"
+      },
+      "features": {
+       "$includes": [
+        "profiles"
+       ]
+      }
+     },
+     {
+      "op": "profile.resolve",
+      "id": "$any",
+      "profile": "fleet/Profiles/Web",
+      "dims": {
+       "env": "prod"
+      }
+     },
+     {
+      "op": "getMany",
+      "id": "$any",
+      "refs": [
+       {
+        "ref": "fleet/Db#URL",
+        "dimensions": {
+         "env": "prod"
+        }
+       },
+       {
+        "ref": "fleet/Db",
+        "dimensions": {
+         "env": "prod"
+        }
+       }
+      ],
+      "profile": {
+       "ref": "fleet/Profiles/Web",
+       "dims": {
+        "env": "prod"
+       },
+       "digest": "3333333333333333333333333333333333333333333333333333333333333333"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "a profile that does not resolve: the service's error, no getMany",
+   "script": {
+    "welcome": {
+     "features": [
+      "profiles"
+     ]
+    },
+    "rules": [
+     {
+      "match": {
+       "op": "profile.resolve"
+      },
+      "reply": [
+       {
+        "send": {
+         "op": "error",
+         "id": "$id",
+         "kind": "not_found",
+         "message": "no such profile",
+         "details": {
+          "reason": "profile"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "action": {
+    "do": "loadProfile",
+    "profile": "fleet/Profiles/Gone",
+    "dims": {}
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "not_found",
+      "reason": "profile"
+     }
+    },
+    "notSent": [
+     "getMany"
+    ]
+   }
+  },
+  {
+   "name": "a service without profiles: resolveProfile refused locally, unsupported",
+   "script": {},
+   "action": {
+    "do": "resolveProfile",
+    "profile": "fleet/Profiles/Web",
+    "dims": {}
+   },
+   "expect": {
+    "result": {
+     "error": {
+      "kind": "unsupported"
+     }
+    },
+    "notSent": [
+     "profile.resolve"
+    ],
+    "connections": 1
+   }
+  }
+ ]
+}

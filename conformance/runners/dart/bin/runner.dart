@@ -151,6 +151,32 @@ Future<Map<String, Object?>> _run(
         f.dispose();
         return out;
       });
+    case 'resolveProfile':
+      return _guard(() async {
+        final plan = await client.resolveProfile(
+          action['profile']! as String,
+          dims: (action['dims'] as Map?)?.cast<String, String>() ?? const {},
+        );
+        return {'plan': _plan(plan)};
+      });
+    case 'loadProfile':
+      return _guard(() async {
+        final loaded = await client.loadProfile(
+          action['profile']! as String,
+          dims: (action['dims'] as Map?)?.cast<String, String>() ?? const {},
+        );
+        final out = {
+          'plan': _plan(loaded.plan),
+          'results': [
+            for (final r in loaded.results)
+              r.value != null
+                  ? {'value': _value(r.value!)}
+                  : {'error': _error(r.error!)},
+          ],
+        };
+        loaded.dispose();
+        return out;
+      });
     case 'concurrent':
       final actions = (action['actions']! as List).cast<Map>();
       final results = await Future.wait([
@@ -172,6 +198,20 @@ Future<Map<String, Object?>> _run(
       return {'unsupportedAction': action['do']};
   }
 }
+
+Map<String, Object?> _plan(TomSecretsEnvPlan plan) => {
+  'profile': plan.profile,
+  'dimensions': plan.dimensions,
+  'digest': plan.digest,
+  'variables': [
+    for (final v in plan.variables)
+      {
+        'name': v.name,
+        'reference': v.reference,
+        'delivery': v.delivery.wireName,
+      },
+  ],
+};
 
 Duration? _ms(Object? ms) => ms is int ? Duration(milliseconds: ms) : null;
 
