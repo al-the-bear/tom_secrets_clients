@@ -20,10 +20,13 @@
 //! on the blocking pool and its answer is dropped. Bound the service's wait
 //! with [`GetOptions::timeout`] instead.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::error::{Error, ErrorInfo, Result};
-use crate::{ClientOptions, File, GetOptions, Request, RequestOptions, Value, Welcome};
+use crate::{
+    ClientOptions, File, GetOptions, LoadedProfile, Plan, Request, RequestOptions, Value, Welcome,
+};
 
 /// An async client of the secrets service: the blocking client shared with
 /// tokio's blocking pool. Cloning it shares the one connection.
@@ -98,6 +101,31 @@ impl Client {
     ) -> Result<Vec<Result<Value>>> {
         let inner = self.inner.clone();
         blocking(move || inner.get_many(&requests, options)).await
+    }
+
+    /// **[D]** The plan of an environment profile, never a value; see
+    /// [`crate::Client::resolve_profile`].
+    pub async fn resolve_profile(
+        &self,
+        profile: &str,
+        dims: BTreeMap<String, String>,
+    ) -> Result<Plan> {
+        let inner = self.inner.clone();
+        let profile = profile.to_owned();
+        blocking(move || inner.resolve_profile(&profile, &dims)).await
+    }
+
+    /// **[D]** A profile with every value in one request; see
+    /// [`crate::Client::load_profile`].
+    pub async fn load_profile(
+        &self,
+        profile: &str,
+        dims: BTreeMap<String, String>,
+        options: RequestOptions,
+    ) -> Result<LoadedProfile> {
+        let inner = self.inner.clone();
+        let profile = profile.to_owned();
+        blocking(move || inner.load_profile(&profile, &dims, options)).await
     }
 
     /// Reads an attachment or a typed key as bytes; see

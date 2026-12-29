@@ -194,6 +194,24 @@ naming a realm: the call fails with `UNSUPPORTED` before anything is sent.
 malformed one fails without a round trip, and so do a field named twice
 (`field_twice`) and a request over 64 KiB (`frame`).
 
+### Environment profiles
+
+An environment profile is an entry of a vault that names environment
+variables and the secret each is read from (protocol.md 5.9).
+
+```python
+with client.load_profile("fleet/Profiles/Web", {"env": "prod"}) as loaded:
+    subprocess.run(["./server"], env={**os.environ, **loaded.environment()})
+```
+
+| Call | Does |
+| --- | --- |
+| `resolve_profile(profile, dims=None)` | The plan (`EnvPlan`: `profile`, `dimensions`, `description`, `variables` of `EnvVariable` with `name`, `reference`, `delivery` `env` / `file` / `pipe`, `profile`, `bound`, and `digest`), never a value; `UNSUPPORTED` when the service does not offer the feature `profiles`. |
+| `load_profile(profile, dims=None, ...)` | The plan, then every value in one `getMany` naming it (one approval); a profile changed between the two is resolved once more. A `LoadedProfile`: `plan`, `results`, `first_error`, `environment()`, `close()` (also `with`). |
+| `get_many(requests, profile=plan)` | A `getMany` naming the plan whose values it reads. |
+
+`tsm.aio.Client` has the same calls as coroutines.
+
 ### Lower-level exports
 
 | Export | What it is |
@@ -324,7 +342,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests
 
 ## Status
 
-Version 0.4.0, protocol version 1 with the features `binary`, `getFile` and `realms`.
+Version 0.5.0, protocol version 1 with the features `binary`, `getFile`, `realms` and `profiles`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames) and
 against a small service on a local socket, a fork included, and the checks

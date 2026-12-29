@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0
+
+- **[D] Environment profiles** (protocol.md 5.9): `resolve_profile` answers a
+  profile's plan (its variables, references, deliveries and the overlays
+  that won, never a value); `load_profile` reads the plan, then every value in
+  one `getMany` naming it (`profile {ref, dims, digest}`), so one
+  approval covers them all, and resolves a profile changed between the
+  two (`profile_changed`) once more; the loaded profile's `env`
+  variables as an environment for a child process. `hello` names the
+  feature `profiles`. Tested against the conformance table
+  `profiles.json`.
+
 ## 0.4.0
 
 - **The runtime directory by protocol.md 3.1's candidates:** `tsm.discovery.candidates()`, and `discover()` takes `lstat` and `look_for`. On

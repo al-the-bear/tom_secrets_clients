@@ -180,6 +180,27 @@ func run(c *tsm.Client, action object) object {
 			result["results"] = list
 		}
 		return progress.addTo(result)
+	case "resolveProfile":
+		plan, err := c.ResolveProfile(ctx, action["profile"].(string), dimsOf(action))
+		if err != nil {
+			return errorResult(err)
+		}
+		return object{"plan": planShape(plan)}
+	case "loadProfile":
+		loaded, err := c.LoadProfile(ctx, action["profile"].(string), dimsOf(action))
+		if err != nil {
+			return errorResult(err)
+		}
+		defer loaded.Close()
+		list := []any{}
+		for _, r := range loaded.Results {
+			if r.Err != nil {
+				list = append(list, object{"error": errorShape(r.Err)})
+			} else {
+				list = append(list, object{"value": valueShape(r.Value)})
+			}
+		}
+		return object{"plan": planShape(loaded.Plan), "results": list}
 	case "getFile":
 		var options []tsm.RequestOption
 		if field, ok := action["field"].(string); ok {
@@ -268,6 +289,25 @@ func stringMap(m object) map[string]string {
 		out[k] = v.(string)
 	}
 	return out
+}
+
+func dimsOf(action object) map[string]string {
+	if dims, ok := action["dims"].(object); ok {
+		return stringMap(dims)
+	}
+	return map[string]string{}
+}
+
+func planShape(p *tsm.Plan) object {
+	dims := object{}
+	for k, v := range p.Dimensions {
+		dims[k] = v
+	}
+	variables := []any{}
+	for _, v := range p.Variables {
+		variables = append(variables, object{"name": v.Name, "reference": v.Reference, "delivery": v.Delivery})
+	}
+	return object{"profile": p.Profile, "dimensions": dims, "digest": p.Digest, "variables": variables}
 }
 
 func errorResult(err error) object { return object{"error": errorShape(err)} }

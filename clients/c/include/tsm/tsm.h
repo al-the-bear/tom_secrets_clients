@@ -39,7 +39,7 @@ typedef struct tsm_client tsm_client;
 /* The protocol version this library speaks. */
 #define TSM_PROTOCOL_VERSION 1
 /* This library's version, sent in hello. */
-#define TSM_CLIENT_VERSION "0.6.0"
+#define TSM_CLIENT_VERSION "0.7.0"
 /* The most references one tsm_get_many carries. */
 #define TSM_MAX_GET_MANY 256
 /* How long a call is tried again after TSM_ERR_NOT_RUNNING by default, in
@@ -307,6 +307,60 @@ tsm_error_kind tsm_get(tsm_client *c, const char *ref, const tsm_get_options *op
 tsm_error_kind tsm_get_many(tsm_client *c, const tsm_request *requests, size_t count,
                             const tsm_request_options *options, tsm_result **out);
 void tsm_results_free(tsm_result *results, size_t count);
+
+/* --------------------------------------------------------------------- */
+/* [D] Environment profiles (protocol.md 5.9)                             */
+/* --------------------------------------------------------------------- */
+
+/* One variable of a profile's plan: never a value. */
+typedef struct tsm_env_variable {
+    char *name;      /* the environment variable */
+    char *reference; /* the reference its value is read from */
+    char *delivery;  /* "env", "file" or "pipe" */
+    char *profile;   /* the profile that names it (the profile or an include) */
+    char **bound;    /* the overlay's dimension values: dimension, value, ..., NULL */
+} tsm_env_variable;
+
+/* The plan of a profile under its dimensions (profile.plan). */
+typedef struct tsm_env_plan {
+    char *profile;     /* the profile's reference as resolved */
+    char **dimensions; /* dimension, value, ..., NULL: what every variable is read under */
+    char *description;
+    tsm_env_variable *variables; /* the includes' first */
+    size_t variable_count;
+    char *digest; /* SHA-256 of the plan: what a tsm-env grant names */
+} tsm_env_plan;
+
+/* The plan of profile under dims (dimension, value, ..., NULL; may be NULL):
+ * its variables with their references, deliveries and the overlays that
+ * won, never a value. TSM_ERR_UNSUPPORTED without sending anything when the
+ * service does not offer the feature profiles. Free with tsm_env_plan_free. */
+tsm_error_kind tsm_resolve_profile(tsm_client *c, const char *profile, const char *const *dims, tsm_env_plan **out);
+void tsm_env_plan_free(tsm_env_plan *plan);
+
+/* A profile loaded with its values: one result per variable of plan, in its
+ * order. */
+typedef struct tsm_loaded_profile {
+    tsm_env_plan *plan;
+    tsm_result *results;
+    size_t count;
+} tsm_loaded_profile;
+
+/* Loads profile under dims: its plan, then every variable's value in one
+ * getMany naming the plan, so one approval covers them all. A profile
+ * changed between the two (TSM_ERR_MALFORMED, reason profile_changed) is
+ * resolved once more. options (may be NULL) apply to the getMany. Free with
+ * tsm_loaded_profile_free, which overwrites the values. */
+tsm_error_kind tsm_load_profile(tsm_client *c, const char *profile, const char *const *dims,
+                                const tsm_request_options *options, tsm_loaded_profile **out);
+void tsm_loaded_profile_free(tsm_loaded_profile *loaded);
+
+/* The variables delivered by "env" as "NAME=value" strings, NULL-terminated:
+ * what to add to a child process's environment. The first variable's error
+ * when one failed, TSM_ERR_MALFORMED for a binary value. Free with
+ * tsm_environment_free, which overwrites the strings. */
+tsm_error_kind tsm_loaded_profile_environment(const tsm_loaded_profile *loaded, char ***out);
+void tsm_environment_free(char **environment);
 
 /*
  * Reads an attachment or a typed key as bytes (5.5), checked against its

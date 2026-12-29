@@ -57,12 +57,12 @@ public final class SecretsClient implements AutoCloseable {
     /** The most references one {@code getMany} carries. */
     public static final int MAX_GET_MANY = 256;
     /** This library's version, sent in {@code hello}. */
-    public static final String CLIENT_VERSION = "0.4.0";
+    public static final String CLIENT_VERSION = "0.5.0";
     /**
      * The optional features (section 8) this library takes: binary frames,
      * {@code getFile} and realms in references (4.8).
      */
-    public static final List<String> CLIENT_FEATURES = List.of("binary", "getFile", "realms");
+    public static final List<String> CLIENT_FEATURES = List.of("binary", "getFile", "realms", "profiles");
     /** What {@code getFile} needs the service to offer. */
     private static final List<String> GET_FILE_FEATURES = List.of("binary", "getFile");
     /**
@@ -186,6 +186,68 @@ public final class SecretsClient implements AutoCloseable {
      * @throws IllegalArgumentException for no or more than 256 references
      */
     public List<SecretResult> getMany(List<SecretRequest> requests, RequestOptions options) throws SecretsException {
+        return getMany(requests, options, null);
+    }
+
+    /**
+     * <b>[D]</b> The plan of environment profile {@code profile} under {@code
+     * dims} (protocol.md 5.9): its variables with their references,
+     * deliveries and the overlays that won, never a value. Fails as {@code
+     * UNSUPPORTED} without sending anything when the service does not offer
+     * the feature {@code profiles}.
+     */
+    public EnvPlan resolveProfile(String profile, Map<String, String> dims) throws SecretsException {
+        Connection c = retrying(this::ensure);
+        if (c.welcome == null || !c.welcome.offers("profiles")) {
+            throw new SecretsException(SecretsException.Kind.UNSUPPORTED,
+                    "the service does not offer environment profiles", Map.of("features", List.of("profiles")));
+        }
+        if (namesRealm(profile)) {
+            requireRealms();
+        }
+        Map<String, Object> request = new TreeMap<>();
+        request.put("op", "profile.resolve");
+        request.put("profile", profile);
+        request.put("dims", new TreeMap<String, Object>(dims));
+        Answer answer = request(request, RequestOptions.defaults());
+        if (!"profile.plan".equals(answer.message.get("op"))) {
+            throw SecretsException.protocol("profile.resolve was answered " + answer.message.get("op"));
+        }
+        return EnvPlan.fromMessage(answer.message);
+    }
+
+    /**
+     * <b>[D]</b> Loads environment profile {@code profile} under {@code dims}
+     * (protocol.md 5.9): its plan, then every variable's value in one {@code
+     * getMany} naming the plan, so one approval covers them all. A profile
+     * changed between the two ({@code MALFORMED}, reason {@code
+     * profile_changed}) is resolved once more. {@code options} apply to the
+     * {@code getMany}. Close the answer.
+     */
+    public LoadedProfile loadProfile(String profile, Map<String, String> dims, RequestOptions options)
+            throws SecretsException {
+        for (int attempt = 0; ; attempt++) {
+            EnvPlan plan = resolveProfile(profile, dims);
+            if (plan.variables().isEmpty()) {
+                return new LoadedProfile(plan, List.of());
+            }
+            List<SecretRequest> requests = new ArrayList<>();
+            for (EnvPlan.Variable v : plan.variables()) {
+                requests.add(new SecretRequest(v.reference(), null, plan.dimensions()));
+            }
+            try {
+                return new LoadedProfile(plan, getMany(requests, options, plan));
+            } catch (SecretsException e) {
+                if (attempt > 0 || !"profile_changed".equals(e.reason())) {
+                    throw e;
+                }
+            }
+        }
+    }
+
+    /** {@link #getMany(List, RequestOptions)}, naming the plan whose values these are. */
+    private List<SecretResult> getMany(List<SecretRequest> requests, RequestOptions options, EnvPlan plan)
+            throws SecretsException {
         if (requests.isEmpty() || requests.size() > MAX_GET_MANY) {
             throw new IllegalArgumentException(
                     "a getMany carries 1 to " + MAX_GET_MANY + " references, not " + requests.size());
@@ -204,6 +266,9 @@ public final class SecretsClient implements AutoCloseable {
         request.put("op", "getMany");
         request.put("refs", items);
         addWaiting(request, options);
+        if (plan != null) {
+            request.put("profile", plan.request());
+        }
         Answer answer = request(request, options);
         Object results = answer.message.get("results");
         if (!"values".equals(answer.message.get("op")) || !(results instanceof List)) {
@@ -718,7 +783,7 @@ public final class SecretsClient implements AutoCloseable {
                     pending.remove(id);
                 }
                 p.future.complete(new Answer(m, file, data));
-            } else if ("value".equals(op) || "values".equals(op) || "error".equals(op)) {
+            } else if ("value".equals(op) || "values".equals(op) || "profile.plan".equals(op) || "error".equals(op)) {
                 synchronized (this) {
                     pending.remove(id);
                 }

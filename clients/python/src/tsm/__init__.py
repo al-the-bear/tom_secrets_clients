@@ -31,6 +31,7 @@ from .aio import (
 from .client import Client
 from .discovery import Endpoints, NoRuntimeDirectory, discover
 from .errors import ErrorKind, SecretsError
+from .profile import EnvPlan, EnvVariable, LoadedProfile
 from .reference import (
     DEFAULT_FIELD,
     KeyTarget,
@@ -55,8 +56,11 @@ __all__ = [
     "DEFAULT_FIELD",
     "DEFAULT_RETRY_WINDOW",
     "Endpoints",
+    "EnvPlan",
+    "EnvVariable",
     "ErrorKind",
     "KeyTarget",
+    "LoadedProfile",
     "MAX_GET_MANY",
     "NoRuntimeDirectory",
     "PROTOCOL_VERSION",

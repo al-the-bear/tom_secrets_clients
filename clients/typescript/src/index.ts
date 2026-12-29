@@ -19,6 +19,7 @@ export {
   protocolVersion,
   type ClientOptions,
   type GetFileOptions,
+  type GetManyOptions,
   type GetOptions,
   type RequestOptions,
   type Welcome,
@@ -45,6 +46,13 @@ export {
   type FileType,
   type UntrustedReason,
 } from './peer_check';
+export {
+  LoadedProfile,
+  planFromMessage,
+  type EnvDelivery,
+  type EnvPlan,
+  type EnvVariable,
+} from './profile';
 export {
   SecretReference,
   defaultField,

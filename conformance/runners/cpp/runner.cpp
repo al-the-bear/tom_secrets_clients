@@ -106,6 +106,23 @@ Json error_shape(const tsm::Error &e) {
     return out;
 }
 
+Json plan_shape(const tsm::EnvPlan &plan) {
+    Json out = obj(), dims = obj(), variables = tsm_json_array();
+    for (const auto &kv : plan.dimensions) set(dims, kv.first.c_str(), str(kv.second));
+    for (const auto &v : plan.variables) {
+        Json item = obj();
+        set(item, "name", str(v.name));
+        set(item, "reference", str(v.reference));
+        set(item, "delivery", str(v.delivery));
+        tsm_json_push(variables, item);
+    }
+    set(out, "profile", str(plan.profile));
+    set(out, "dimensions", dims);
+    set(out, "digest", str(plan.digest));
+    set(out, "variables", variables);
+    return out;
+}
+
 Json error_result(const tsm::Error &e) {
     Json r = obj();
     set(r, "error", error_shape(e));
@@ -343,6 +360,37 @@ Json run(tsm::Client &c, const tsm_json *action) {
                 result = error_result(e);
             }
             return log.add_to(result);
+        }
+        if (op == "resolveProfile") {
+            try {
+                Json result = obj();
+                set(result, "plan",
+                    plan_shape(c.resolve_profile(get_str(action, "profile"), dimensions_of(tsm_json_get(action, "dims")))));
+                return result;
+            } catch (const tsm::Error &e) {
+                return error_result(e);
+            }
+        }
+        if (op == "loadProfile") {
+            try {
+                auto loaded = c.load_profile(get_str(action, "profile"), dimensions_of(tsm_json_get(action, "dims")));
+                Json list = tsm_json_array();
+                for (const auto &r : loaded.results) {
+                    Json item = obj();
+                    if (r.value) {
+                        set(item, "value", value_shape(*r.value));
+                    } else {
+                        set(item, "error", error_shape(*r.error));
+                    }
+                    tsm_json_push(list, item);
+                }
+                Json result = obj();
+                set(result, "plan", plan_shape(loaded.plan));
+                set(result, "results", list);
+                return result;
+            } catch (const tsm::Error &e) {
+                return error_result(e);
+            }
         }
         if (op == "getFile") {
             tsm::GetOptions o;

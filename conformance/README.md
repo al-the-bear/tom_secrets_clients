@@ -37,6 +37,13 @@ released only when its runner passes every table.
   written and answered from its realm (`entry.realm`), a realm the service
   does not hold, and a service without the feature refusing a reference
   naming a realm locally as `unsupported`;
+- environment profiles (protocol.md 5.9): `hello` takes the feature
+  `profiles`, `resolveProfile` reads the plan and never a value,
+  `loadProfile` reads every value in one `getMany` naming the plan's
+  `profile {ref, dims, digest}`, a profile changed between the two
+  (`profile_changed`) resolved once more, the service's refusals passed
+  through with no value read, and a service without the feature refusing
+  locally as `unsupported`;
 - concurrency and sequences on one client;
 - what every library must report when the service breaks the protocol;
 - the function libraries (the gateway table): a session taken with the
@@ -235,12 +242,17 @@ seeds.
 | `get` | `ref`, `field?`, `dimensions?`, `wait?`, `timeoutMs?`, `wantClientToken?`, `waitOnRateLimit?`, `client?` | `{value: V}` or `{error: E}`, plus `progress` when any came |
 | `getMany` | `refs: [{ref, field?, dimensions?}]`, `wait?`, `timeoutMs?` | `{results: [{value: V} or {error: E}]}` or `{error: E}`, plus `progress` |
 | `getFile` | `ref`, `field?` | `{file: {name, size, base64}}` or `{error: E}` |
+| `resolveProfile` | `profile`, `dims` | `{plan: P}` or `{error: E}` |
+| `loadProfile` | `profile`, `dims` | `{plan: P, results: [{value: V} or {error: E}]}` or `{error: E}` |
 | `parse` | `ref`, `realms`?, `canonicalOnly`? | `{parsed, canonical}` (the vectors' shape) or `{error: E}`; with `realms: true` parsed with the realm grammar of protocol.md 4.8 and `parsed` has `realm` and `realmGiven`, else by 4.1 alone; with `canonicalOnly: true` only `{canonical}` |
 | `format` | `parsed` | `{formatted}`; a `realm` in `parsed` is written as the prefix |
 | `concurrent` | `actions` | `{results: [...]}`, the actions started together, results in their order |
 | `sequence` | `actions` (and `{do: pause, ms}`) | `{steps: [...]}` on one client |
 | `gateway` | `calls: [{get, field?, refresh?} or {getMany: [{ref, field?}], refresh?}]` | `{results: [...]}`: per call **G** or `{values: [G...]}`, on one client from the case's `gateway` with a `kubernetes` proof `demo.<binding>` |
 | `bundle` | `file`, `refs` | `{subject, values: [G...]}` or `{error: E}`: the bundle in the runtime directory opened with the KMS endpoints and environment of `gateway` |
+
+**P**, a plan, is `{profile, dimensions, digest, variables: [{name,
+reference, delivery}]}`.
 
 `client` is `{clientToken?, retryWindowMs?}`, the client's options (without
 `retryWindowMs` the library's default, 10,000). Every runner names its client

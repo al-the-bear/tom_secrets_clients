@@ -19,6 +19,7 @@ import threading
 from typing import Any, Coroutine, List, Mapping, Optional, Sequence, TypeVar
 
 from . import aio, trust
+from .profile import EnvPlan, LoadedProfile
 from .value import (
     ProgressCallback,
     SecretFile,
@@ -148,12 +149,42 @@ class Client:
         timeout_ms: Optional[int] = None,
         on_progress: Optional[ProgressCallback] = None,
         wait_on_rate_limit: bool = False,
+        profile: Optional[EnvPlan] = None,
     ) -> List[SecretResult]:
         """Reads several secrets under one approval prompt; see
         :meth:`tsm.aio.Client.get_many`."""
         return self._run(
             lambda c: c.get_many(
                 requests,
+                wait=wait,
+                timeout_ms=timeout_ms,
+                on_progress=on_progress,
+                wait_on_rate_limit=wait_on_rate_limit,
+                profile=profile,
+            )
+        )
+
+    def resolve_profile(self, profile: str, dims: Optional[Mapping[str, str]] = None) -> EnvPlan:
+        """**[D]** The plan of an environment profile, never a value; see
+        :meth:`tsm.aio.Client.resolve_profile`."""
+        return self._run(lambda c: c.resolve_profile(profile, dims))
+
+    def load_profile(
+        self,
+        profile: str,
+        dims: Optional[Mapping[str, str]] = None,
+        *,
+        wait: bool = True,
+        timeout_ms: Optional[int] = None,
+        on_progress: Optional[ProgressCallback] = None,
+        wait_on_rate_limit: bool = False,
+    ) -> LoadedProfile:
+        """**[D]** A profile with every value in one request; see
+        :meth:`tsm.aio.Client.load_profile`."""
+        return self._run(
+            lambda c: c.load_profile(
+                profile,
+                dims,
                 wait=wait,
                 timeout_ms=timeout_ms,
                 on_progress=on_progress,

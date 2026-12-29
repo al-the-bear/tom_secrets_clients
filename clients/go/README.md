@@ -196,6 +196,26 @@ naming a realm: the call fails as unsupported before anything is sent.
 malformed one fails without a round trip, and so do a field named twice
 (`field_twice`) and a request over 64 KiB (`frame`).
 
+### Environment profiles
+
+An environment profile is an entry of a vault that names environment
+variables and the secret each is read from (protocol.md 5.9).
+
+```go
+loaded, err := c.LoadProfile(ctx, "fleet/Profiles/Web", map[string]string{"env": "prod"})
+if err != nil {
+	return err
+}
+defer loaded.Close()
+env, err := loaded.Environment()
+```
+
+| Call | Does |
+| --- | --- |
+| `ResolveProfile(ctx, profile, dims)` | The `*Plan` (`Profile`, `Dimensions`, `Description`, `Variables` with `Name`, `Reference`, `Delivery` `env` / `file` / `pipe`, `Profile`, `Bound`, and `Digest`), never a value; `KindUnsupported` when the service does not offer the feature `profiles`. |
+| `LoadProfile(ctx, profile, dims, options...)` | The plan, then every value in one `GetMany` naming it (one approval); a profile changed between the two is resolved once more. A `*LoadedProfile`: `Plan`, `Results`, `FirstError()`, `Environment()`, `Close()`. |
+| `WithProfile(plan)` | A `GetMany` naming the plan whose values it reads. |
+
 ### Lower-level exports
 
 | Export | What it is |
@@ -323,7 +343,7 @@ go test -race ./...
 
 ## Status
 
-Version 0.5.0, protocol version 1 with the features `binary`, `getFile` and `realms`.
+Version 0.6.0, protocol version 1 with the features `binary`, `getFile`, `realms` and `profiles`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames), the
 checks of who answers against recorded facts and real endpoints of the OS,

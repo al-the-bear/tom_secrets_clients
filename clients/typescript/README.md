@@ -227,6 +227,29 @@ call fails as `unsupported` before anything is sent.
 malformed one fails without a round trip, and so do a field named twice
 (`field_twice`) and a request over 64 KiB (`frame`).
 
+### Environment profiles
+
+An environment profile is an entry of a vault that names environment
+variables and the secret each is read from (protocol.md 5.9).
+
+```ts
+const loaded = await client.loadProfile('fleet/Profiles/Web', { env: 'prod' });
+try {
+  spawn('./server', [], { env: { ...process.env, ...loaded.environment() } });
+} finally {
+  loaded.dispose();
+}
+```
+
+| Call | Does |
+| --- | --- |
+| `resolveProfile(profile, dims?)` | The plan (`EnvPlan`: `profile`, `dimensions`, `description`, `variables` with `name`, `reference`, `delivery` `env` / `file` / `pipe`, `profile`, `bound`, and `digest`), never a value; `unsupported` when the service does not offer the feature `profiles`. |
+| `loadProfile(profile, dims?, options?)` | The plan, then every value in one `getMany` naming it (one approval); a profile changed between the two is resolved once more. A `LoadedProfile`: `plan`, `results`, `firstError`, `environment()` (the `env` variables by name), `dispose()`. |
+| `getMany(requests, { profile })` | A `getMany` naming the plan whose values it reads. |
+
+A variable delivered by `file` or `pipe` is the caller's to write or serve;
+`tsm env` does it for a command.
+
 ### Lower-level exports
 
 | Export | What it is |
@@ -389,7 +412,7 @@ npm run build   # dist/
 
 ## Status
 
-Version 0.4.0, protocol version 1 with the features `binary`, `getFile` and `realms`.
+Version 0.5.0, protocol version 1 with the features `binary`, `getFile`, `realms` and `profiles`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames) and
 against a scripted service on a local socket (values, `getFile` with its

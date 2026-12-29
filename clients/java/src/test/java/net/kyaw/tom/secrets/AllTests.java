@@ -165,6 +165,7 @@ public final class AllTests {
     public static void main(String[] args) throws Exception {
         vectorTests();
         valueTests();
+        profileTests();
         PeerCheckTests.run();
         if (!"windows".equals(Discovery.currentOperatingSystem())) {
             clientTests();
@@ -172,6 +173,58 @@ public final class AllTests {
         }
         System.out.println(passed + " passed, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
+    }
+
+    /** [D] Environment profiles (protocol.md 5.9). */
+    @SuppressWarnings("unchecked")
+    static void profileTests() throws Exception {
+        Map<String, Object> frame = null;
+        for (Map<String, Object> f : list(vectors("frames.json"), "frames")) {
+            Map<String, Object> json = (Map<String, Object>) f.get("json");
+            if (json != null && "profile.plan".equals(json.get("op"))) {
+                frame = json;
+            }
+        }
+        Map<String, Object> planFrame = frame;
+        test("profiles: the profile.plan frame reads as a plan", () -> {
+            EnvPlan plan = EnvPlan.fromMessage(planFrame);
+            equal(plan.profile(), "fleet/Profiles/Web", "profile");
+            equal(plan.dimensions(), Map.of("env", "prod"), "dimensions");
+            equal(plan.description(), "the demo web shop", "description");
+            equal(plan.variables().size(), 1, "variables");
+            equal(plan.variables().get(0).delivery(), "pipe", "delivery");
+            equal(plan.digest(), "0".repeat(64), "digest");
+            equal(plan.request().get("digest"), plan.digest(), "request");
+        });
+        test("profiles: a loaded profile gives its environment", () -> {
+            EnvPlan plan = new EnvPlan("p", Map.of(), "", List.of(
+                    new EnvPlan.Variable("A", "a", "env", "p", Map.of()),
+                    new EnvPlan.Variable("B", "b", "file", "p", Map.of())), "d");
+            try (LoadedProfile loaded = new LoadedProfile(plan, List.of(
+                    new SecretResult(profileValue("one"), null), new SecretResult(profileValue("two"), null)))) {
+                equal(loaded.environment(), Map.of("A", "one"), "environment");
+                check(loaded.firstError() == null, "no error");
+            }
+            LoadedProfile failed = new LoadedProfile(plan, List.of(
+                    new SecretResult(null, new SecretsException(SecretsException.Kind.DENIED, "no", Map.of())),
+                    new SecretResult(profileValue("two"), null)));
+            check(failed.firstError() != null, "the error");
+            try {
+                failed.environment();
+                throw new AssertionError("an environment without a value");
+            } catch (SecretsException e) {
+                equal(e.kind(), SecretsException.Kind.DENIED, "kind");
+            }
+        });
+    }
+
+    @SuppressWarnings("unchecked")
+    static SecretValue profileValue(String text) throws Exception {
+        return SecretValue.fromMessage("fleet/Db", (Map<String, Object>) Json.parse(
+                "{\"op\":\"value\",\"value\":\"" + text + "\",\"encoding\":\"utf8\","
+                + "\"entry\":{\"store\":\"fleet\",\"uuid\":\"0123456789abcdef0123456789abcdef\","
+                + "\"source\":\"github\",\"fetchedAt\":\"2026-11-10T12:00:00Z\"},\"bound\":{},"
+                + "\"version\":{\"modified\":\"2026-11-01T08:30:00Z\",\"revision\":\"r1\"}}"));
     }
 
     @SuppressWarnings("unchecked")
@@ -683,7 +736,7 @@ public final class AllTests {
                 equal(client.get("name"), "unit-test", "name");
                 equal(client.get("language"), "java", "language");
                 equal(client.get("version"), SecretsClient.CLIENT_VERSION, "version");
-                equal(hello.get("features"), List.of("binary", "getFile", "realms"), "features");
+                equal(hello.get("features"), List.of("binary", "getFile", "realms", "profiles"), "features");
             }
         });
         test("client: concurrent gets share one connection", () -> {

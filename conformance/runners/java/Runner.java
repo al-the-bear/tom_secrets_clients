@@ -18,8 +18,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.function.Consumer;
 import net.kyaw.tom.secrets.ClientOptions;
+import net.kyaw.tom.secrets.EnvPlan;
 import net.kyaw.tom.secrets.GetOptions;
 import net.kyaw.tom.secrets.Json;
+import net.kyaw.tom.secrets.LoadedProfile;
 import net.kyaw.tom.secrets.Progress;
 import net.kyaw.tom.secrets.RequestOptions;
 import net.kyaw.tom.secrets.SecretReference;
@@ -212,6 +214,19 @@ public final class Runner {
                     }
                     return withProgress(result, progress);
                 }
+                case "resolveProfile":
+                    return map("plan", planShape(c.resolveProfile((String) action.get("profile"),
+                            strings(action.get("dims")))));
+                case "loadProfile": {
+                    try (LoadedProfile loaded = c.loadProfile((String) action.get("profile"),
+                            strings(action.get("dims")), RequestOptions.defaults())) {
+                        List<Object> list = new ArrayList<>();
+                        for (SecretResult r : loaded.results()) {
+                            list.add(r.isValue() ? map("value", valueShape(r.value())) : map("error", errorShape(r.error())));
+                        }
+                        return map("plan", planShape(loaded.plan()), "results", list);
+                    }
+                }
                 case "getFile": {
                     GetOptions.Builder options = GetOptions.builder();
                     if (action.get("field") instanceof String) {
@@ -257,6 +272,15 @@ public final class Runner {
         } catch (SecretsException e) {
             return map("error", errorShape(e));
         }
+    }
+
+    static Map<String, Object> planShape(EnvPlan plan) {
+        List<Object> variables = new ArrayList<>();
+        for (EnvPlan.Variable v : plan.variables()) {
+            variables.add(map("name", v.name(), "reference", v.reference(), "delivery", v.delivery()));
+        }
+        return map("profile", plan.profile(), "dimensions", new TreeMap<String, Object>(plan.dimensions()),
+                "digest", plan.digest(), "variables", variables);
     }
 
     static Map<String, Object> errorShape(SecretsException e) {

@@ -21,6 +21,7 @@ use crate::frames::{
     MAX_REQUEST_PAYLOAD,
 };
 use crate::json::{Object, Value as Json};
+use crate::profile::{LoadedProfile, Plan};
 use crate::reference::Reference;
 use crate::sha256::{hex, sha256};
 use crate::trust::{
@@ -37,7 +38,7 @@ pub const MAX_GET_MANY: usize = 256;
 pub const CLIENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The optional features (section 8) this library takes: binary frames,
 /// `getFile` and realms in references (4.8).
-pub const CLIENT_FEATURES: [&str; 3] = ["binary", "getFile", "realms"];
+pub const CLIENT_FEATURES: [&str; 4] = ["binary", "getFile", "realms", "profiles"];
 /// What `get_file` needs the service to offer.
 const GET_FILE_FEATURES: [&str; 2] = ["binary", "getFile"];
 
@@ -445,6 +446,93 @@ impl Client {
         requests: &[Request],
         options: RequestOptions,
     ) -> Result<Vec<Result<Value>>> {
+        self.get_many_named(requests, options, None)
+    }
+
+    /// **[D]** The plan of environment profile `profile` under `dims`
+    /// (protocol.md 5.9): its variables with their references, deliveries
+    /// and the overlays that won, never a value. Fails as
+    /// [`Error::Unsupported`] without sending anything when the service does
+    /// not offer the feature `profiles`.
+    pub fn resolve_profile(&self, profile: &str, dims: &BTreeMap<String, String>) -> Result<Plan> {
+        let connection = self.connected()?;
+        let offered = lock(&connection.shared)
+            .welcome
+            .as_ref()
+            .is_some_and(|w| w.offers("profiles"));
+        if !offered {
+            let mut details = Object::new();
+            details.insert("features".into(), Json::Array(vec![Json::from("profiles")]));
+            return Err(Error::Unsupported(ErrorInfo::new(
+                "the service does not offer environment profiles",
+                details,
+            )));
+        }
+        if names_realm(profile) {
+            self.require_realms()?;
+        }
+        let mut d = Object::new();
+        for (k, v) in dims {
+            d.insert(k.clone(), v.as_str().into());
+        }
+        let mut request = Object::new();
+        request.insert("op".into(), "profile.resolve".into());
+        request.insert("profile".into(), profile.into());
+        request.insert("dims".into(), Json::Object(d));
+        let answer = self.request(request, &RequestOptions::default())?;
+        if op(&answer.message) != "profile.plan" {
+            return Err(Error::protocol(&format!(
+                "profile.resolve was answered {}",
+                op(&answer.message)
+            )));
+        }
+        Ok(Plan::from_message(&answer.message))
+    }
+
+    /// **[D]** Loads environment profile `profile` under `dims` (protocol.md
+    /// 5.9): its plan, then every variable's value in one `getMany` naming
+    /// the plan, so one approval covers them all. A profile changed between
+    /// the two (malformed, reason `profile_changed`) is resolved once more.
+    /// `options` apply to the `getMany`.
+    pub fn load_profile(
+        &self,
+        profile: &str,
+        dims: &BTreeMap<String, String>,
+        options: RequestOptions,
+    ) -> Result<LoadedProfile> {
+        let mut attempt = 0;
+        loop {
+            let plan = self.resolve_profile(profile, dims)?;
+            if plan.variables.is_empty() {
+                return Ok(LoadedProfile {
+                    plan,
+                    results: Vec::new(),
+                });
+            }
+            let requests: Vec<Request> = plan
+                .variables
+                .iter()
+                .map(|v| Request {
+                    reference: v.reference.clone(),
+                    field: None,
+                    dimensions: plan.dimensions.clone(),
+                })
+                .collect();
+            match self.get_many_named(&requests, options.clone(), Some(&plan)) {
+                Ok(results) => return Ok(LoadedProfile { plan, results }),
+                Err(e) if attempt == 0 && e.reason() == Some("profile_changed") => attempt += 1,
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
+    /// [`Client::get_many`], naming the plan whose values these are.
+    fn get_many_named(
+        &self,
+        requests: &[Request],
+        options: RequestOptions,
+        profile: Option<&Plan>,
+    ) -> Result<Vec<Result<Value>>> {
         if requests.is_empty() || requests.len() > MAX_GET_MANY {
             return Err(Error::InvalidArgument(format!(
                 "a get_many carries 1 to {MAX_GET_MANY} references, not {}",
@@ -466,6 +554,9 @@ impl Client {
         request.insert("op".into(), "getMany".into());
         request.insert("refs".into(), Json::Array(items));
         options.add_waiting(&mut request);
+        if let Some(plan) = profile {
+            request.insert("profile".into(), plan.request());
+        }
         let answer = self.request(request, &options)?;
         let results = match (op(&answer.message), answer.message.get("results")) {
             ("values", Some(Json::Array(results))) => results,
@@ -1118,7 +1209,7 @@ impl Connection {
                     }));
                 }
             }
-            "value" | "values" | "error" => {
+            "value" | "values" | "profile.plan" | "error" => {
                 if let Some(p) = shared.pending.remove(&id) {
                     let _ = p.tx.send(Ok(Answer {
                         message,

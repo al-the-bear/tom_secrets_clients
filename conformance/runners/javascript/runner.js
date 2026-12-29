@@ -104,6 +104,24 @@ async function run(client, action) {
       });
       return progress.length > 0 ? { ...result, progress } : result;
     }
+    case 'resolveProfile':
+      return guard(async () => ({
+        plan: planShape(await client.resolveProfile(action.profile, action.dims ?? {})),
+      }));
+    case 'loadProfile':
+      return guard(async () => {
+        const loaded = await client.loadProfile(action.profile, action.dims ?? {});
+        try {
+          return {
+            plan: planShape(loaded.plan),
+            results: loaded.results.map((r) =>
+              r.value !== undefined ? { value: valueShape(r.value) } : { error: errorShape(r.error) },
+            ),
+          };
+        } finally {
+          loaded.dispose();
+        }
+      });
     case 'getFile':
       return guard(async () => {
         const f = await client.getFile(action.ref, { field: action.field ?? undefined });
@@ -138,6 +156,15 @@ async function guard(body) {
     if (e instanceof SecretsError) return { error: errorShape(e) };
     throw e;
   }
+}
+
+function planShape(plan) {
+  return {
+    profile: plan.profile,
+    dimensions: { ...plan.dimensions },
+    digest: plan.digest,
+    variables: plan.variables.map((v) => ({ name: v.name, reference: v.reference, delivery: v.delivery })),
+  };
 }
 
 function errorShape(e) {

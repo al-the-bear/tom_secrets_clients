@@ -6,5 +6,5 @@
     ["cmake", "--build", "ztmp/cppbuild", "--config", "Release"]
   ],
   "run": ["ztmp/cppbuild/bin/conformance-runner-cpp{exe}"],
-  "actions": ["connect", "get", "getMany", "getFile", "parse", "format", "concurrent", "sequence"]
+  "actions": ["connect", "get", "getMany", "getFile", "parse", "format", "concurrent", "sequence", "resolveProfile", "loadProfile"]
 }

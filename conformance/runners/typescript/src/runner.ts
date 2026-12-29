@@ -20,6 +20,7 @@ import {
   SecretReference,
   SecretsClient,
   SecretsError,
+  type EnvPlan,
   type Progress,
   type SecretTarget,
   type SecretValue,
@@ -119,6 +120,29 @@ async function run(client: SecretsClient, action: Json): Promise<Json> {
       });
       return progress.length > 0 ? { ...result, progress } : result;
     }
+    case 'resolveProfile':
+      return guard(async () => ({
+        plan: planShape(
+          await client.resolveProfile(action['profile'] as string, (action['dims'] ?? {}) as Record<string, string>),
+        ),
+      }));
+    case 'loadProfile':
+      return guard(async () => {
+        const loaded = await client.loadProfile(
+          action['profile'] as string,
+          (action['dims'] ?? {}) as Record<string, string>,
+        );
+        try {
+          return {
+            plan: planShape(loaded.plan),
+            results: loaded.results.map((r) =>
+              r.value !== undefined ? { value: valueShape(r.value) } : { error: errorShape(r.error) },
+            ),
+          };
+        } finally {
+          loaded.dispose();
+        }
+      });
     case 'getFile':
       return guard(async () => {
         const f = await client.getFile(action['ref'] as string, {
@@ -166,6 +190,15 @@ async function guard(body: () => Promise<Json>): Promise<Json> {
     if (e instanceof SecretsError) return { error: errorShape(e) };
     throw e;
   }
+}
+
+function planShape(plan: EnvPlan): Json {
+  return {
+    profile: plan.profile,
+    dimensions: { ...plan.dimensions },
+    digest: plan.digest,
+    variables: plan.variables.map((v) => ({ name: v.name, reference: v.reference, delivery: v.delivery })),
+  };
 }
 
 function errorShape(e: SecretsError): Json {

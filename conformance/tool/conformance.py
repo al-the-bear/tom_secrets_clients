@@ -835,6 +835,11 @@ DEFAULT_MUTATIONS = [
     # realm reference is answered with, and the realm a value is read in.
     ('references_realms', r'"realm": "my-realm_2"', '"realm": "my-realm_3"'),
     ('realms', r'"value": "acme-user"', '"value": "acme-user-2"'),
+    # Environment profiles (protocol.md 5.9): the value read under a changed
+    # profile's new plan, and the getMany that must name the plan's digest.
+    ('profiles', r'"value": "prod-db-url-2"', '"value": "prod-db-url-3"'),
+    ('profiles', r'("name": "loadProfile reads the plan, then every value in one getMany(?:.*\n)+?\s*"digest": )"3{64}"(\s*\}\s*\}\s*\]\s*\})',
+     r'\1"5555555555555555555555555555555555555555555555555555555555555555"\2'),
     ('realms', r'("name": "a realm binding is sent as written"(?:.*\n)+?\s*"realm": )"acme"', r'\1"acmf"'),
     ('gateway', r'"downMs": 1500', '"downMs": 12000'),
 ]

@@ -34,6 +34,7 @@ pub mod discovery;
 mod error;
 pub mod frames;
 pub mod json;
+pub mod profile;
 mod reference;
 mod sha1;
 mod sha256;
@@ -52,6 +53,7 @@ pub use discovery::{
     LookFor,
 };
 pub use error::{Error, ErrorInfo, ErrorKind, Result};
+pub use profile::{Delivery, LoadedProfile, Plan, Variable};
 pub use reference::{
     Binding, Reference, Target, DEFAULT_FIELD, MAX_REALM_BYTES, MAX_REFERENCE_BYTES,
 };

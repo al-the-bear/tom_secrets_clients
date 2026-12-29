@@ -340,6 +340,61 @@ struct Result {
     std::optional<Error> error;
 };
 
+/// [D] One variable of an environment profile's plan (protocol.md 5.9):
+/// never a value.
+struct EnvVariable {
+    std::string name;
+    std::string reference;
+    /// "env", "file" or "pipe".
+    std::string delivery;
+    /// The profile that names it (the profile or an include).
+    std::string profile;
+    /// The dimension values of the overlay its reference resolved to.
+    std::map<std::string, std::string> bound;
+};
+
+/// [D] The plan of a profile under its dimensions (profile.plan).
+struct EnvPlan {
+    std::string profile;
+    /// What every variable is read under (given and defaults).
+    std::map<std::string, std::string> dimensions;
+    std::string description;
+    /// The includes' first.
+    std::vector<EnvVariable> variables;
+    /// SHA-256 of the plan: what a tsm-env grant names.
+    std::string digest;
+};
+
+/// [D] A profile loaded with its values: one Result per variable of plan,
+/// in its order (the values overwrite themselves when destroyed).
+struct LoadedProfile {
+    EnvPlan plan;
+    std::vector<Result> results;
+
+    /// The values of the variables delivered by "env", name → value: what
+    /// to add to a child process's environment. Throws the first error, or
+    /// Malformed for a binary value.
+    std::map<std::string, std::string> environment() const {
+        std::map<std::string, std::string> env;
+        for (std::size_t i = 0; i < plan.variables.size(); i++) {
+            const auto &v = plan.variables[i];
+            if (v.delivery != "env") {
+                continue;
+            }
+            if (i >= results.size() || results[i].error) {
+                if (i < results.size()) throw *results[i].error;
+                throw Error(ErrorKind::Malformed, v.name + " has no value");
+            }
+            auto text = results[i].value->text();
+            if (!text) {
+                throw Error(ErrorKind::Malformed, v.name + " is binary and cannot be an environment variable");
+            }
+            env.emplace(v.name, std::string(*text));
+        }
+        return env;
+    }
+};
+
 /// What the service said in welcome.
 struct Welcome {
     int protocol;
@@ -544,6 +599,52 @@ public:
         return out;
     }
 
+    /// [D] The plan of environment profile profile under dims (protocol.md
+    /// 5.9), never a value; Unsupported when the service does not offer the
+    /// feature profiles.
+    EnvPlan resolve_profile(const std::string &profile, const std::map<std::string, std::string> &dims = {}) const {
+        auto c_dims = detail::c_dimensions(dims);
+        tsm_env_plan *plan = nullptr;
+        detail::check(tsm_resolve_profile(c_, profile.c_str(), c_dims.data(), &plan));
+        EnvPlan out = plan_of(*plan);
+        tsm_env_plan_free(plan);
+        return out;
+    }
+
+    /// [D] Loads environment profile profile under dims (protocol.md 5.9):
+    /// its plan, then every value in one getMany naming the plan (one
+    /// approval); a profile changed between the two is resolved once more.
+    LoadedProfile load_profile(const std::string &profile, const std::map<std::string, std::string> &dims = {},
+                               const RequestOptions &options = {}) const {
+        auto c_dims = detail::c_dimensions(dims);
+        tsm_request_options o = TSM_REQUEST_OPTIONS_INIT;
+        o.no_wait = options.no_wait;
+        o.timeout_ms = options.timeout ? options.timeout->count() : -1;
+        o.wait_on_rate_limit = options.wait_on_rate_limit;
+        if (options.on_progress) {
+            o.on_progress = &progress_trampoline;
+            o.progress_context = const_cast<ProgressCallback *>(&options.on_progress);
+        }
+        tsm_loaded_profile *loaded = nullptr;
+        detail::check(tsm_load_profile(c_, profile.c_str(), c_dims.data(), &o, &loaded));
+        LoadedProfile out{plan_of(*loaded->plan), {}};
+        out.results.reserve(loaded->count);
+        for (std::size_t i = 0; i < loaded->count; i++) {
+            Result r;
+            tsm_result &c = loaded->results[i];
+            if (c.kind == TSM_OK) {
+                r.value.emplace(std::exchange(c.value, nullptr));
+            } else {
+                std::optional<std::string> reason;
+                if (c.reason) reason = c.reason;
+                r.error.emplace(static_cast<ErrorKind>(c.kind), c.message ? c.message : "", std::move(reason));
+            }
+            out.results.push_back(std::move(r));
+        }
+        tsm_loaded_profile_free(loaded);
+        return out;
+    }
+
     /// Reads an attachment or a typed key as bytes, checked against its size
     /// and SHA-256; Unsupported when the service does not offer the
     /// features binary and getFile.
@@ -557,6 +658,24 @@ public:
     }
 
 private:
+    static std::map<std::string, std::string> pairs_of(char *const *pairs) {
+        std::map<std::string, std::string> out;
+        for (std::size_t i = 0; pairs && pairs[i] && pairs[i + 1]; i += 2) {
+            out.emplace(pairs[i], pairs[i + 1]);
+        }
+        return out;
+    }
+
+    static EnvPlan plan_of(const tsm_env_plan &p) {
+        EnvPlan out{p.profile, pairs_of(p.dimensions), p.description, {}, p.digest};
+        out.variables.reserve(p.variable_count);
+        for (std::size_t i = 0; i < p.variable_count; i++) {
+            const tsm_env_variable &v = p.variables[i];
+            out.variables.push_back({v.name, v.reference, v.delivery, v.profile, pairs_of(v.bound)});
+        }
+        return out;
+    }
+
     static void progress_trampoline(const tsm_progress *p, void *context) {
         try {
             Progress progress{p->pending, std::nullopt};

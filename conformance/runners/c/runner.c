@@ -50,6 +50,26 @@ static tsm_json *error_result(void) {
     return r;
 }
 
+static tsm_json *plan_shape(const tsm_env_plan *plan) {
+    tsm_json *out = obj(), *dims = obj(), *variables = tsm_json_array();
+    size_t i;
+    for (i = 0; plan->dimensions[i] && plan->dimensions[i + 1]; i += 2) {
+        set(dims, plan->dimensions[i], tsm_json_str(plan->dimensions[i + 1]));
+    }
+    for (i = 0; i < plan->variable_count; i++) {
+        tsm_json *v = obj();
+        set(v, "name", tsm_json_str(plan->variables[i].name));
+        set(v, "reference", tsm_json_str(plan->variables[i].reference));
+        set(v, "delivery", tsm_json_str(plan->variables[i].delivery));
+        tsm_json_push(variables, v);
+    }
+    set(out, "profile", tsm_json_str(plan->profile));
+    set(out, "dimensions", dims);
+    set(out, "digest", tsm_json_str(plan->digest));
+    set(out, "variables", variables);
+    return out;
+}
+
 static char *base64(const unsigned char *data, size_t n) {
     static const char a[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     char *out = (char *)malloc(4 * ((n + 2) / 3) + 1);
@@ -380,6 +400,45 @@ static tsm_json *run(tsm_client *c, const tsm_json *action) {
         }
         free(requests);
         return with_progress(result, &log);
+    }
+    if (strcmp(op, "resolveProfile") == 0) {
+        const char **dims = dimensions_of(tsm_json_get(action, "dims"));
+        tsm_env_plan *plan;
+        if (tsm_resolve_profile(c, tsm_json_get_str(action, "profile"), dims, &plan) == TSM_OK) {
+            result = obj();
+            set(result, "plan", plan_shape(plan));
+            tsm_env_plan_free(plan);
+        } else {
+            result = error_result();
+        }
+        free((void *)dims);
+        return result;
+    }
+    if (strcmp(op, "loadProfile") == 0) {
+        const char **dims = dimensions_of(tsm_json_get(action, "dims"));
+        tsm_loaded_profile *loaded;
+        size_t i;
+        if (tsm_load_profile(c, tsm_json_get_str(action, "profile"), dims, NULL, &loaded) == TSM_OK) {
+            tsm_json *list = tsm_json_array();
+            for (i = 0; i < loaded->count; i++) {
+                tsm_json *item = obj();
+                if (loaded->results[i].kind == TSM_OK) {
+                    set(item, "value", value_shape(loaded->results[i].value));
+                    loaded->results[i].value = NULL;
+                } else {
+                    set(item, "error", error_shape(loaded->results[i].kind, loaded->results[i].reason));
+                }
+                tsm_json_push(list, item);
+            }
+            result = obj();
+            set(result, "plan", plan_shape(loaded->plan));
+            set(result, "results", list);
+            tsm_loaded_profile_free(loaded);
+        } else {
+            result = error_result();
+        }
+        free((void *)dims);
+        return result;
     }
     if (strcmp(op, "getFile") == 0) {
         tsm_get_options options = TSM_GET_OPTIONS_INIT;

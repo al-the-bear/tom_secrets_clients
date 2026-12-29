@@ -194,6 +194,25 @@ naming a realm: the call fails as unsupported before anything is sent.
 malformed one fails without a round trip, and so do a field named twice
 (`field_twice`) and a request over 64 KiB (`frame`).
 
+### Environment profiles
+
+An environment profile is an entry of a vault that names environment
+variables and the secret each is read from (protocol.md 5.9).
+
+```java
+try (LoadedProfile loaded = client.loadProfile("fleet/Profiles/Web", Map.of("env", "prod"),
+        RequestOptions.defaults())) {
+    ProcessBuilder pb = new ProcessBuilder("./server");
+    pb.environment().putAll(loaded.environment());
+    pb.start();
+}
+```
+
+| Call | Does |
+| --- | --- |
+| `resolveProfile(profile, dims)` | The `EnvPlan` (`profile`, `dimensions`, `description`, `variables` of `EnvPlan.Variable` with `name`, `reference`, `delivery` `env` / `file` / `pipe`, `profile`, `bound`, and `digest`), never a value; `UNSUPPORTED` when the service does not offer the feature `profiles`. |
+| `loadProfile(profile, dims, options)` | The plan, then every value in one `getMany` naming it (one approval); a profile changed between the two is resolved once more. A `LoadedProfile`: `plan()`, `results()`, `firstError()`, `environment()`, `close()`. |
+
 ### Lower-level exports
 
 | Export | What it is |
@@ -333,7 +352,7 @@ mvn -Prelease deploy              # signed and uploaded (server id central)
 
 ## Status
 
-Version 0.4.0, protocol version 1 with the features `binary`, `getFile` and `realms`.
+Version 0.5.0, protocol version 1 with the features `binary`, `getFile`, `realms` and `profiles`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames) and
 against a small service on a local socket; the conformance suite runs it

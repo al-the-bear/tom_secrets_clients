@@ -281,7 +281,7 @@ func TestGetAndHello(t *testing.T) {
 	if client["name"] != "unit-test" || client["language"] != "go" || client["version"] != ClientVersion {
 		t.Errorf("hello %v", hello)
 	}
-	if fmt.Sprint(hello["features"]) != "[binary getFile realms]" {
+	if fmt.Sprint(hello["features"]) != "[binary getFile realms profiles]" {
 		t.Errorf("features %v", hello["features"])
 	}
 }

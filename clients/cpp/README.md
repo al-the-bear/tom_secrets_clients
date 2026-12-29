@@ -32,7 +32,7 @@ or fetch a release by its tag (CMake 3.18 or later):
 include(FetchContent)
 FetchContent_Declare(tsm_cpp
   GIT_REPOSITORY https://github.com/al-the-bear/tom_secrets_clients.git
-  GIT_TAG clients/cpp/v0.5.0
+  GIT_TAG clients/cpp/v0.6.0
   SOURCE_SUBDIR clients/cpp)
 FetchContent_MakeAvailable(tsm_cpp)
 target_link_libraries(my_program PRIVATE tsm::cpp)
@@ -182,6 +182,21 @@ naming a realm: the call fails as unsupported before anything is sent.
 malformed one fails without a round trip, and so do a field named twice
 (`field_twice`) and a request over 64 KiB (`frame`).
 
+### Environment profiles
+
+An environment profile is an entry of a vault that names environment
+variables and the secret each is read from (protocol.md 5.9).
+
+```cpp
+auto loaded = c.load_profile("fleet/Profiles/Web", {{"env", "prod"}});
+for (const auto &[name, value] : loaded.environment()) setenv(name.c_str(), value.c_str(), 1);
+```
+
+| Call | Does |
+| --- | --- |
+| `resolve_profile(profile, dims = {})` | The `EnvPlan` (`profile`, `dimensions`, `description`, `variables` of `EnvVariable` with `name`, `reference`, `delivery` `env` / `file` / `pipe`, `profile`, `bound`, and `digest`), never a value; throws `Unsupported` when the service does not offer the feature `profiles`. |
+| `load_profile(profile, dims = {}, options = {})` | The plan, then every value in one getMany naming it (one approval); a profile changed between the two is resolved once more. A `LoadedProfile`: `plan`, `results`, `environment()`. |
+
 ## Errors
 
 Every failure is a `tsm::Error` (a `std::runtime_error`) with:
@@ -257,9 +272,9 @@ one of them is compiled as C++20 to check the designated-initializer call.
 
 ## Status
 
-Version 0.5.0, over the C client in this repository (0.6.0; the release
-tag `clients/cpp/v0.5.0` pairs with `clients/c/v0.6.0`) (protocol version
-1, features `binary`, `getFile`, `passkey` and `realms`, as the C client
+Version 0.6.0, over the C client in this repository (0.7.0; the release
+tag `clients/cpp/v0.6.0` pairs with `clients/c/v0.7.0`) (protocol version
+1, features `binary`, `getFile`, `passkey`, `realms` and `profiles`, as the C client
 names them); it checks who answers before it sends
 anything. The tests check the reference vectors through
 `tsm::Reference`, the error mapping, and the client against a small service

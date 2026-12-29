@@ -205,6 +205,30 @@ naming a realm: the call fails as unsupported before anything is sent.
 malformed one fails without a round trip, and so do a field named twice
 (`field_twice`) and a request over 64 KiB (`frame`).
 
+### Environment profiles
+
+An environment profile is an entry of a vault that names environment
+variables and the secret each is read from (protocol.md 5.9).
+
+```rust,no_run
+# fn main() -> tom_secrets_client::Result<()> {
+use std::collections::BTreeMap;
+use tom_secrets_client::{Client, RequestOptions};
+let client = Client::connect()?;
+let dims = BTreeMap::from([("env".to_owned(), "prod".to_owned())]);
+let loaded = client.load_profile("fleet/Profiles/Web", &dims, RequestOptions::default())?;
+std::process::Command::new("./server").envs(loaded.environment()?).status().ok();
+# Ok(())
+# }
+```
+
+| Call | Does |
+| --- | --- |
+| `resolve_profile(profile, &dims)` | The `Plan` (`profile`, `dimensions`, `description`, `variables` with `name`, `reference`, `delivery` (`Delivery::Env`, `File`, `Pipe`), `profile`, `bound`, and `digest`), never a value; `Error::Unsupported` when the service does not offer the feature `profiles`. |
+| `load_profile(profile, &dims, options)` | The plan, then every value in one `getMany` naming it (one approval); a profile changed between the two is resolved once more. A `LoadedProfile`: `plan`, `results`, `first_error()`, `environment()`; its values are overwritten when it is dropped. |
+
+`tokio::Client` has the same calls as `async fn`s.
+
 ### Lower-level exports
 
 | Export | What it is |
@@ -340,7 +364,7 @@ cargo test --all-features
 
 ## Status
 
-Version 0.4.0, protocol version 1 with the features `binary`, `getFile` and `realms`.
+Version 0.5.0, protocol version 1 with the features `binary`, `getFile`, `realms` and `profiles`.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames) and
 against a small service on a local socket, the tokio client included; the

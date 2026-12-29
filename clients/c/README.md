@@ -41,7 +41,7 @@ or fetch a release by its tag (CMake 3.18 or later):
 include(FetchContent)
 FetchContent_Declare(tsm
   GIT_REPOSITORY https://github.com/al-the-bear/tom_secrets_clients.git
-  GIT_TAG clients/c/v0.6.0
+  GIT_TAG clients/c/v0.7.0
   SOURCE_SUBDIR clients/c)
 FetchContent_MakeAvailable(tsm)
 target_link_libraries(my_program PRIVATE tsm::tsm)
@@ -231,6 +231,29 @@ the client: the service lists, signs and makes the passkeys.
 | `tsm_passkey_create(c, &request, &made)` | A new passkey for `request` (`url`, `rp_id`, `user_id`, `user_name`, `display_name`, `algorithms`, `exclude_credentials`, `timeout_ms`, `on_progress`), kept once the user confirms it in the app; free with `tsm_passkey_created_free`. `TSM_ERR_DENIED` with reason `excluded` when the site holds this account's passkey already. |
 | `tsm_base64url_encode(bytes, n)`, `tsm_base64url_decode(text, &bytes, &n)` | base64url without padding, and back (either alphabet, padded or not); free with `tsm_free`. |
 
+### Environment profiles
+
+An environment profile is an entry of a vault that names environment
+variables and the secret each is read from (protocol.md 5.9).
+
+```c
+const char *dims[] = {"env", "prod", NULL};
+tsm_loaded_profile *loaded;
+char **env;
+if (tsm_load_profile(c, "fleet/Profiles/Web", dims, NULL, &loaded) == TSM_OK &&
+    tsm_loaded_profile_environment(loaded, &env) == TSM_OK) {
+    /* env: "NAME=value", ..., NULL: add it to the child's environment */
+    tsm_environment_free(env);
+}
+tsm_loaded_profile_free(loaded); /* NULL allowed */
+```
+
+| Function | Does |
+| --- | --- |
+| `tsm_resolve_profile(c, profile, dims, &plan)` | The plan (`tsm_env_plan`: `profile`, `dimensions`, `description`, `variables` with `name`, `reference`, `delivery` `env` / `file` / `pipe`, `profile`, `bound`, and `digest`), never a value; free with `tsm_env_plan_free`. `TSM_ERR_UNSUPPORTED` when the service does not offer the feature `profiles`. |
+| `tsm_load_profile(c, profile, dims, options, &loaded)` | The plan, then every value in one getMany naming it (one approval); a profile changed between the two is resolved once more. Free with `tsm_loaded_profile_free`, which overwrites the values. |
+| `tsm_loaded_profile_environment(loaded, &env)` | The `env` variables as `NAME=value` strings, NULL-terminated; free with `tsm_environment_free`. |
+
 ### Lower-level functions
 
 | Function | What it is |
@@ -363,8 +386,8 @@ deep in the file system, with a build folder below it, can exceed that
 
 ## Status
 
-Version 0.6.0, protocol version 1 with the features `binary`, `getFile`,
-`passkey` and `realms`; it checks who answers before it sends anything and tries a
+Version 0.7.0, protocol version 1 with the features `binary`, `getFile`,
+`passkey`, `realms` and `profiles`; it checks who answers before it sends anything and tries a
 call again across a service restart.
 The tests check the library against every vector of the protocol document
 that a client computes (references, discovery, port files, frames), the

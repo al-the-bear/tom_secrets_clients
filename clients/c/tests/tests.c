@@ -1625,6 +1625,48 @@ static void test_look_for(void) {
 }
 #endif
 
+/* A value message of text, read as a value. */
+static tsm_value *profile_value(const char *text) {
+    char json[512];
+    tsm_json *m;
+    tsm_value *v = NULL;
+    snprintf(json, sizeof json,
+             "{\"op\":\"value\",\"value\":\"%s\",\"encoding\":\"utf8\",\"entry\":{\"store\":\"fleet\","
+             "\"uuid\":\"0123456789abcdef0123456789abcdef\",\"source\":\"github\",\"fetchedAt\":"
+             "\"2026-11-10T12:00:00Z\"},\"bound\":{},\"version\":{\"modified\":\"2026-11-01T08:30:00Z\","
+             "\"revision\":\"r1\"}}",
+             text);
+    m = tsm_json_parse(json, strlen(json), NULL, 0);
+    CHECK(m && tsm_value_from_message("fleet/Db", m, &v) == TSM_OK, "a value message");
+    tsm_json_free(m);
+    return v;
+}
+
+/* [D] A loaded profile's environment (protocol.md 5.9): its env variables
+ * as NAME=value, the first variable's error when one failed. */
+static void test_profile_environment(void) {
+    char *no_pairs[] = {NULL};
+    tsm_env_variable variables[2] = {{"A", "a", "env", "p", no_pairs}, {"B", "b", "file", "p", no_pairs}};
+    tsm_env_plan plan = {"p", no_pairs, "", variables, 2, "d"};
+    tsm_result results[2];
+    tsm_loaded_profile loaded = {&plan, results, 2};
+    char **env = NULL;
+    memset(results, 0, sizeof results);
+    results[0].value = profile_value("one");
+    results[1].value = profile_value("two");
+    CHECK(tsm_loaded_profile_environment(&loaded, &env) == TSM_OK && env && env[0] &&
+              strcmp(env[0], "A=one") == 0 && !env[1],
+          "the environment holds A=one alone");
+    tsm_environment_free(env);
+    tsm_value_free(results[0].value);
+    results[0].value = NULL;
+    results[0].kind = TSM_ERR_DENIED;
+    results[0].message = "no";
+    CHECK(tsm_loaded_profile_environment(&loaded, &env) == TSM_ERR_DENIED && !env,
+          "a variable without its value refuses the environment");
+    tsm_value_free(results[1].value);
+}
+
 int main(void) {
     int failed;
     tsm_mutex_init(&check_mu);
@@ -1637,6 +1679,7 @@ int main(void) {
     test_json();
     test_algorithms();
     test_values();
+    test_profile_environment();
     test_trust_facts();
 #ifdef _WIN32
     test_private_socket();

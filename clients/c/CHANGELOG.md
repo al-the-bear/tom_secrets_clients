@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0
+
+- **[D] Environment profiles** (protocol.md 5.9): `tsm_resolve_profile` answers a
+  profile's plan (its variables, references, deliveries and the overlays
+  that won, never a value); `tsm_load_profile` reads the plan, then every value in
+  one `getMany` naming it (`profile {ref, dims, digest}`), so one
+  approval covers them all, and resolves a profile changed between the
+  two (`profile_changed`) once more; the loaded profile's `env`
+  variables as `NAME=value` strings for a child process (`tsm_loaded_profile_environment`). `hello` names the
+  feature `profiles`. Tested against the conformance table
+  `profiles.json`.
+
 ## 0.6.0
 
 - **The runtime directory by protocol.md 3.1's candidates:** `tsm_runtime_candidates`, `tsm_discover_with` (with `tsm_lstat_fn` and the endpoint looked for). On

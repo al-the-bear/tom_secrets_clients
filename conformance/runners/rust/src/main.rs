@@ -19,7 +19,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tom_secrets_client::json::{self, Object, Value as Json};
 use tom_secrets_client::{
-    Binding, Client, ClientOptions, Error, GetOptions, Progress, Reference, Request,
+    Binding, Client, ClientOptions, Error, GetOptions, Plan, Progress, Reference, Request,
     RequestOptions, Target, Value, DEFAULT_FIELD,
 };
 
@@ -239,6 +239,42 @@ fn run(client: &Client, action: &Object) -> Object {
             };
             with_progress(result, &log)
         }
+        "resolveProfile" => {
+            let profile = text(action, "profile").unwrap_or_default();
+            match client.resolve_profile(&profile, &dimensions(action.get("dims"))) {
+                Ok(plan) => object(vec![("plan", Json::Object(plan_shape(&plan)))]),
+                Err(e) => error_result(&e),
+            }
+        }
+        "loadProfile" => {
+            let profile = text(action, "profile").unwrap_or_default();
+            match client.load_profile(
+                &profile,
+                &dimensions(action.get("dims")),
+                RequestOptions::default(),
+            ) {
+                Ok(loaded) => {
+                    let plan = plan_shape(&loaded.plan);
+                    let list = loaded
+                        .results
+                        .into_iter()
+                        .map(|r| match r {
+                            Ok(v) => {
+                                Json::Object(object(vec![("value", Json::Object(value_shape(v)))]))
+                            }
+                            Err(e) => {
+                                Json::Object(object(vec![("error", Json::Object(error_shape(&e)))]))
+                            }
+                        })
+                        .collect();
+                    object(vec![
+                        ("plan", Json::Object(plan)),
+                        ("results", Json::Array(list)),
+                    ])
+                }
+                Err(e) => error_result(&e),
+            }
+        }
         "getFile" => {
             let options = GetOptions {
                 field: text(action, "field"),
@@ -297,6 +333,30 @@ fn run(client: &Client, action: &Object) -> Object {
         }
         other => object(vec![("unsupportedAction", other.into())]),
     }
+}
+
+fn plan_shape(plan: &Plan) -> Object {
+    let mut dims = Object::new();
+    for (k, v) in &plan.dimensions {
+        dims.insert(k.clone(), v.as_str().into());
+    }
+    let variables = plan
+        .variables
+        .iter()
+        .map(|v| {
+            Json::Object(object(vec![
+                ("name", v.name.as_str().into()),
+                ("reference", v.reference.as_str().into()),
+                ("delivery", v.delivery.wire_name().into()),
+            ]))
+        })
+        .collect();
+    object(vec![
+        ("profile", plan.profile.as_str().into()),
+        ("dimensions", Json::Object(dims)),
+        ("digest", plan.digest.as_str().into()),
+        ("variables", Json::Array(variables)),
+    ])
 }
 
 fn error_result(e: &Error) -> Object {

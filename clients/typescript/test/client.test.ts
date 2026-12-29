@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 
 import { decodePayload, FrameReader, jsonFrame, maxRequestPayload, type Message } from '../src/frames';
-import { SecretsClient, SecretsError, systemClientInspector } from '../src/index';
+import { SecretsClient, SecretsError, clientVersion, systemClientInspector } from '../src/index';
 
 const dirs: string[] = [];
 after(() => {
@@ -94,8 +94,8 @@ test('Unix socket: hello names the client; get reads; a drop is not_running and 
     assert.equal(v.text, 'demo-value');
     assert.equal(client.welcome?.host, 'demo-host');
     const hello = service.received[0]!;
-    assert.deepEqual(hello['client'], { name: 'demo', version: '0.4.0', language: 'typescript' });
-    assert.deepEqual(hello['features'], ['binary', 'getFile', 'realms']);
+    assert.deepEqual(hello['client'], { name: 'demo', version: clientVersion, language: 'typescript' });
+    assert.deepEqual(hello['features'], ['binary', 'getFile', 'realms', 'profiles']);
     assert.equal(hello['token'], undefined);
     assert.deepEqual(service.received[1], { op: 'get', ref: 'demo/App/Login', field: 'UserName', id: 1 });
 

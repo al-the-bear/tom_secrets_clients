@@ -34,6 +34,7 @@ import {
   systemClientInspector,
   type ClientInspector,
 } from './peer_check';
+import { LoadedProfile, planFromMessage, planRequest, type EnvPlan } from './profile';
 import { SecretReference } from './reference';
 import {
   type Progress,
@@ -64,7 +65,7 @@ export const maxGetMany = 256;
  * The optional features this library takes (section 8), named in every
  * `hello`: binary frames, `getFile` and realms in references (4.8).
  */
-export const clientFeatures: readonly string[] = Object.freeze(['binary', 'getFile', 'realms']);
+export const clientFeatures: readonly string[] = Object.freeze(['binary', 'getFile', 'realms', 'profiles']);
 
 /** What `getFile` needs the service to offer. */
 const getFileFeatures: readonly string[] = Object.freeze(['binary', 'getFile']);
@@ -135,6 +136,12 @@ export interface RequestOptions {
    * `ambiguous` and `not_found` are never retried.
    */
   waitOnRateLimit?: boolean;
+}
+
+/** [D] The options of a `getMany` reading a profile's values (protocol.md 5.9). */
+export interface GetManyOptions extends RequestOptions {
+  /** The plan whose values these are: sent as the request's `profile`. */
+  profile?: EnvPlan;
 }
 
 /** The options of a `getFile`. */
@@ -292,7 +299,7 @@ export class SecretsClient {
    */
   async getMany(
     requests: readonly SecretRequest[],
-    options: RequestOptions = {},
+    options: GetManyOptions = {},
   ): Promise<SecretResult[]> {
     if (requests.length === 0 || requests.length > maxGetMany) {
       throw new RangeError(`a getMany carries 1 to ${maxGetMany} references, not ${requests.length}`);
@@ -302,6 +309,7 @@ export class SecretsClient {
     const request: Message = { op: 'getMany', refs: items };
     if (options.wait === false) request['wait'] = false;
     if (options.timeoutMs !== undefined) request['timeoutMs'] = options.timeoutMs;
+    if (options.profile !== undefined) request['profile'] = planRequest(options.profile);
     const answer = await this.#request(request, options);
     const results = answer['results'];
     if (answer['op'] !== 'values' || !Array.isArray(results)) {
@@ -318,6 +326,54 @@ export class SecretsClient {
       if (m['op'] === 'error') return { error: SecretsError.fromError(m) };
       return { value: valueOf(requests[i]!.ref, m) };
     });
+  }
+
+  /**
+   * [D] The plan of environment profile [profile] under [dims] (protocol.md
+   * 5.9): its variables with their references, deliveries and the overlays
+   * that won, never a value. Fails as `unsupported` without sending anything
+   * when the service does not offer the feature `profiles`.
+   */
+  async resolveProfile(profile: string, dims: Readonly<Record<string, string>> = {}): Promise<EnvPlan> {
+    const connection = await this.#connected();
+    if (!connection.welcome.features.has('profiles')) {
+      throw new SecretsError('unsupported', 'the service does not offer environment profiles', {
+        features: ['profiles'],
+      });
+    }
+    if (namesRealm(profile)) await this.#requireRealms();
+    const answer = await this.#request({ op: 'profile.resolve', profile, dims: { ...dims } }, {});
+    if (answer['op'] !== 'profile.plan') {
+      throw protocolError(`profile.resolve was answered ${String(answer['op'])}`);
+    }
+    return planFromMessage(answer);
+  }
+
+  /**
+   * [D] Loads environment profile [profile] under [dims] (protocol.md 5.9):
+   * its plan, then every variable's value in one `getMany` naming the plan,
+   * so one approval covers them all. A profile changed between the two
+   * (`malformed`, reason `profile_changed`) is resolved once more.
+   * `dispose` the answer.
+   */
+  async loadProfile(
+    profile: string,
+    dims: Readonly<Record<string, string>> = {},
+    options: RequestOptions = {},
+  ): Promise<LoadedProfile> {
+    for (let attempt = 0; ; attempt++) {
+      const plan = await this.resolveProfile(profile, dims);
+      if (plan.variables.length === 0) return new LoadedProfile(plan, []);
+      try {
+        const results = await this.getMany(
+          plan.variables.map((v) => ({ ref: v.reference, dimensions: plan.dimensions })),
+          { ...options, profile: plan },
+        );
+        return new LoadedProfile(plan, results);
+      } catch (e) {
+        if (attempt > 0 || !(e instanceof SecretsError) || e.reason !== 'profile_changed') throw e;
+      }
+    }
   }
 
   /**
@@ -689,6 +745,7 @@ class Connection {
       }
       case 'value':
       case 'values':
+      case 'profile.plan':
       case 'error':
         wipe(pending.chunks); // an error may end a getFile after its file
         this.#pending.delete(id as number);

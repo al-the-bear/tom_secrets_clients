@@ -138,6 +138,21 @@ def run(client, action):
             ]}
         result = guard(body)
         return {**result, "progress": progress} if progress else result
+    if do == "resolveProfile":
+        return guard(lambda: {"plan": plan_shape(
+            client.resolve_profile(action["profile"], action.get("dims") or {}))})
+    if do == "loadProfile":
+        def body():
+            with client.load_profile(action["profile"], action.get("dims") or {}) as loaded:
+                return {
+                    "plan": plan_shape(loaded.plan),
+                    "results": [
+                        {"value": value_shape(r.value)} if r.value is not None
+                        else {"error": error_shape(r.error)}
+                        for r in loaded.results
+                    ],
+                }
+        return guard(body)
     if do == "getFile":
         def body():
             f = client.get_file(action["ref"], field=action.get("field"))
@@ -167,6 +182,18 @@ def guard(body):
         return body()
     except tsm.SecretsError as e:
         return {"error": error_shape(e)}
+
+
+def plan_shape(plan):
+    return {
+        "profile": plan.profile,
+        "dimensions": dict(plan.dimensions),
+        "digest": plan.digest,
+        "variables": [
+            {"name": v.name, "reference": v.reference, "delivery": v.delivery}
+            for v in plan.variables
+        ],
+    }
 
 
 def error_shape(e):

@@ -296,7 +296,7 @@ static int on_message(connection *c, tsm_json *m) {
     }
     if (strcmp(op, "value") == 0 || strcmp(op, "values") == 0 || strcmp(op, "error") == 0 ||
         strcmp(op, "passkeyCandidates") == 0 || strcmp(op, "passkeyAssertion") == 0 ||
-        strcmp(op, "passkeyCreated") == 0) {
+        strcmp(op, "passkeyCreated") == 0 || strcmp(op, "profile.plan") == 0) {
         p->answer = m;
         p->done = 1;
         tsm_cond_broadcast(&c->cond);
@@ -647,7 +647,8 @@ static tsm_error_kind connect_once(tsm_client *client, connection **out) {
                  tsm_json_push(features, tsm_json_str("binary")) &&
                  tsm_json_push(features, tsm_json_str("getFile")) &&
                  tsm_json_push(features, tsm_json_str("passkey")) &&
-                 tsm_json_push(features, tsm_json_str("realms")) && tsm_json_set(hello, "client", info) &&
+                 tsm_json_push(features, tsm_json_str("realms")) &&
+                 tsm_json_push(features, tsm_json_str("profiles")) && tsm_json_set(hello, "client", info) &&
                  tsm_json_set(hello, "features", features) &&
                  (!token || tsm_json_set(hello, "token", tsm_json_str(token))) &&
                  (!client->token || tsm_json_set(hello, "clientToken", tsm_json_str(client->token)))
@@ -1045,8 +1046,261 @@ void tsm_results_free(tsm_result *results, size_t count) {
     free(results);
 }
 
+static tsm_error_kind get_many(tsm_client *client, const tsm_request *requests, size_t count,
+                               const tsm_request_options *options, const tsm_env_plan *plan, tsm_result **out);
+static tsm_error_kind require_feature(tsm_client *client, const char *op, const char *feature);
+static char *member(const tsm_json *m, const char *key);
+static tsm_error_kind passkey_request(tsm_client *client, tsm_json *request, const char *answer,
+                                      tsm_progress_fn fn, void *context, pending **out);
+
 tsm_error_kind tsm_get_many(tsm_client *client, const tsm_request *requests, size_t count,
                             const tsm_request_options *options, tsm_result **out) {
+    return get_many(client, requests, count, options, NULL, out);
+}
+
+/* A JSON object of the pairs dimension, value, ..., NULL (NULL: empty). */
+static tsm_json *pairs_object(const char *const *pairs) {
+    tsm_json *o = tsm_json_object();
+    size_t i;
+    for (i = 0; o && pairs && pairs[i] && pairs[i + 1]; i += 2) {
+        if (!tsm_json_set(o, pairs[i], tsm_json_str(pairs[i + 1]))) {
+            tsm_json_free(o);
+            return NULL;
+        }
+    }
+    return o;
+}
+
+/* The string members of the object [m] as pairs dimension, value, ...,
+ * NULL; NULL when out of memory. */
+static char **object_pairs(const tsm_json *m) {
+    size_t n = m && m->type == TSM_J_OBJECT ? m->count : 0, i, k = 0;
+    char **pairs = (char **)calloc(2 * n + 1, sizeof *pairs);
+    if (!pairs) {
+        return NULL;
+    }
+    for (i = 0; i < n; i++) {
+        if (m->items[i]->type != TSM_J_STRING) {
+            continue;
+        }
+        pairs[k] = tsm_strdup(m->keys[i]);
+        pairs[k + 1] = tsm_strdup(m->items[i]->string);
+        if (!pairs[k] || !pairs[k + 1]) {
+            tsm_environment_free(pairs);
+            return NULL;
+        }
+        k += 2;
+    }
+    return pairs;
+}
+
+void tsm_environment_free(char **environment) {
+    size_t i;
+    if (!environment) {
+        return;
+    }
+    for (i = 0; environment[i]; i++) {
+        tsm_wipe(environment[i], strlen(environment[i]));
+        free(environment[i]);
+    }
+    free(environment);
+}
+
+void tsm_env_plan_free(tsm_env_plan *plan) {
+    size_t i;
+    if (!plan) {
+        return;
+    }
+    for (i = 0; i < plan->variable_count; i++) {
+        free(plan->variables[i].name);
+        free(plan->variables[i].reference);
+        free(plan->variables[i].delivery);
+        free(plan->variables[i].profile);
+        tsm_environment_free(plan->variables[i].bound);
+    }
+    free(plan->variables);
+    free(plan->profile);
+    tsm_environment_free(plan->dimensions);
+    free(plan->description);
+    free(plan->digest);
+    free(plan);
+}
+
+/* The plan of a profile.plan message; NULL when out of memory. */
+static tsm_env_plan *plan_of(const tsm_json *m) {
+    const tsm_json *variables = tsm_json_get(m, "variables");
+    size_t n = variables && variables->type == TSM_J_ARRAY ? variables->count : 0, i;
+    tsm_env_plan *plan = (tsm_env_plan *)calloc(1, sizeof *plan);
+    if (!plan) {
+        return NULL;
+    }
+    plan->variables = (tsm_env_variable *)calloc(n ? n : 1, sizeof *plan->variables);
+    plan->profile = member(m, "profile");
+    plan->dimensions = object_pairs(tsm_json_get(m, "dimensions"));
+    plan->description = member(m, "description");
+    plan->digest = member(m, "digest");
+    if (!plan->variables || !plan->profile || !plan->dimensions || !plan->description || !plan->digest) {
+        tsm_env_plan_free(plan);
+        return NULL;
+    }
+    for (i = 0; i < n; i++) {
+        const tsm_json *v = variables->items[i];
+        const char *delivery = tsm_json_get_str(v, "delivery");
+        tsm_env_variable *out = &plan->variables[plan->variable_count++];
+        if (!delivery || (strcmp(delivery, "file") != 0 && strcmp(delivery, "pipe") != 0)) {
+            delivery = "env";
+        }
+        out->name = member(v, "name");
+        out->reference = member(v, "reference");
+        out->delivery = tsm_strdup(delivery);
+        out->profile = member(v, "profile");
+        out->bound = object_pairs(tsm_json_get(v, "bound"));
+        if (!out->name || !out->reference || !out->delivery || !out->profile || !out->bound) {
+            tsm_env_plan_free(plan);
+            return NULL;
+        }
+    }
+    return plan;
+}
+
+tsm_error_kind tsm_resolve_profile(tsm_client *client, const char *profile, const char *const *dims,
+                                   tsm_env_plan **out) {
+    tsm_json *request;
+    pending *p;
+    tsm_error_kind rc;
+    *out = NULL;
+    if (!profile) {
+        return tsm_set_error(TSM_ERR_INVALID_ARGUMENT, NULL, -1, "name the profile");
+    }
+    rc = require_feature(client, "profile.resolve", "profiles");
+    if (rc != TSM_OK) {
+        return rc;
+    }
+    if (names_realm(profile)) {
+        rc = require_realms(client);
+        if (rc != TSM_OK) {
+            return rc;
+        }
+    }
+    request = tsm_json_object();
+    if (!request || !tsm_json_set(request, "op", tsm_json_str("profile.resolve")) ||
+        !tsm_json_set(request, "profile", tsm_json_str(profile)) ||
+        !tsm_json_set(request, "dims", pairs_object(dims))) {
+        tsm_json_free(request);
+        return tsm_no_memory();
+    }
+    rc = passkey_request(client, request, "profile.plan", NULL, NULL, &p);
+    if (rc != TSM_OK) {
+        return rc;
+    }
+    *out = plan_of(p->answer);
+    pending_free(p);
+    return *out ? TSM_OK : tsm_no_memory();
+}
+
+void tsm_loaded_profile_free(tsm_loaded_profile *loaded) {
+    if (!loaded) {
+        return;
+    }
+    if (loaded->results) {
+        tsm_results_free(loaded->results, loaded->count);
+    }
+    tsm_env_plan_free(loaded->plan);
+    free(loaded);
+}
+
+tsm_error_kind tsm_load_profile(tsm_client *client, const char *profile, const char *const *dims,
+                                const tsm_request_options *options, tsm_loaded_profile **out) {
+    int attempt;
+    *out = NULL;
+    for (attempt = 0;; attempt++) {
+        tsm_env_plan *plan;
+        tsm_request *requests;
+        tsm_result *results = NULL;
+        tsm_loaded_profile *loaded;
+        tsm_error_kind rc = tsm_resolve_profile(client, profile, dims, &plan);
+        size_t i;
+        if (rc != TSM_OK) {
+            return rc;
+        }
+        loaded = (tsm_loaded_profile *)calloc(1, sizeof *loaded);
+        if (!loaded) {
+            tsm_env_plan_free(plan);
+            return tsm_no_memory();
+        }
+        loaded->plan = plan;
+        if (plan->variable_count == 0) {
+            *out = loaded;
+            return TSM_OK;
+        }
+        requests = (tsm_request *)calloc(plan->variable_count, sizeof *requests);
+        if (!requests) {
+            tsm_loaded_profile_free(loaded);
+            return tsm_no_memory();
+        }
+        for (i = 0; i < plan->variable_count; i++) {
+            requests[i].ref = plan->variables[i].reference;
+            requests[i].dimensions = (const char *const *)plan->dimensions;
+        }
+        rc = get_many(client, requests, plan->variable_count, options, plan, &results);
+        free(requests);
+        if (rc == TSM_OK) {
+            loaded->results = results;
+            loaded->count = plan->variable_count;
+            *out = loaded;
+            return TSM_OK;
+        }
+        tsm_loaded_profile_free(loaded);
+        {
+            const tsm_error *e = tsm_last_error(client);
+            if (attempt > 0 || rc != TSM_ERR_MALFORMED || !e->reason || strcmp(e->reason, "profile_changed") != 0) {
+                return rc;
+            }
+        }
+    }
+}
+
+tsm_error_kind tsm_loaded_profile_environment(const tsm_loaded_profile *loaded, char ***out) {
+    size_t i, k = 0;
+    char **env = (char **)calloc(loaded->plan->variable_count + 1, sizeof *env);
+    *out = NULL;
+    if (!env) {
+        return tsm_no_memory();
+    }
+    for (i = 0; i < loaded->plan->variable_count; i++) {
+        const tsm_env_variable *v = &loaded->plan->variables[i];
+        const tsm_result *r = i < loaded->count ? &loaded->results[i] : NULL;
+        const char *text;
+        size_t size;
+        if (strcmp(v->delivery, "env") != 0) {
+            continue;
+        }
+        if (!r || r->kind != TSM_OK) {
+            tsm_environment_free(env);
+            return r ? tsm_set_error(r->kind, r->reason, -1, "%s: %s", v->name, r->message ? r->message : "")
+                     : tsm_set_error(TSM_ERR_MALFORMED, NULL, -1, "%s has no value", v->name);
+        }
+        text = tsm_value_text(r->value);
+        if (!text) {
+            tsm_environment_free(env);
+            return tsm_set_error(TSM_ERR_MALFORMED, NULL, -1, "%s is binary and cannot be an environment variable",
+                                 v->name);
+        }
+        size = strlen(v->name) + 1 + strlen(text) + 1;
+        env[k] = (char *)malloc(size);
+        if (!env[k]) {
+            tsm_environment_free(env);
+            return tsm_no_memory();
+        }
+        snprintf(env[k], size, "%s=%s", v->name, text);
+        k++;
+    }
+    *out = env;
+    return TSM_OK;
+}
+
+static tsm_error_kind get_many(tsm_client *client, const tsm_request *requests, size_t count,
+                               const tsm_request_options *options, const tsm_env_plan *plan, tsm_result **out) {
     tsm_request_options defaults = TSM_REQUEST_OPTIONS_INIT;
     tsm_json *request, *refs;
     const tsm_json *results;
@@ -1093,6 +1347,21 @@ tsm_error_kind tsm_get_many(tsm_client *client, const tsm_request *requests, siz
         !add_waiting(request, options->no_wait, options->timeout_ms)) {
         tsm_json_free(request);
         return tsm_no_memory();
+    }
+    if (plan) {
+        /* tsm_json_set takes the value, also when it fails. */
+        tsm_json *named = tsm_json_object();
+        if (!named || !tsm_json_set(named, "ref", tsm_json_str(plan->profile)) ||
+            !tsm_json_set(named, "dims", pairs_object((const char *const *)plan->dimensions)) ||
+            !tsm_json_set(named, "digest", tsm_json_str(plan->digest))) {
+            tsm_json_free(named);
+            tsm_json_free(request);
+            return tsm_no_memory();
+        }
+        if (!tsm_json_set(request, "profile", named)) {
+            tsm_json_free(request);
+            return tsm_no_memory();
+        }
     }
     rc = run_request(client, request, options->on_progress, options->progress_context, options->wait_on_rate_limit, &p);
     tsm_json_free(request);
@@ -1333,7 +1602,7 @@ static tsm_error_kind passkey_request(tsm_client *client, tsm_json *request, con
     }
     if (strcmp(tsm_json_get_str((*out)->answer, "op"), answer) != 0) {
         char why[128];
-        snprintf(why, sizeof why, "the passkey request was answered %.64s", tsm_json_get_str((*out)->answer, "op"));
+        snprintf(why, sizeof why, "the request was answered %.64s", tsm_json_get_str((*out)->answer, "op"));
         pending_free(*out);
         *out = NULL;
         return tsm_protocol_error(why);

@@ -44,6 +44,7 @@ from ._frames import (
 )
 from ._version import __version__
 from .errors import ErrorKind, SecretsError, not_running, protocol_error
+from .profile import EnvPlan, LoadedProfile
 from .reference import SecretReference
 from .value import (
     Progress,
@@ -60,7 +61,7 @@ PROTOCOL_VERSION = 1
 MAX_GET_MANY = 256
 #: The optional features this library takes (section 8): binary frames,
 #: ``getFile`` and realms in references (4.8).
-CLIENT_FEATURES = ("binary", "getFile", "realms")
+CLIENT_FEATURES = ("binary", "getFile", "realms", "profiles")
 #: What ``get_file`` needs the service to offer.
 _GET_FILE_FEATURES = ("binary", "getFile")
 #: How long a call is tried again after ``not_running`` or a dropped
@@ -272,7 +273,7 @@ class _Connection:
                 request_id,
                 {**message, "_file": pending.file, "_bytes": pending.chunks},
             )
-        elif op in ("value", "values", "error"):
+        elif op in ("value", "values", "profile.plan", "error"):
             self._complete(request_id, message)
         # Any other answer is one this library does not know: section 8 says
         # ignore it.
@@ -470,10 +471,12 @@ class Client:
         timeout_ms: Optional[int] = None,
         on_progress: Optional[ProgressCallback] = None,
         wait_on_rate_limit: bool = False,
+        profile: Optional[EnvPlan] = None,
     ) -> List[SecretResult]:
         """Reads several secrets under one approval prompt (1 to 256); the
         results come in request order, each a value or an error. Every
-        reference is parsed locally first."""
+        reference is parsed locally first. **[D]** ``profile`` names the plan
+        whose values these are (protocol.md 5.9)."""
         if not 0 < len(requests) <= MAX_GET_MANY:
             raise ValueError(
                 f"a get_many carries 1 to {MAX_GET_MANY} references, not "
@@ -487,6 +490,8 @@ class Client:
             request["wait"] = False
         if timeout_ms is not None:
             request["timeoutMs"] = timeout_ms
+        if profile is not None:
+            request["profile"] = profile.request
         answer = await self._request(request, on_progress, wait_on_rate_limit)
         results = answer.get("results")
         if answer.get("op") != "values" or not isinstance(results, list):
@@ -502,6 +507,68 @@ class Client:
             else:
                 out.append(SecretResult(value=_value_of(request_item.ref, result)))
         return out
+
+    async def resolve_profile(
+        self, profile: str, dims: Optional[Mapping[str, str]] = None
+    ) -> EnvPlan:
+        """**[D]** The plan of environment profile ``profile`` under
+        ``dims`` (protocol.md 5.9): its variables with their references,
+        deliveries and the overlays that won, never a value. Fails as
+        ``UNSUPPORTED`` without sending anything when the service does not
+        offer the feature ``profiles``."""
+        connection = await self._retried_connection()
+        offered = connection.welcome.features if connection.welcome else frozenset()
+        if "profiles" not in offered:
+            raise SecretsError(
+                ErrorKind.UNSUPPORTED,
+                "the service does not offer environment profiles",
+                {"features": ["profiles"]},
+            )
+        if _names_realm(profile):
+            await self._require_realms()
+        answer = await self._request(
+            {"op": "profile.resolve", "profile": profile, "dims": dict(dims or {})},
+            None,
+            False,
+        )
+        if answer.get("op") != "profile.plan":
+            raise protocol_error(f"profile.resolve was answered {answer.get('op')}")
+        return EnvPlan.from_message(answer)
+
+    async def load_profile(
+        self,
+        profile: str,
+        dims: Optional[Mapping[str, str]] = None,
+        *,
+        wait: bool = True,
+        timeout_ms: Optional[int] = None,
+        on_progress: Optional[ProgressCallback] = None,
+        wait_on_rate_limit: bool = False,
+    ) -> LoadedProfile:
+        """**[D]** Loads environment profile ``profile`` under ``dims``
+        (protocol.md 5.9): its plan, then every variable's value in one
+        ``getMany`` naming the plan, so one approval covers them all. A
+        profile changed between the two (``MALFORMED``, reason
+        ``profile_changed``) is resolved once more. Close the answer."""
+        attempt = 0
+        while True:
+            plan = await self.resolve_profile(profile, dims)
+            if not plan.variables:
+                return LoadedProfile(plan, [])
+            try:
+                results = await self.get_many(
+                    [SecretRequest(v.reference, dimensions=plan.dimensions) for v in plan.variables],
+                    wait=wait,
+                    timeout_ms=timeout_ms,
+                    on_progress=on_progress,
+                    wait_on_rate_limit=wait_on_rate_limit,
+                    profile=plan,
+                )
+                return LoadedProfile(plan, results)
+            except SecretsError as e:
+                if attempt > 0 or e.reason != "profile_changed":
+                    raise
+            attempt += 1
 
     async def get_file(
         self,

@@ -26,7 +26,7 @@ const (
 	// MaxGetMany is the most references one GetMany carries.
 	MaxGetMany = 256
 	// ClientVersion is this library's version, sent in hello.
-	ClientVersion = "0.5.0"
+	ClientVersion = "0.6.0"
 	// DefaultRetryWindow is how long a call is tried again after
 	// not_running or a dropped connection unless [WithRetryWindow] says
 	// otherwise (protocol.md 6.31 retryWindowMs).
@@ -35,7 +35,7 @@ const (
 
 // ClientFeatures are the optional features (section 8) this library takes:
 // binary frames, getFile and realms in references (4.8).
-var ClientFeatures = []string{"binary", "getFile", "realms"}
+var ClientFeatures = []string{"binary", "getFile", "realms", "profiles"}
 
 // getFileFeatures are what GetFile needs the service to offer.
 var getFileFeatures = []string{"binary", "getFile"}
@@ -144,6 +144,7 @@ type requestOptions struct {
 	onProgress      func(Progress)
 	wantClientToken bool
 	waitOnRateLimit bool
+	profile         *Plan
 }
 
 // RequestOption configures one Get, GetMany or GetFile.
@@ -340,6 +341,9 @@ func (c *Client) GetMany(ctx context.Context, requests []Request, options ...Req
 	}
 	request := message{"op": "getMany", "refs": items}
 	o.addWaiting(request)
+	if o.profile != nil {
+		request["profile"] = o.profile.request()
+	}
 	a, err := c.request(ctx, request, o)
 	if err != nil {
 		return nil, err
@@ -930,7 +934,7 @@ func (c *connection) onMessage(m message) *Error {
 			return protocolError("end without file")
 		}
 		c.complete(id, answer{m: m, file: file, data: data})
-	case "value", "values", "error":
+	case "value", "values", "profile.plan", "error":
 		c.complete(id, answer{m: m})
 	}
 	// Any other answer is one this library does not know: section 8 says
