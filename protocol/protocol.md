@@ -5258,7 +5258,9 @@ principal's proof in `Authorization` and its request id in `X-Request-Id`
   `TomAwsIdentityProof`), accepted when a trust names its account and role.
 
 Only the trust is kept (issuer, subject and audience, or account and role),
-never a credential. The trust's id is the principal grants name.
+never a credential. The trust's id is the principal grants name. The server
+reads the `Authorization` of `/v1/keys` only as the key service's proof:
+no other authentication of the server reads it there.
 
 **Grants.** Per key and principal: `encrypt` (`key.wrap`), `decrypt`
 (`key.unwrap`), `read` (`key.version`, `key.status`), `rotate`
