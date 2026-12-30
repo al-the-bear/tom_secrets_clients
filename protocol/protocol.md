@@ -5254,8 +5254,10 @@ principal's proof in `Authorization` and its request id in `X-Request-Id`
   (`system:serviceaccount:<namespace>:<name>`), a Google Cloud or an Azure
   identity token are all such tokens;
 - `TSM-AWS <proof>`: an AWS identity proof (a signed `GetCallerIdentity`
-  request naming the server's identity fingerprint, tom_core's
-  `TomAwsIdentityProof`), accepted when a trust names its account and role.
+  request naming the server's identity fingerprint, with `X-Tom-Nonce`, 16
+  random bytes base64url among its signed headers so that two proofs signed
+  in one second differ; tom_core's `TomAwsIdentityProof`), accepted when a
+  trust names its account and role; each proof once, within five minutes.
 
 Only the trust is kept (issuer, subject and audience, or account and role),
 never a credential. The trust's id is the principal grants name. The server

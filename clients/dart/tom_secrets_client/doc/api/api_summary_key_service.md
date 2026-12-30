@@ -101,10 +101,11 @@ an AWS identity proof made fresh for each request: `proof` answers
 `TomAwsIdentityProof.create(credentials:, serverId:, region:)` of
 `tom_core_cloud_credentials`, a signed, unsent `sts:GetCallerIdentity`
 request naming `serverId` (the client's `serverId()`), signed for a region
-the server accepts (`store.awsStsRegions`, default `us-east-1`). Each proof
-is good once, for five minutes; two signed in the same second with the
-same credentials are the same request, and the second is refused as
-replayed.
+the server accepts (`store.awsStsRegions`, default `us-east-1`), with a
+random nonce in the signed header `x-tom-nonce` (tom_core_cloud_credentials
+1.6.0 and later). Each proof is good once, for five minutes; the nonce makes
+two proofs signed in the same second two requests (without it they are the
+same request, and the second is refused as replayed).
 
 ```dart
 final role = TomAwsRoleCredentials();

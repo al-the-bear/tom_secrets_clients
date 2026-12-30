@@ -617,9 +617,14 @@ final again = await keys.unwrap(reference.path, wrapped.ciphertext);
   signed, unsent `sts:GetCallerIdentity` request made by
   `TomAwsIdentityProof` of `tom_core_cloud_credentials`. The proof names
   the server id, the server's identity fingerprint, which `serverId()`
-  reads once from the server; the server sends the request to STS, whose
-  answer names the account and role the tenant's `aws` trust must name.
-  The secret key never leaves the program.
+  reads once from the server, and a nonce: 16 random bytes in the signed
+  header `x-tom-nonce` (tom_core_cloud_credentials 1.6.0 and later), so
+  two proofs made in the same second are two requests and the server's
+  replay guard takes both (a proof without the nonce is still accepted;
+  two of them signed in one second are the same request, the second
+  refused as replayed). The server sends the request to STS, whose answer
+  names the account and role the tenant's `aws` trust must name. The
+  secret key never leaves the program.
 
   ```dart
   import 'package:tom_core_cloud_credentials/tom_core_cloud_credentials.dart';
