@@ -173,7 +173,7 @@ final generated = await TomTenantKeyGeneration.generate(importer, 'tenant-2027')
   id, each error kind's status and how `TomTenantKeyEncryption.classify` reads
   it, the registration and its refusals, and the importer's type check and
   refusals.
-- `test/tenant_keys_harness_test.dart` (TSM-T1 to TSM-T4, tag `harness`) runs
+- `test/tenant_keys_harness_test.dart` (TSM-T1 to TSM-T5, tag `harness`) runs
   against the relay's key harness, which `tool/run_key_harness_tests.sh`
   starts:
   - a tenant's signing keys open through `TomTenantKeyEncryption` while its
@@ -183,10 +183,8 @@ final generated = await TomTenantKeyGeneration.generate(importer, 'tenant-2027')
   - a rotation re-wraps;
   - the importer refuses private-key files before sending; the AES key of a
     PKCS #12 secret bag, a JWK and raw bytes reach the service, which refuses
-    an import nobody was granted.
-- The CLI harness grants `import` only on its own key's path. The whole import
-  was run against the relay's in-process harness, which can grant it:
-  - generated and recovered keys, and the AES keys of the three uploaded file
-    forms, imported and confirmed;
-  - a tenant's data key wrapped under them;
-  - the key disabled and reported revoked.
+    an import nobody was granted;
+  - with the harness's `grant-import` control granting `import` at new paths
+    of its vault: a generated and a recovered key and the AES keys of the
+    three uploaded file forms imported and confirmed, and a tenant's data key
+    wrapped under the generated one.

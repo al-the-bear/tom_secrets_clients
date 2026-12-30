@@ -24,11 +24,15 @@ import 'package:tom_secrets_provider/tenant_keys.dart';
 
 final String? _control = Platform.environment['TSM_KEY_HARNESS_CONTROL'];
 
-Future<Map<String, Object?>> _harness(String method, String path) async {
+Future<Map<String, Object?>> _harness(
+  String method,
+  String path, [
+  Map<String, Object?> body = const {},
+]) async {
   final client = HttpClient();
   try {
     final request = await client.openUrl(method, Uri.parse('$_control$path'));
-    if (method == 'POST') request.write('{}');
+    if (method == 'POST') request.write(jsonEncode(body));
     final response = await request.close();
     return jsonDecode(await utf8.decoder.bind(response).join())
         as Map<String, Object?>;
@@ -167,11 +171,8 @@ void main() async {
       'sending; the AES key of a PKCS #12 secret bag, a JWK and raw bytes '
       'reach the service; an import the tenant granted nobody is refused by '
       'it', () async {
-    // The CLI harness grants `import` on its own key's path only, where a
-    // key exists: an import at a new path is refused by the service. The
-    // whole import (generated, recovered and uploaded keys, confirmed, then
-    // wrapping a tenant's data key) is run against the in-process harness,
-    // which can grant it (doc/tenant_keys.md).
+    // An import at a path the tenant granted nobody is refused by the
+    // service (the whole import, granted, is TSM-T5).
     final reference = TomSecretsKeyReference.parse(keyReference);
     final importer = TomTsmKeyImporter.of(reference, _identity);
     await expectLater(
@@ -228,6 +229,58 @@ void main() async {
         reason: name,
       );
     }
+    importer.client.close();
+  }, skip: skip);
+
+  test('TSM-T5: granted import (the harness\'s grant-import): a generated '
+      'and a recovered key and the AES keys of the three uploaded file '
+      'forms imported and confirmed; a tenant\'s data key wrapped under the '
+      'generated one', () async {
+    final reference = TomSecretsKeyReference.parse(keyReference);
+    final importer = TomTsmKeyImporter.of(reference, _identity);
+    final run = DateTime.now().microsecondsSinceEpoch;
+    final vault = keyReference.substring(0, keyReference.lastIndexOf('/'));
+    final vaultPath = '${reference.realm}/${reference.vault}';
+    Future<String> granted(String name) async {
+      final answer = await _harness('POST', '/control/grant-import', {
+        'key': '$vaultPath/$name-$run',
+      });
+      expect(answer['op'], 'key.done', reason: '$answer');
+      return '$name-$run';
+    }
+
+    final generated = await TomTenantKeyGeneration.generate(
+      importer,
+      await granted('generated'),
+    );
+    expect(generated.imported.keyId, '$vaultPath/generated-$run');
+    final recovered = await TomTenantKeyGeneration.recoverInto(
+      importer,
+      await granted('recovered'),
+      generated.shares.take(3),
+      fingerprint: generated.fingerprint,
+    );
+    expect(recovered.fingerprint, generated.fingerprint);
+    generated.disposeShares();
+    for (final (name, passphrase) in [
+      ('aes256_secret.p12', 'tenant key passphrase'),
+      ('aes256_secret.jwk.json', null),
+      ('aes256_secret.key', null),
+    ]) {
+      final imported = await TomTenantKeyGeneration.importFile(
+        importer,
+        await granted('uploaded-${name.replaceAll('.', '-')}'),
+        File('test/fixtures/key_files/$name').readAsBytesSync(),
+        passphrase == null ? null : TomProtectedValue.of(passphrase),
+      );
+      expect(imported.keyId, startsWith('$vaultPath/uploaded-'), reason: name);
+    }
+
+    // The generated key, confirmed, wraps a tenant's data key.
+    await encryption.enable('acme', referenceTo('$vault/generated-$run'));
+    final signs = await sealed();
+    encryption.forget();
+    await signs();
     importer.client.close();
   }, skip: skip);
 }
