@@ -193,11 +193,11 @@ Around it:
   each with the vaults it lists, and each is a realm with a local name
   (`acme:db.main`, `acme:[env:prod]fleet/Cloud/AWS/root#UserName`). Inside
   the brackets `[realm:acme]` says the same. Without a realm a reference
-  means the device's default realm, so a device with one primary reads
-  every reference as before. A realm name is lower-case letters, digits,
-  `_` and `-`, at most 64 bytes; a reference names its realm once. A
-  service that does not offer realms gets no reference naming one: tsm
-  says so (`unsupported`, exit 10) and sends nothing.
+  means the device's default realm, as on a device with one primary. A
+  realm name is lower-case letters, digits, `_` and `-`, at most 64
+  bytes; a reference names its realm once. A service that does not offer
+  realms gets no reference naming one: tsm refuses it as `unsupported`
+  (exit 10) and sends nothing.
 - The reserved characters `/ # [ ] , : %` inside a name are written as `%`
   and two hex digits: a title `a/b` is `a%2Fb`. Quote references in the
   shell: `[` and `#` mean something to it.
@@ -2129,6 +2129,7 @@ tsm groups profile <group> production|dev-server|dev-workstation
 | `--aws-certificate` | With `policy`: AWS's PEM certificate for instance identity documents (`aws-iid`), added to the aws rules. |
 | `--jwks` | With `policy`: the cluster's key set (a JSON file) for an issuer that cannot be reached, added to the kubernetes rules. |
 | `--remove` | With `policy`: remove the group's policy; with `pin`: remove the grant's pin. |
+| `--json` | Print JSON. |
 
 `profile` sets the security profile every member of the group takes that
 has no statement of its own (protocol.md 6.12, 6.28): a statement for the
@@ -2136,7 +2137,6 @@ group in its key file. The vaults the profile may not serve leave the key
 file in the same write and are named; a development profile asks for the
 master password, and the command needs command-line approvals on.
 `groups list` names each group's profile.
-| `--json` | Print JSON. |
 
 `token` prints the token once (`tsmenroll1.<group>.<id>.<secret>`) with
 its expiry; only its proof key is kept, in the primary vault. Put it into
@@ -2229,6 +2229,9 @@ tsm release sign --key FILE --digest sha256:<hex> ... --program REPOSITORY
 tsm release sign --key FILE --enclave-pcrs FILE --version V
                  [--previous-pcrs FILE] [--program NAME] [--group GROUP]
                  [--id ID] [--out FILE]
+tsm release sign --key FILE --cvm-measurement STATE --version V
+                 [--platform P] [--previous-measurement STATE]
+                 [--program NAME] [--group GROUP] [--id ID] [--out FILE]
 tsm release keys add (GROUP | --host HOST) --public FILE --program PATTERN ...
                      [--expires 365d]
 tsm release keys remove (GROUP | --host HOST) --key-id ID
@@ -2356,9 +2359,9 @@ the server's identity key is pinned (flute-hazel-apron-lentil-walrus-planet-curt
 this device's keys for the realm are inside the primary, under the master password just set
 ```
 
-This version admits the device and writes the realm; opening `tsm:`
-vaults on the device comes with the store client in the service and the
-app.
+The service opens the realm's `tsm:` vaults like any other store
+([`tsm vaults`](#tsm-vaults) and [`tsm status`](#tsm-status) name the
+backend `tsm`).
 
 **A server behind a firewall.** A server with no inbound access keeps an
 outbound tunnel to a relay, and its links read
@@ -2399,6 +2402,29 @@ hands it over with the code sent another way:
 A wrong code in step 1 is counted when the owner imports the request,
 like a wrong code online; the fifth burns the invitation. An answer that
 is not signed by the server's key is refused.
+
+**On a device that has a primary already**, `tsm invite` adds the invited
+realm beside it through the running service, under the local name
+`--name` gives: the service redeems the invitation (`--offline` writes the
+admission request, `--import` imports its answer), and the device's other
+realms stay as they are. The server's words are compared before the code
+is sent (read at `--address` when given); through a relay's tunnel the
+service checks the server against the link's fingerprint and the words are
+printed after. The new realm is unlocked with the master password just
+set:
+
+```text
+$ tsm invite "tsm-invite:https://tsm.example.org/dwmqhhq3itna7ck4?k=…#…" --name acme
+The server of this invitation shows these words:
+  …
+Compare them with the words the server's owner gave you.
+Are they the same? [y/N] y
+Verification code (from the owner, by another channel):
+New master password for the realm:
+The same again:
+the realm acme is added beside the primary: client acme on https://tsm.example.org
+the server's words: …
+```
 
 **When it does not work:**
 
@@ -3426,29 +3452,6 @@ the outer encryption; `denied` (exit 5) with reason `target_exists`,
 `token_expired` (exit 11) when the new place cannot be reached or refuses
 its credentials.
 
-**On a device that has a primary already**, `tsm invite` adds the invited
-realm beside it through the running service, under the local name
-`--name` gives: the service redeems the invitation (`--offline` writes the
-admission request, `--import` imports its answer), and the device's other
-realms stay as they are. The server's words are compared before the code
-is sent (read at `--address` when given); through a relay's tunnel the
-service checks the server against the link's fingerprint and the words are
-printed after. The new realm is unlocked with the master password just
-set:
-
-```text
-$ tsm invite "tsm-invite:https://tsm.example.org/dwmqhhq3itna7ck4?k=…#…" --name acme
-The server of this invitation shows these words:
-  …
-Compare them with the words the server's owner gave you.
-Are they the same? [y/N] y
-Verification code (from the owner, by another channel):
-New master password for the realm:
-The same again:
-the realm acme is added beside the primary: client acme on https://tsm.example.org
-the server's words: …
-```
-
 ### `tsm realms`
 
 The device's realms, and realms on a tsm server.
@@ -3551,8 +3554,9 @@ acme-demo/vaults is reached through tsm:https://tsm.example.org/acme/home on thi
 the primary is fetched through the server, and fetches every vault again.
 Until the realm is server-only, a device that has not switched still
 writes the repository directly (parallel access): both keep to the
-version counter and merge as before, but the server's per-device access,
-fetch audit and signed writes cover only the devices that use it.
+version counter and merge as without a server, but the server's
+per-device access, fetch audit and signed writes cover only the devices
+that use it.
 
 `server-only` ends parallel access once this device uses the server: the
 primary's record says so, every device reaches the repository through the
