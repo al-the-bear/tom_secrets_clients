@@ -1857,6 +1857,8 @@ FRAMES.extend([
     ('group.pin.set (phase D)', 'admin',
      {'op': 'group.pin.set', 'id': 342, 'group': 'web-api', 'grantId': 'g-7d2f',
       'state': _hex('group pin', 32)}),
+    ('group.profile (phase D)', 'admin',
+     {'op': 'group.profile', 'id': 363, 'group': 'web-api', 'profile': 'production'}),
     ('state.seal (phase D)', 'admin',
      {'op': 'state.seal', 'id': 341,
       'to': 'aws:arn:aws:kms:eu-central-1:111122223333:key/tsm-state',

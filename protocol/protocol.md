@@ -2681,12 +2681,16 @@ device `approver` that set it (`device.profile`). It is kept in the
 device's record in the primary (`tsm.security-profile`) and, for a server
 in server mode, in its key file's grants list (6.10), covered by the
 file's signature and version; one statement per device, the later `set`
-kept by a merge. A device reads its own profile from its record (in server
-mode from its key file), at the unlock and after every refresh that
-reopened the primary or took a key file, and checks the signature against
-the approver's key in that approver's own record, not revoked (in server
-mode against the approvers it recorded at pairing); without one that
-verifies it is `production`.
+kept by a merge. **[D]** A server group's key file (6.28) holds one for
+the group, its `device` the group's host `group:<group>`
+(`group.profile`), beside a member's own; every member takes the group's
+profile unless a statement of its own verifies. A device reads its own
+profile from its record (in server mode from its key file: its own
+statement, a group member's else the group's), at the unlock and after
+every refresh that reopened the primary or took a key file, and checks the
+signature against the approver's key in that approver's own record, not
+revoked (in server mode against the approvers it recorded at pairing);
+without one that verifies it is `production`.
 
 **What a device does with it.** A vault of a kind the profile does not
 serve stays open for the app's editing path but no client reaches it, at
@@ -2694,7 +2698,9 @@ once when the profile changes. An approver writing a server's key file
 refuses a vault its profile may not serve (`denied`, reason `profile`;
 a vault whose kind it cannot read is refused for a development profile),
 and `device.profile` for a server takes those vaults off its key file in
-the same write. A server whose key file names one anyway refuses the whole
+the same write; **[D]** the same holds for a group's key file and the
+group's profile (`group.vaults.set` refused, `group.profile` taking them
+off). A server whose key file names one anyway refuses the whole
 file and serves nothing (`hostKeys.state` `refused`, reason `profile`). A
 `dev-server` refuses a `servedStores` naming a vault of another kind
 (`denied`, reason `profile`).
@@ -4732,9 +4738,19 @@ and `group.release.publish {group, release}` (6.31; answered `ok
 {version}` and `ok {path}`; 6.15's realm member applies),
 `group.member.token.set {group, device, token?, allowWrite?, check?,
 clear?}` (the token sealed under the bundle key, 6.4; answered `ok
-{version?, repositories, readOnly, expires?, beyond?}`) and
-`group.control.move {group, control, layout}` (answered `ok {version}`).
-`groups` names per group its `layout`, `readOnly`, whether its members
+{version?, repositories, readOnly, expires?, beyond?}`),
+`group.control.move {group, control, layout}` (answered `ok {version}`)
+and `group.profile {group, profile, password?}` (6.12: the profile every
+member takes, a statement for `group:<group>` in the group's key file
+signed by this device, the vaults it may not serve taken off in the same
+write; a development profile with the master password typed again; tsm
+only where command-line approvals are on; audited `security_profile` with
+the reference `profile:group:<group>=<profile>` and told as the event
+`security_profile` naming the group's host; answered `ok {profile,
+version, removed?}`). `group.vaults.set` naming a vault the group's
+profile may not serve is refused (`denied`, reason `profile`).
+`groups` names per group its `layout`, `readOnly`, its members'
+security profile (`profile`), whether its members
 may seal their state (`sealedState`, 6.31), its release keys
 (`releaseKeys [{keyId, programs, expires?, addedBy?}]`), its grants'
 pins (`pins [{grantId, state, by?, at?}]`), its tsm server
@@ -6541,7 +6557,7 @@ are specified and not built yet.
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 380 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 381 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for

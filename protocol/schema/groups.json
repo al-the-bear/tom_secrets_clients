@@ -51,6 +51,14 @@
           "readOnly": {
             "type": "boolean"
           },
+          "profile": {
+            "description": "The security profile its members take (section 6.12): its key file's statement for the group, production without one.",
+            "enum": [
+              "production",
+              "dev-server",
+              "dev-workstation"
+            ]
+          },
           "pins": {
             "description": "The pins the approvers wrote for the group's grants (section 6.31).",
             "type": "array",

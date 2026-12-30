@@ -3070,6 +3070,10 @@ message('groups', 'admin', 's2a', 'D', 'The answer to groups.list.', ['id', 'gro
             'properties': {'group': ref('groupId'), 'members': INT0, 'control': STR,
                            'vaults': {'type': 'array', 'items': ref('storeName')},
                            'policy': STR, 'layout': ref('layout'), 'readOnly': BOOL,
+                           'profile': {**SECURITY_PROFILE,
+                                       'description': 'The security profile its members '
+                                       'take (section 6.12): its key file\'s statement for '
+                                       'the group, production without one.'},
                            'pins': {
                                'description': 'The pins the approvers wrote for the group\'s '
                                'grants (section 6.31).', 'type': 'array', 'items': {
@@ -3213,6 +3217,15 @@ message('group.pin.set', 'admin', 'a2s', 'D', 'Write the pin of a group grant in
         'or remove (section 6.31). Answered ok {version}.', ['id', 'group', 'grantId'],
         id=ref('id'), group=ref('groupId'), grantId=STR, state=RELEASE_HASH, remove=BOOL,
         password={'description': 'The master password (tsm).', **SEALED})
+message('group.profile', 'admin', 'a2s', 'D', 'Set the security profile every member of a '
+        'server group takes that has no statement of its own: a statement for the group\'s '
+        'host (group:<group>) in its key file, signed; the vaults the profile may not serve '
+        'leave the file in the same write; a development profile with the master password '
+        'typed again (sections 6.12, 6.28). Answered ok {profile, version, removed?}.',
+        ['id', 'group', 'profile'], id=ref('id'), group=ref('groupId'),
+        profile=SECURITY_PROFILE,
+        password={'description': 'The master password, typed again (a development '
+                  'profile).', **SEALED})
 PCR_STATE = {'description': 'A PCR state: pcr<n>:<96 hex>, the index ascending (section '
                            '6.11).',
              'type': 'string', 'pattern': r'^pcr\d{1,2}:[0-9a-f]{96}( pcr\d{1,2}:[0-9a-f]{96})*$'}
