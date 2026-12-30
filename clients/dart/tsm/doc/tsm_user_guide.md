@@ -650,9 +650,14 @@ says so: remove it from the deployment.
 start` sets the machine up the same way, and the enrollment mode makes the
 proof from the platform: the role's credentials sign an STS request, the
 instance metadata service gives the instance identity document, the GCP
-metadata server or the Azure managed identity a token, Kubernetes the
-projected token (`TSM_ENROLL_TOKEN_PATH`, default
-`/var/run/secrets/tokens/tsm`). No secret is in the deployment; the
+metadata server a token, Azure a token of the pod's own identity under AKS
+workload identity (`AZURE_FEDERATED_TOKEN_FILE`, `AZURE_CLIENT_ID`,
+`AZURE_TENANT_ID`, which the webhook sets) or else of the managed identity,
+Kubernetes the projected token (`TSM_ENROLL_TOKEN_PATH`, default
+`/var/run/secrets/tokens/tsm`). An Azure token that is no managed
+identity's (one without `xms_mirid`) is admitted only by a rule naming its
+`principal`, the identity's object id, never by a rule of the tenant
+alone. No secret is in the deployment; the
 group's enrollment policy ([`tsm groups policy`](#tsm-groups)) decides
 who joins, and its agent admits the machine without a person unless the
 policy asks for one. The service makes a fresh proof every time it sends

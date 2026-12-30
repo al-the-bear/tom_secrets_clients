@@ -21,7 +21,7 @@ import 'package:tom_core_cloud_credentials/tom_core_cloud_credentials.dart'
         TomAwsIdentityProof,
         TomAwsRoleCredentials,
         TomAwsWebIdentityCredentials,
-        TomAzureManagedIdentityCredential;
+        TomAzureCredential;
 import 'package:tom_core_pqc/tom_core_pqc.dart' show TomPqcServerIdentityCrypto;
 import 'package:tom_secrets_age/tom_secrets_age.dart'
     show
@@ -104,7 +104,10 @@ abstract final class TomSecretsGatewayProofs {
   /// as Lambda gives it, else IRSA's web identity or the container's or
   /// instance's role), signing `GetCallerIdentity` (`TSM_GATEWAY_AWS_REGION`,
   /// default `us-east-1`); GCP the metadata server's identity token; Azure
-  /// the managed identity's token; Kubernetes the projected token
+  /// the pod's own identity's token under AKS workload identity
+  /// (`AZURE_FEDERATED_TOKEN_FILE`, `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`),
+  /// else the managed identity's (`AZURE_CLIENT_ID` a user-assigned one);
+  /// Kubernetes the projected token
   /// (`TSM_GATEWAY_TOKEN_PATH`, default `/var/run/secrets/tokens/tsm`).
   static TomSecretsGatewayProof fromEnvironment({
     String? kind,
@@ -161,10 +164,9 @@ abstract final class TomSecretsGatewayProofs {
           case 'azure':
             return {
               'kind': chosen,
-              'jwt': await TomAzureManagedIdentityCredential(
+              'jwt': await TomAzureCredential.fromEnvironment(
+                env,
                 resource: azureAudience,
-                clientId: env['AZURE_CLIENT_ID'],
-                environment: env,
               ).token(client),
             };
           case 'kubernetes':

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.2
+
+- **[D]** The gateway proof `azure` is the pod's own identity's token under
+  AKS workload identity (`AZURE_FEDERATED_TOKEN_FILE`, `AZURE_CLIENT_ID`,
+  `AZURE_TENANT_ID`), else the managed identity's, as the Go, Node.js,
+  Python and Java serverless libraries make it.
+
 ## 0.5.1
 
 - **[D]** Realms (protocol.md 4.8): `secret:local:acme:fleet/Db/main#field`

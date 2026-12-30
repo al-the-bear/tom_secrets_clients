@@ -18,6 +18,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:test/test.dart';
 import 'package:tom_core_kernel/tom_core_kernel.dart'
     show TomServerIdentitySigningKey;
@@ -344,6 +346,45 @@ void main() {
     await restarted;
     expect(v.text, 'demo-api-token');
     expect(gateway.sessions, 2);
+  });
+
+  test('the azure proof under AKS workload identity is the pod\'s own '
+      'identity\'s token', () async {
+    final dir = await Directory.systemTemp.createTemp('tsm_gateway_wi_');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/azure-identity-token')
+      ..writeAsStringSync('projected-service-account-token');
+    final requests = <Map<String, String>>[];
+    final proof = TomSecretsGatewayProofs.fromEnvironment(
+      kind: 'azure',
+      environment: {
+        'AZURE_FEDERATED_TOKEN_FILE': file.path,
+        'AZURE_CLIENT_ID': 'pod-identity-client-id',
+        'AZURE_TENANT_ID': 'demo-tenant',
+        'AZURE_AUTHORITY_HOST': 'https://login.example.test/',
+        // The node pool's managed identity is there too; not asked.
+        'IDENTITY_ENDPOINT': 'http://169.254.169.254/metadata/identity',
+      },
+      httpClient: MockClient((r) async {
+        expect(
+          r.url.toString(),
+          'https://login.example.test/demo-tenant/oauth2/v2.0/token',
+        );
+        requests.add(Uri.splitQueryString(r.body));
+        return http.Response(
+          jsonEncode({'access_token': 'pod-token', 'expires_in': 3600}),
+          200,
+        );
+      }),
+    );
+    final made = await proof('demo-binding');
+    expect(made, {'kind': 'azure', 'jwt': 'pod-token'});
+    expect(requests.single['client_id'], 'pod-identity-client-id');
+    expect(
+      requests.single['client_assertion'],
+      'projected-service-account-token',
+    );
+    expect(requests.single['scope'], 'api://tsm-enroll/.default');
   });
 
   test('from the environment: the approvers as keys or as the bundle\'s '
