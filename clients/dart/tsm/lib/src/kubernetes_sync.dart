@@ -5,11 +5,13 @@
 /// the sync controller. The service decides what is synced (`sync.plan`:
 /// the entries asking for it, a production secret only under the
 /// approvers' exception); this writes it into the cluster's `Secret`
-/// objects through tom_core's Kubernetes secrets provider, each labelled
+/// objects through tom_core's Kubernetes secrets provider (`putSecret`,
+/// `listSecrets`, `deleteSecret`), each labelled
 /// `app.kubernetes.io/managed-by: tom-secrets-manager` with the reference
 /// and version as annotations, and removes the labelled Secrets no entry
 /// asks for any more. A Secret of the same name that is not labelled is
-/// never touched.
+/// never touched. A Secret holding a value that is no UTF-8 text is written
+/// with the provider's own request, the port taking text values only.
 library;
 
 import 'dart:convert';
@@ -76,35 +78,15 @@ final class TsmKubernetesSync {
       'api/v1/namespaces/$ns/secrets${name == null ? '' : '/$name'}';
 
   /// The labelled Secrets of the namespaces: `<namespace>/<name>` to the
-  /// version annotation they hold.
-  Future<Map<String, String>> managed() async {
-    final out = <String, String>{};
-    for (final ns in namespaces) {
-      String? next;
-      do {
-        final page = await provider.call(
-          'GET',
-          _secrets(ns),
-          query: {
-            'labelSelector': '$tsmSyncManagedByLabel=$tsmSyncManagedBy',
-            'limit': '250',
-            'continue': ?next,
-          },
-          write: true,
-        );
-        for (final item in (page['items'] as List? ?? const [])) {
-          final meta = (item as Map)['metadata'] as Map? ?? const {};
-          final annotations = meta['annotations'] as Map? ?? const {};
-          out['$ns/${meta['name']}'] =
-              '${annotations[tsmSyncVersionAnnotation] ?? ''}';
-        }
-        final meta = page['metadata'];
-        final token = meta is Map ? meta['continue'] : null;
-        next = token is String && token.isNotEmpty ? token : null;
-      } while (next != null);
-    }
-    return out;
-  }
+  /// version annotation they hold (the provider's `listSecrets`).
+  Future<Map<String, String>> managed() async => {
+    for (final ns in namespaces)
+      for (final listed in await provider.listSecrets(
+        labels: const {tsmSyncManagedByLabel: tsmSyncManagedBy},
+        prefix: '$ns/',
+      ))
+        listed.path: listed.annotations[tsmSyncVersionAnnotation] ?? '',
+  };
 
   /// One pass: the labelled Secrets read, the plan asked for with them
   /// ([plan]: `have` → the service's `syncPlan` answer), the changed ones
@@ -119,6 +101,18 @@ final class TsmKubernetesSync {
       for (final r in (answer['refused'] as List? ?? const []))
         (r as Map).cast<String, Object?>(),
     ]);
+    // Every Secret of a namespace, labelled or not, read once and only when
+    // a Secret tsm does not hold yet is to be written: a name someone else
+    // took is never written over.
+    final taken = <String, Set<String>>{};
+    Future<bool> foreign(String ns, String path) async {
+      final names = taken[ns] ??= {
+        for (final listed in await provider.listSecrets(prefix: '$ns/'))
+          listed.path,
+      };
+      return names.contains(path);
+    }
+
     final planned = <String>{};
     for (final s in (answer['secrets'] as List? ?? const [])) {
       final secret = (s as Map).cast<String, Object?>();
@@ -131,6 +125,9 @@ final class TsmKubernetesSync {
         continue;
       }
       try {
+        if (!have.containsKey(path) && await foreign(ns, path)) {
+          throw const _Foreign();
+        }
         await _write(
           ns,
           name,
@@ -147,24 +144,20 @@ final class TsmKubernetesSync {
     }
     for (final path in have.keys) {
       if (planned.contains(path)) continue;
-      final slash = path.indexOf('/');
       try {
-        await provider.call(
-          'DELETE',
-          _secrets(path.substring(0, slash), path.substring(slash + 1)),
-          path: path,
-          write: true,
-        );
+        await provider.deleteSecret(path);
         result.removed.add(path);
       } on TomSecretsException catch (e) {
-        if (e.key != 'secrets.write.not_found') {
-          result.failed.add('$path: ${e.defaultUserMessage}');
-        }
+        result.failed.add('$path: ${e.defaultUserMessage}');
       }
     }
     return result;
   }
 
+  /// Writes the Secret [ns]/[name] with [data], labelled and annotated: a
+  /// Secret of text values through the provider's `putSecret`; one holding
+  /// a value that is no UTF-8 text through [_writeBinary], since the
+  /// secrets port writes text only.
   Future<void> _write(
     String ns,
     String name, {
@@ -172,6 +165,45 @@ final class TsmKubernetesSync {
     required String version,
     required Map<String, Object?> data,
   }) async {
+    final annotations = {
+      tsmSyncReferenceAnnotation: reference,
+      tsmSyncVersionAnnotation: version,
+    };
+    final text = <String, String>{};
+    for (final e in data.entries) {
+      switch (e.value) {
+        case {'value': final String v, 'encoding': 'base64'}:
+          final bytes = base64.decode(v);
+          try {
+            text[e.key] = utf8.decode(bytes);
+          } on FormatException {
+            return _writeBinary(ns, name, data, annotations);
+          }
+        case {'value': final String v}:
+          text[e.key] = v;
+        default:
+          throw FormatException('the value of ${e.key} is no text');
+      }
+    }
+    await provider.putSecret(
+      '$ns/$name',
+      text,
+      labels: const {tsmSyncManagedByLabel: tsmSyncManagedBy},
+      annotations: annotations,
+    );
+  }
+
+  /// A Secret holding a value that is no UTF-8 text (an attachment), with
+  /// the labels and annotations `putSecret` writes (its annotation record
+  /// included, so a later `putSecret` replaces exactly these). The secrets
+  /// port takes text values only (tom_core_secrets 1.3); once it takes
+  /// bytes this goes through `putSecret` too.
+  Future<void> _writeBinary(
+    String ns,
+    String name,
+    Map<String, Object?> data,
+    Map<String, String> annotations,
+  ) async {
     final encoded = <String, String>{
       for (final e in data.entries)
         e.key: switch (e.value) {
@@ -198,21 +230,25 @@ final class TsmKubernetesSync {
     if (existing != null && labels[tsmSyncManagedByLabel] != tsmSyncManagedBy) {
       throw const _Foreign();
     }
-    final annotations = (meta['annotations'] as Map? ?? const {})
-        .cast<String, Object?>();
+    const record = TomKubernetesSecretsProvider.annotationsRecord;
+    final previous = '${(meta['annotations'] as Map?)?[record] ?? ''}'
+        .split(',')
+        .where((k) => k.isNotEmpty)
+        .toSet();
     final metadata = <String, Object?>{
       ...meta,
       'name': name,
       'namespace': ns,
       'labels': {
-        ...labels,
         tsmSyncManagedByLabel: tsmSyncManagedBy,
         'tom-writer': provider.writer,
       },
       'annotations': {
+        for (final e in ((meta['annotations'] as Map?) ?? const {}).entries)
+          if (e.key != record && !previous.contains(e.key))
+            '${e.key}': '${e.value}',
         ...annotations,
-        tsmSyncReferenceAnnotation: reference,
-        tsmSyncVersionAnnotation: version,
+        record: (annotations.keys.toList()..sort()).join(','),
       },
     };
     if (existing == null) {

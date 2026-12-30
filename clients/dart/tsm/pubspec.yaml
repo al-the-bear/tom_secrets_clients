@@ -3,7 +3,7 @@ description: >-
   tsm, the Tom Secrets Manager on the command line: reads secrets from the
   local secrets service (get, run) and starts, unlocks and administers it.
   License: BSD-3-Clause.
-version: 0.3.1
+version: 0.3.2
 homepage: https://enterprise-flutter.dev
 repository: https://github.com/al-the-bear/tom_secrets_clients
 
@@ -26,8 +26,8 @@ dependencies:
   tom_core_storage: ^0.1.8
   # tsm sync --to kubernetes (K-D): the cluster's Secrets through tom_core's
   # Kubernetes secrets provider.
-  tom_core_secrets_providers: ^1.7.0
-  tom_core_secrets: ^1.2.0
+  tom_core_secrets_providers: ^1.8.0
+  tom_core_secrets: ^1.3.0
   # tsm sync --to aws-secrets-manager | aws-ssm | gcp-secret-manager |
   # azure-key-vault (L-D): the cloud identities the stores are reached with.
   tom_core_cloud_credentials: ^1.5.0

@@ -166,9 +166,13 @@ void main() {
         'app.kubernetes.io/managed-by': 'tom-secrets-manager',
         'tom-writer': 'tom-secrets-manager',
       });
+      // The binary `cert` makes it the provider's own request, with the
+      // annotation record putSecret writes.
       expect(meta['annotations'], {
         'tom-secrets-manager/reference': 'team/Api/Token',
         'tom-secrets-manager/version': '2026-12-24T10:00:00.000Z',
+        'tom-writer/annotations':
+            'tom-secrets-manager/reference,tom-secrets-manager/version',
       });
       expect(written['type'], 'Opaque');
       expect(
@@ -213,11 +217,18 @@ void main() {
       );
       expect(pass.written, ['apps/api-token']);
       final updated = api.secrets['apps/api-token']!;
-      expect(
-        ((updated['metadata']! as Map)['annotations']
-            as Map)['tom-secrets-manager/version'],
-        '2026-12-24T11:00:00.000Z',
-      );
+      // Text only: written by putSecret, its annotations replacing those it
+      // recorded, the labels the same.
+      expect((updated['metadata']! as Map)['annotations'], {
+        'tom-secrets-manager/reference': 'team/Api/Token',
+        'tom-secrets-manager/version': '2026-12-24T11:00:00.000Z',
+        'tom-writer/annotations':
+            'tom-secrets-manager/reference,tom-secrets-manager/version',
+      });
+      expect((updated['metadata']! as Map)['labels'], {
+        'app.kubernetes.io/managed-by': 'tom-secrets-manager',
+        'tom-writer': 'tom-secrets-manager',
+      });
       expect((updated['data']! as Map).keys, ['token']);
 
       // The entry no longer asks: the labelled Secret is removed.

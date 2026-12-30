@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.2
+
+- **[D]** `tsm sync --to kubernetes` writes through tom_core's provider:
+  `putSecret` with the reference and version as annotations, `listSecrets`
+  reading them back and finding a name another writer holds,
+  `deleteSecret` removing an orphan (tom_core_secrets_providers 1.8,
+  tom_core_secrets 1.3). A Secret holding a value that is no UTF-8 text
+  keeps the provider's own request, the port taking text values only.
+
 ## 0.3.1
 
 - **[D]** `tsm groups profile <group> production|dev-server|dev-workstation`:
