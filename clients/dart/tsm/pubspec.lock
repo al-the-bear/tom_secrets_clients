@@ -37,10 +37,10 @@ packages:
     dependency: transitive
     description:
       name: asn1lib
-      sha256: "658125e2852ccd405688d51767519ac943f86da0c14ab6b9a73353bdbec135e2"
+      sha256: dd7b9aaf939deb353ca545f8439627a11f0cd6954844c35e705e29e36a36f666
       url: "https://pub.dev"
     source: hosted
-    version: "1.6.10"
+    version: "1.6.11"
   async:
     dependency: transitive
     description:
@@ -901,10 +901,10 @@ packages:
     dependency: "direct dev"
     description:
       name: tom_secrets_core
-      sha256: "273ebd77e10301b0a30e221013f180168aa0543422b8ce41219e26b6e360b45d"
+      sha256: a9df3f72e6a8db116da2ea66a1888041f5980691db85e8008cd99b9b7e35b7b7
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.33"
+    version: "0.6.34"
   tom_secrets_provider:
     dependency: "direct main"
     description:
