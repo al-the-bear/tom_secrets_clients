@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1
+
+- **[D]** `tsm groups profile <group> production|dev-server|dev-workstation`:
+  the security profile every member of a server group takes (protocol.md
+  6.12, 6.28; a development profile with the master password); `tsm groups
+  list` names each group's profile. On tom_secrets_service 0.137.0.
+
 ## 0.3.0
 
 - **[D]** `office-credential-tsm get|store|update|erase|version`, tsm under

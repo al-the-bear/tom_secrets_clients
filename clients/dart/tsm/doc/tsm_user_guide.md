@@ -2097,6 +2097,7 @@ tsm groups policy <group> [--rule <platform>:<name>=<value>,... ...
                   [--aws-certificate FILE ...] [--jwks FILE] [--remove]
 tsm groups pins <group>
 tsm groups pin <group> <grant> <state> | <grant> --remove
+tsm groups profile <group> production|dev-server|dev-workstation
 ```
 
 | Option | Meaning |
@@ -2128,6 +2129,13 @@ tsm groups pin <group> <grant> <state> | <grant> --remove
 | `--aws-certificate` | With `policy`: AWS's PEM certificate for instance identity documents (`aws-iid`), added to the aws rules. |
 | `--jwks` | With `policy`: the cluster's key set (a JSON file) for an issuer that cannot be reached, added to the kubernetes rules. |
 | `--remove` | With `policy`: remove the group's policy; with `pin`: remove the grant's pin. |
+
+`profile` sets the security profile every member of the group takes that
+has no statement of its own (protocol.md 6.12, 6.28): a statement for the
+group in its key file. The vaults the profile may not serve leave the key
+file in the same write and are named; a development profile asks for the
+master password, and the command needs command-line approvals on.
+`groups list` names each group's profile.
 | `--json` | Print JSON. |
 
 `token` prints the token once (`tsmenroll1.<group>.<id>.<secret>`) with

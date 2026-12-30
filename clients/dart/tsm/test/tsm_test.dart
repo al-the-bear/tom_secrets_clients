@@ -587,6 +587,55 @@ void main() {
     expect(r.text, contains('no enrollment policy any more'));
   });
 
+  test('tsm groups profile sets the profile a group\'s members take (a '
+      'development one with the master password, the vaults it may not '
+      'serve taken off); tsm groups list names it (protocol.md 6.12, '
+      '6.28)', () async {
+    await running();
+    service.trust.cliApprovals = true;
+    await service.writeTrust();
+    var r = await demo.tsm([
+      'groups',
+      'create',
+      'web-api',
+      '--vault',
+      'team',
+    ], keychain: keychain);
+    expect(r.code, 0, reason: '$r');
+    r = await demo.tsm(['groups', 'list'], keychain: keychain);
+    expect(r.text, contains('profile production'));
+    r = await demo.tsm([
+      'groups',
+      'profile',
+      'web-api',
+      'open-door',
+    ], keychain: keychain);
+    expect(r.code, 2, reason: 'an unknown profile');
+    r = await demo.tsm([
+      'groups',
+      'profile',
+      'web-api',
+      'dev-server',
+    ], keychain: keychain);
+    expect(r.code, 0, reason: '$r');
+    expect(
+      r.text,
+      contains('web-api: its members take the profile dev-server'),
+    );
+    // A dev-server serves development vaults only: team leaves the file.
+    expect(r.text, contains('the profile may not serve them: team'));
+    r = await demo.tsm(['groups', 'list'], keychain: keychain);
+    expect(r.text, contains('profile dev-server'));
+    // Back to production: no password is asked.
+    r = await demo.tsm(
+      ['groups', 'profile', 'web-api', 'production'],
+      keychain: keychain,
+      password: null,
+    );
+    expect(r.code, 0, reason: '$r');
+    expect(r.text, contains('the profile production'));
+  });
+
   test('tsm devices profile sets a security profile (a development one with '
       'the master password, production without); tsm status and tsm '
       'devices name it (protocol.md 6.12)', () async {

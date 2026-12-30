@@ -23,7 +23,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.3.0';
+const String tsmVersion = '0.3.1';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -1989,7 +1989,9 @@ final ToolDefinition tsmTool = ToolDefinition(
           'FILE ...] [--jwks FILE] [--remove] (E4: machines join by their '
           'platform identity); groups pins <group>; groups pin <group> '
           '<grant> <state> | --remove (the pin its members compare a group '
-          'grant\'s program with). Changes ask for the master password.',
+          'grant\'s program with); groups profile <group> production|'
+          'dev-server|dev-workstation (the security profile its members '
+          'take). Changes ask for the master password.',
       options: const [
         _json,
         OptionDefinition.multi(

@@ -6,7 +6,7 @@
 ///
 /// - `tsm groups ...` on an approver: list, create, vaults, members,
 ///   remove, token, bundle, requests, answer, admit, member-token, move,
-///   policy, pins, pin;
+///   policy, pins, pin, profile;
 /// - `tsm enroll --request` (E2) and `tsm enroll --import` on a machine
 ///   joining a group;
 /// - `tsm start` with an enrollment token (E3);
@@ -53,7 +53,7 @@ Future<int> tsmGroups(TsmContext c, TsmArgs a) async {
   final action = a.positionalAt(
     0,
     'list, create, vaults, members, remove, token, bundle, requests, '
-    'answer, admit, member-token, move, policy, pins or pin',
+    'answer, admit, member-token, move, policy, pins, pin or profile',
   );
   Future<Map<String, Object?>> withPassword(
     TomSecretsAdminClient admin,
@@ -79,7 +79,8 @@ Future<int> tsmGroups(TsmContext c, TsmArgs a) async {
           if (a.flag('json')) break;
           c.io.outln(
             '${g['group']}  ${g['members']} member(s)  '
-            '${(g['vaults'] as List).join(', ')}  ${g['control']}',
+            '${(g['vaults'] as List).join(', ')}  ${g['control']}'
+            '${g['profile'] == null ? '' : '  profile ${g['profile']}'}',
           );
         }
         return TsmExit.ok;
@@ -232,6 +233,42 @@ Future<int> tsmGroups(TsmContext c, TsmArgs a) async {
       return _memberToken(c, a, _group(a, 1), a.positionalAt(2, 'the member'));
     case 'policy':
       return _policy(c, a, _group(a, 1), withPassword);
+    case 'profile':
+      // The security profile every member takes (protocol.md 6.12, 6.28):
+      // a development profile with the master password typed again.
+      final group = _group(a, 1);
+      final profile = a.positionalAt(
+        2,
+        'the profile (production, dev-server, dev-workstation)',
+      );
+      const profiles = ['production', 'dev-server', 'dev-workstation'];
+      if (!profiles.contains(profile)) {
+        throw TsmFailure.usage(
+          'the profile is one of ${profiles.join(', ')}, not "$profile"',
+        );
+      }
+      return tsmWithAdmin(c, (admin) async {
+        final fields = {'group': group, 'profile': profile};
+        final answer = profile == 'production'
+            ? await admin.request('group.profile', fields)
+            : await admin.requestSealed(
+                'group.profile',
+                fields: fields,
+                sealed: {'password': utf8.encode(await c.password())},
+              );
+        c.io.outln(
+          '$group: its members take the profile $profile (version '
+          '${answer['version']})',
+        );
+        final removed = [...?(answer['removed'] as List?)];
+        if (removed.isNotEmpty) {
+          c.io.outln(
+            'taken off its key file, the profile may not serve them: '
+            '${removed.join(', ')}',
+          );
+        }
+        return TsmExit.ok;
+      });
     case 'move':
       final group = _group(a, 1);
       final to = a.option('control');
