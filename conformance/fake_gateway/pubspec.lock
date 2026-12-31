@@ -445,10 +445,10 @@ packages:
     dependency: transitive
     description:
       name: tom_core_kernel
-      sha256: "69f430e50e77445a0ce5db1c415c12d36c0e95537327e4817540fef99fe05a5b"
+      sha256: "56ddb10991e48a59ed27889a1c567186af77a32fd9b7304e05b7ab9090034589"
       url: "https://pub.dev"
     source: hosted
-    version: "1.27.0"
+    version: "1.28.0"
   tom_core_kernel_base:
     dependency: transitive
     description:
