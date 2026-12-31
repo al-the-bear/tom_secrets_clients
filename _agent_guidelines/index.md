@@ -32,7 +32,7 @@ document, the conformance suite, the client libraries and `tsm`).
   GPL-licensed or other copyleft package.
 - **Quality per change:** `dart analyze` clean (no Problems pane issue), tests
   run with `testkit` (or `dart test`) from the package root, and the manual
-  CI `tom_secrets_build/ci.sh :all` of `tom_app_secrets_manager`, which
+  CI `buildkit -p tom_secrets_build :pipeline ci` of `tom_app_secrets_manager`, which
   covers this repository too.
 - **CLI tools** are built on `tom_build_base`.
 - **Locks:** a library keeps its `pubspec.lock` ignored; an application
@@ -46,7 +46,7 @@ document, the conformance suite, the client libraries and `tsm`).
   project register of the maintainers' workspace).
 - **Standalone.** Nothing shipped names the maintainers' workspace: no path
   dependency into another repository, no `pubspec_overrides.yaml`, no
-  workspace path in code or documents (`tom_secrets_build/ci.sh :standalone`).
+  workspace path in code or documents (`buildkit -p tom_secrets_build :pipeline ci -- :standalone`).
 
 The maintainers' workspace-wide guidelines apply as well. The design
 document the code cites is not published with the source.
@@ -54,5 +54,5 @@ document the code cites is not published with the source.
 ## Documents
 
 | Document | Purpose |
-| -------- | ------- |
+| --- | --- |
 | [index.md](index.md) | This index: the repository's rules and its guideline documents |

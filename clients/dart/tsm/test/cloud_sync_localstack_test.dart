@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 /// **[D]** `tsm sync --to aws-secrets-manager | aws-ssm` (L-D, protocol.md
-/// 6.30) against LocalStack (`ci.sh :localstack` starts it and sets
+/// 6.30) against LocalStack (`buildkit :pipeline ci -- :localstack` starts it and sets
 /// `TSM_LOCALSTACK_ENDPOINT`; skipped without it): the service in the
 /// test's process plans, tsm writes through tom_core's AWS providers with
 /// LocalStack's keys. A production secret is refused until the approvers'
@@ -158,6 +158,6 @@ void main() {
       r = await sync();
       expect(r.text, contains('removed'));
       expect(await ours(), isEmpty);
-    }, skip: _endpoint == null ? 'run by ci.sh :localstack' : false);
+    }, skip: _endpoint == null ? 'run by buildkit :pipeline ci -- :localstack' : false);
   }
 }

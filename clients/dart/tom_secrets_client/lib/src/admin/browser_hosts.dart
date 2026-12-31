@@ -55,7 +55,7 @@ const String tomSecretsChromiumDevelopmentId =
 /// `-Dtsm.development=true` (`dart compile exe`, `flutter build
 /// --dart-define`). Only a development build may admit
 /// [tomSecretsChromiumDevelopmentId], whose key is public; a release build
-/// (`tom_secrets_build/ci.sh :release`) never does.
+/// (`buildkit -p tom_secrets_build :pipeline ci -- :release`) never does.
 const bool tomSecretsDevelopmentBuild = bool.fromEnvironment('tsm.development');
 
 /// The Chromium extension ids of the published extension (the Chrome Web

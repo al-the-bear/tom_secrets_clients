@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 /// **[D]** The real tsm server for tsm's invitation tests: started from
-/// the checkout `TSM_RELAY_DIR` names (`ci.sh :test` sets it; without it
+/// the checkout `TSM_RELAY_DIR` names (`buildkit :pipeline ci -- :test` sets it; without it
 /// the tests are skipped), owner requests signed with the owner key it
 /// made. Demo data only.
 library;

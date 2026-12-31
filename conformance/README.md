@@ -312,7 +312,7 @@ again within the retry window and then `not_running`.
   not forgotten and a bundle not changed: every runner of the table's
   service must go red each time. The gate edits the tables in place: run
   nothing else of the suite meanwhile.
-- **Root** (`ci.sh :conformance-root` of the product's build): the suite as
+- **Root** (`buildkit :pipeline ci -- :conformance-root` of the product's build): the suite as
   root in a throwaway Linux container, every runner over every table, the
   cases that need a second user included; elsewhere they are skipped.
 - **Schemas**: every frame the fake service records is validated against
