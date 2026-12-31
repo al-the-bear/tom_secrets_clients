@@ -41,6 +41,7 @@ TomSecretsGatewayClient({
   required List<TomSecretsApproverPublicKey> approvers,
   required TomSecretsGatewayProof proof,
   Duration timeout = const Duration(seconds: 30),
+  Duration retryWindow = const Duration(seconds: 10),
   DateTime Function()? clock,
 })
 factory TomSecretsGatewayClient.fromEnvironment({
@@ -58,6 +59,7 @@ factory TomSecretsGatewayClient.fromEnvironment({
 | `approvers` | `List<TomSecretsApproverPublicKey>` | The approver keys trusted. |
 | `proof` | `TomSecretsGatewayProof` | Makes the platform proof. |
 | `timeout` | `Duration` | How long one call may take. |
+| `retryWindow` | `Duration` | How long a request whose connection is refused or dropped is tried again (protocol.md 6.31 `retryWindowMs`, default 10 seconds): a gateway member restarted in a rolling update fails no call; the values read keep through it. |
 | `subject` | `String?` | The session's subject, once open. |
 | `sessionLeft` | `Duration` | The session's remaining time. |
 | `openSession()` | `Future<TomSecretsGatewaySession>` | Opens a session and checks it. |
