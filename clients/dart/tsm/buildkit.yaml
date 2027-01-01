@@ -3,3 +3,20 @@
 
 project_id: SCRTSM
 natures: [tom-framework]
+
+# `tsm sync` into AWS Secrets Manager and Parameter Store against LocalStack
+# (testkit :test --profile localstack; tom_secrets_build's CI stage
+# :localstack runs it). A loopback port of its own (tom_core_secrets_providers'
+# aws profile takes 14566), never a real AWS account.
+test-profiles:
+  localstack:
+    services:
+      - image: localstack/localstack:3.8
+        env: {SERVICES: "secretsmanager,ssm"}
+        ports: {"4566": 14567}
+        ready: {http: "http://127.0.0.1:14567/_localstack/health", timeout: 120s}
+    env:
+      TSM_LOCALSTACK_ENDPOINT: "http://127.0.0.1:14567/"
+    files: [test/cloud_sync_localstack_test.dart]
+    concurrency: 1
+    all-skipped: fail
