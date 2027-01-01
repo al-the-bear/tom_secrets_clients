@@ -286,7 +286,20 @@ Future<String?> tsmRunInstallSteps(
       continue;
     }
     final command = step.command!;
-    final result = await exec(command.first, command.sublist(1));
+    final ProcessResult result;
+    try {
+      result = await exec(command.first, command.sublist(1));
+    } on ProcessException catch (e) {
+      // The program is not there (setfacl without the acl package).
+      final why =
+          '${step.what}: ${command.first} could not be started '
+          '(${e.message.trim()})';
+      if (step.optional) {
+        say('  (not done: $why)');
+        continue;
+      }
+      return why;
+    }
     if (result.exitCode != 0) {
       final why =
           '${step.what}: ${command.join(' ')} exited '

@@ -803,8 +803,8 @@ systemctl restart tsm-unlock-<user>.service
 ```
 
 `tom_secrets_build`'s `:credential` stage runs these steps on a real
-systemd (257) with the host key, and
-`tool/sealed_credential_tpm2_check.sh` runs them with `--with-key=tpm2`
+systemd (257) with the host key, and its pipeline `tpm2-check`
+(`buildkit -p SECBUILD :pipeline tpm2-check -- <work directory>`) runs them with `--with-key=tpm2`
 on Ubuntu 24.04 (systemd 255) in two virtual machines with a TPM 2.0
 each: started and unlocked at the first start, after a reboot, after a
 change of PCR 7 and after a power cycle, the sealed file refused on the
@@ -2628,8 +2628,11 @@ the group, makes `/var/lib/tom-secrets-manager/identity` the group's alone
 (mode 2770), writes the record `/etc/tom-secrets-manager/system.json`, and
 links `/usr/local/bin/tsm` to the installed `tsm` (unless another file is
 there), and gives the group the TPM device (`/dev/tpmrm0`, an ACL entry and
-the udev rule `/etc/udev/rules.d/70-tom-secrets-manager-tpm.rules`). With
-tpm2-tools installed (`sudo apt install tpm2-tools`), each user's identity
+the udev rule `/etc/udev/rules.d/70-tom-secrets-manager-tpm.rules`; the
+entry needs `setfacl`, `sudo apt install acl`: without it the install says
+the step was not done and goes on, and the identity keys stay out of the
+TPM). With tpm2-tools and acl installed (`sudo apt install tpm2-tools
+acl`), each user's identity
 key is then sealed to the TPM at its next start (`identity protection
 tpm`), so a copy of the identity directory opens nothing on another
 machine. `sudo ./bin/tsm install --system --plan` lists these steps and

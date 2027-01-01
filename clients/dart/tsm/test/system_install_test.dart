@@ -127,6 +127,49 @@ void main() {
     expect(told.where((l) => l.contains('not done')), hasLength(1));
   });
 
+  test('a program that is not there: an optional step is told and passed, '
+      'a required one stops the steps', () async {
+    final told = <String>[];
+    final ran = <String>[];
+    Future<ProcessResult> run(String exe, List<String> args) async {
+      if (exe == 'setfacl' || exe == 'missing') {
+        throw ProcessException(exe, args, 'No such file or directory', 2);
+      }
+      ran.add(exe);
+      return ProcessResult(0, 0, '', '');
+    }
+
+    final passed = await tsmRunInstallSteps(
+      [
+        const TsmInstallStep('give the group the TPM', [
+          'setfacl',
+          '-m',
+          'g:tsm-identity:rw',
+          '/dev/tpmrm0',
+        ], optional: true),
+        const TsmInstallStep('after', ['after']),
+      ],
+      say: told.add,
+      run: run,
+    );
+    expect(passed, isNull);
+    expect(ran, ['after']);
+    expect(
+      told.where((l) => l.contains('not done') && l.contains('setfacl')),
+      hasLength(1),
+    );
+    final failed = await tsmRunInstallSteps(
+      [
+        const TsmInstallStep('needed', ['missing']),
+        const TsmInstallStep('never', ['never']),
+      ],
+      say: told.add,
+      run: run,
+    );
+    expect(failed, allOf(contains('needed'), contains('missing')));
+    expect(ran, ['after']);
+  });
+
   test('the system form is Linux\'s; not as root, nothing runs', () async {
     final demo = await Demo.create();
     final r = await demo.tsm(['install', '--system']);

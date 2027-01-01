@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.3
+
+- **[F]** `tsm install --system` no longer stops with an unhandled
+  `ProcessException` on a machine without `setfacl` (the acl package, not
+  in Ubuntu's cloud images): giving the group the TPM is an optional step,
+  so the install says it was not done and goes on (the identity keys then
+  stay out of the TPM). A required step whose program is missing stops the
+  install with its name. The guide says to install `acl` with `tpm2-tools`.
+
 ## 0.3.2
 
 - **[D]** `tsm sync --to kubernetes` writes through tom_core's provider:
