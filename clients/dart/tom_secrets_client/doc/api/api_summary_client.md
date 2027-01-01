@@ -23,6 +23,8 @@
   - [TomSecretsPasskeySignature](#tomsecretspasskeysignature)
   - [TomSecretsPasskeyCreated](#tomsecretspasskeycreated)
   - [TomSecretFile](#tomsecretfile)
+  - [TomSecretGenerated](#tomsecretgenerated)
+  - [TomSecretPublicHalf](#tomsecretpublichalf)
   - [TomSecretRequest](#tomsecretrequest)
   - [TomSecretResult](#tomsecretresult)
   - [TomSecretsEnvVariable](#tomsecretsenvvariable)
@@ -77,6 +79,8 @@ Object
 ├── TomSecretEntry
 ├── TomSecretVersion
 ├── TomSecretFile
+├── TomSecretGenerated
+├── TomSecretPublicHalf
 ├── TomSecretsLoginCandidate
 ├── TomSecretsPasskeyCandidate
 ├── TomSecretsPasskeySignature
@@ -169,6 +173,7 @@ TomSecretsClient({
 | `matchFile(String fileKey, {String? userName, bool pick = false, bool wait = true, Duration? timeout, TomSecretsProgressCallback? onProgress})` | `Future<List<TomSecretsLoginCandidate>>` | **[D]** The logins naming a file by its key (protocol.md 5.5, 5.7), never a value; with `pick` one, picked by the approvers when the grants do not decide; for the helpers only; `malformed` (`fileKey`) for a text that is no file key, before anything is sent; `unsupported` without the features `match` and `fileKeys` |
 | `proposeFile({required String fileKey, required String title, required String password, String userName = '', bool toModify = false})` | `Future<bool>` | **[D]** A file's password for the manager app to save, `title` the file's name, `toModify` the password to modify it; answers whether the vaults hold it already (`known`, not passed on); for the helpers holding a grant |
 | `rekeyFile(String fromKey, String toKey)` | `Future<int>` | **[D]** Moves a file key to the file's new key on the logins this client's grants cover, the service writing the vaults without a prompt; answers how many changed |
+| `generate(String reference, {required String kind, required String purpose, Map<String, Object?> params = const {}, Map<String, String>? dimensions, bool replace = false, bool wait = true, Duration? timeout, TomSecretsProgressCallback? onProgress})` | `Future<TomSecretGenerated>` | **[D]** Has the service make an entry's value (protocol.md 5.10): the reference and a key pair's public half answered, never the value; an approver confirms it (a development vault on a relaxing profile: the grant); `denied` reason `exists` without `replace`; a reference with a field, an unknown kind or a purpose that is no line refused locally (`malformed`); `unsupported` without the feature `generate` |
 | `passkeys(String url, String rpId, {List<String>? allowCredentials, bool wait = true, Duration? timeout, TomSecretsProgressCallback? onProgress})` | `Future<List<TomSecretsPasskeyCandidate>>` | **[C]** The passkeys of `rpId` for the page `url` this client may use, by name and credential id, never a key (protocol.md 5.8); the browser host only (`denied`, `not_allowed_op` otherwise), a relying party the page may not use `denied` (`rp_id`); `unsupported` when the service lacks the feature `passkey` |
 | `passkeyGet({required String url, required String rpId, required String entryId, required List<int> clientDataHash})` | `Future<TomSecretsPasskeySignature>` | **[C]** A sign-in signed by the service with the passkey `entryId` the user picked; `denied` (`not_matched`) for one that is no passkey of the page |
 | `passkeyCreate({required String url, required String rpId, required List<int> userId, required String userName, String? displayName, required List<int> algorithms, List<String>? excludeCredentials, Duration? timeout, TomSecretsProgressCallback? onProgress})` | `Future<TomSecretsPasskeyCreated>` | **[C]** A new passkey once the user confirms it in the app, ES256 or Ed25519 by the site's order, kept in a vault before it answers; `denied` (`excluded`, `refused`, `timeout`, `no_approver`), `unsupported` (`algorithm`), `unavailable` (no vault written) |
@@ -576,6 +581,42 @@ TomSecretFile(String reference, String name, Uint8List bytes)
 | --- | --- | --- |
 | `dispose()` | `void` | Overwrites the buffer with zeros |
 | `toString()` | `String` | `TomSecretFile(<reference>, <name>: ***)` |
+
+---
+
+### TomSecretGenerated
+
+**[D]** What `generate` answers (protocol.md 5.10): the entry the service made,
+never its value.
+
+#### Constructors
+
+```dart
+const TomSecretGenerated({required String ref, required String store, required String uuid, required bool replaced, TomSecretPublicHalf? publicHalf})
+```
+
+#### Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `ref` | `String` | The entry's canonical reference (its dimensions as qualifiers), what `get` reads it by |
+| `store` | `String` | The store |
+| `uuid` | `String` | The entry's UUID, 32 lower-case hex digits |
+| `replaced` | `bool` | Whether an existing entry got a new value (the old one in its history) |
+| `publicHalf` | `TomSecretPublicHalf?` | The public half of a key pair; null for a password or random bytes |
+
+---
+
+### TomSecretPublicHalf
+
+**[D]** The public half of a generated key pair: `format` (`spki-pem`,
+`openssh`, `pgp`, `x509-pem`) and `value`.
+
+#### Constructors
+
+```dart
+const TomSecretPublicHalf(String format, String value)
+```
 
 ---
 
@@ -1034,7 +1075,8 @@ Which endpoint a program looks for in the candidate runtime directories
 | --- | --- | --- |
 | `tomSecretsClientVersion` | `String` | The library's version, sent in `hello` |
 | `tomSecretsProtocol` | `int` | The protocol version this library speaks (1) |
-| `tomSecretsClientFeatures` | `List<String>` | The features this library takes: `binary`, `getFile`, `match`, `propose`, `passkey`, `realms`, `profiles`, `fileKeys` |
+| `tomSecretsClientFeatures` | `List<String>` | The features this library takes: `binary`, `getFile`, `match`, `propose`, `passkey`, `realms`, `profiles`, `fileKeys`, `generate` |
+| `tomSecretsGenerationKinds` | `List<String>` | **[D]** The kinds `generate` makes: `password`, `random`, `ed25519`, `rsa`, `ec`, `ssh`, `pgp`, `android-keystore`, `x509-self-signed` |
 | `tomSecretsFileKeyPrefix` | `String` | **[D]** What every file key begins with: `tom-file:sha256:` (protocol.md 5.7) |
 | `tomSecretsOfficeModifyPasswordField` | `String` | **[D]** The entry field holding an office file's password to modify: `OfficeModifyPassword` |
 | `tomSecretsMaxGetMany` | `int` | The most references one `getMany` carries (256) |

@@ -152,6 +152,15 @@ FRAMES = [
      {'op': 'rekeyFile', 'id': 13, 'fromKey': 'tom-file:sha256:' + hashlib.sha256(b'demo-file').hexdigest(),
       'toKey': 'tom-file:sha256:' + hashlib.sha256(b'demo-file-2').hexdigest()}),
     ('rekeyed (fileKeys)', 'client', {'op': 'rekeyed', 'id': 13, 'entries': 1}),
+    ('generate (generate)', 'client',
+     {'op': 'generate', 'id': 14, 'ref': 'deploy/Signing/Release key', 'kind': 'ed25519',
+      'dimensions': {'env': 'prod'}, 'purpose': 'demo: the release signing key'}),
+    ('generated (generate)', 'client',
+     {'op': 'generated', 'id': 14, 'ref': 'deploy/[env:prod]Signing/Release key',
+      'store': 'deploy', 'uuid': '00112233445566778899aabbccddeeff', 'replaced': False,
+      'public': {'format': 'spki-pem', 'value':
+                 '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAZGVtby1wdWJsaWMta2V5LWZvci12ZWN0b3JzISE=\n'
+                 '-----END PUBLIC KEY-----\n'}}),
     ('passkeys (phase C)', 'client', {'op': 'passkeys', 'id': 11, 'url': 'https://example.org/login',
                                       'rpId': 'example.org'}),
     ('passkeyCandidates (phase C)', 'client',

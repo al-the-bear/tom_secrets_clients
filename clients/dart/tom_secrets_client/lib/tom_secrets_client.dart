@@ -26,6 +26,7 @@ export 'src/file_key.dart';
 export 'src/env_profile.dart';
 export 'src/errors.dart';
 export 'src/frames.dart';
+export 'src/generated.dart';
 export 'src/peer_check.dart'
     show
         TomSecretsClientInspector,

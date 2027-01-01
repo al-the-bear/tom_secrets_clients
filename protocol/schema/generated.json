@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/generated.json",
+  "title": "generated",
+  "description": "The answer to generate: the reference, never the value. Endpoint: client; direction: s2c; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "ref",
+    "store",
+    "uuid",
+    "replaced"
+  ],
+  "properties": {
+    "op": {
+      "const": "generated"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "ref": {
+      "$ref": "common.json#/$defs/reference"
+    },
+    "store": {
+      "$ref": "common.json#/$defs/storeName"
+    },
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "replaced": {
+      "description": "Whether an existing entry got a new value.",
+      "type": "boolean"
+    },
+    "public": {
+      "description": "The public half of a key pair.",
+      "type": "object",
+      "required": [
+        "format",
+        "value"
+      ],
+      "properties": {
+        "format": {
+          "enum": [
+            "spki-pem",
+            "openssh",
+            "pgp",
+            "x509-pem"
+          ]
+        },
+        "value": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "client",
+    "direction": "s2c",
+    "phase": "D"
+  }
+}

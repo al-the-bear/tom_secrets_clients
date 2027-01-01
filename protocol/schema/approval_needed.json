@@ -239,6 +239,54 @@
         }
       }
     },
+    "generate": {
+      "description": "[D] An entry a program generates, to confirm (section 5.10).",
+      "type": "object",
+      "required": [
+        "ref",
+        "store",
+        "path",
+        "kind",
+        "purpose",
+        "replace"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "common.json#/$defs/reference"
+        },
+        "store": {
+          "$ref": "common.json#/$defs/storeName"
+        },
+        "path": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "password",
+            "random",
+            "ed25519",
+            "rsa",
+            "ec",
+            "ssh",
+            "pgp",
+            "android-keystore",
+            "x509-self-signed"
+          ]
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "replace": {
+          "type": "boolean"
+        },
+        "dimensions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "realm": {
       "description": "[D] The realm the event is of: always named by a further realm's events, and by unlock_needed (section 6.15).",
       "$ref": "common.json#/$defs/realmName"

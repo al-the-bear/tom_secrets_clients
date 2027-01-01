@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/generate.json",
+  "title": "generate",
+  "description": "An entry whose value the service makes (feature generate, section 5.10): never answered with the value. Endpoint: client; direction: c2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "ref",
+    "kind",
+    "purpose"
+  ],
+  "properties": {
+    "op": {
+      "const": "generate"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "ref": {
+      "description": "The entry: a path reference without a field.",
+      "$ref": "common.json#/$defs/reference"
+    },
+    "kind": {
+      "enum": [
+        "password",
+        "random",
+        "ed25519",
+        "rsa",
+        "ec",
+        "ssh",
+        "pgp",
+        "android-keystore",
+        "x509-self-signed"
+      ]
+    },
+    "params": {
+      "description": "The kind's parameters (section 5.10); absent ones take their defaults.",
+      "type": "object"
+    },
+    "dimensions": {
+      "description": "The entry is the overlay of these values.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "purpose": {
+      "description": "Why, one line of at most 512 bytes.",
+      "type": "string",
+      "minLength": 1
+    },
+    "replace": {
+      "description": "A new value of the entry there, the old one in its history.",
+      "type": "boolean"
+    },
+    "wait": {
+      "type": "boolean"
+    },
+    "timeoutMs": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "x-tsm": {
+    "endpoint": "client",
+    "direction": "c2s",
+    "phase": "D"
+  }
+}

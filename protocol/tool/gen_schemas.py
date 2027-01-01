@@ -376,6 +376,33 @@ message('rekeyed', 'client', 's2c', 'D', 'The answer to rekeyFile.', ['id', 'ent
         id=ref('id'),
         entries={'description': 'How many entries now carry toKey in place of fromKey.',
                  **INT0})
+GENERATION_KINDS = ['password', 'random', 'ed25519', 'rsa', 'ec', 'ssh', 'pgp',
+                    'android-keystore', 'x509-self-signed']
+message('generate', 'client', 'c2s', 'D', 'An entry whose value the service makes (feature '
+        'generate, section 5.10): never answered with the value.',
+        ['id', 'ref', 'kind', 'purpose'], id=ref('id'),
+        ref={'description': 'The entry: a path reference without a field.',
+             **ref('reference')},
+        kind={'enum': GENERATION_KINDS},
+        params={'description': 'The kind\'s parameters (section 5.10); absent ones take '
+                'their defaults.', 'type': 'object'},
+        dimensions={'description': 'The entry is the overlay of these values.',
+                    'type': 'object', 'additionalProperties': STR},
+        purpose={'description': 'Why, one line of at most 512 bytes.', 'type': 'string',
+                 'minLength': 1},
+        replace={'description': 'A new value of the entry there, the old one in its '
+                 'history.', **BOOL},
+        wait=BOOL, timeoutMs=INT0)
+PUBLIC_PART = {'description': 'The public half of a key pair.', 'type': 'object',
+               'required': ['format', 'value'],
+               'properties': {'format': {'enum': ['spki-pem', 'openssh', 'pgp', 'x509-pem']},
+                              'value': STR}}
+message('generated', 'client', 's2c', 'D', 'The answer to generate: the reference, never '
+        'the value.', ['id', 'ref', 'store', 'uuid', 'replaced'], id=ref('id'),
+        ref=ref('reference'), store=ref('storeName'),
+        uuid={'type': 'string', 'pattern': '^[0-9a-f]{32}$'},
+        replaced={'description': 'Whether an existing entry got a new value.', **BOOL},
+        public=PUBLIC_PART)
 B64URL = {'type': 'string', 'pattern': r'^[A-Za-z0-9_-]*$'}
 message('passkeys', 'client', 'c2s', 'C', 'The passkeys of a page (browser host).',
         ['id', 'url', 'rpId'], id=ref('id'), url=STR, rpId=STR,
@@ -2052,7 +2079,15 @@ message('approval_needed', 'admin', 's2a', 'A', 'A request needs an approval.',
                                       'home': {'description': 'The vault holding a passkey '
                                                'or login of the site, which takes it; absent '
                                                'when none does and the approver picks one of '
-                                               'vaults (store of approve).', **STR}}})
+                                               'vaults (store of approve).', **STR}}},
+        generate={'description': '[D] An entry a program generates, to confirm (section '
+                  '5.10).', 'type': 'object',
+                  'required': ['ref', 'store', 'path', 'kind', 'purpose', 'replace'],
+                  'properties': {'ref': ref('reference'), 'store': ref('storeName'),
+                                 'path': STR, 'kind': {'enum': GENERATION_KINDS},
+                                 'purpose': STR, 'replace': BOOL,
+                                 'dimensions': {'type': 'object',
+                                                'additionalProperties': STR}}})
 message('approval_closed', 'admin', 's2a', 'A', 'A prompt was answered or ended elsewhere.',
         ['approvalId', 'outcome'], also=['link'], approvalId=STR,
         outcome={'enum': ['approved', 'denied', 'timeout', 'abandoned', 'no_approver',

@@ -1039,4 +1039,112 @@ void main() {
       expect(service.received.where((m) => m['op'] != 'hello'), isEmpty);
     });
   });
+
+  group('generate (protocol.md 5.10)', () {
+    const spki =
+        '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAdemo\n-----END PUBLIC KEY-----\n';
+
+    test(
+      'sends the request and reads the reference and the public half',
+      () async {
+        await startWith((c, r) {
+          c.send({
+            'op': 'generated',
+            'id': r['id'],
+            'ref': 'deploy/[env:prod]Signing/Release key',
+            'store': 'deploy',
+            'uuid': '00112233445566778899aabbccddeeff',
+            'replaced': false,
+            'public': {'format': 'spki-pem', 'value': spki},
+          });
+        });
+        service.welcome = fakeWelcome(features: ['generate']);
+        final g = await client.generate(
+          'deploy/Signing/Release key',
+          kind: 'ed25519',
+          purpose: 'demo: the release signing key',
+          dimensions: {'env': 'prod'},
+        );
+        expect(g.ref, 'deploy/[env:prod]Signing/Release key');
+        expect(g.store, 'deploy');
+        expect(g.uuid, '00112233445566778899aabbccddeeff');
+        expect(g.replaced, isFalse);
+        expect(g.publicHalf!.format, 'spki-pem');
+        expect(g.publicHalf!.value, spki);
+        expect(service.received.last, {
+          'op': 'generate',
+          'id': service.received.last['id'],
+          'ref': 'deploy/Signing/Release key',
+          'kind': 'ed25519',
+          'dimensions': {'env': 'prod'},
+          'purpose': 'demo: the release signing key',
+        });
+      },
+    );
+
+    test('params, replace, wait and a timeout go as written; a password has '
+        'no public half', () async {
+      await startWith((c, r) {
+        c.send({
+          'op': 'generated',
+          'id': r['id'],
+          'ref': 'app/Db/Password',
+          'store': 'app',
+          'uuid': 'ffeeddccbbaa99887766554433221100',
+          'replaced': true,
+        });
+      });
+      service.welcome = fakeWelcome(features: ['generate']);
+      final g = await client.generate(
+        'app/Db/Password',
+        kind: 'password',
+        purpose: 'rotation',
+        params: {'length': 40},
+        replace: true,
+        wait: false,
+        timeout: const Duration(seconds: 5),
+      );
+      expect(g.replaced, isTrue);
+      expect(g.publicHalf, isNull);
+      expect(service.received.last, {
+        'op': 'generate',
+        'id': service.received.last['id'],
+        'ref': 'app/Db/Password',
+        'kind': 'password',
+        'params': {'length': 40},
+        'purpose': 'rotation',
+        'replace': true,
+        'wait': false,
+        'timeoutMs': 5000,
+      });
+    });
+
+    test('refused locally: a field, a key or uuid reference, an unknown kind, '
+        'a purpose that is no line; a service without the feature', () async {
+      await startWith((c, r) => c.send({'op': 'accepted', 'id': r['id']}));
+      service.welcome = fakeWelcome(features: ['generate']);
+      for (final (ref, kind, purpose) in [
+        ('app/Db#UserName', 'password', 'p'),
+        ('db.main', 'password', 'p'),
+        ('app/~00112233445566778899aabbccddeeff', 'password', 'p'),
+        ('app/Db', 'dsa', 'p'),
+        ('app/Db', 'password', ' '),
+        ('app/Db', 'password', 'two\nlines'),
+      ]) {
+        await expectLater(
+          client.generate(ref, kind: kind, purpose: purpose),
+          _fails(TomSecretsErrorKind.malformed),
+          reason: ref,
+        );
+      }
+      expect(service.received.where((m) => m['op'] != 'hello'), isEmpty);
+      await client.close();
+      await startWith((c, r) => c.send({'op': 'accepted', 'id': r['id']}));
+      service.welcome = fakeWelcome(features: ['fileKeys']);
+      await expectLater(
+        client.generate('app/Db', kind: 'password', purpose: 'p'),
+        _fails(TomSecretsErrorKind.unsupported),
+      );
+    });
+  });
 }

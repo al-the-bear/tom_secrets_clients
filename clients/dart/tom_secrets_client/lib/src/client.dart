@@ -16,6 +16,7 @@ import 'discovery.dart';
 import 'file_key.dart';
 import 'errors.dart';
 import 'frames.dart';
+import 'generated.dart';
 import 'peer_check.dart';
 import 'reference.dart';
 import 'env_profile.dart';
@@ -57,7 +58,7 @@ const int tomSecretsProtocol = 1;
 
 /// The features this library takes (protocol.md 8): binary frames,
 /// `getFile`, `match` and `propose` [B], `passkey` [C], realms in
-/// references, environment profiles and file keys [D].
+/// references, environment profiles, file keys and generated entries [D].
 const List<String> tomSecretsClientFeatures = [
   'binary',
   'getFile',
@@ -67,6 +68,7 @@ const List<String> tomSecretsClientFeatures = [
   'realms',
   'profiles',
   'fileKeys',
+  'generate',
 ];
 
 /// How long a call is tried again after `not_running` or a dropped
@@ -572,6 +574,92 @@ final class TomSecretsClient {
     return entries is int ? entries : 0;
   }
 
+  /// **[D]** Has the service make the value of the entry [reference] names
+  /// (`generate`, protocol.md 5.10): a [kind] of [tomSecretsGenerationKinds]
+  /// with its [params], as the overlay of [dimensions], for [purpose] (one
+  /// line, shown to the approver and audited). Answers the entry's
+  /// reference and, for a key pair, its public half; never the value, which
+  /// [get] or [getFile] read when a tool needs it. An entry there is
+  /// `denied` reason `exists` unless [replace] (the old value kept in its
+  /// history). An approver confirms the generation ([onProgress] hears
+  /// `pending` `approval`), except in a development vault on a device whose
+  /// profile relaxes its checks, where this client's grant decides it.
+  ///
+  /// [reference] is checked locally first: a path reference without a
+  /// field (`malformed`, reason `ref`), [kind] a known kind and [purpose]
+  /// one line (`malformed`, reasons `kind`, `purpose`). Fails as
+  /// `unsupported` when the service does not offer `generate`.
+  Future<TomSecretGenerated> generate(
+    String reference, {
+    required String kind,
+    required String purpose,
+    Map<String, Object?> params = const {},
+    Map<String, String>? dimensions,
+    bool replace = false,
+    bool wait = true,
+    Duration? timeout,
+    TomSecretsProgressCallback? onProgress,
+  }) async {
+    final parsed = TomSecretReference.parse(reference);
+    if (parsed.target is! TomSecretPathTarget || parsed.fieldGiven) {
+      throw TomSecretsClientException(
+        TomSecretsErrorKind.malformed,
+        'generate names an entry by its store and path, without a field',
+        details: {'reason': 'ref'},
+      );
+    }
+    if (!tomSecretsGenerationKinds.contains(kind)) {
+      throw TomSecretsClientException(
+        TomSecretsErrorKind.malformed,
+        'no kind $kind (${tomSecretsGenerationKinds.join(', ')})',
+        details: {'reason': 'kind'},
+      );
+    }
+    if (purpose.trim().isEmpty ||
+        purpose.contains('\n') ||
+        utf8.encode(purpose).length > 512) {
+      throw TomSecretsClientException(
+        TomSecretsErrorKind.malformed,
+        'the purpose is one line of at most 512 bytes',
+        details: {'reason': 'purpose'},
+      );
+    }
+    final connection = await _connected();
+    _requireFeatures(connection, 'generate', const ['generate']);
+    if (parsed.realmGiven) {
+      _requireFeatures(connection, 'a reference naming a realm', const [
+        'realms',
+      ]);
+    }
+    final answer = await _request({
+      'op': 'generate',
+      'ref': reference,
+      'kind': kind,
+      if (params.isNotEmpty) 'params': params,
+      if (dimensions != null && dimensions.isNotEmpty) 'dimensions': dimensions,
+      'purpose': purpose,
+      if (replace) 'replace': true,
+      if (!wait) 'wait': false,
+      if (timeout != null) 'timeoutMs': timeout.inMilliseconds,
+    }, onProgress: onProgress);
+    if (answer['op'] != 'generated') {
+      throw _protocolError('generate was answered ${answer['op']}');
+    }
+    final public = answer['public'];
+    return TomSecretGenerated(
+      ref: answer['ref']! as String,
+      store: answer['store']! as String,
+      uuid: answer['uuid']! as String,
+      replaced: answer['replaced'] == true,
+      publicHalf: public is Map
+          ? TomSecretPublicHalf(
+              public['format']! as String,
+              public['value']! as String,
+            )
+          : null,
+    );
+  }
+
   /// Refuses [key] locally (`malformed`, reason `fileKey`) when it is no
   /// file key (protocol.md 5.7), before anything is sent.
   static void _checkFileKey(String key, String name) {
@@ -1040,6 +1128,7 @@ final class _Connection {
           'passkeyCreated' ||
           'profile.plan' ||
           'rekeyed' ||
+          'generated' ||
           'error':
         _complete(id! as int, message);
       default:

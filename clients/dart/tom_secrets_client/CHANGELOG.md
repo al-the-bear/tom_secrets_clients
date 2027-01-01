@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.18
+
+- **[D]** Generated entries (protocol.md 5.10, the feature `generate`):
+  `TomSecretsClient.generate` has the service make an entry's value (the
+  kinds `tomSecretsGenerationKinds`: password, random bytes, Ed25519, RSA
+  and EC key pairs, SSH, PGP and Android signing keys, a self-signed
+  certificate) and answers `TomSecretGenerated`, the reference and a key
+  pair's public half (`TomSecretPublicHalf`), never the value. A reference
+  with a field or naming no path, an unknown kind and a purpose that is no
+  line are refused locally (`malformed`).
+
 ## 0.4.17
 
 - **[D]** File keys (protocol.md 5.5, 5.7, the feature `fileKeys`):
