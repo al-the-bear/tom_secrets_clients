@@ -23,7 +23,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.3.4';
+const String tsmVersion = '0.3.5';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -339,6 +339,40 @@ final ToolDefinition tsmTool = ToolDefinition(
         "tsm generate team/Db/Password --kind password --purpose 'the shop database'",
         "tsm generate team/Signing/Release --kind ed25519 --purpose 'release signing' --public-out release.pub",
         "tsm generate team/Android/Upload --kind android-keystore --param 'dname=CN=Shop, O=Demo' --purpose 'Play upload key'",
+      ],
+    ),
+    _command(
+      'request',
+      'Ask the user to fill an entry (a store token, a signing identity): '
+          'the service makes it with the fields empty and the app lists it; '
+          'prints its reference and the link that opens it. --state prints '
+          'which fields are set, never a value.',
+      options: const [
+        OptionDefinition.multi(
+          name: 'field',
+          description:
+              'A field to fill: name[:text|secret|file][=label] (secret by '
+              'default; a file is an attachment of that name).',
+          valueName: 'spec',
+        ),
+        OptionDefinition.option(
+          name: 'purpose',
+          description: 'Why, one line: shown in the app.',
+          valueName: 'text',
+        ),
+        _dim,
+        OptionDefinition.flag(
+          name: 'state',
+          description:
+              'Print which fields are set instead of requesting; exit 1 '
+              'while one is empty.',
+        ),
+        _json,
+      ],
+      examples: const [
+        "tsm request shop/Publish/Npm --field Token=\"npm token\" --purpose 'publish to npm'",
+        "tsm request shop/Publish/Play --field service-account.json:file --purpose 'the Play upload'",
+        'tsm request shop/Publish/Npm --state',
       ],
     ),
     _command(
@@ -2366,6 +2400,7 @@ typedef _Command = Future<int> Function(TsmContext c, TsmArgs a);
 const Map<String, _Command> _commands = {
   'get': tsmGet,
   'generate': tsmGenerate,
+  'request': tsmRequest,
   'run': tsmRun,
   'env': tsmEnv,
   'ref': tsmRef,

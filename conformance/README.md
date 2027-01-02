@@ -60,6 +60,13 @@ released only when its runner passes every table.
   that is no line and a service without the feature refused locally; only
   the libraries whose runners offer the action (`tsm` builds on the Dart
   library);
+- requested entries (protocol.md 5.11): `hello` takes the feature
+  `requests`, `entry.request` sent with the reference, the fields and the
+  purpose and answered with the `tsm-entry:` link, `entry.state` answered
+  set or empty per field with who requested it, the service's refusals
+  passed through, and a reference with a field, no fields or a name twice,
+  a purpose that is no line and a service without the feature refused
+  locally; only the libraries whose runners offer the actions;
 - concurrency and sequences on one client;
 - what every library must report when the service breaks the protocol;
 - the function libraries (the gateway table): a session taken with the

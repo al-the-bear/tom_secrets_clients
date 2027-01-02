@@ -1,0 +1,496 @@
+{
+  "note": "Requested entries (protocol.md 5.11, the client feature requests): entry.request sends the reference, the fields (kind secret by default) and the purpose (dimensions as given) and answers the reference and the tsm-entry: link; entry.state answers set or empty per field and who requested it, never a value; the service's refusals pass through; a reference with a field, no fields or a name twice, a purpose that is no line and a service without the feature are refused locally. The service's decision and the entry it writes are the service's tests'.",
+  "cases": [
+    {
+      "name": "entry.request sends the fields and purpose; answers the reference and the tsm-entry link, never a value",
+      "script": {
+        "welcome": {
+          "features": [
+            "requests"
+          ]
+        },
+        "rules": [
+          {
+            "match": {
+              "op": "entry.request"
+            },
+            "reply": [
+              {
+                "send": {
+                  "op": "entry.requested",
+                  "id": "$id",
+                  "ref": "team/Publish/Npm",
+                  "store": "team",
+                  "uuid": "00112233445566778899aabbccddeeff",
+                  "link": "tsm-entry:team/~00112233445566778899aabbccddeeff",
+                  "existed": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "action": {
+        "do": "request",
+        "ref": "team/Publish/Npm",
+        "fields": [
+          {
+            "name": "Token",
+            "label": "npm token"
+          },
+          {
+            "name": "service-account.json",
+            "kind": "file"
+          }
+        ],
+        "purpose": "demo: publish"
+      },
+      "expect": {
+        "result": {
+          "requested": {
+            "ref": "team/Publish/Npm",
+            "store": "team",
+            "uuid": "00112233445566778899aabbccddeeff",
+            "link": "tsm-entry:team/~00112233445566778899aabbccddeeff",
+            "existed": false
+          }
+        },
+        "sent": [
+          {
+            "op": "hello",
+            "client": {
+              "name": "conformance-runner"
+            },
+            "features": {
+              "$includes": [
+                "requests"
+              ]
+            }
+          },
+          {
+            "op": "entry.request",
+            "id": "$any",
+            "ref": "team/Publish/Npm",
+            "fields": [
+              {
+                "name": "Token",
+                "kind": "secret",
+                "label": "npm token"
+              },
+              {
+                "name": "service-account.json",
+                "kind": "file"
+              }
+            ],
+            "purpose": "demo: publish",
+            "dimensions": "$absent"
+          }
+        ]
+      }
+    },
+    {
+      "name": "entry.request with dimensions sends them as given",
+      "script": {
+        "welcome": {
+          "features": [
+            "requests"
+          ]
+        },
+        "rules": [
+          {
+            "match": {
+              "op": "entry.request"
+            },
+            "reply": [
+              {
+                "send": {
+                  "op": "entry.requested",
+                  "id": "$id",
+                  "ref": "[env:prod]team/Cloud/Aws",
+                  "store": "team",
+                  "uuid": "00112233445566778899aabbccddeeff",
+                  "link": "tsm-entry:team/~00112233445566778899aabbccddeeff",
+                  "existed": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "action": {
+        "do": "request",
+        "ref": "team/Cloud/Aws",
+        "fields": [
+          {
+            "name": "Password"
+          }
+        ],
+        "purpose": "demo",
+        "dimensions": {
+          "env": "prod"
+        }
+      },
+      "expect": {
+        "result": {
+          "requested": {
+            "ref": "[env:prod]team/Cloud/Aws",
+            "store": "team",
+            "uuid": "00112233445566778899aabbccddeeff",
+            "link": "tsm-entry:team/~00112233445566778899aabbccddeeff",
+            "existed": true
+          }
+        },
+        "sent": [
+          {
+            "op": "hello",
+            "client": {
+              "name": "conformance-runner"
+            },
+            "features": {
+              "$includes": [
+                "requests"
+              ]
+            }
+          },
+          {
+            "op": "entry.request",
+            "id": "$any",
+            "ref": "team/Cloud/Aws",
+            "fields": [
+              {
+                "name": "Password",
+                "kind": "secret"
+              }
+            ],
+            "purpose": "demo",
+            "dimensions": {
+              "env": "prod"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "entry.state reads set and empty per field and who requested it",
+      "script": {
+        "welcome": {
+          "features": [
+            "requests"
+          ]
+        },
+        "rules": [
+          {
+            "match": {
+              "op": "entry.state"
+            },
+            "reply": [
+              {
+                "send": {
+                  "op": "entry.fields",
+                  "id": "$id",
+                  "ref": "team/Publish/Npm",
+                  "store": "team",
+                  "uuid": "00112233445566778899aabbccddeeff",
+                  "fields": {
+                    "Token": "set",
+                    "service-account.json": "empty"
+                  },
+                  "requested": {
+                    "program": "/usr/local/bin/deploykit",
+                    "client": "deploykit",
+                    "purpose": "demo: publish",
+                    "at": "2027-01-02T10:00:00.000Z"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "action": {
+        "do": "entryState",
+        "ref": "team/Publish/Npm"
+      },
+      "expect": {
+        "result": {
+          "state": {
+            "ref": "team/Publish/Npm",
+            "store": "team",
+            "uuid": "00112233445566778899aabbccddeeff",
+            "fields": {
+              "Token": true,
+              "service-account.json": false
+            },
+            "requested": {
+              "program": "/usr/local/bin/deploykit",
+              "client": "deploykit",
+              "purpose": "demo: publish"
+            }
+          }
+        },
+        "sent": [
+          {
+            "op": "hello",
+            "client": {
+              "name": "conformance-runner"
+            },
+            "features": {
+              "$includes": [
+                "requests"
+              ]
+            }
+          },
+          {
+            "op": "entry.state",
+            "id": "$any",
+            "ref": "team/Publish/Npm",
+            "fields": "$absent"
+          }
+        ]
+      }
+    },
+    {
+      "name": "entry.state with field names sends them; an entry no program requested has no marker",
+      "script": {
+        "welcome": {
+          "features": [
+            "requests"
+          ]
+        },
+        "rules": [
+          {
+            "match": {
+              "op": "entry.state"
+            },
+            "reply": [
+              {
+                "send": {
+                  "op": "entry.fields",
+                  "id": "$id",
+                  "ref": "team/Api/Token",
+                  "store": "team",
+                  "uuid": "00112233445566778899aabbccddeeff",
+                  "fields": {
+                    "Password": "set",
+                    "UserName": "empty"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "action": {
+        "do": "entryState",
+        "ref": "team/Api/Token",
+        "fields": [
+          "Password",
+          "UserName"
+        ]
+      },
+      "expect": {
+        "result": {
+          "state": {
+            "ref": "team/Api/Token",
+            "store": "team",
+            "uuid": "00112233445566778899aabbccddeeff",
+            "fields": {
+              "Password": true,
+              "UserName": false
+            }
+          }
+        },
+        "sent": [
+          {
+            "op": "hello",
+            "client": {
+              "name": "conformance-runner"
+            },
+            "features": {
+              "$includes": [
+                "requests"
+              ]
+            }
+          },
+          {
+            "op": "entry.state",
+            "id": "$any",
+            "ref": "team/Api/Token",
+            "fields": [
+              "Password",
+              "UserName"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "no grant: the service's denied not_granted passes through",
+      "script": {
+        "welcome": {
+          "features": [
+            "requests"
+          ]
+        },
+        "rules": [
+          {
+            "match": {
+              "op": "entry.request"
+            },
+            "reply": [
+              {
+                "send": {
+                  "op": "error",
+                  "id": "$id",
+                  "kind": "denied",
+                  "message": "not requested",
+                  "details": {
+                    "reason": "not_granted"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "action": {
+        "do": "request",
+        "ref": "team/Publish/Npm",
+        "fields": [
+          {
+            "name": "Token"
+          }
+        ],
+        "purpose": "demo"
+      },
+      "expect": {
+        "result": {
+          "error": {
+            "kind": "denied",
+            "reason": "not_granted"
+          }
+        }
+      }
+    },
+    {
+      "name": "a reference with a field is refused locally (malformed ref), nothing sent",
+      "script": {
+        "welcome": {
+          "features": [
+            "requests"
+          ]
+        }
+      },
+      "action": {
+        "do": "request",
+        "ref": "team/Publish/Npm#Password",
+        "fields": [
+          {
+            "name": "Token"
+          }
+        ],
+        "purpose": "demo"
+      },
+      "expect": {
+        "result": {
+          "error": {
+            "kind": "malformed",
+            "reason": "ref"
+          }
+        },
+        "notSent": [
+          "entry.request"
+        ]
+      }
+    },
+    {
+      "name": "no fields, or a name twice, is refused locally (malformed fields), nothing sent",
+      "script": {
+        "welcome": {
+          "features": [
+            "requests"
+          ]
+        }
+      },
+      "action": {
+        "do": "request",
+        "ref": "team/Publish/Npm",
+        "fields": [
+          {
+            "name": "Token"
+          },
+          {
+            "name": "Token"
+          }
+        ],
+        "purpose": "demo"
+      },
+      "expect": {
+        "result": {
+          "error": {
+            "kind": "malformed",
+            "reason": "fields"
+          }
+        },
+        "notSent": [
+          "entry.request"
+        ]
+      }
+    },
+    {
+      "name": "a purpose of two lines is refused locally (malformed purpose), nothing sent",
+      "script": {
+        "welcome": {
+          "features": [
+            "requests"
+          ]
+        }
+      },
+      "action": {
+        "do": "request",
+        "ref": "team/Publish/Npm",
+        "fields": [
+          {
+            "name": "Token"
+          }
+        ],
+        "purpose": "a\nb"
+      },
+      "expect": {
+        "result": {
+          "error": {
+            "kind": "malformed",
+            "reason": "purpose"
+          }
+        },
+        "notSent": [
+          "entry.request"
+        ]
+      }
+    },
+    {
+      "name": "a service without the feature requests: both refused locally as unsupported, nothing sent",
+      "script": {
+        "welcome": {
+          "features": [
+            "generate"
+          ]
+        }
+      },
+      "action": {
+        "do": "entryState",
+        "ref": "team/Publish/Npm"
+      },
+      "expect": {
+        "result": {
+          "error": {
+            "kind": "unsupported"
+          }
+        },
+        "notSent": [
+          "entry.state"
+        ]
+      }
+    }
+  ]
+}

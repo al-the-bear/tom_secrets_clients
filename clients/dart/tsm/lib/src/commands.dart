@@ -299,6 +299,106 @@ Future<int> tsmGenerate(TsmContext c, TsmArgs a) async {
   }
 }
 
+/// **[D]** `tsm request`: asks the user to fill the entry a reference names
+/// (protocol.md 5.11): the service makes it with the `--field`s empty
+/// (`name[:text|secret|file][=label]`, repeated; `secret` by default) and
+/// lists it in the app; prints its reference and the `tsm-entry:` link
+/// that opens it. `--state` instead prints which fields are set (those
+/// named by `--field`, else the requested ones), never a value, and exits
+/// 1 while one is empty. `--purpose` (required for a request), `--dim`,
+/// `--json`.
+Future<int> tsmRequest(TsmContext c, TsmArgs a) async {
+  final ref = _inRealm(c, a.positionalAt(0, 'the reference'));
+  final specs = a.all('field');
+  final state = a.flag('state');
+  final purpose = a.option('purpose');
+  if (!state) {
+    if (specs.isEmpty) {
+      throw TsmFailure.usage('request names its --field(s)');
+    }
+    if (purpose == null || purpose.trim().isEmpty) {
+      throw TsmFailure.usage('request names its --purpose, one line');
+    }
+  }
+  final fields = [for (final s in specs) tsmRequestedField(s)];
+  final client = await _client(c);
+  try {
+    if (state) {
+      final s = await client.entryState(
+        ref,
+        dimensions: _dimensions(a),
+        fields: fields.isEmpty ? null : [for (final f in fields) f.name],
+      );
+      if (a.flag('json')) {
+        c.io.out(
+          '${jsonEncode({
+            'ref': s.ref,
+            'store': s.store,
+            'uuid': s.uuid,
+            'fields': {for (final MapEntry(:key, :value) in s.fields.entries) key: value ? 'set' : 'empty'},
+            if (s.requested case final r?) 'requested': {'program': r.program, 'client': ?r.client, 'purpose': r.purpose, 'at': r.at.toIso8601String()},
+          })}\n',
+        );
+      } else {
+        for (final MapEntry(:key, :value) in s.fields.entries) {
+          c.io.outln('$key  ${value ? 'set' : 'empty'}');
+        }
+      }
+      return s.allSet ? TsmExit.ok : TsmExit.empty;
+    }
+    final r = await client.request(
+      ref,
+      fields: fields,
+      purpose: purpose!,
+      dimensions: _dimensions(a),
+    );
+    if (a.flag('json')) {
+      c.io.out(
+        '${jsonEncode({'ref': r.ref, 'store': r.store, 'uuid': r.uuid, 'link': r.link, 'existed': r.existed})}\n',
+      );
+    } else {
+      c.io.outln(r.ref);
+      c.io.outln(r.link);
+    }
+    c.io.err.writeln(
+      'tsm: ${r.existed ? 'requested the missing fields of' : 'requested'} '
+      '${r.ref}: fill it in Tom Secrets Manager (Proposals, or open the link)',
+    );
+    return TsmExit.ok;
+  } on TomSecretsClientException catch (e) {
+    return c.clientError(e);
+  } finally {
+    await client.close();
+  }
+}
+
+/// A `--field` of `tsm request`: `name[:text|secret|file][=label]`.
+TomSecretRequestedField tsmRequestedField(String spec) {
+  final eq = spec.indexOf('=');
+  final head = eq < 0 ? spec : spec.substring(0, eq);
+  final label = eq < 0 ? null : spec.substring(eq + 1);
+  var name = head;
+  var kind = TomSecretRequestedFieldKind.secret;
+  final colon = head.lastIndexOf(':');
+  if (colon > 0) {
+    final k = TomSecretRequestedFieldKind.values
+        .where((v) => v.name == head.substring(colon + 1))
+        .firstOrNull;
+    if (k != null) {
+      kind = k;
+      name = head.substring(0, colon);
+    }
+  }
+  if (name.isEmpty) {
+    throw TsmFailure.usage('--field takes name[:text|secret|file][=label]');
+  }
+  return TomSecretRequestedField(
+    name,
+    kind: kind,
+    label: label == null || label.isEmpty ? null : label,
+  );
+}
+
 /// The value of generation parameter [name] as `--param` gives it: a whole
 /// number, `true` / `false`, a comma list for `alphabet` and `sans`, else
 /// the text (a `dname` keeps its commas).

@@ -842,6 +842,8 @@ DEFAULT_MUTATIONS = [
     # Generated entries (protocol.md 5.10): the timeout a generate must send
     # as given (the sent frame's, not the action's).
     ('generate', r'"timeoutMs": 5000(\s*\}\s*\])', r'"timeoutMs": 5001\1'),
+    # Requested entries (protocol.md 5.11): a field the state answers set.
+    ('requests', r'"Token": "set"', '"Token": "empty"'),
 ]
 
 

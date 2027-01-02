@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.5
+
+- **[D]** `tsm request <ref> --field name[:text|secret|file][=label]…
+  --purpose TEXT` (protocol.md 5.11, tom_deploy's `dptsm2`): the service
+  makes the entry with the fields empty and the app lists it; `tsm` prints
+  its reference and the `tsm-entry:` link that opens it. `--state` prints
+  which fields are set, never a value, and exits 1 while one is empty
+  (the new exit code 1). On tom_secrets_client 0.4.19.
+
 ## 0.3.4
 
 - **[D]** `tsm generate <ref> --kind K --purpose TEXT` (protocol.md 5.10,

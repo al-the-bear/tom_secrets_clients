@@ -243,6 +243,55 @@ Future<Map<String, Object?>> _run(
         };
       });
       return {...result, if (progress.isNotEmpty) 'progress': progress};
+    case 'request':
+      return _guard(() async {
+        final r = await client.request(
+          action['ref']! as String,
+          fields: [
+            for (final f in (action['fields']! as List).cast<Map>())
+              TomSecretRequestedField(
+                f['name']! as String,
+                kind: TomSecretRequestedFieldKind.values.byName(
+                  f['kind'] as String? ?? 'secret',
+                ),
+                label: f['label'] as String?,
+                hint: f['hint'] as String?,
+              ),
+          ],
+          purpose: action['purpose']! as String,
+          dimensions: (action['dimensions'] as Map?)?.cast<String, String>(),
+        );
+        return {
+          'requested': {
+            'ref': r.ref,
+            'store': r.store,
+            'uuid': r.uuid,
+            'link': r.link,
+            'existed': r.existed,
+          },
+        };
+      });
+    case 'entryState':
+      return _guard(() async {
+        final s = await client.entryState(
+          action['ref']! as String,
+          fields: (action['fields'] as List?)?.cast<String>(),
+        );
+        return {
+          'state': {
+            'ref': s.ref,
+            'store': s.store,
+            'uuid': s.uuid,
+            'fields': s.fields,
+            if (s.requested case final r?)
+              'requested': {
+                'program': r.program,
+                'client': ?r.client,
+                'purpose': r.purpose,
+              },
+          },
+        };
+      });
     case 'rekeyFile':
       return _guard(() async {
         final entries = await client.rekeyFile(

@@ -67,6 +67,9 @@ abstract final class TsmExit {
   /// Success (for `run`, the command's own code).
   static const int ok = 0;
 
+  /// **[D]** `tsm request --state`: a field of the entry is still empty.
+  static const int empty = 1;
+
   /// A usage error.
   static const int usage = 2;
 

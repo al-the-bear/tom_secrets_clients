@@ -641,6 +641,44 @@ is `not_found` (exit 6); `--no-wait` answers `approval_needed` (exit 5) at
 once when an approver would be asked; a service without generated entries
 answers `unsupported` (exit 10).
 
+### `tsm request`
+
+```text
+tsm request <ref> --field <spec>… --purpose <text> [--dim name=value]… [--json]
+tsm request <ref> --state [--field <spec>…] [--dim name=value]… [--json]
+```
+
+Asks **you** (or whoever uses the manager app) to fill an entry with a
+secret only a person has: a store or registry token, a signing identity, a
+cloud credential. The service makes the entry with the fields empty and
+marks it requested; the desktop app lists it on its **Proposals** screen
+with `tsm` (or the program that ran it) and the purpose, and the link
+`tsm` prints opens it. The value never passes through `tsm`, a script or a
+chat.
+
+| Option | Meaning |
+| --- | --- |
+| `--field` | A field to fill, `name[:text\|secret\|file][=label]` (repeated): `secret` (a protected field, the default), `text` (a plain field) or `file` (an attachment of that name); the label is what the app shows. The standard fields `UserName`, `Password`, `URL` and `Notes` may be named. |
+| `--purpose` | Why, one line: shown in the app. |
+| `--dim` | A dimension value, `name=value` (repeated): the entry is the overlay of these values. |
+| `--state` | Print which fields are set instead of requesting (the `--field` names, else the requested ones), never a value; exit 1 while a field is empty. |
+| `--json` | Print the answer as JSON. |
+
+```sh
+tsm request shop/Publish/Npm --field 'Token=npm token' --purpose 'publish to npm'
+tsm request shop/Publish/Play --field service-account.json:file --purpose 'the Play upload'
+until tsm request shop/Publish/Npm --state >/dev/null; do sleep 10; done
+```
+
+- An entry there keeps its values and gains the fields it lacked.
+- Both forms are decided by `tsm`'s grant of the entry, with no prompt: a
+  `tsm` without one is refused (`denied`, `not_granted`, exit 5).
+
+Errors: a reference with a field or an unknown field name is `malformed`
+(exit 8); a store the service does not serve, or an entry `--state` names
+that is not there, is `not_found` (exit 6); a service without requested
+entries answers `unsupported` (exit 10).
+
 ## The service on a headless host
 
 On a desktop the manager app starts and unlocks the service. On a server,
@@ -4008,6 +4046,7 @@ the store the service named, and exits with the code of the kind:
 | Code | Kind | What to do |
 | --- | --- | --- |
 | 0 | success | For `run`, the command's own exit code. |
+| 1 | a field is empty | `tsm request --state`: a field of the entry is still empty. |
 | 2 | usage | A missing argument or a wrong option; `tsm <command> --help` shows the usage. Also a binary value without `--base64`. |
 | 3 | `not_running` | No service answers in the runtime directory. Start it (`tsm start`); check that `tsm` and the service see the same `TSM_RUNTIME_DIR`. Where a service of yours runs in another runtime directory, `tsm status` names it ("not running here: the service runs (pid N) in …") and what to set. |
 | 4 | `locked` | The service is locked and no unlock came in time (or `--no-wait` was given). Run `tsm unlock`. |

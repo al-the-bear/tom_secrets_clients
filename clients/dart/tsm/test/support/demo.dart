@@ -39,7 +39,10 @@ const testArgon2 = KdbxArgon2(
 
 /// Allows every value (tsm's tests are not of the allow list).
 final class AllowAll
-    implements TomSecretsAccessPolicy, TomSecretsGenerationPolicy {
+    implements
+        TomSecretsAccessPolicy,
+        TomSecretsGenerationPolicy,
+        TomSecretsEntryRequestPolicy {
   /// The policy.
   const AllowAll();
 
@@ -53,6 +56,13 @@ final class AllowAll
     TomSecretsAccessBatch batch,
     TomSecretsGenerationAsk ask,
   ) async => const TomSecretsAccessAllowed();
+
+  @override
+  Future<TomSecretsAccess> decideEntryRequest(
+    TomSecretsAccessBatch batch, {
+    required String reference,
+    required String store,
+  }) async => const TomSecretsAccessAllowed();
 }
 
 /// The identity of this process, for TCP runs on Linux and macOS.
