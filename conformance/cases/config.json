@@ -1,0 +1,169 @@
+{
+  "note": "Configuration entries (protocol.md 5.13, the client feature config): config.get sends the reference and answers the entry's plain fields and version; the service's refusals pass through; a reference with a field and a service without the feature are refused locally. The decision and the entry's type and secrets are the service's tests'.",
+  "cases": [
+    {
+      "name": "config.get sends the reference; answers the plain fields and the version",
+      "script": {
+        "welcome": {
+          "features": [
+            "config"
+          ]
+        },
+        "rules": [
+          {
+            "match": {
+              "op": "config.get"
+            },
+            "reply": [
+              {
+                "send": {
+                  "op": "config",
+                  "id": "$id",
+                  "ref": "shop/Publishing/Publisher",
+                  "store": "shop",
+                  "uuid": "00112233445566778899aabbccddeeff",
+                  "fields": {
+                    "name": "Demo Publisher",
+                    "reverseDns": "org.example"
+                  },
+                  "version": {
+                    "modified": "2027-01-02T10:00:00.000Z",
+                    "revision": "r1"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "action": {
+        "do": "config",
+        "ref": "shop/Publishing/Publisher"
+      },
+      "expect": {
+        "result": {
+          "config": {
+            "ref": "shop/Publishing/Publisher",
+            "store": "shop",
+            "uuid": "00112233445566778899aabbccddeeff",
+            "fields": {
+              "name": "Demo Publisher",
+              "reverseDns": "org.example"
+            },
+            "revision": "r1"
+          }
+        },
+        "sent": [
+          {
+            "op": "hello",
+            "client": {
+              "name": "conformance-runner"
+            },
+            "features": {
+              "$includes": [
+                "config"
+              ]
+            }
+          },
+          {
+            "op": "config.get",
+            "id": "$any",
+            "ref": "shop/Publishing/Publisher",
+            "dimensions": "$absent"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an entry of another type: the service's denied not_config passes through",
+      "script": {
+        "welcome": {
+          "features": [
+            "config"
+          ]
+        },
+        "rules": [
+          {
+            "match": {
+              "op": "config.get"
+            },
+            "reply": [
+              {
+                "send": {
+                  "op": "error",
+                  "id": "$id",
+                  "kind": "denied",
+                  "message": "not a configuration entry",
+                  "details": {
+                    "reason": "not_config"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "action": {
+        "do": "config",
+        "ref": "shop/Api/Token"
+      },
+      "expect": {
+        "result": {
+          "error": {
+            "kind": "denied",
+            "reason": "not_config"
+          }
+        }
+      }
+    },
+    {
+      "name": "a reference with a field is refused locally (malformed ref), nothing sent",
+      "script": {
+        "welcome": {
+          "features": [
+            "config"
+          ]
+        }
+      },
+      "action": {
+        "do": "config",
+        "ref": "shop/Publishing/Publisher#name"
+      },
+      "expect": {
+        "result": {
+          "error": {
+            "kind": "malformed",
+            "reason": "ref"
+          }
+        },
+        "notSent": [
+          "config.get"
+        ]
+      }
+    },
+    {
+      "name": "a service without the feature config: refused locally as unsupported, nothing sent",
+      "script": {
+        "welcome": {
+          "features": [
+            "generate"
+          ]
+        }
+      },
+      "action": {
+        "do": "config",
+        "ref": "shop/Publishing/Publisher"
+      },
+      "expect": {
+        "result": {
+          "error": {
+            "kind": "unsupported"
+          }
+        },
+        "notSent": [
+          "config.get"
+        ]
+      }
+    }
+  ]
+}

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.8
+
+- **[D]** `tsm config` (protocol.md 5.13; tom_deploy's `dptsm5`): a
+  configuration entry's fields as `name=value` lines, one field with
+  `--field`, or `--json`, with no prompt; any other type is refused.
+- On tom_secrets_client 0.4.22 and tom_secrets_service 0.142.0.
+
 ## 0.3.7
 
 - **[D]** `tsm fingerprint` (protocol.md 5.12; tom_deploy's `dptsm4`): each

@@ -685,6 +685,38 @@ Errors: a reference with a field or an unknown field name is `malformed`
 that is not there, is `not_found` (exit 6); a service without requested
 entries answers `unsupported` (exit 10).
 
+### `tsm config`
+
+```text
+tsm config <ref> [--field F [-n]] [--dim name=value]… [--purpose TEXT] [--json]
+```
+
+Prints the fields of a **configuration entry** (protocol.md 5.13):
+configuration that is shared like a secret but is not secret, such as a
+publisher profile (its name, reverse-DNS prefix, package scopes, contacts).
+It is an entry of type `config` in the manager app, edited like any entry,
+whose fields are plain text. `tsm config` reads it with no prompt, under
+`tsm`'s grant of the entry (as `tsm request` is decided), and prints
+`name=value` per line.
+
+| Option | Meaning |
+| --- | --- |
+| `--field` | Print only this field's value (exit 6 when the entry has none). |
+| `-n`, `--newline` | With `--field`: end the value with a line break. |
+| `--dim` | A dimension value, `name=value` (repeated). |
+| `--purpose` | Why, as for `get`: audited. |
+| `--json` | Print `{ref, store, uuid, fields, version}`. |
+
+```sh
+tsm config shop/Publishing/Publisher
+PREFIX="$(tsm config shop/Publishing/Publisher --field reverseDns)"
+```
+
+An entry of another type is refused (`denied`, reason `not_config`, exit
+5), and so is a configuration entry that holds a protected value or an
+attachment (`secret_field`): `tsm config` never prints a secret. Without a
+grant it is refused too (`not_granted`), with no prompt.
+
 ### `tsm fingerprint`
 
 ```text

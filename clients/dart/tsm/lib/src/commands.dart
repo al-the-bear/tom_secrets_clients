@@ -473,6 +473,52 @@ Future<int> tsmFingerprint(TsmContext c, TsmArgs a) async {
   }
 }
 
+/// **[D]** `tsm config`: the plain fields of a configuration entry
+/// (protocol.md 5.13), shared configuration that is not secret (a publisher
+/// profile), with no prompt: `name=value` per line, one field's value with
+/// `--field` (`-n` a line break after it), or `--json`. `--dim`, `--purpose`.
+Future<int> tsmConfig(TsmContext c, TsmArgs a) async {
+  final ref = _inRealm(c, a.positionalAt(0, 'the reference'));
+  final client = await _client(c);
+  try {
+    final got = await client.config(
+      ref,
+      dimensions: _dimensions(a),
+      purpose: a.option('purpose'),
+    );
+    if (a.option('field') case final String name) {
+      final value = got.fields[name];
+      if (value == null) {
+        c.io.err.writeln('tsm: $ref has no field $name');
+        return TsmExit.of('not_found');
+      }
+      c.io.out(value);
+      if (a.flag('newline')) c.io.out('\n');
+      return TsmExit.ok;
+    }
+    if (a.flag('json')) {
+      c.io.out(
+        '${jsonEncode({
+          'ref': got.ref,
+          'store': got.store,
+          'uuid': got.uuid,
+          'fields': got.fields,
+          'version': {'modified': got.version.modified.toUtc().toIso8601String(), 'revision': got.version.revision},
+        })}\n',
+      );
+    } else {
+      for (final MapEntry(:key, :value) in got.fields.entries) {
+        c.io.outln('$key=$value');
+      }
+    }
+    return TsmExit.ok;
+  } on TomSecretsClientException catch (e) {
+    return c.clientError(e);
+  } finally {
+    await client.close();
+  }
+}
+
 Map<String, Object?> _fingerprintJson(TomSecretFingerprint f) => {
   'ref': f.reference,
   'fingerprint': f.fingerprint,

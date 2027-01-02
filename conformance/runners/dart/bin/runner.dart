@@ -338,6 +338,19 @@ Future<Map<String, Object?>> _run(
           },
         };
       });
+    case 'config':
+      return _guard(() async {
+        final c = await client.config(action['ref']! as String);
+        return {
+          'config': {
+            'ref': c.ref,
+            'store': c.store,
+            'uuid': c.uuid,
+            'fields': c.fields,
+            'revision': c.version.revision,
+          },
+        };
+      });
     case 'rekeyFile':
       return _guard(() async {
         final entries = await client.rekeyFile(

@@ -23,7 +23,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.3.7';
+const String tsmVersion = '0.3.8';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -350,6 +350,30 @@ final ToolDefinition tsmTool = ToolDefinition(
         "tsm generate team/Db/Password --kind password --purpose 'the shop database'",
         "tsm generate team/Signing/Release --kind ed25519 --purpose 'release signing' --public-out release.pub",
         "tsm generate team/Android/Upload --kind android-keystore --param 'dname=CN=Shop, O=Demo' --purpose 'Play upload key'",
+      ],
+    ),
+    _command(
+      'config',
+      'Print the fields of a configuration entry (shared configuration that '
+          'is not secret, such as a publisher profile), without a prompt: '
+          'name=value per line, or one field with --field.',
+      options: const [
+        OptionDefinition.option(
+          name: 'field',
+          description: 'Print only this field\'s value.',
+        ),
+        OptionDefinition.flag(
+          name: 'newline',
+          abbr: 'n',
+          description: 'With --field: end the value with a line break.',
+        ),
+        _dim,
+        _purpose,
+        _json,
+      ],
+      examples: const [
+        'tsm config shop/Publishing/Publisher',
+        'tsm config shop/Publishing/Publisher --field reverseDns -n',
       ],
     ),
     _command(
@@ -2474,6 +2498,7 @@ const Map<String, _Command> _commands = {
   'generate': tsmGenerate,
   'request': tsmRequest,
   'fingerprint': tsmFingerprint,
+  'config': tsmConfig,
   'run': tsmRun,
   'env': tsmEnv,
   'ref': tsmRef,
