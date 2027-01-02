@@ -126,7 +126,23 @@ COMMON = {
                                             'imageDigest': {'type': 'string',
                                                             'pattern': '^sha256:[0-9a-f]{64}$'},
                                             'exeHash': {'type': 'string',
-                                                        'pattern': '^[0-9a-f]{64}$'}}}}},
+                                                        'pattern': '^[0-9a-f]{64}$'}}},
+                     'container': {'description': '[D] The Docker container the process runs '
+                                   'in, as the host\'s Docker Engine names it (a Docker host\'s '
+                                   'service, section 6.34); its exe is a path inside the '
+                                   'container.',
+                                   'type': 'object', 'additionalProperties': False,
+                                   'required': ['host', 'project', 'service', 'containerId',
+                                                'name'],
+                                   'properties': {'host': STR, 'project': STR, 'service': STR,
+                                                  'containerId': {'type': 'string',
+                                                                  'pattern': '^[0-9a-f]{64}$'},
+                                                  'name': STR, 'image': STR,
+                                                  'imageDigest': {'type': 'string',
+                                                                  'pattern':
+                                                                  '^sha256:[0-9a-f]{64}$'},
+                                                  'exeHash': {'type': 'string',
+                                                              'pattern': '^[0-9a-f]{64}$'}}}}},
     'keyId': {'description': 'An approver key id (section 9.2): 16 bytes in lower-case hex.',
               'type': 'string', 'pattern': '^[0-9a-f]{32}$'},
     'signature': {'description': 'One item of a signature list (section 9.3); an item of an '

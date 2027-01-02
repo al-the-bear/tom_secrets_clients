@@ -566,10 +566,19 @@ final class TsmContext {
         '<serviceAccount>" <ref>)',
       );
     }
+    // A Docker host's container (D-A, protocol.md 6.34): its Compose
+    // service needs a grant.
+    if (kind == 'denied' && details['reason'] == 'container') {
+      io.err.writeln(
+        'tsm: no grant names this container\'s Compose service; an approver '
+        'pre-approves it (tsm allow <host> "docker <host>/<project>/'
+        '<service>" <ref>)',
+      );
+    }
     if (kind == 'denied' && details['reason'] == 'image') {
       io.err.writeln(
-        'tsm: the grant holds for another image digest; the pod\'s image '
-        'changed, and an approver grants the new one',
+        'tsm: the grant holds for another image digest; the pod\'s or '
+        'container\'s image changed, and an approver grants the new one',
       );
     }
     // A service installed on its own admits its own tsm and the programs

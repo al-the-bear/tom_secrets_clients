@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.9
+
+- **[D]** A Docker host's containers (protocol.md 6.34; tom_deploy's
+  `dptsm7`): `tsm allow` names the subject `docker
+  <host>/<project>/<service>[ image <id>]`, and a refusal `denied`
+  `container` says which grant the approver pre-approves.
+
 ## 0.3.8
 
 - **[D]** `tsm config` (protocol.md 5.13; tom_deploy's `dptsm5`): a

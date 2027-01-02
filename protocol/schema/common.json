@@ -385,6 +385,47 @@
               "pattern": "^[0-9a-f]{64}$"
             }
           }
+        },
+        "container": {
+          "description": "[D] The Docker container the process runs in, as the host's Docker Engine names it (a Docker host's service, section 6.34); its exe is a path inside the container.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "host",
+            "project",
+            "service",
+            "containerId",
+            "name"
+          ],
+          "properties": {
+            "host": {
+              "type": "string"
+            },
+            "project": {
+              "type": "string"
+            },
+            "service": {
+              "type": "string"
+            },
+            "containerId": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "name": {
+              "type": "string"
+            },
+            "image": {
+              "type": "string"
+            },
+            "imageDigest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "exeHash": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
         }
       }
     },

@@ -23,7 +23,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.3.8';
+const String tsmVersion = '0.3.9';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -1196,6 +1196,8 @@ final ToolDefinition tsmTool = ToolDefinition(
       'Pre-approve: allow <host> <subject> <ref|all> (where command-line '
           'approvals are on); a pod\'s subject is '
           '"k8s <cluster>/<namespace>/<serviceAccount>[ image <digest>]", a '
+          'Docker host\'s Compose service\'s '
+          '"docker <host>/<project>/<service>[ image <digest>]", a '
           'sync exception\'s "k8s-sync <cluster>/<namespace>" with one '
           'reference and --expires.',
       options: const [

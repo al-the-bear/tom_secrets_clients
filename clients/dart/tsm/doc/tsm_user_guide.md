@@ -1586,7 +1586,11 @@ tsm allow <host> <subject> <reference|'store NAME'|all> [--never]
   `folder <path> [interpreter]`, or a Kubernetes pod's service account as
   `"k8s <cluster>/<namespace>/<serviceAccount>"`, optionally with
   `image sha256:<digest>` after it (a node service serves a pod only once such a
-  grant names its service account), or a sync exception as
+  grant names its service account), or a Docker host's Compose service as
+  `"docker <host>/<project>/<service>"`, optionally with `image
+  sha256:<id>` (the image's id; the host's service serves a container only
+  once such a grant names its Compose service, protocol.md 6.34), or a sync
+  exception as
   `"k8s-sync <cluster>/<namespace>"` or `"cloud-sync <store>/<name>"` (one
   reference, with `--expires`): a sync controller writes that production
   secret into that namespace or cloud store ([`tsm sync`](#tsm-sync)), or a
