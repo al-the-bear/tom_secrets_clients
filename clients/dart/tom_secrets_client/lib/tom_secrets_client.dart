@@ -36,4 +36,5 @@ export 'src/peer_check.dart'
         TomSecretsSystemClientInspector;
 export 'src/reference.dart';
 export 'src/value.dart';
+export 'src/vault_listing.dart';
 export 'src/version.dart';

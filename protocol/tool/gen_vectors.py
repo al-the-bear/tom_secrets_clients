@@ -194,6 +194,13 @@ FRAMES = [
       'uuid': '00112233445566778899aabbccddeeff',
       'fields': {'name': 'Demo Publisher', 'reverseDns': 'org.example', 'npmScope': '@demo'},
       'version': {'modified': '2027-01-02T10:00:00.000Z', 'revision': 'r1'}}),
+    ('vaults.list (vaults)', 'client', {'op': 'vaults.list', 'id': 20}),
+    ('vaults (vaults)', 'client',
+     {'op': 'vaults', 'id': 20, 'items': [
+         {'store': 'shop-dev', 'kind': 'development', 'dimensions': {},
+          'securityProfile': 'production'},
+         {'store': 'shop-prod', 'kind': 'system', 'dimensions': {'env': ['prod']},
+          'securityProfile': 'production'}]}),
     ('generated (generate)', 'client',
      {'op': 'generated', 'id': 14, 'ref': '[env:prod]deploy/Signing/Release key',
       'store': 'deploy', 'uuid': '00112233445566778899aabbccddeeff', 'replaced': False,

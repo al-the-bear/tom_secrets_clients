@@ -23,6 +23,7 @@ import 'peer_check.dart';
 import 'reference.dart';
 import 'env_profile.dart';
 import 'value.dart';
+import 'vault_listing.dart';
 import 'version.dart';
 
 /// Receives the progress notices of a waiting request.
@@ -61,7 +62,7 @@ const int tomSecretsProtocol = 1;
 /// The features this library takes (protocol.md 8): binary frames,
 /// `getFile`, `match` and `propose` [B], `passkey` [C], realms in
 /// references, environment profiles, file keys, generated and requested
-/// entries, fingerprints, configuration entries [D].
+/// entries, fingerprints, configuration entries, the vault listing [D].
 const List<String> tomSecretsClientFeatures = [
   'binary',
   'getFile',
@@ -75,6 +76,7 @@ const List<String> tomSecretsClientFeatures = [
   'requests',
   'fingerprints',
   'config',
+  'vaults',
 ];
 
 /// How long a call is tried again after `not_running` or a dropped
@@ -972,6 +974,48 @@ final class TomSecretsClient {
     );
   }
 
+  /// **[D]** The vaults this device serves, with their kinds, environments
+  /// and the realm's security profile (protocol.md 5.14): no entry and no
+  /// value. Answered to a client holding at least one grant, with no
+  /// prompt (`denied`, reason `not_granted`, otherwise); [realm] a further
+  /// realm's (the feature `realms`). Fails as `unsupported` when the
+  /// service does not offer the feature `vaults`.
+  Future<List<TomSecretVault>> vaults({
+    String? realm,
+    bool wait = true,
+    Duration? timeout,
+  }) async {
+    final connection = await _connected();
+    _requireFeatures(connection, 'the vault listing', const ['vaults']);
+    if (realm != null) {
+      _requireFeatures(connection, 'a realm', const ['realms']);
+    }
+    final answer = await _request({
+      'op': 'vaults.list',
+      'realm': ?realm,
+      if (!wait) 'wait': false,
+      if (timeout != null) 'timeoutMs': timeout.inMilliseconds,
+    });
+    final items = answer['items'];
+    if (answer['op'] != 'vaults' || items is! List) {
+      throw _protocolError('vaults.list was answered ${answer['op']}');
+    }
+    return [
+      for (final i in items.cast<Map>())
+        TomSecretVault(
+          store: i['store']! as String,
+          realm: i['realm'] as String?,
+          kind: i['kind']! as String,
+          dimensions: {
+            for (final MapEntry(:key, :value)
+                in ((i['dimensions'] as Map?) ?? const {}).entries)
+              key as String: List.unmodifiable((value as List).cast<String>()),
+          },
+          securityProfile: i['securityProfile']! as String,
+        ),
+    ];
+  }
+
   TomSecretFingerprint _fingerprintOf(Map<String, Object?> m) {
     final entry = m['entry'];
     final version = m['version'];
@@ -1501,6 +1545,7 @@ final class _Connection {
           'fingerprints' ||
           'fingerprint.compared' ||
           'config' ||
+          'vaults' ||
           'error':
         _complete(id! as int, message);
       default:

@@ -1284,6 +1284,34 @@ device does not serve or an entry that is not there is `not_found`;
 is audited (outcome `config`, the reference in `refs`, the entry's UUID,
 the `purpose`).
 
+### 5.14 The vaults a program may use [D]
+
+A program that sets something up for several environments (a deployment
+tool mapping each environment to a vault) lists the vaults this device
+serves with the environments each holds, instead of asking a person to
+type store names (feature `vaults`).
+
+| Request | Answer | What |
+| --- | --- | --- |
+| **[D]** `vaults.list {id, realm?, wait?, timeoutMs?}` | `vaults {id, items}` | the stores this device serves, their kinds and environments, no entry and no value |
+
+| Member | Content |
+| --- | --- |
+| `realm` | a further realm's vaults (4.8, feature `realms`); default this device's default realm |
+| `items` | one per store, sorted by name: `{store, realm?, kind, dimensions, securityProfile}` |
+| `kind` | the vault's kind (`personal`, `shared`, `system`, `development`, 6.4) |
+| `dimensions` | `{<dimension>: [values]}`, sorted: the values the vault's binding, its overlay groups (`@env:prod`) and its environment profiles' dimensions (5.9) name; `{}` for a vault without environments |
+| `securityProfile` | the realm's security profile on this device (6.12): a `production` device serves development secrets with every check, a development one relaxes them (7.3) |
+
+**Who may ask** (decision 107): any client but the browser host and the
+passkey plugin (`denied`, reason `not_allowed_op`) that holds at least one
+`allow` grant in the realm, with no prompt; a client without one is
+refused (`denied`, reason `not_granted`). The answer names stores, kinds
+and dimension values only, the same for every such client; whether a
+program may read a vault is decided by its grants when it reads. `wait`
+and `timeoutMs` apply to a locked service only. Each `vaults.list` is
+audited (outcome `vaults`).
+
 ## 6. The admin endpoint
 
 ### 6.0 Who answers
@@ -1570,7 +1598,7 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | `remote.revoke {id, device}` | `ok {id}`, or `error` `not_found` (reason `device`), `malformed` (reason `device`) | forget a remote admin device (6.9): it is refused from now on and its sessions end (a device revoking itself gets `ok` first) |
 | **[C]** `link.settings.get {id, host}` | `deviceSettings {id, host, device, cliApprovals, stores[]}`, or `error` `unavailable` (reason `link`: no session to `host`), the host's own error | the device settings of a paired host this device approves for, read over its approval link (9.7); the manager app only |
 | **[C]** `link.settings.set {id, host, device}` | `ok {id, nextUnlock[]}`, or `error` `unavailable` (reason `link`), the host's own error with `details.host` (e.g. `not_found`, reason `store`) | write a paired host's device settings over its approval link (9.7); the manager app only |
-| `audit.query {id, from, to, subject?, ref?}` | `auditRecords {id, records[{time, host, identity, refs, outcome, grantId?, approver?, entries?, ssh?, derived?, purpose?, fingerprint?}]}` | the audit log; `outcome` is `allowed`, `denied:<reason>`, an error kind, or for a lookup `matched` / `proposed`, **[D]** for a generation `generated` / `replaced` (5.10, its purpose in `refs`), for a requested entry `requested` (5.11), for a configuration entry read `config` (5.13); `entries` the UUIDs of the entries decided; **[B]** `ssh` an ssh-agent signature's `{key, keyType, title?, host?, hostNames?, forwarded, purpose, namespace?}` (7.6); `derived` a derived credential's `{kind, expires, cached}` (5.2); **[D]** `purpose` the purpose a value request named (5.2), `fingerprint` a fingerprint request's `{context, compare?}` (5.12); this device's own records, those it keeps local included (7.7) |
+| `audit.query {id, from, to, subject?, ref?}` | `auditRecords {id, records[{time, host, identity, refs, outcome, grantId?, approver?, entries?, ssh?, derived?, purpose?, fingerprint?}]}` | the audit log; `outcome` is `allowed`, `denied:<reason>`, an error kind, or for a lookup `matched` / `proposed`, **[D]** for a generation `generated` / `replaced` (5.10, its purpose in `refs`), for a requested entry `requested` (5.11), for a configuration entry read `config` (5.13), for a listing of the vaults `vaults` (5.14); `entries` the UUIDs of the entries decided; **[B]** `ssh` an ssh-agent signature's `{key, keyType, title?, host?, hostNames?, forwarded, purpose, namespace?}` (7.6); `derived` a derived credential's `{kind, expires, cached}` (5.2); **[D]** `purpose` the purpose a value request named (5.2), `fingerprint` a fingerprint request's `{context, compare?}` (5.12); this device's own records, those it keeps local included (7.7) |
 | **[C]** `audit.hosts {id}` | `auditHosts {id, hosts[{host, since, baseSeq, seq, hash, signedSeq, signedTime?, received?, unsignedSince?, brokenSeq?, brokenReason?, alert?{kind, message}, hardening?[], replacedBy?, replaces?}]}` | the audit chains this device holds of the hosts it approves for (7.7): from which entry it holds the chain (`baseSeq`), how far it is verified (`seq`, `hash`), how far a signed head covers it (`signedSeq`, signed at `signedTime`), when anything last came, since when entries wait for a signature, where and why it broke (`gap`, `reordered`, `changed`, `bad_head`) and the alert now (`lag`, `broken`, `unsigned`); `hardening` the warnings a server recorded at its last unlock (6.11); **[D]** `replacedBy` the member that took a gone group member's place and `replaces` the member a new one replaced (6.28) |
 | **[C]** `hosts.state {id}` | `hostsState {id, hosts[{host, received, connected, hostKeys?{state, reason?, version?, writer?, fetchedAt?}, control?, stores[{name, state, source, fetchedAt?, notPushed, rewritten?{head}, keyChanged?, reason?, rollback?{known, found}}]}]}` | the state the hosts this device approves for last sent over the approval link (`hostState`, 9.7): a server's key file (6.11: `offline` served from the copy held, read at `fetchedAt`; `refused` or `unavailable` with its `reason`) and every store's state as its `status` reports it; `received` when it came, `connected` whether the link is open now (else the state is as of `received`); a host that sent nothing yet is not listed. The app shows it on the Pairing screen's device line |
 | **[C]** `audit.host.query {id, host, from, to, subject?, ref?, outcome?}` | `auditRecords {id, host, records[{seq, time, ...}]}` | a host's records this device holds (7.7), from `from` to `to`, of a client whose identity names `subject`, of the reference `ref`, with an outcome starting with `outcome`; each with its `seq` in the host's chain |
@@ -6098,6 +6126,7 @@ service (it holds no shipped audit of itself).
   | `requests` | **[D]** `entry.request`, `entry.requested`, `entry.state`, `entry.fields` (5.11) |
   | `fingerprints` | **[D]** `fingerprint`, `fingerprints`, `fingerprint.compare`, `fingerprint.compared` (5.12) |
   | `config` | **[D]** `config.get`, `config` (5.13) |
+  | `vaults` | **[D]** `vaults.list`, `vaults` (5.14) |
 
   A client sends a feature's messages only when `welcome.features` names it,
   and names in `hello.features` the features it takes; the service sends
@@ -6764,7 +6793,7 @@ the approvers' per-group enrollment limits are specified and not built.
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 393 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 395 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for
@@ -7702,3 +7731,12 @@ part-service) leaves these open; this document fixes them:
      out of it. It is still decided by the program's grant, with no
      prompt, as a requested entry is, so only a program that may read the
      vault reads its configuration.
+107. **[D]** A program lists the vaults of the device with their kinds and
+     environments (5.14) so a setup offers them instead of asking for
+     store names, and so a tool can refuse to put a production
+     environment's secrets into a development vault before it reads
+     anything. The listing holds names, kinds and dimension values, which
+     every program the device grants anything already learns from its
+     references and errors; it is given only to a client holding a grant,
+     so a program the user never approved learns nothing, and it carries
+     no entry and no value.

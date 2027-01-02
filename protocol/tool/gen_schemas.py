@@ -484,6 +484,19 @@ message('config', 'client', 's2c', 'D', 'The answer to config.get: plain fields 
         ['id', 'ref', 'store', 'uuid', 'fields', 'version'], id=ref('id'), ref=ref('reference'),
         store=ref('storeName'), uuid={'type': 'string', 'pattern': '^[0-9a-f]{32}$'},
         fields={'type': 'object', 'additionalProperties': STR}, version=VERSION)
+message('vaults.list', 'client', 'c2s', 'D', 'The vaults this device serves, their kinds and '
+        'environments (feature vaults, section 5.14).', ['id'], id=ref('id'),
+        realm=ref('realmName'), wait=BOOL, timeoutMs=INT0)
+message('vaults', 'client', 's2c', 'D', 'The answer to vaults.list: names, kinds and dimension '
+        'values, no entry and no value.', ['id', 'items'], id=ref('id'),
+        items={'type': 'array', 'items': {
+            'type': 'object', 'required': ['store', 'kind', 'dimensions', 'securityProfile'],
+            'properties': {'store': ref('storeName'), 'realm': ref('realmName'),
+                           'kind': {'enum': ['personal', 'shared', 'system', 'development']},
+                           'dimensions': {'type': 'object', 'additionalProperties': {
+                               'type': 'array', 'items': STR}},
+                           'securityProfile': {'enum': ['production', 'dev-server',
+                                                        'dev-workstation']}}}})
 B64URL = {'type': 'string', 'pattern': r'^[A-Za-z0-9_-]*$'}
 message('passkeys', 'client', 'c2s', 'C', 'The passkeys of a page (browser host).',
         ['id', 'url', 'rpId'], id=ref('id'), url=STR, rpId=STR,

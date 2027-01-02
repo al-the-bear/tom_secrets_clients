@@ -1490,4 +1490,53 @@ void main() {
       );
     });
   });
+
+  group('the vault listing [D]', () {
+    test('vaults reads the stores, kinds, environments and profile', () async {
+      await startWith(
+        (c, r) => c.send({
+          'op': 'vaults',
+          'id': r['id'],
+          'items': [
+            {
+              'store': 'shop-dev',
+              'kind': 'development',
+              'dimensions': <String, Object?>{},
+              'securityProfile': 'production',
+            },
+            {
+              'store': 'shop-prod',
+              'kind': 'system',
+              'dimensions': {
+                'env': ['prod'],
+              },
+              'securityProfile': 'production',
+            },
+          ],
+        }),
+      );
+      service.welcome = fakeWelcome(features: ['vaults']);
+      final v = await client.vaults();
+      expect(v.map((e) => e.store), ['shop-dev', 'shop-prod']);
+      expect(v.first.isDevelopment, isTrue);
+      expect(v.last.dimensions, {
+        'env': ['prod'],
+      });
+      expect(v.last.securityProfile, 'production');
+      expect(service.received.last, {
+        'op': 'vaults.list',
+        'id': service.received.last['id'],
+      });
+    });
+
+    test('a service without the feature: unsupported, nothing sent', () async {
+      await startWith((_, _) {});
+      service.welcome = fakeWelcome(features: ['generate']);
+      await expectLater(
+        client.vaults(),
+        _fails(TomSecretsErrorKind.unsupported),
+      );
+      expect(service.received.where((m) => m['op'] != 'hello'), isEmpty);
+    });
+  });
 }

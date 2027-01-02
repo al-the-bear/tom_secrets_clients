@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.23
+
+- **[D]** The vault listing (protocol.md 5.14, the feature `vaults`;
+  tom_deploy's `dptsm6`): `vaults()` answers the vaults this device serves
+  with their kinds, environments (dimension values) and the realm's
+  security profile (`TomSecretVault`), never an entry or a value.
+
 ## 0.4.22
 
 - **[D]** Configuration entries (protocol.md 5.13, the feature `config`;
