@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/entry.fields.json",
+  "title": "entry.fields",
+  "description": "The answer to entry.state: set or empty per field, never a value. Endpoint: client; direction: s2c; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "ref",
+    "store",
+    "uuid",
+    "fields"
+  ],
+  "properties": {
+    "op": {
+      "const": "entry.fields"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "ref": {
+      "$ref": "common.json#/$defs/reference"
+    },
+    "store": {
+      "$ref": "common.json#/$defs/storeName"
+    },
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "fields": {
+      "type": "object",
+      "additionalProperties": {
+        "enum": [
+          "set",
+          "empty"
+        ]
+      }
+    },
+    "requested": {
+      "description": "The entry's marker, when a program requested it.",
+      "type": "object",
+      "required": [
+        "program",
+        "purpose",
+        "at"
+      ],
+      "properties": {
+        "program": {
+          "type": "string"
+        },
+        "client": {
+          "type": "string"
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "client",
+    "direction": "s2c",
+    "phase": "D"
+  }
+}

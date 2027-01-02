@@ -16,6 +16,7 @@ import 'discovery.dart';
 import 'file_key.dart';
 import 'errors.dart';
 import 'frames.dart';
+import 'entry_request.dart';
 import 'generated.dart';
 import 'peer_check.dart';
 import 'reference.dart';
@@ -58,7 +59,8 @@ const int tomSecretsProtocol = 1;
 
 /// The features this library takes (protocol.md 8): binary frames,
 /// `getFile`, `match` and `propose` [B], `passkey` [C], realms in
-/// references, environment profiles, file keys and generated entries [D].
+/// references, environment profiles, file keys, generated and requested
+/// entries [D].
 const List<String> tomSecretsClientFeatures = [
   'binary',
   'getFile',
@@ -69,6 +71,7 @@ const List<String> tomSecretsClientFeatures = [
   'profiles',
   'fileKeys',
   'generate',
+  'requests',
 ];
 
 /// How long a call is tried again after `not_running` or a dropped
@@ -660,6 +663,142 @@ final class TomSecretsClient {
     );
   }
 
+  /// **[D]** Asks the user to fill the entry [reference] names
+  /// (`entry.request`, protocol.md 5.11): the service makes it with
+  /// [fields] empty (or adds the fields an existing entry lacks, its values
+  /// kept) and marks it requested for [purpose]; the apps list it until the
+  /// user filled it. Answers the entry's reference and the link that opens
+  /// it in the app, never a value. Decided by this client's grant of the
+  /// reference, with no prompt: none is `denied` (reason `not_granted`).
+  ///
+  /// Checked locally first: a path reference without a field (`malformed`,
+  /// reason `ref`), 1 to 32 fields each named once (`fields`), a purpose of
+  /// one line (`purpose`). Fails as `unsupported` when the service does not
+  /// offer `requests`.
+  Future<TomSecretRequested> request(
+    String reference, {
+    required List<TomSecretRequestedField> fields,
+    required String purpose,
+    Map<String, String>? dimensions,
+    bool wait = true,
+    Duration? timeout,
+  }) async {
+    final parsed = _requestTarget(reference);
+    final names = {for (final f in fields) f.name};
+    if (fields.isEmpty || fields.length > 32 || names.length != fields.length) {
+      throw TomSecretsClientException(
+        TomSecretsErrorKind.malformed,
+        'a request names 1 to 32 fields, each once',
+        details: {'reason': 'fields'},
+      );
+    }
+    _checkPurpose(purpose);
+    await _requireRequests(parsed);
+    final answer = await _request({
+      'op': 'entry.request',
+      'ref': reference,
+      'fields': [for (final f in fields) f.toJson()],
+      if (dimensions != null && dimensions.isNotEmpty) 'dimensions': dimensions,
+      'purpose': purpose,
+      if (!wait) 'wait': false,
+      if (timeout != null) 'timeoutMs': timeout.inMilliseconds,
+    });
+    if (answer['op'] != 'entry.requested') {
+      throw _protocolError('entry.request was answered ${answer['op']}');
+    }
+    return TomSecretRequested(
+      ref: answer['ref']! as String,
+      store: answer['store']! as String,
+      uuid: answer['uuid']! as String,
+      link: answer['link']! as String,
+      existed: answer['existed'] == true,
+    );
+  }
+
+  /// **[D]** Which fields of the entry [reference] names are set
+  /// (`entry.state`, protocol.md 5.11): [fields], or the fields it was
+  /// requested with; never a value. Decided by this client's grant of the
+  /// reference (none: `denied`, reason `not_granted`). Fails as
+  /// `unsupported` when the service does not offer `requests`.
+  Future<TomSecretFieldStates> entryState(
+    String reference, {
+    Map<String, String>? dimensions,
+    List<String>? fields,
+    bool wait = true,
+    Duration? timeout,
+  }) async {
+    final parsed = TomSecretReference.parse(reference);
+    await _requireRequests(parsed);
+    final answer = await _request({
+      'op': 'entry.state',
+      'ref': reference,
+      if (dimensions != null && dimensions.isNotEmpty) 'dimensions': dimensions,
+      'fields': ?fields,
+      if (!wait) 'wait': false,
+      if (timeout != null) 'timeoutMs': timeout.inMilliseconds,
+    });
+    if (answer['op'] != 'entry.fields') {
+      throw _protocolError('entry.state was answered ${answer['op']}');
+    }
+    final requested = answer['requested'];
+    return TomSecretFieldStates(
+      ref: answer['ref']! as String,
+      store: answer['store']! as String,
+      uuid: answer['uuid']! as String,
+      fields: {
+        for (final MapEntry(:key, :value)
+            in ((answer['fields'] as Map?) ?? const {}).entries)
+          key as String: value == 'set',
+      },
+      requested: requested is Map
+          ? TomSecretRequestMarker(
+              program: requested['program'] as String? ?? '',
+              client: requested['client'] as String?,
+              purpose: requested['purpose'] as String? ?? '',
+              at:
+                  DateTime.tryParse(requested['at'] as String? ?? '') ??
+                  DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+            )
+          : null,
+    );
+  }
+
+  /// [reference] parsed as an entry a request names: a path reference
+  /// without a field, else `malformed` (reason `ref`).
+  static TomSecretReference _requestTarget(String reference) {
+    final parsed = TomSecretReference.parse(reference);
+    if (parsed.target is! TomSecretPathTarget || parsed.fieldGiven) {
+      throw TomSecretsClientException(
+        TomSecretsErrorKind.malformed,
+        'a request names an entry by its store and path, without a field',
+        details: {'reason': 'ref'},
+      );
+    }
+    return parsed;
+  }
+
+  static void _checkPurpose(String purpose) {
+    if (purpose.trim().isEmpty ||
+        purpose.contains('\n') ||
+        utf8.encode(purpose).length > 512) {
+      throw TomSecretsClientException(
+        TomSecretsErrorKind.malformed,
+        'the purpose is one line of at most 512 bytes',
+        details: {'reason': 'purpose'},
+      );
+    }
+  }
+
+  Future<void> _requireRequests(TomSecretReference parsed) async {
+    final connection = await _connected();
+    _requireFeatures(connection, 'a requested entry', const ['requests']);
+    if (parsed.realmGiven) {
+      _requireFeatures(connection, 'a reference naming a realm', const [
+        'realms',
+      ]);
+    }
+  }
+
   /// Refuses [key] locally (`malformed`, reason `fileKey`) when it is no
   /// file key (protocol.md 5.7), before anything is sent.
   static void _checkFileKey(String key, String name) {
@@ -1129,6 +1268,8 @@ final class _Connection {
           'profile.plan' ||
           'rekeyed' ||
           'generated' ||
+          'entry.requested' ||
+          'entry.fields' ||
           'error':
         _complete(id! as int, message);
       default:

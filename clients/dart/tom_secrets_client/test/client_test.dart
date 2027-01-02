@@ -1147,4 +1147,140 @@ void main() {
       );
     });
   });
+
+  group('requested entries (protocol.md 5.11)', () {
+    test('the tsm-entry link: made and read back, realms included', () async {
+      await startWith((c, r) {});
+      expect(
+        tomSecretsEntryLink('deploy', '00112233445566778899AABBCCDDEEFF'),
+        'tsm-entry:deploy/~00112233445566778899aabbccddeeff',
+      );
+      expect(
+        tomSecretsEntryLink(
+          'deploy',
+          '00112233445566778899aabbccddeeff',
+          realm: 'work',
+        ),
+        'tsm-entry:work:deploy/~00112233445566778899aabbccddeeff',
+      );
+      expect(
+        tomSecretsEntryLinkReference(
+          'tsm-entry:work:deploy/~00112233445566778899aabbccddeeff',
+        ),
+        'work:deploy/~00112233445566778899aabbccddeeff',
+      );
+      expect(tomSecretsEntryLinkReference('tsm-entry:deploy/Publish'), isNull);
+      expect(tomSecretsEntryLinkReference('tsm-invite:x'), isNull);
+    });
+
+    test(
+      'entry.request sends the fields and purpose; answers the link',
+      () async {
+        await startWith((c, r) {
+          c.send({
+            'op': 'entry.requested',
+            'id': r['id'],
+            'ref': 'deploy/Publish/Play',
+            'store': 'deploy',
+            'uuid': '00112233445566778899aabbccddeeff',
+            'link': 'tsm-entry:deploy/~00112233445566778899aabbccddeeff',
+            'existed': false,
+          });
+        });
+        service.welcome = fakeWelcome(features: ['requests']);
+        final r = await client.request(
+          'deploy/Publish/Play',
+          fields: const [
+            TomSecretRequestedField(
+              'service-account.json',
+              kind: TomSecretRequestedFieldKind.file,
+              label: 'Play service account',
+            ),
+            TomSecretRequestedField('Password'),
+          ],
+          purpose: 'demo: the Play upload',
+        );
+        expect(r.link, 'tsm-entry:deploy/~00112233445566778899aabbccddeeff');
+        expect(r.existed, isFalse);
+        expect(service.received.last, {
+          'op': 'entry.request',
+          'id': service.received.last['id'],
+          'ref': 'deploy/Publish/Play',
+          'fields': [
+            {
+              'name': 'service-account.json',
+              'kind': 'file',
+              'label': 'Play service account',
+            },
+            {'name': 'Password', 'kind': 'secret'},
+          ],
+          'purpose': 'demo: the Play upload',
+        });
+      },
+    );
+
+    test('entry.state reads set and empty, and who asked', () async {
+      await startWith((c, r) {
+        c.send({
+          'op': 'entry.fields',
+          'id': r['id'],
+          'ref': 'deploy/Publish/Play',
+          'store': 'deploy',
+          'uuid': '00112233445566778899aabbccddeeff',
+          'fields': {'service-account.json': 'set', 'Password': 'empty'},
+          'requested': {
+            'program': '/usr/local/bin/deploykit',
+            'client': 'deploykit',
+            'purpose': 'demo',
+            'at': '2027-01-02T10:00:00.000Z',
+          },
+        });
+      });
+      service.welcome = fakeWelcome(features: ['requests']);
+      final s = await client.entryState(
+        'deploy/Publish/Play',
+        fields: ['service-account.json', 'Password'],
+      );
+      expect(s.fields, {'service-account.json': true, 'Password': false});
+      expect(s.allSet, isFalse);
+      expect(s.requested!.program, '/usr/local/bin/deploykit');
+      expect(s.requested!.at, DateTime.utc(2027, 1, 2, 10));
+      expect(service.received.last['fields'], [
+        'service-account.json',
+        'Password',
+      ]);
+    });
+
+    test('refused locally: a field in the reference, no fields, a name twice, '
+        'a purpose of two lines; a service without the feature', () async {
+      await startWith((c, r) => c.send({'op': 'accepted', 'id': r['id']}));
+      service.welcome = fakeWelcome(features: ['requests']);
+      const f = TomSecretRequestedField('Token');
+      for (final (ref, fields, purpose, reason) in [
+        ('deploy/Play#Password', [f], 'p', 'ref'),
+        ('db.main', [f], 'p', 'ref'),
+        ('deploy/Play', <TomSecretRequestedField>[], 'p', 'fields'),
+        ('deploy/Play', [f, f], 'p', 'fields'),
+        ('deploy/Play', [f], 'a\nb', 'purpose'),
+      ]) {
+        await expectLater(
+          client.request(ref, fields: fields, purpose: purpose),
+          _fails(TomSecretsErrorKind.malformed, reason: reason),
+          reason: '$ref $reason',
+        );
+      }
+      expect(service.received.where((m) => m['op'] != 'hello'), isEmpty);
+      await client.close();
+      await startWith((c, r) => c.send({'op': 'accepted', 'id': r['id']}));
+      service.welcome = fakeWelcome(features: ['generate']);
+      await expectLater(
+        client.request('deploy/Play', fields: [f], purpose: 'p'),
+        _fails(TomSecretsErrorKind.unsupported),
+      );
+      await expectLater(
+        client.entryState('deploy/Play'),
+        _fails(TomSecretsErrorKind.unsupported),
+      );
+    });
+  });
 }

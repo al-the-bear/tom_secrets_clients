@@ -25,6 +25,11 @@
   - [TomSecretFile](#tomsecretfile)
   - [TomSecretGenerated](#tomsecretgenerated)
   - [TomSecretPublicHalf](#tomsecretpublichalf)
+  - [TomSecretRequestedField](#tomsecretrequestedfield)
+  - [TomSecretRequestedFieldKind](#tomsecretrequestedfieldkind)
+  - [TomSecretRequested](#tomsecretrequested)
+  - [TomSecretFieldStates](#tomsecretfieldstates)
+  - [TomSecretRequestMarker](#tomsecretrequestmarker)
   - [TomSecretRequest](#tomsecretrequest)
   - [TomSecretResult](#tomsecretresult)
   - [TomSecretsEnvVariable](#tomsecretsenvvariable)
@@ -81,6 +86,11 @@ Object
 ├── TomSecretFile
 ├── TomSecretGenerated
 ├── TomSecretPublicHalf
+├── TomSecretRequestedField
+├── TomSecretRequestedFieldKind
+├── TomSecretRequested
+├── TomSecretFieldStates
+├── TomSecretRequestMarker
 ├── TomSecretsLoginCandidate
 ├── TomSecretsPasskeyCandidate
 ├── TomSecretsPasskeySignature
@@ -174,6 +184,8 @@ TomSecretsClient({
 | `proposeFile({required String fileKey, required String title, required String password, String userName = '', bool toModify = false})` | `Future<bool>` | **[D]** A file's password for the manager app to save, `title` the file's name, `toModify` the password to modify it; answers whether the vaults hold it already (`known`, not passed on); for the helpers holding a grant |
 | `rekeyFile(String fromKey, String toKey)` | `Future<int>` | **[D]** Moves a file key to the file's new key on the logins this client's grants cover, the service writing the vaults without a prompt; answers how many changed |
 | `generate(String reference, {required String kind, required String purpose, Map<String, Object?> params = const {}, Map<String, String>? dimensions, bool replace = false, bool wait = true, Duration? timeout, TomSecretsProgressCallback? onProgress})` | `Future<TomSecretGenerated>` | **[D]** Has the service make an entry's value (protocol.md 5.10): the reference and a key pair's public half answered, never the value; an approver confirms it (a development vault on a relaxing profile: the grant); `denied` reason `exists` without `replace`; a reference with a field, an unknown kind or a purpose that is no line refused locally (`malformed`); `unsupported` without the feature `generate` |
+| `request(String reference, {required List<TomSecretRequestedField> fields, required String purpose, Map<String, String>? dimensions, bool wait = true, Duration? timeout})` | `Future<TomSecretRequested>` | **[D]** Asks the user to fill an entry (protocol.md 5.11): made with the fields empty (an existing entry keeps its values), listed in the apps; answers the reference and the `tsm-entry:` link, never a value; decided by the grant of the reference, none `denied` `not_granted`; a reference with a field, 0 or over 32 fields, a name twice, a purpose that is no line refused locally (`malformed`); `unsupported` without the feature `requests` |
+| `entryState(String reference, {Map<String, String>? dimensions, List<String>? fields, bool wait = true, Duration? timeout})` | `Future<TomSecretFieldStates>` | **[D]** Which fields of an entry are set (the ones named, else the requested ones), never a value; who requested it |
 | `passkeys(String url, String rpId, {List<String>? allowCredentials, bool wait = true, Duration? timeout, TomSecretsProgressCallback? onProgress})` | `Future<List<TomSecretsPasskeyCandidate>>` | **[C]** The passkeys of `rpId` for the page `url` this client may use, by name and credential id, never a key (protocol.md 5.8); the browser host only (`denied`, `not_allowed_op` otherwise), a relying party the page may not use `denied` (`rp_id`); `unsupported` when the service lacks the feature `passkey` |
 | `passkeyGet({required String url, required String rpId, required String entryId, required List<int> clientDataHash})` | `Future<TomSecretsPasskeySignature>` | **[C]** A sign-in signed by the service with the passkey `entryId` the user picked; `denied` (`not_matched`) for one that is no passkey of the page |
 | `passkeyCreate({required String url, required String rpId, required List<int> userId, required String userName, String? displayName, required List<int> algorithms, List<String>? excludeCredentials, Duration? timeout, TomSecretsProgressCallback? onProgress})` | `Future<TomSecretsPasskeyCreated>` | **[C]** A new passkey once the user confirms it in the app, ES256 or Ed25519 by the site's order, kept in a vault before it answers; `denied` (`excluded`, `refused`, `timeout`, `no_approver`), `unsupported` (`algorithm`), `unavailable` (no vault written) |
@@ -617,6 +629,46 @@ const TomSecretGenerated({required String ref, required String store, required S
 ```dart
 const TomSecretPublicHalf(String format, String value)
 ```
+
+---
+
+### TomSecretRequestedField
+
+**[D]** A field a program asks the user to fill: `name` (the field or
+attachment name), `kind` (`TomSecretRequestedFieldKind`, default `secret`),
+`label`, `hint`; `toJson()`.
+
+```dart
+const TomSecretRequestedField(String name, {TomSecretRequestedFieldKind kind = TomSecretRequestedFieldKind.secret, String? label, String? hint})
+```
+
+---
+
+### TomSecretRequestedFieldKind
+
+**[D]** What a requested field holds: `text`, `secret`, `file` (an attachment
+of the field's name).
+
+---
+
+### TomSecretRequested
+
+**[D]** What `request` answers: `ref`, `store`, `uuid`, `link` (`tsm-entry:`),
+`existed`.
+
+---
+
+### TomSecretFieldStates
+
+**[D]** What `entryState` answers: `ref`, `store`, `uuid`, `fields` (name →
+set), `requested` (`TomSecretRequestMarker?`), `allSet`.
+
+---
+
+### TomSecretRequestMarker
+
+**[D]** Who requested an entry: `program` (as measured), `client`, `purpose`,
+`at`.
 
 ---
 
@@ -1075,8 +1127,9 @@ Which endpoint a program looks for in the candidate runtime directories
 | --- | --- | --- |
 | `tomSecretsClientVersion` | `String` | The library's version, sent in `hello` |
 | `tomSecretsProtocol` | `int` | The protocol version this library speaks (1) |
-| `tomSecretsClientFeatures` | `List<String>` | The features this library takes: `binary`, `getFile`, `match`, `propose`, `passkey`, `realms`, `profiles`, `fileKeys`, `generate` |
+| `tomSecretsClientFeatures` | `List<String>` | The features this library takes: `binary`, `getFile`, `match`, `propose`, `passkey`, `realms`, `profiles`, `fileKeys`, `generate`, `requests` |
 | `tomSecretsGenerationKinds` | `List<String>` | **[D]** The kinds `generate` makes: `password`, `random`, `ed25519`, `rsa`, `ec`, `ssh`, `pgp`, `android-keystore`, `x509-self-signed` |
+| `tomSecretsEntryLinkScheme` | `String` | **[D]** `tsm-entry`: the scheme of a link that opens an entry in the app |
 | `tomSecretsFileKeyPrefix` | `String` | **[D]** What every file key begins with: `tom-file:sha256:` (protocol.md 5.7) |
 | `tomSecretsOfficeModifyPasswordField` | `String` | **[D]** The entry field holding an office file's password to modify: `OfficeModifyPassword` |
 | `tomSecretsMaxGetMany` | `int` | The most references one `getMany` carries (256) |
@@ -1098,6 +1151,8 @@ Which endpoint a program looks for in the candidate runtime directories
 | `readTomSecretsPortFile` | `int? readTomSecretsPortFile(String text)` | The port of a port file's text (decimal 1-65535, at most one trailing LF or CR LF), or null when unreadable |
 | `currentUid` | `int? currentUid()` | The numeric id of the process's user (POSIX `getuid`); null on Windows |
 | `tomSecretsFileKey` | `String tomSecretsFileKey(List<int> bytes)` | **[D]** The key of the file whose bytes are `bytes`: `tom-file:sha256:` and their SHA-256 in lower-case hex (protocol.md 5.7) |
+| `tomSecretsEntryLink` | `String tomSecretsEntryLink(String store, String uuid, {String? realm})` | **[D]** The link that opens an entry in the app: `tsm-entry:[<realm>:]<store>/~<uuid>` |
+| `tomSecretsEntryLinkReference` | `String? tomSecretsEntryLinkReference(String link)` | **[D]** The uuid reference a `tsm-entry:` link names, or null |
 | `tomSecretsIsFileKey` | `bool tomSecretsIsFileKey(String text)` | **[D]** Whether `text` is a file key: the prefix and 64 lower-case hex digits, nothing else |
 | `tomSecretsJsonPayload` | `Uint8List tomSecretsJsonPayload(Map<String, Object?> message)` | The compact UTF-8 JSON of a message |
 | `tomSecretsEncodeFrame` | `Uint8List tomSecretsEncodeFrame(int type, List<int> payload)` | A frame: payload length (4 bytes big-endian), type, payload |

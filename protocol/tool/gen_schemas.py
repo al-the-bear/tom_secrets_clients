@@ -403,6 +403,42 @@ message('generated', 'client', 's2c', 'D', 'The answer to generate: the referenc
         uuid={'type': 'string', 'pattern': '^[0-9a-f]{32}$'},
         replaced={'description': 'Whether an existing entry got a new value.', **BOOL},
         public=PUBLIC_PART)
+REQUESTED_FIELD = {'type': 'object', 'required': ['name'],
+                   'properties': {'name': STR,
+                                  'kind': {'enum': ['text', 'secret', 'file']},
+                                  'label': STR, 'hint': STR}}
+message('entry.request', 'client', 'c2s', 'D', 'An entry with the fields named and empty, '
+        'marked requested, for the user to fill (feature requests, section 5.11).',
+        ['id', 'ref', 'fields', 'purpose'], id=ref('id'),
+        ref={'description': 'The entry: a path reference without a field.',
+             **ref('reference')},
+        fields={'type': 'array', 'minItems': 1, 'maxItems': 32, 'items': REQUESTED_FIELD},
+        dimensions={'type': 'object', 'additionalProperties': STR},
+        purpose={'description': 'Why, one line of at most 512 bytes.', 'type': 'string',
+                 'minLength': 1},
+        wait=BOOL, timeoutMs=INT0)
+message('entry.requested', 'client', 's2c', 'D', 'The answer to entry.request: never a value.',
+        ['id', 'ref', 'store', 'uuid', 'link', 'existed'], id=ref('id'),
+        ref=ref('reference'), store=ref('storeName'),
+        uuid={'type': 'string', 'pattern': '^[0-9a-f]{32}$'},
+        link={'description': 'tsm-entry:<store>/~<uuid> (with a further realm\'s prefix).',
+              'type': 'string', 'pattern': '^tsm-entry:'},
+        existed={'description': 'Whether the entry was there already (its values kept).',
+                 **BOOL})
+message('entry.state', 'client', 'c2s', 'D', 'Which fields of an entry are set, never a value '
+        '(section 5.11).', ['id', 'ref'], id=ref('id'), ref=ref('reference'),
+        dimensions={'type': 'object', 'additionalProperties': STR},
+        fields={'description': 'The names to report; default the requested fields.',
+                'type': 'array', 'maxItems': 32, 'items': STR},
+        wait=BOOL, timeoutMs=INT0)
+message('entry.fields', 'client', 's2c', 'D', 'The answer to entry.state: set or empty per '
+        'field, never a value.', ['id', 'ref', 'store', 'uuid', 'fields'], id=ref('id'),
+        ref=ref('reference'), store=ref('storeName'),
+        uuid={'type': 'string', 'pattern': '^[0-9a-f]{32}$'},
+        fields={'type': 'object', 'additionalProperties': {'enum': ['set', 'empty']}},
+        requested={'description': 'The entry\'s marker, when a program requested it.',
+                   'type': 'object', 'required': ['program', 'purpose', 'at'],
+                   'properties': {'program': STR, 'client': STR, 'purpose': STR, 'at': STR}})
 B64URL = {'type': 'string', 'pattern': r'^[A-Za-z0-9_-]*$'}
 message('passkeys', 'client', 'c2s', 'C', 'The passkeys of a page (browser host).',
         ['id', 'url', 'rpId'], id=ref('id'), url=STR, rpId=STR,

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.19
+
+- **[D]** Requested entries (protocol.md 5.11, the feature `requests`):
+  `TomSecretsClient.request` (the fields `TomSecretRequestedField`, a
+  purpose; answers `TomSecretRequested` with the `tsm-entry:` link) and
+  `entryState` (`TomSecretFieldStates`: set or empty per field, who
+  requested it; never a value); `tomSecretsEntryLink`,
+  `tomSecretsEntryLinkReference`, `tomSecretsEntryLinkScheme`.
+
 ## 0.4.18
 
 - **[D]** Generated entries (protocol.md 5.10, the feature `generate`):
