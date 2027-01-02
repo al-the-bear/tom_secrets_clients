@@ -65,6 +65,15 @@ final class AllowAll
   }) async => const TomSecretsAccessAllowed();
 }
 
+/// An idle source that is never idle: the in-process service of a test
+/// does not lock because the machine's user is away.
+final class _NeverIdle implements TomSecretsIdleSource {
+  const _NeverIdle();
+
+  @override
+  Future<Duration?> idleTime() async => Duration.zero;
+}
+
 /// The identity of this process, for TCP runs on Linux and macOS.
 final class SelfMeasurer implements TomSecretsPeerMeasurer {
   /// The measurer.
@@ -388,6 +397,7 @@ final class Demo {
         // Server mode with the tests' identity key, which is a file.
         serverModeIdentityFile: true,
         authDelay: (n) => Duration(milliseconds: 10 * n),
+        idleSource: const _NeverIdle(),
         peerMeasurer:
             transport == TomSecretsTransport.tcp && !Platform.isWindows
             ? const SelfMeasurer()

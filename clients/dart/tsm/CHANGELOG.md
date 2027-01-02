@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.6
+
+- **[D]** `--purpose` on `tsm get`, `tsm run` and `tsm env` (protocol.md
+  5.2; tom_deploy's `dptsm3`): why the values are read, shown in the
+  approval prompt and written to the audit with each reference; it never
+  decides anything.
+- **[D]** The recommended pin of a tool the workspace builds (protocol.md
+  6.31, decision 104): `tsm generate --kind release-key` makes the release
+  key inside the vault, `tsm release sign --key-ref <reference>` signs with
+  it (read under this `tsm`'s grant, audited with the purpose `tsm release
+  sign <version>`, never written to a file), and `--all-hosts` on `tsm
+  release keys` and `tsm release publish` registers the key and publishes
+  the statement for every host whose keys live in the primary.
+- On tom_secrets_client 0.4.20, tom_secrets_core 0.6.37 and
+  tom_secrets_service 0.140.0.
+
 ## 0.3.5
 
 - **[D]** `tsm request <ref> --field name[:text|secret|file][=label]…

@@ -283,7 +283,7 @@ Prints one value: the reference's field, without a trailing line break.
 
 ```text
 tsm get <reference> [--field F] [--dim name=value]… [--no-wait]
-        [--timeout S] [--base64] [-n]
+        [--timeout S] [--base64] [-n] [--purpose TEXT]
 ```
 
 | Option | Meaning |
@@ -294,6 +294,7 @@ tsm get <reference> [--field F] [--dim name=value]… [--no-wait]
 | `--timeout` | Wait at most this many seconds (a positive whole number). |
 | `--base64` | Print the value as base64; needed for a binary value (an attachment, a key file). |
 | `-n`, `--newline` | End the value with a line break. |
+| `--purpose` | **[D]** Why the value is read, one line of at most 512 bytes (`'deploy shop to integration (release 1.2.0)'`): the approval prompt shows it and the audit records it with the reference. It never decides anything. A longer or multi-line text is exit 3 (`malformed`). |
 
 <!-- transcript get-values -->
 
@@ -379,7 +380,8 @@ started only when all were answered, its exit code tsm's.
 
 ```text
 tsm run [--map VAR=ref]… [--env-file FILE] [--file VAR=ref]…
-        [--pipe VAR=ref]… [--dim name=value]… -- <command> [args…]
+        [--pipe VAR=ref]… [--dim name=value]… [--purpose TEXT]
+        -- <command> [args…]
 tsm run --profile <profile>[@name=value,…] -- <command> [args…]
 ```
 
@@ -391,6 +393,7 @@ tsm run --profile <profile>[@name=value,…] -- <command> [args…]
 | `--file` | A value as a temporary file, its path in `VAR`, deleted when the command ends; a certificate or PGP key entry gives its private key. |
 | `--pipe` | A value served once through a named pipe, its path in `VAR`, removed as soon as the command has read it (Linux and macOS). |
 | `--dim` | A dimension value for every reference, `name=value`; repeated. |
+| `--purpose` | **[D]** Why the values are read, as for `get`: shown in the one prompt and written to the audit with every reference. |
 
 <!-- transcript run-map -->
 
@@ -513,7 +516,8 @@ command starts; a binary value mapped to a variable is `malformed`
 ### `tsm env`
 
 ```text
-tsm env <profile>[@name=value[,name=value]] [--dim name=value]… -- <command> [args…]
+tsm env <profile>[@name=value[,name=value]] [--dim name=value]… [--purpose TEXT]
+        -- <command> [args…]
 tsm env <profile>[@name=value,…] [--dim name=value]… --check [--json]
 ```
 
@@ -524,6 +528,7 @@ dimensions it takes (required ones, allowed values, defaults) and the
 profiles it includes. The profile is edited and shared like any entry, so
 a project needs no env file of its own, and its overlays work as for any
 entry: `Profiles/@env:prod/Web` is the profile under `env=prod`.
+**[D]** `--purpose` says why the run reads them, as for `get`.
 
 ```sh
 tsm env fleet/Profiles/Web@env=prod -- ./server --port 8080
@@ -616,6 +621,7 @@ key pair, its public half; a tool reads the value later with `tsm get`,
 | `pgp` | a PGP key entry, its passphrase in `Password` | `userId` (required), `algorithm` (`ecc`), `expiresDays` (0: never) | the armoured public key |
 | `android-keystore` | a PKCS#12 keystore for app signing, its password in `Password`, its alias in `KeyAlias` | `alias` (`upload`), `validityYears` (25), `dname` (`CN=<title>`), `bits` (4096) | the certificate (PEM) |
 | `x509-self-signed` | a certificate with its private key | `subject` (the title), `sans` (a comma list), `validityDays` (365), `algorithm` (`ec`) | the certificate (PEM) |
+| `release-key` | the key a release pipeline signs its release statements with ([`tsm release`](#tsm-release)) | — | `{keyId, key}`, as `tsm release keys add --public` takes it |
 
 ```sh
 tsm generate shop/Db/Password --kind password --purpose 'the shop database'
@@ -2317,12 +2323,14 @@ Carries pinned grants to a program's new build, or a pod's grants to a
 new image, without a prompt (protocol.md 6.31). The program's pipeline
 keeps a release key and signs a statement for each build; an approver
 registers the key for a group, or with `--host` for a host outside a
-group (a server's key file, else the primary), and publishes the
-statements, which the hosts read at each refresh.
+group (a server's key file, else the primary), or with `--all-hosts` for
+every host whose keys live in the primary, and publishes the statements,
+which the hosts read at each refresh.
 
 ```text
 tsm release keygen --out FILE [--public FILE]
-tsm release sign --key FILE --file BUILD --version V [--program PATH]
+tsm release sign (--key FILE | --key-ref REF) --file BUILD --version V
+                 [--program PATH]
                  [--previous STATE | --previous-file OLD_BUILD]
                  [--platform OS-ARCH] [--with-folder] [--id ID]
                  [--group GROUP | --host HOST] [--out FILE]
@@ -2334,11 +2342,11 @@ tsm release sign --key FILE --enclave-pcrs FILE --version V
 tsm release sign --key FILE --cvm-measurement STATE --version V
                  [--platform P] [--previous-measurement STATE]
                  [--program NAME] [--group GROUP] [--id ID] [--out FILE]
-tsm release keys add (GROUP | --host HOST) --public FILE --program PATTERN ...
-                     [--expires 365d]
-tsm release keys remove (GROUP | --host HOST) --key-id ID
-tsm release keys list (GROUP | --host HOST)
-tsm release publish (GROUP | --host HOST) STATEMENT_FILE
+tsm release keys add (GROUP | --host HOST | --all-hosts) --public FILE
+                     --program PATTERN ... [--expires 365d]
+tsm release keys remove (GROUP | --host HOST | --all-hosts) --key-id ID
+tsm release keys list (GROUP | --host HOST | --all-hosts)
+tsm release publish (GROUP | --host HOST | --all-hosts) STATEMENT_FILE
 ```
 
 | Option | Meaning |
@@ -2346,6 +2354,7 @@ tsm release publish (GROUP | --host HOST) STATEMENT_FILE
 | `--out` | `keygen`: the release key's file, readable by its user alone, never overwritten. `sign`: the statement's file (default: printed). |
 | `--public` | `keygen`: also write the public half there. `keys add`: the public half to register. |
 | `--key` | `sign`: the release key's file. |
+| `--key-ref` | **[D]** `sign`: the release key kept in a vault entry (made with `tsm generate --kind release-key`) instead of a file: read through the service under this `tsm`'s grant, audited with the purpose `tsm release sign <version>`, handed to the service executable and never written to a file. |
 | `--file` | `sign`: the build to sign for. |
 | `--version` | `sign`: the version, as the pipeline names it. |
 | `--program` | `sign`: the program's path where it is deployed (default the build's path). `keys add`: a path pattern the key may speak for, `*` within a path segment, `**` across (repeatable). |
@@ -2354,6 +2363,7 @@ tsm release publish (GROUP | --host HOST) STATEMENT_FILE
 | `--with-folder` | `sign`: include the build's folder, for a program installed where its user can write beside it. |
 | `--id` | `sign`: the statement's id (default `<name>-<version>-<platform>`). |
 | `--group` | `sign`: the group the statement is meant for (written as its `scope`, informative). |
+| `--all-hosts` | **[D]** `keys`, `publish`: every host whose release keys live in the primary (host `*`): the keys in the primary's entry `*`, the statements in `releases/_all/`, taken by each such host beside its own. |
 | `--host` | `keys`, `publish`: a host outside a group in place of `GROUP`: its release keys in its key file (a server) or in the primary (any other host), the statements in `releases/<host>/` beside them. `sign`: written as the statement's `scope`. |
 | `--digest` | `sign`: an image release (platform `oci`) in place of `--file`: the image digest (`sha256:<hex>`; the first its hash, further ones the build's other per-platform manifests), `--program` the image repository, `--previous` the digest it follows. |
 | `--enclave-pcrs` | `sign`: an enclave release (platform `nitro`) in place of `--file`: the enclave image's measurements (`enclave.pcrs.json` of the build, or nitro-cli's answer) as its hash; `--program` defaults to `tom-secrets-enclave`; an approver takes it with `tsm server enclave-policy --release`. |
@@ -2377,6 +2387,31 @@ pod's grant pinned to the image digest it follows to the new digest. The
 approvers' alerts report the new build's first use, naming the release
 that carried it. Removing the key stops its
 statements at the next refresh. The trade-off is in security.md.
+
+**A tool the workspace builds** (a program of `tom_binaries`, such as
+`deploykit`): the recommended pin (protocol.md 6.31, decision 104). Its
+grants stay pinned by hash, as the prompt writes them, and each build the
+workspace's release key signed carries them; a build anyone else made
+has no statement and is asked about. Once, on an approver:
+
+```text
+tsm generate team/Release/Workspace --kind release-key \
+  --purpose 'sign the workspace tools' --public-out release-key.pub.json
+tsm release keys add --all-hosts --public release-key.pub.json \
+  --program '**/tom_binaries/tom/*/deploykit/deploykit'
+```
+
+After each build:
+
+```text
+tsm release sign --key-ref team/Release/Workspace --file build/deploykit \
+  --program '**/tom_binaries/tom/*/deploykit/deploykit' --version "$VERSION" \
+  --out "deploykit-$VERSION.json"
+tsm release publish --all-hosts "deploykit-$VERSION.json"
+```
+
+The key never leaves the vault for a file; reading it asks like any value
+until the pipeline's `tsm` has a grant for it.
 
 A pipeline step, signing and handing the statement to an approver:
 

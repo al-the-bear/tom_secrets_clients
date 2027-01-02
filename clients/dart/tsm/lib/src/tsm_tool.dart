@@ -23,7 +23,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.3.5';
+const String tsmVersion = '0.3.6';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -34,6 +34,16 @@ const _dim = OptionDefinition.multi(
   name: 'dim',
   description: 'A dimension value for the resolution (name=value).',
   valueName: 'name=value',
+);
+
+/// **[D]** Why a value is read (protocol.md 5.2): shown in the prompt and
+/// audited, never deciding.
+const _purpose = OptionDefinition.option(
+  name: 'purpose',
+  description:
+      'Why the value is read, one line: shown in the approval prompt and '
+      'written to the audit with each reference.',
+  valueName: 'text',
 );
 
 const _keyFile = OptionDefinition.option(
@@ -280,6 +290,7 @@ final ToolDefinition tsmTool = ToolDefinition(
           abbr: 'n',
           description: 'End the value with a line break.',
         ),
+        _purpose,
       ],
       examples: const [
         'tsm get telegram.bot_token',
@@ -297,7 +308,7 @@ final ToolDefinition tsmTool = ToolDefinition(
           name: 'kind',
           description:
               'password, random, ed25519, rsa, ec, ssh, pgp, '
-              'android-keystore or x509-self-signed.',
+              'android-keystore, x509-self-signed or release-key.',
           valueName: 'kind',
         ),
         OptionDefinition.option(
@@ -417,12 +428,14 @@ final ToolDefinition tsmTool = ToolDefinition(
               'it there later (Linux, macOS).',
           valueName: 'VAR=ref',
         ),
+        _purpose,
       ],
       examples: const [
         'tsm run --map BOT_TOKEN=telegram.bot_token -- ./bot',
         'tsm run --profile fleet/Profiles/Web@env=prod -- ./server',
         'tsm run --file TLS_KEY=web/Cert -- ./server',
         'tsm run --pipe TOKEN_FILE=telegram.bot_token -- ./bot',
+        "tsm run --map NPM_TOKEN=shop/Publish/Npm --purpose 'publish shop 1.2.0' -- npm publish",
       ],
     ),
     _command(
@@ -444,6 +457,7 @@ final ToolDefinition tsmTool = ToolDefinition(
           name: 'json',
           description: 'With --check: the plan as JSON.',
         ),
+        _purpose,
       ],
       examples: const [
         'tsm env fleet/Profiles/Web@env=prod -- ./server --port 8080',
@@ -1902,14 +1916,17 @@ final ToolDefinition tsmTool = ToolDefinition(
       'Release keys and release statements (protocol.md 6.31): a pinned '
           'grant carried to a program\'s new build without a prompt. In the '
           'pipeline: release keygen --out <file> [--public <file>]; release '
-          'sign --key <file> --file <build> --version V [--program <path as '
+          'sign --key <file> | --key-ref <reference> --file <build> '
+          '--version V [--program <path as '
           'deployed>] [--previous <state> | --previous-file <old build>] '
           '[--platform <os-arch>] [--with-folder] [--id ID] [--group G] '
           '[--out <file>]. On an approver: release keys add <group> --public '
           '<file> --program PATTERN ... [--expires 365d]; release keys '
           'remove <group> --key-id ID; release keys list <group>; release '
           'publish <group> <statement file>; --host H in place of <group>: '
-          'a host outside a group (its key file, or the primary). An image: '
+          'a host outside a group (its key file, or the primary); '
+          '--all-hosts: every host whose keys live in the primary (a tool '
+          'the workspace builds). An image: '
           'release sign --digest sha256:<hex> ... --program <repository>. '
           'An enclave image: release sign --enclave-pcrs <enclave.pcrs.json> '
           '[--previous-pcrs <file>] (platform nitro). A confidential VM '
@@ -1938,6 +1955,20 @@ final ToolDefinition tsmTool = ToolDefinition(
           name: 'key',
           description: 'sign: the release key\'s file (from keygen).',
           valueName: 'file',
+        ),
+        OptionDefinition.option(
+          name: 'key-ref',
+          description:
+              'sign: the release key kept in a vault entry (made by tsm '
+              'generate --kind release-key), read under this tsm\'s grant '
+              'and never written to a file.',
+          valueName: 'reference',
+        ),
+        OptionDefinition.flag(
+          name: 'all-hosts',
+          description:
+              'keys and publish: every host whose release keys live in the '
+              'primary (host *, statements in releases/_all/).',
         ),
         OptionDefinition.option(
           name: 'file',
@@ -2056,6 +2087,10 @@ final ToolDefinition tsmTool = ToolDefinition(
         'tsm release sign --key release-key.json --file build/server --program /opt/web-api/bin/server --version 2.0.0 --previous-file /opt/web-api/bin/server --out server-2.0.0.release.json',
         'tsm release keys add web-api --public release-key.pub.json --program \'/opt/web-api/**\'',
         'tsm release publish web-api server-2.0.0.release.json',
+        "tsm generate team/Release/Workspace --kind release-key --purpose 'sign the workspace tools' --public-out release-key.pub.json",
+        "tsm release keys add --all-hosts --public release-key.pub.json --program '**/tom_binaries/tom/*/deploykit/deploykit'",
+        "tsm release sign --key-ref team/Release/Workspace --file build/deploykit --program '**/tom_binaries/tom/*/deploykit/deploykit' --version 1.0.1 --out deploykit-1.0.1.json",
+        'tsm release publish --all-hosts deploykit-1.0.1.json',
       ],
     ),
     _command(

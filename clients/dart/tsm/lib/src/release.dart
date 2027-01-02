@@ -21,6 +21,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:tom_secrets_client/admin.dart';
+import 'package:tom_secrets_client/tom_secrets_client.dart';
 
 import 'commands.dart';
 import 'groups.dart' show tsmTtl;
@@ -42,7 +43,11 @@ String _group(TsmArgs a, int at) {
   TsmArgs a,
   int at,
 ) {
-  final host = a.option('host');
+  // [D] Every host whose release keys live in the primary (host `*`).
+  final host = a.flag('all-hosts') ? '*' : a.option('host');
+  if (a.flag('all-hosts') && a.option('host') != null) {
+    throw TsmFailure.usage('name --host or --all-hosts, not both');
+  }
   if (host != null) {
     return (prefix: 'host.', field: {'host': host}, name: host, next: at);
   }
@@ -55,6 +60,41 @@ Map<String, Object?> _readJson(String path, String what) {
     return (jsonDecode(File(path).readAsStringSync()) as Map).cast();
   } on Object {
     throw TsmFailure.usage('$what: no JSON object in $path');
+  }
+}
+
+/// **[D]** The release key to sign with: the file of `--key`, or the
+/// vault entry `--key-ref` names (a `release-key` generation, protocol.md
+/// 5.10), read through the service under this `tsm`'s grant with the
+/// purpose `tsm release sign <version>` and kept in memory only.
+Future<Object?> _releaseKeyOf(TsmContext c, TsmArgs a, String path) async {
+  final ref = a.option('key-ref');
+  if (ref == null) return _readJson(path, 'the release key')['key'];
+  final client = await TomSecretsClient.connect(
+    clientName: 'tsm',
+    environment: c.io.environment,
+  );
+  try {
+    final value = await client.get(
+      ref,
+      purpose:
+          'tsm release sign ${a.option('version') ?? ''}'.trimRight(),
+    );
+    try {
+      final Object? decoded;
+      try {
+        decoded = jsonDecode(value.text);
+      } on FormatException {
+        throw TsmFailure.usage('$ref holds no release key');
+      }
+      final key = decoded is Map ? decoded['key'] : null;
+      if (key is! Map) throw TsmFailure.usage('$ref holds no release key');
+      return key;
+    } finally {
+      value.dispose();
+    }
+  } finally {
+    await client.close();
   }
 }
 
@@ -128,7 +168,11 @@ Future<int> _keygen(TsmContext c, TsmArgs a) async {
 /// it names (`--previous`, `--previous-file`); printed, or written to
 /// `--out`.
 Future<int> _sign(TsmContext c, TsmArgs a) async {
-  final keyFile = a.option('key');
+  final keyRef = a.option('key-ref');
+  if (keyRef != null && a.option('key') != null) {
+    throw TsmFailure.usage('name --key or --key-ref, not both');
+  }
+  final keyFile = a.option('key') ?? (keyRef == null ? null : '');
   final build = a.option('file');
   final version = a.option('version');
   // An image release (protocol.md 6.31): its digests instead of a file.
@@ -143,7 +187,8 @@ Future<int> _sign(TsmContext c, TsmArgs a) async {
       .length;
   if (keyFile == null || version == null || kinds != 1) {
     throw TsmFailure.usage(
-      'release sign takes --key <file>, --version V and --file <build>, '
+      'release sign takes --key <file> (or --key-ref <reference>), '
+      '--version V and --file <build>, '
       '--digest sha256:<hex> (an image, repeatable) with --program '
       '<repository>, --enclave-pcrs <enclave.pcrs.json> (an enclave '
       'image), or --cvm-measurement <state> (a confidential VM image)',
@@ -165,7 +210,7 @@ Future<int> _sign(TsmContext c, TsmArgs a) async {
       );
     }
   }
-  final key = _readJson(keyFile, 'the release key')['key'];
+  final key = await _releaseKeyOf(c, a, keyFile);
   if (key is! Map) throw TsmFailure.usage('$keyFile holds no release key');
   final withFolder = a.flag('with-folder');
   Future<String> hashOf(String path) async =>
@@ -477,7 +522,7 @@ Future<int> _signMeasured(
   required String? previous,
   required String what,
 }) async {
-  final key = _readJson(keyFile, 'the release key')['key'];
+  final key = await _releaseKeyOf(c, a, keyFile);
   if (key is! Map) throw TsmFailure.usage('$keyFile holds no release key');
   final id =
       a.option('id') ??

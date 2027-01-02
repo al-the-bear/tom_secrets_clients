@@ -197,6 +197,7 @@ Future<int> tsmGet(TsmContext c, TsmArgs a) async {
       wait: !a.flag('no-wait'),
       timeout: seconds == null ? null : Duration(seconds: seconds),
       onProgress: (p) => _progress(c, p),
+      purpose: a.option('purpose'),
     );
     try {
       if (a.flag('base64')) {
@@ -506,6 +507,7 @@ Future<int> tsmRun(TsmContext c, TsmArgs a) async {
             ],
             onProgress: (p) => _progress(c, p),
             command: program,
+            purpose: a.option('purpose'),
           );
     int? failed;
     for (var i = 0; i < results.length; i++) {
@@ -538,6 +540,7 @@ Future<int> tsmRun(TsmContext c, TsmArgs a) async {
           dimensions: dims,
           onProgress: (p) => _progress(c, p),
           command: program,
+          purpose: a.option('purpose'),
         );
       } on TomSecretsClientException catch (e) {
         c.io.err.write('tsm: $name: ');
@@ -558,6 +561,7 @@ Future<int> tsmRun(TsmContext c, TsmArgs a) async {
           dimensions: dims,
           onProgress: (p) => _progress(c, p),
           command: program,
+          purpose: a.option('purpose'),
         );
       } on TomSecretsClientException catch (e) {
         c.io.err.write('tsm: $name: ');
@@ -689,6 +693,7 @@ Future<int> _envRun(TsmContext c, TsmArgs a, String spec) async {
       dims: dims,
       onProgress: (p) => _progress(c, p),
       command: program,
+      purpose: a.option('purpose'),
     );
     try {
       final plan = loaded.plan;
