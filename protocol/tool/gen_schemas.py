@@ -476,6 +476,14 @@ message('fingerprint.compared', 'client', 's2c', 'D', 'The answer to fingerprint
         'never a value.', ['id', 'ref', 'same', 'fingerprint', 'entry', 'version'],
         id=ref('id'), ref=ref('reference'), same=BOOL, fingerprint=FINGERPRINT,
         entry=FINGERPRINT_ENTRY, version=VERSION)
+message('config.get', 'client', 'c2s', 'D', 'The plain fields of a configuration entry '
+        '(feature config, section 5.13), without a prompt.', ['id', 'ref'], id=ref('id'),
+        ref=ref('reference'), dimensions=ref('dimensions'), wait=BOOL, timeoutMs=INT0,
+        purpose=PURPOSE)
+message('config', 'client', 's2c', 'D', 'The answer to config.get: plain fields only.',
+        ['id', 'ref', 'store', 'uuid', 'fields', 'version'], id=ref('id'), ref=ref('reference'),
+        store=ref('storeName'), uuid={'type': 'string', 'pattern': '^[0-9a-f]{32}$'},
+        fields={'type': 'object', 'additionalProperties': STR}, version=VERSION)
 B64URL = {'type': 'string', 'pattern': r'^[A-Za-z0-9_-]*$'}
 message('passkeys', 'client', 'c2s', 'C', 'The passkeys of a page (browser host).',
         ['id', 'url', 'rpId'], id=ref('id'), url=STR, rpId=STR,

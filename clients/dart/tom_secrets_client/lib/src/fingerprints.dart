@@ -76,3 +76,32 @@ final class TomSecretFingerprintComparison {
   /// The value's fingerprint and version.
   final TomSecretFingerprint fingerprint;
 }
+
+/// **[D]** What `config.get` answers (protocol.md 5.13): a configuration
+/// entry's plain fields, never a secret.
+final class TomSecretConfig {
+  /// The [fields] of the entry [store] / [uuid] that [ref] names, at
+  /// [version].
+  const TomSecretConfig({
+    required this.ref,
+    required this.store,
+    required this.uuid,
+    required this.fields,
+    required this.version,
+  });
+
+  /// The reference as the service answered it.
+  final String ref;
+
+  /// The entry's store.
+  final String store;
+
+  /// The entry's UUID.
+  final String uuid;
+
+  /// Its plain fields by name (not the title, not the product's own).
+  final Map<String, String> fields;
+
+  /// The entry's version.
+  final TomSecretVersion version;
+}

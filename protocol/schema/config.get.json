@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/config.get.json",
+  "title": "config.get",
+  "description": "The plain fields of a configuration entry (feature config, section 5.13), without a prompt. Endpoint: client; direction: c2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "ref"
+  ],
+  "properties": {
+    "op": {
+      "const": "config.get"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "ref": {
+      "$ref": "common.json#/$defs/reference"
+    },
+    "dimensions": {
+      "$ref": "common.json#/$defs/dimensions"
+    },
+    "wait": {
+      "type": "boolean"
+    },
+    "timeoutMs": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "purpose": {
+      "description": "[D] Why the values are read, one line of at most 512 bytes: shown in the approval prompt and written to the audit with each reference, never used to decide (section 5.2).",
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "x-tsm": {
+    "endpoint": "client",
+    "direction": "c2s",
+    "phase": "D"
+  }
+}

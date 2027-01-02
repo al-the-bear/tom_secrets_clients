@@ -61,7 +61,7 @@ const int tomSecretsProtocol = 1;
 /// The features this library takes (protocol.md 8): binary frames,
 /// `getFile`, `match` and `propose` [B], `passkey` [C], realms in
 /// references, environment profiles, file keys, generated and requested
-/// entries, fingerprints [D].
+/// entries, fingerprints, configuration entries [D].
 const List<String> tomSecretsClientFeatures = [
   'binary',
   'getFile',
@@ -74,6 +74,7 @@ const List<String> tomSecretsClientFeatures = [
   'generate',
   'requests',
   'fingerprints',
+  'config',
 ];
 
 /// How long a call is tried again after `not_running` or a dropped
@@ -915,6 +916,62 @@ final class TomSecretsClient {
     );
   }
 
+  /// **[D]** The plain fields of the configuration entry [reference]
+  /// names (protocol.md 5.13): configuration shared like a secret but not
+  /// secret, such as a publisher profile. Decided by the caller's grant of
+  /// the reference with no prompt; an entry of another type is refused
+  /// (`denied`, reason `not_config`), so it never answers a secret.
+  /// [reference] names an entry, not a field (else `malformed`, reason
+  /// `ref`, nothing sent). Fails as `unsupported` when the service does not
+  /// offer the feature `config`. [purpose] as for [get].
+  Future<TomSecretConfig> config(
+    String reference, {
+    Map<String, String>? dimensions,
+    bool wait = true,
+    Duration? timeout,
+    String? purpose,
+  }) async {
+    final parsed = TomSecretReference.parse(reference);
+    if (parsed.fieldGiven) {
+      throw TomSecretsClientException(
+        TomSecretsErrorKind.malformed,
+        'config.get names an entry, not a field',
+        details: {'reason': 'ref'},
+      );
+    }
+    if (purpose != null) _checkPurpose(purpose);
+    final connection = await _connected();
+    _requireFeatures(connection, 'a configuration entry', const ['config']);
+    if (parsed.realmGiven) {
+      _requireFeatures(connection, 'a reference naming a realm', const [
+        'realms',
+      ]);
+    }
+    final answer = await _request({
+      'op': 'config.get',
+      'ref': reference,
+      if (dimensions != null && dimensions.isNotEmpty) 'dimensions': dimensions,
+      if (!wait) 'wait': false,
+      if (timeout != null) 'timeoutMs': timeout.inMilliseconds,
+      'purpose': ?purpose,
+    });
+    final version = answer['version'];
+    final fields = answer['fields'];
+    if (answer['op'] != 'config' || version is! Map || fields is! Map) {
+      throw _protocolError('config.get was answered ${answer['op']}');
+    }
+    return TomSecretConfig(
+      ref: answer['ref']! as String,
+      store: answer['store']! as String,
+      uuid: answer['uuid']! as String,
+      fields: Map.unmodifiable(fields.cast<String, String>()),
+      version: TomSecretVersion(
+        modified: DateTime.parse(version['modified']! as String),
+        revision: version['revision']! as String,
+      ),
+    );
+  }
+
   TomSecretFingerprint _fingerprintOf(Map<String, Object?> m) {
     final entry = m['entry'];
     final version = m['version'];
@@ -1443,6 +1500,7 @@ final class _Connection {
           'entry.fields' ||
           'fingerprints' ||
           'fingerprint.compared' ||
+          'config' ||
           'error':
         _complete(id! as int, message);
       default:

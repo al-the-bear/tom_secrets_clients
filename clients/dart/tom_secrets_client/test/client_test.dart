@@ -1433,4 +1433,61 @@ void main() {
       );
     });
   });
+
+  group('configuration entries [D]', () {
+    test(
+      'config reads the plain fields and the version; the purpose sent',
+      () async {
+        await startWith(
+          (c, r) => c.send({
+            'op': 'config',
+            'id': r['id'],
+            'ref': 'shop/Publishing/Publisher',
+            'store': 'shop',
+            'uuid': '00112233445566778899aabbccddeeff',
+            'fields': {'name': 'Demo Publisher', 'reverseDns': 'org.example'},
+            'version': {
+              'modified': '2027-01-02T10:00:00.000Z',
+              'revision': 'r1',
+            },
+          }),
+        );
+        service.welcome = fakeWelcome(features: ['config']);
+        final c = await client.config(
+          'shop/Publishing/Publisher',
+          purpose: 'demo: the publisher profile',
+        );
+        expect(c.fields, {
+          'name': 'Demo Publisher',
+          'reverseDns': 'org.example',
+        });
+        expect(c.store, 'shop');
+        expect(c.version.revision, 'r1');
+        expect(service.received.last, {
+          'op': 'config.get',
+          'id': service.received.last['id'],
+          'ref': 'shop/Publishing/Publisher',
+          'purpose': 'demo: the publisher profile',
+        });
+      },
+    );
+
+    test('refused locally: a reference with a field; a service without the '
+        'feature', () async {
+      await startWith((_, _) {});
+      service.welcome = fakeWelcome(features: ['config']);
+      await expectLater(
+        client.config('shop/Publishing/Publisher#name'),
+        _fails(TomSecretsErrorKind.malformed, reason: 'ref'),
+      );
+      expect(service.received.where((m) => m['op'] != 'hello'), isEmpty);
+      await client.close();
+      await startWith((_, _) {});
+      service.welcome = fakeWelcome(features: ['generate']);
+      await expectLater(
+        client.config('shop/Publishing/Publisher'),
+        _fails(TomSecretsErrorKind.unsupported),
+      );
+    });
+  });
 }

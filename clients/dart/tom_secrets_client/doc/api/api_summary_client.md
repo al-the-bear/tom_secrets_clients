@@ -33,6 +33,7 @@
   - [TomSecretFingerprint](#tomsecretfingerprint)
   - [TomSecretFingerprintResult](#tomsecretfingerprintresult)
   - [TomSecretFingerprintComparison](#tomsecretfingerprintcomparison)
+  - [TomSecretConfig](#tomsecretconfig)
   - [TomSecretRequest](#tomsecretrequest)
   - [TomSecretResult](#tomsecretresult)
   - [TomSecretsEnvVariable](#tomsecretsenvvariable)
@@ -191,6 +192,7 @@ TomSecretsClient({
 | `entryState(String reference, {Map<String, String>? dimensions, List<String>? fields, bool wait = true, Duration? timeout})` | `Future<TomSecretFieldStates>` | **[D]** Which fields of an entry are set (the ones named, else the requested ones), never a value; who requested it |
 | `fingerprints(List<TomSecretRequest> requests, {required String context, bool wait = true, Duration? timeout, TomSecretsProgressCallback? onProgress, String? purpose})` | `Future<List<TomSecretFingerprintResult>>` | **[D]** The fingerprints of the values in `context` (protocol.md 5.12) with their versions, never a value; decided as a `getMany`; a context of two lines or over 256 bytes is `malformed` reason `context` before anything is sent; `unsupported` without the feature `fingerprints` |
 | `compareFingerprint(String reference, {required String context, required Object candidate, String? field, Map<String, String>? dimensions, bool wait = true, Duration? timeout, TomSecretsProgressCallback? onProgress, String? purpose})` | `Future<TomSecretFingerprintComparison>` | **[D]** Whether `candidate` (a `String`, or bytes sent in base64) is the reference's value in `context`, compared inside the service (its key never leaves it); the value's fingerprint and version too |
+| `config(String reference, {Map<String, String>? dimensions, bool wait = true, Duration? timeout, String? purpose})` | `Future<TomSecretConfig>` | **[D]** The plain fields of a configuration entry (protocol.md 5.13), decided by the grants with no prompt; another type is `denied` `not_config`; a reference with a field is `malformed` `ref` before anything is sent; `unsupported` without the feature `config` |
 | `passkeys(String url, String rpId, {List<String>? allowCredentials, bool wait = true, Duration? timeout, TomSecretsProgressCallback? onProgress})` | `Future<List<TomSecretsPasskeyCandidate>>` | **[C]** The passkeys of `rpId` for the page `url` this client may use, by name and credential id, never a key (protocol.md 5.8); the browser host only (`denied`, `not_allowed_op` otherwise), a relying party the page may not use `denied` (`rp_id`); `unsupported` when the service lacks the feature `passkey` |
 | `passkeyGet({required String url, required String rpId, required String entryId, required List<int> clientDataHash})` | `Future<TomSecretsPasskeySignature>` | **[C]** A sign-in signed by the service with the passkey `entryId` the user picked; `denied` (`not_matched`) for one that is no passkey of the page |
 | `passkeyCreate({required String url, required String rpId, required List<int> userId, required String userName, String? displayName, required List<int> algorithms, List<String>? excludeCredentials, Duration? timeout, TomSecretsProgressCallback? onProgress})` | `Future<TomSecretsPasskeyCreated>` | **[C]** A new passkey once the user confirms it in the app, ES256 or Ed25519 by the site's order, kept in a vault before it answers; `denied` (`excluded`, `refused`, `timeout`, `no_approver`), `unsupported` (`algorithm`), `unavailable` (no vault written) |
@@ -704,6 +706,14 @@ the value) and `fingerprint` (`TomSecretFingerprint`, the value's).
 
 ---
 
+### TomSecretConfig
+
+**[D]** What `config` answers (protocol.md 5.13): `ref`, `store`, `uuid`,
+`fields` (the configuration entry's plain fields by name), `version`.
+Never a secret.
+
+---
+
 ### TomSecretRequest
 
 One reference of a `getMany`.
@@ -1159,7 +1169,7 @@ Which endpoint a program looks for in the candidate runtime directories
 | --- | --- | --- |
 | `tomSecretsClientVersion` | `String` | The library's version, sent in `hello` |
 | `tomSecretsProtocol` | `int` | The protocol version this library speaks (1) |
-| `tomSecretsClientFeatures` | `List<String>` | The features this library takes: `binary`, `getFile`, `match`, `propose`, `passkey`, `realms`, `profiles`, `fileKeys`, `generate`, `requests`, `fingerprints` |
+| `tomSecretsClientFeatures` | `List<String>` | The features this library takes: `binary`, `getFile`, `match`, `propose`, `passkey`, `realms`, `profiles`, `fileKeys`, `generate`, `requests`, `fingerprints`, `config` |
 | `tomSecretsGenerationKinds` | `List<String>` | **[D]** The kinds `generate` makes: `password`, `random`, `ed25519`, `rsa`, `ec`, `ssh`, `pgp`, `android-keystore`, `x509-self-signed`, `release-key` |
 | `tomSecretsEntryLinkScheme` | `String` | **[D]** `tsm-entry`: the scheme of a link that opens an entry in the app |
 | `tomSecretsFileKeyPrefix` | `String` | **[D]** What every file key begins with: `tom-file:sha256:` (protocol.md 5.7) |

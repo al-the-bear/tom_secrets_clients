@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.22
+
+- **[D]** Configuration entries (protocol.md 5.13, the feature `config`;
+  tom_deploy's `dptsm5`): `config()` answers a `config` entry's plain
+  fields and version (`TomSecretConfig`), decided by the grants with no
+  prompt; an entry of another type is refused by the service
+  (`not_config`), so it never answers a secret.
+
 ## 0.4.21
 
 - **[D]** Fingerprints of values (protocol.md 5.12, the feature
