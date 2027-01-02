@@ -351,6 +351,21 @@ Future<Map<String, Object?>> _run(
           },
         };
       });
+    case 'vaults':
+      return _guard(() async {
+        final vaults = await client.vaults(realm: action['realm'] as String?);
+        return {
+          'vaults': [
+            for (final v in vaults)
+              {
+                'store': v.store,
+                'kind': v.kind,
+                'dimensions': v.dimensions,
+                'securityProfile': v.securityProfile,
+              },
+          ],
+        };
+      });
     case 'rekeyFile':
       return _guard(() async {
         final entries = await client.rekeyFile(

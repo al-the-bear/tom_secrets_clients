@@ -846,6 +846,8 @@ DEFAULT_MUTATIONS = [
     ('requests', r'"Token": "set"', '"Token": "empty"'),
     # Configuration entries (protocol.md 5.13): a field a case expects.
     ('config', r'"reverseDns": "org.example"(\s*\},\s*"revision")', r'"reverseDns": "org.example2"\1'),
+    # The vault listing (protocol.md 5.14): a kind a case expects.
+    ('vaults', r'("vaults": \[\s*\{\s*"store": "shop-dev",\s*)"kind": "development"', r'\1"kind": "personal"'),
     # Fingerprints (protocol.md 5.12): the comparison a case expects.
     ('fingerprints', r'"same": true(\s*,\s*"fingerprint": "tsmfp1:63c6[0-9a-f]*",\s*"revision")', r'"same": false\1'),
 ]

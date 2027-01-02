@@ -1,0 +1,155 @@
+{
+  "note": "The vault listing (protocol.md 5.14, the client feature vaults): vaults.list answers the stores with their kinds, environments (dimension values) and the realm's security profile, never an entry or a value; the service's refusal passes through; a service without the feature is refused locally. Who gets the listing is the service's tests'.",
+  "cases": [
+    {
+      "name": "vaults.list answers the stores with their kinds, environments and security profile, no entry and no value",
+      "script": {
+        "welcome": {
+          "features": [
+            "vaults"
+          ]
+        },
+        "rules": [
+          {
+            "match": {
+              "op": "vaults.list"
+            },
+            "reply": [
+              {
+                "send": {
+                  "op": "vaults",
+                  "id": "$id",
+                  "items": [
+                    {
+                      "store": "shop-dev",
+                      "kind": "development",
+                      "dimensions": {},
+                      "securityProfile": "production"
+                    },
+                    {
+                      "store": "shop-prod",
+                      "kind": "system",
+                      "dimensions": {
+                        "env": [
+                          "prod"
+                        ]
+                      },
+                      "securityProfile": "production"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "action": {
+        "do": "vaults"
+      },
+      "expect": {
+        "result": {
+          "vaults": [
+            {
+              "store": "shop-dev",
+              "kind": "development",
+              "dimensions": {},
+              "securityProfile": "production"
+            },
+            {
+              "store": "shop-prod",
+              "kind": "system",
+              "dimensions": {
+                "env": [
+                  "prod"
+                ]
+              },
+              "securityProfile": "production"
+            }
+          ]
+        },
+        "sent": [
+          {
+            "op": "hello",
+            "client": {
+              "name": "conformance-runner"
+            },
+            "features": {
+              "$includes": [
+                "vaults"
+              ]
+            }
+          },
+          {
+            "op": "vaults.list",
+            "id": "$any",
+            "realm": "$absent"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no grant: the service's denied not_granted passes through",
+      "script": {
+        "welcome": {
+          "features": [
+            "vaults"
+          ]
+        },
+        "rules": [
+          {
+            "match": {
+              "op": "vaults.list"
+            },
+            "reply": [
+              {
+                "send": {
+                  "op": "error",
+                  "id": "$id",
+                  "kind": "denied",
+                  "message": "the client holds no grant",
+                  "details": {
+                    "reason": "not_granted"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "action": {
+        "do": "vaults"
+      },
+      "expect": {
+        "result": {
+          "error": {
+            "kind": "denied",
+            "reason": "not_granted"
+          }
+        }
+      }
+    },
+    {
+      "name": "a service without the feature vaults: refused locally as unsupported, nothing sent",
+      "script": {
+        "welcome": {
+          "features": [
+            "generate"
+          ]
+        }
+      },
+      "action": {
+        "do": "vaults"
+      },
+      "expect": {
+        "result": {
+          "error": {
+            "kind": "unsupported"
+          }
+        },
+        "notSent": [
+          "vaults.list"
+        ]
+      }
+    }
+  ]
+}
