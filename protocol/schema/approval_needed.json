@@ -110,6 +110,21 @@
       "description": "[D] The purpose the request named (section 5.2), shown with it; never a reason to answer it.",
       "type": "string"
     },
+    "fingerprint": {
+      "description": "[D] A fingerprint request (section 5.12), which answers no value.",
+      "type": "object",
+      "required": [
+        "context"
+      ],
+      "properties": {
+        "context": {
+          "type": "string"
+        },
+        "compare": {
+          "type": "boolean"
+        }
+      }
+    },
     "development": {
       "description": "The checks relaxed for a request of development secrets only (section 7.3).",
       "type": "array",

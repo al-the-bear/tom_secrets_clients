@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/fingerprint.compare.json",
+  "title": "fingerprint.compare",
+  "description": "Whether a copy is the same value as a reference's, in a context (section 5.12). Endpoint: client; direction: c2s; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "ref",
+    "context",
+    "candidate"
+  ],
+  "properties": {
+    "op": {
+      "const": "fingerprint.compare"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "ref": {
+      "$ref": "common.json#/$defs/reference"
+    },
+    "dimensions": {
+      "$ref": "common.json#/$defs/dimensions"
+    },
+    "field": {
+      "type": "string",
+      "minLength": 1
+    },
+    "context": {
+      "description": "What the fingerprints are for, one line of 1 to 256 bytes.",
+      "type": "string",
+      "minLength": 1
+    },
+    "candidate": {
+      "description": "The copy: text, or bytes in base64; at most 1 MiB.",
+      "type": "string"
+    },
+    "encoding": {
+      "enum": [
+        "utf8",
+        "base64"
+      ]
+    },
+    "wait": {
+      "type": "boolean"
+    },
+    "timeoutMs": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "purpose": {
+      "description": "[D] Why the values are read, one line of at most 512 bytes: shown in the approval prompt and written to the audit with each reference, never used to decide (section 5.2).",
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "x-tsm": {
+    "endpoint": "client",
+    "direction": "c2s",
+    "phase": "D"
+  }
+}

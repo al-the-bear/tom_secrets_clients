@@ -444,6 +444,38 @@ message('entry.fields', 'client', 's2c', 'D', 'The answer to entry.state: set or
         requested={'description': 'The entry\'s marker, when a program requested it.',
                    'type': 'object', 'required': ['program', 'purpose', 'at'],
                    'properties': {'program': STR, 'client': STR, 'purpose': STR, 'at': STR}})
+FINGERPRINT = {'description': 'tsmfp1: and HMAC-SHA-256 in lower-case hex (section 5.12).',
+               'type': 'string', 'pattern': '^tsmfp1:[0-9a-f]{64}$'}
+CONTEXT = {'description': 'What the fingerprints are for, one line of 1 to 256 bytes.',
+           'type': 'string', 'minLength': 1}
+FINGERPRINT_ENTRY = {'type': 'object', 'required': ['store', 'uuid'],
+                     'properties': {'store': ref('storeName'), 'uuid': ref('uuid'),
+                                    'realm': ref('realmName')}}
+VERSION = {'type': 'object', 'required': ['modified', 'revision'],
+           'properties': {'modified': ref('timestamp'), 'revision': STR}}
+message('fingerprint', 'client', 'c2s', 'D', 'Fingerprints of values in a context, never a '
+        'value (feature fingerprints, section 5.12).', ['id', 'refs', 'context'], id=ref('id'),
+        refs={'type': 'array', 'minItems': 1, 'maxItems': 256,
+              'items': {'type': 'object', 'required': ['ref'], 'properties': GET_FIELDS}},
+        context=CONTEXT, wait=BOOL, timeoutMs=INT0, purpose=PURPOSE)
+message('fingerprints', 'client', 's2c', 'D', 'The answer to fingerprint, results in request '
+        'order.', ['id', 'context', 'results'], id=ref('id'), context=CONTEXT,
+        results={'type': 'array', 'items': {'oneOf': [
+            {'type': 'object', 'required': ['op', 'ref', 'fingerprint', 'entry', 'version'],
+             'properties': {'op': {'const': 'fingerprint'}, 'ref': ref('reference'),
+                            'fingerprint': FINGERPRINT, 'entry': FINGERPRINT_ENTRY,
+                            'version': VERSION}},
+            {'type': 'object', 'required': ['op', 'kind', 'message'],
+             'properties': {'op': {'const': 'error'}, **ERROR_FIELDS}}]}})
+message('fingerprint.compare', 'client', 'c2s', 'D', 'Whether a copy is the same value as a '
+        'reference\'s, in a context (section 5.12).', ['id', 'ref', 'context', 'candidate'],
+        id=ref('id'), **GET_FIELDS, context=CONTEXT,
+        candidate={'description': 'The copy: text, or bytes in base64; at most 1 MiB.', **STR},
+        encoding={'enum': ['utf8', 'base64']}, wait=BOOL, timeoutMs=INT0, purpose=PURPOSE)
+message('fingerprint.compared', 'client', 's2c', 'D', 'The answer to fingerprint.compare: '
+        'never a value.', ['id', 'ref', 'same', 'fingerprint', 'entry', 'version'],
+        id=ref('id'), ref=ref('reference'), same=BOOL, fingerprint=FINGERPRINT,
+        entry=FINGERPRINT_ENTRY, version=VERSION)
 B64URL = {'type': 'string', 'pattern': r'^[A-Za-z0-9_-]*$'}
 message('passkeys', 'client', 'c2s', 'C', 'The passkeys of a page (browser host).',
         ['id', 'url', 'rpId'], id=ref('id'), url=STR, rpId=STR,
@@ -2006,6 +2038,9 @@ message('auditRecords', 'admin', 's2a', 'A', 'The answer to audit.query.', ['id'
                            'derived': {'type': 'object'},
                            'purpose': {'description': '[D] The purpose the request named '
                                        '(section 5.2).', **STR},
+                           'fingerprint': {'description': '[D] A fingerprint request\'s '
+                                           '{context, compare?} (section 5.12).',
+                                           'type': 'object'},
                            'seq': {'description': 'audit.host.query: the entry\'s number '
                                    'in the host\'s chain (section 7.7).', **INT0}}}},
         host=STR)
@@ -2081,6 +2116,9 @@ message('approval_needed', 'admin', 's2a', 'A', 'A request needs an approval.',
         wantClientToken=BOOL, ssh=SSH_USE,
         purpose={'description': '[D] The purpose the request named (section 5.2), shown '
                  'with it; never a reason to answer it.', **STR},
+        fingerprint={'description': '[D] A fingerprint request (section 5.12), which answers '
+                     'no value.', 'type': 'object', 'required': ['context'],
+                     'properties': {'context': STR, 'compare': BOOL}},
         development={'description': 'The checks relaxed for a request of development '
                      'secrets only (section 7.3).',
                      'type': 'array', 'items': {'enum': [

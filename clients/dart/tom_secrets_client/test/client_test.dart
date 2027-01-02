@@ -1322,4 +1322,115 @@ void main() {
       );
     });
   });
+
+  group('fingerprints [D]', () {
+    const fp =
+        'tsmfp1:63c63c0ae49a960198003483950184111e8950c69c5e8859f4b34b0cf19452bc';
+    Map<String, Object?> result(String ref) => {
+      'op': 'fingerprint',
+      'ref': ref,
+      'fingerprint': fp,
+      'entry': {'store': 'shop', 'uuid': '00112233445566778899aabbccddeeff'},
+      'version': {'modified': '2027-01-02T10:00:00.000Z', 'revision': 'r1'},
+    };
+
+    test('fingerprint: one result per reference, fingerprints and errors, '
+        'the context and purpose sent', () async {
+      await startWith(
+        (c, r) => c.send({
+          'op': 'fingerprints',
+          'id': r['id'],
+          'context': r['context'],
+          'results': [
+            result('shop/Db/Main'),
+            {'op': 'error', 'kind': 'not_found', 'message': 'no such entry'},
+          ],
+        }),
+      );
+      service.welcome = fakeWelcome(features: ['fingerprints']);
+      final got = await client.fingerprints(
+        [
+          const TomSecretRequest('shop/Db/Main'),
+          const TomSecretRequest('shop/Db/Gone'),
+        ],
+        context: 'deploy:shop/prod',
+        purpose: 'demo: drift',
+      );
+      expect(got.first.value!.fingerprint, fp);
+      expect(got.first.value!.version.revision, 'r1');
+      expect(got.first.value!.store, 'shop');
+      expect(got.last.error!.kind, TomSecretsErrorKind.notFound);
+      expect(service.received.last, {
+        'op': 'fingerprint',
+        'id': service.received.last['id'],
+        'refs': [
+          {'ref': 'shop/Db/Main'},
+          {'ref': 'shop/Db/Gone'},
+        ],
+        'context': 'deploy:shop/prod',
+        'purpose': 'demo: drift',
+      });
+    });
+
+    test('fingerprint.compare: text or bytes as the candidate, same or '
+        'not', () async {
+      await startWith(
+        (c, r) => c.send({
+          ...result(r['ref']! as String),
+          'op': 'fingerprint.compared',
+          'id': r['id'],
+          'same': r['candidate'] == 'demo-db-pw',
+        }),
+      );
+      service.welcome = fakeWelcome(features: ['fingerprints']);
+      final same = await client.compareFingerprint(
+        'shop/Db/Main',
+        context: 'deploy:shop/prod',
+        candidate: 'demo-db-pw',
+      );
+      expect(same.same, isTrue);
+      expect(same.fingerprint.fingerprint, fp);
+      expect(service.received.last['encoding'], isNull);
+      final other = await client.compareFingerprint(
+        'shop/Db/Main',
+        context: 'deploy:shop/prod',
+        candidate: [1, 2, 3],
+      );
+      expect(other.same, isFalse);
+      expect(service.received.last['candidate'], 'AQID');
+      expect(service.received.last['encoding'], 'base64');
+    });
+
+    test('refused locally: a context of two lines or too long; a service '
+        'without the feature', () async {
+      await startWith((_, _) {});
+      service.welcome = fakeWelcome(features: ['fingerprints']);
+      for (final bad in ['', 'a\nb', 'x' * 257]) {
+        await expectLater(
+          client.fingerprints([
+            const TomSecretRequest('shop/Db/Main'),
+          ], context: bad),
+          _fails(TomSecretsErrorKind.malformed, reason: 'context'),
+        );
+        await expectLater(
+          client.compareFingerprint(
+            'shop/Db/Main',
+            context: bad,
+            candidate: 'x',
+          ),
+          _fails(TomSecretsErrorKind.malformed, reason: 'context'),
+        );
+      }
+      expect(service.received.where((m) => m['op'] != 'hello'), isEmpty);
+      await client.close();
+      await startWith((_, _) {});
+      service.welcome = fakeWelcome(features: ['generate']);
+      await expectLater(
+        client.fingerprints([
+          const TomSecretRequest('shop/Db/Main'),
+        ], context: 'deploy:shop/prod'),
+        _fails(TomSecretsErrorKind.unsupported),
+      );
+    });
+  });
 }

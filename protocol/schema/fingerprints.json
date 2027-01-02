@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/fingerprints.json",
+  "title": "fingerprints",
+  "description": "The answer to fingerprint, results in request order. Endpoint: client; direction: s2c; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "context",
+    "results"
+  ],
+  "properties": {
+    "op": {
+      "const": "fingerprints"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "context": {
+      "description": "What the fingerprints are for, one line of 1 to 256 bytes.",
+      "type": "string",
+      "minLength": 1
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "op",
+              "ref",
+              "fingerprint",
+              "entry",
+              "version"
+            ],
+            "properties": {
+              "op": {
+                "const": "fingerprint"
+              },
+              "ref": {
+                "$ref": "common.json#/$defs/reference"
+              },
+              "fingerprint": {
+                "description": "tsmfp1: and HMAC-SHA-256 in lower-case hex (section 5.12).",
+                "type": "string",
+                "pattern": "^tsmfp1:[0-9a-f]{64}$"
+              },
+              "entry": {
+                "type": "object",
+                "required": [
+                  "store",
+                  "uuid"
+                ],
+                "properties": {
+                  "store": {
+                    "$ref": "common.json#/$defs/storeName"
+                  },
+                  "uuid": {
+                    "$ref": "common.json#/$defs/uuid"
+                  },
+                  "realm": {
+                    "$ref": "common.json#/$defs/realmName"
+                  }
+                }
+              },
+              "version": {
+                "type": "object",
+                "required": [
+                  "modified",
+                  "revision"
+                ],
+                "properties": {
+                  "modified": {
+                    "$ref": "common.json#/$defs/timestamp"
+                  },
+                  "revision": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "op",
+              "kind",
+              "message"
+            ],
+            "properties": {
+              "op": {
+                "const": "error"
+              },
+              "kind": {
+                "$ref": "common.json#/$defs/errorKind"
+              },
+              "message": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "details": {
+                "type": "object"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "client",
+    "direction": "s2c",
+    "phase": "D"
+  }
+}

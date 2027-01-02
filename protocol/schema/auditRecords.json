@@ -109,6 +109,10 @@
             "description": "[D] The purpose the request named (section 5.2).",
             "type": "string"
           },
+          "fingerprint": {
+            "description": "[D] A fingerprint request's {context, compare?} (section 5.12).",
+            "type": "object"
+          },
           "seq": {
             "description": "audit.host.query: the entry's number in the host's chain (section 7.7).",
             "type": "integer",

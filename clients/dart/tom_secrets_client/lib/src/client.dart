@@ -17,6 +17,7 @@ import 'file_key.dart';
 import 'errors.dart';
 import 'frames.dart';
 import 'entry_request.dart';
+import 'fingerprints.dart';
 import 'generated.dart';
 import 'peer_check.dart';
 import 'reference.dart';
@@ -60,7 +61,7 @@ const int tomSecretsProtocol = 1;
 /// The features this library takes (protocol.md 8): binary frames,
 /// `getFile`, `match` and `propose` [B], `passkey` [C], realms in
 /// references, environment profiles, file keys, generated and requested
-/// entries [D].
+/// entries, fingerprints [D].
 const List<String> tomSecretsClientFeatures = [
   'binary',
   'getFile',
@@ -72,6 +73,7 @@ const List<String> tomSecretsClientFeatures = [
   'fileKeys',
   'generate',
   'requests',
+  'fingerprints',
 ];
 
 /// How long a call is tried again after `not_running` or a dropped
@@ -799,6 +801,165 @@ final class TomSecretsClient {
     }
   }
 
+  /// **[D]** The fingerprints of [requests]' values in [context]
+  /// (protocol.md 5.12): a keyed hash of each value with its entry's
+  /// version, one result per request in order, never a value. Decided as a
+  /// [getMany] of the same references (a grant, else a prompt naming the
+  /// context). [context] is one line of 1 to 256 bytes (else `malformed`,
+  /// reason `context`, nothing sent); all references of one realm. Fails as
+  /// `unsupported` when the service does not offer the feature
+  /// `fingerprints`. [purpose] as for [get].
+  Future<List<TomSecretFingerprintResult>> fingerprints(
+    List<TomSecretRequest> requests, {
+    required String context,
+    bool wait = true,
+    Duration? timeout,
+    TomSecretsProgressCallback? onProgress,
+    String? purpose,
+  }) async {
+    if (requests.isEmpty || requests.length > tomSecretsMaxGetMany) {
+      throw ArgumentError.value(
+        requests.length,
+        'requests',
+        'a fingerprint request carries 1 to $tomSecretsMaxGetMany references',
+      );
+    }
+    final items = [
+      for (final r in requests) _item(r.reference, r.field, r.dimensions),
+    ];
+    _checkContext(context);
+    if (purpose != null) _checkPurpose(purpose);
+    await _requireFingerprints(requests.map((r) => r.reference));
+    final answer = await _request({
+      'op': 'fingerprint',
+      'refs': items,
+      'context': context,
+      if (!wait) 'wait': false,
+      if (timeout != null) 'timeoutMs': timeout.inMilliseconds,
+      'purpose': ?purpose,
+    }, onProgress: onProgress);
+    if (answer['op'] != 'fingerprints' || answer['results'] is! List) {
+      throw _protocolError('fingerprint was answered ${answer['op']}');
+    }
+    final results = (answer['results']! as List).cast<Object?>();
+    if (results.length != requests.length) {
+      throw _protocolError('fingerprint got ${results.length} results');
+    }
+    return [
+      for (final r in results)
+        switch (r) {
+          {'op': 'error'} => TomSecretFingerprintResult.error(
+            TomSecretsClientException.fromError((r as Map).cast()),
+          ),
+          final Map m => TomSecretFingerprintResult.fingerprint(
+            _fingerprintOf(m.cast()),
+          ),
+          _ => throw _protocolError('a fingerprint result is no object'),
+        },
+    ];
+  }
+
+  /// **[D]** Whether [candidate] (a `String`, sent as text, or a
+  /// `List<int>`, sent as bytes) is the same value as [reference]'s in
+  /// [context] (protocol.md 5.12): the service computes both fingerprints
+  /// and compares them, so its key never leaves it. Answers the value's
+  /// fingerprint and version too, never the value. Decided as a [get] of
+  /// the reference; [context] and [purpose] as for [fingerprints].
+  Future<TomSecretFingerprintComparison> compareFingerprint(
+    String reference, {
+    required String context,
+    required Object candidate,
+    String? field,
+    Map<String, String>? dimensions,
+    bool wait = true,
+    Duration? timeout,
+    TomSecretsProgressCallback? onProgress,
+    String? purpose,
+  }) async {
+    final item = _item(reference, field, dimensions);
+    _checkContext(context);
+    if (purpose != null) _checkPurpose(purpose);
+    final String text;
+    final String encoding;
+    switch (candidate) {
+      case final String t:
+        text = t;
+        encoding = 'utf8';
+      case final List<int> bytes:
+        text = base64.encode(bytes);
+        encoding = 'base64';
+      default:
+        throw ArgumentError.value(
+          candidate,
+          'candidate',
+          'a candidate is a String or bytes',
+        );
+    }
+    await _requireFingerprints([reference]);
+    final answer = await _request({
+      'op': 'fingerprint.compare',
+      ...item,
+      'context': context,
+      'candidate': text,
+      if (encoding != 'utf8') 'encoding': encoding,
+      if (!wait) 'wait': false,
+      if (timeout != null) 'timeoutMs': timeout.inMilliseconds,
+      'purpose': ?purpose,
+    }, onProgress: onProgress);
+    if (answer['op'] != 'fingerprint.compared' || answer['same'] is! bool) {
+      throw _protocolError('fingerprint.compare was answered ${answer['op']}');
+    }
+    return TomSecretFingerprintComparison(
+      same: answer['same']! as bool,
+      fingerprint: _fingerprintOf(answer),
+    );
+  }
+
+  TomSecretFingerprint _fingerprintOf(Map<String, Object?> m) {
+    final entry = m['entry'];
+    final version = m['version'];
+    final fingerprint = m['fingerprint'];
+    if (entry is! Map ||
+        version is! Map ||
+        fingerprint is! String ||
+        !RegExp(r'^tsmfp1:[0-9a-f]{64}$').hasMatch(fingerprint)) {
+      throw _protocolError('a fingerprint answer lacks its members');
+    }
+    return TomSecretFingerprint(
+      reference: m['ref'] as String? ?? '',
+      fingerprint: fingerprint,
+      store: entry['store']! as String,
+      uuid: entry['uuid']! as String,
+      realm: entry['realm'] as String?,
+      version: TomSecretVersion(
+        modified: DateTime.parse(version['modified']! as String),
+        revision: version['revision']! as String,
+      ),
+    );
+  }
+
+  static void _checkContext(String context) {
+    if (context.trim().isEmpty ||
+        context.codeUnits.any((c) => c < 0x20 || c == 0x7f) ||
+        utf8.encode(context).length > 256) {
+      throw TomSecretsClientException(
+        TomSecretsErrorKind.malformed,
+        'the context is one line of at most 256 bytes',
+        details: {'reason': 'context'},
+      );
+    }
+  }
+
+  Future<void> _requireFingerprints(Iterable<String> references) async {
+    final connection = await _connected();
+    _requireFeatures(connection, 'a fingerprint', const ['fingerprints']);
+    if (references.any(_namesRealm)) {
+      _requireFeatures(connection, 'a reference naming a realm', const [
+        'realms',
+      ]);
+    }
+  }
+
   Future<void> _requireRequests(TomSecretReference parsed) async {
     final connection = await _connected();
     _requireFeatures(connection, 'a requested entry', const ['requests']);
@@ -1280,6 +1441,8 @@ final class _Connection {
           'generated' ||
           'entry.requested' ||
           'entry.fields' ||
+          'fingerprints' ||
+          'fingerprint.compared' ||
           'error':
         _complete(id! as int, message);
       default:

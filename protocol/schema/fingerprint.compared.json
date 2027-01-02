@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/al-the-bear/tom_secrets_clients/main/protocol/schema/fingerprint.compared.json",
+  "title": "fingerprint.compared",
+  "description": "The answer to fingerprint.compare: never a value. Endpoint: client; direction: s2c; phase D. Unknown members are ignored by the reader (protocol.md section 8).",
+  "type": "object",
+  "required": [
+    "op",
+    "id",
+    "ref",
+    "same",
+    "fingerprint",
+    "entry",
+    "version"
+  ],
+  "properties": {
+    "op": {
+      "const": "fingerprint.compared"
+    },
+    "id": {
+      "$ref": "common.json#/$defs/id"
+    },
+    "ref": {
+      "$ref": "common.json#/$defs/reference"
+    },
+    "same": {
+      "type": "boolean"
+    },
+    "fingerprint": {
+      "description": "tsmfp1: and HMAC-SHA-256 in lower-case hex (section 5.12).",
+      "type": "string",
+      "pattern": "^tsmfp1:[0-9a-f]{64}$"
+    },
+    "entry": {
+      "type": "object",
+      "required": [
+        "store",
+        "uuid"
+      ],
+      "properties": {
+        "store": {
+          "$ref": "common.json#/$defs/storeName"
+        },
+        "uuid": {
+          "$ref": "common.json#/$defs/uuid"
+        },
+        "realm": {
+          "$ref": "common.json#/$defs/realmName"
+        }
+      }
+    },
+    "version": {
+      "type": "object",
+      "required": [
+        "modified",
+        "revision"
+      ],
+      "properties": {
+        "modified": {
+          "$ref": "common.json#/$defs/timestamp"
+        },
+        "revision": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "x-tsm": {
+    "endpoint": "client",
+    "direction": "s2c",
+    "phase": "D"
+  }
+}

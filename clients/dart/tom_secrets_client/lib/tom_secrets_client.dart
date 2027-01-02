@@ -24,6 +24,7 @@ export 'src/client.dart'
 export 'src/discovery.dart';
 export 'src/entry_request.dart';
 export 'src/file_key.dart';
+export 'src/fingerprints.dart';
 export 'src/env_profile.dart';
 export 'src/errors.dart';
 export 'src/frames.dart';

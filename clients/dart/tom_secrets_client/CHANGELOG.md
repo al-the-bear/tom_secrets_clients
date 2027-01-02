@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.21
+
+- **[D]** Fingerprints of values (protocol.md 5.12, the feature
+  `fingerprints`; tom_deploy's `dptsm4`): `fingerprints()` answers a keyed
+  hash of each value in a context with its entry's version, and
+  `compareFingerprint()` whether a copy is the value, the comparison made
+  inside the service; neither returns a value or the key. A context of two
+  lines or over 256 bytes is refused locally (`malformed`, reason
+  `context`).
+
 ## 0.4.20
 
 - **[D]** A purpose on value requests (protocol.md 5.2; tom_deploy's

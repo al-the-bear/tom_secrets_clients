@@ -1200,6 +1200,52 @@ apply to a locked service only. Each `entry.request` is audited (outcome
 `requested`, the purpose in `refs`, the entry's UUID); `entry.state` is
 not.
 
+### 5.12 Fingerprints of values [D]
+
+A program that pushed a value somewhere else (a platform's secret store, a
+secret file of a deployment) tells whether that copy still equals the
+vault's value, and whether the vault's value changed, without holding the
+value or a key that could check guesses (feature `fingerprints`).
+
+| Request | Answer | What |
+| --- | --- | --- |
+| **[D]** `fingerprint {id, refs, context, wait?, timeoutMs?, purpose?}` | `fingerprints {id, context, results}` | the fingerprint and version of each reference's value |
+| **[D]** `fingerprint.compare {id, ref, dimensions?, field?, context, candidate, encoding?, wait?, timeoutMs?, purpose?}` | `fingerprint.compared {id, ref, same, fingerprint, entry, version}` | whether `candidate` is the same value as the reference's |
+
+| Member | Content |
+| --- | --- |
+| `refs` | 1 to 256 `{ref, dimensions?, field?}`, as for `getMany` (5.3), all of one realm (else `malformed`, reason `realms`) |
+| `context` | what the fingerprints are for, one line of printable text of 1 to 256 bytes (`deploy:<product>/<environment>`): a value has an unrelated fingerprint in every other context |
+| `candidate` | the copy to compare, as text (`encoding` `utf8`, the default) or bytes (`base64`), at most 1 MiB |
+| `results` | one per reference in request order: `{op: "fingerprint", ref, fingerprint, entry, version}` or an `error` object without `id` |
+| `fingerprint` | `tsmfp1:` and 64 lower-case hex digits (below) |
+| `entry`, `version` | as a `value` has them (5.2): `{store, uuid, realm?}` and `{modified, revision}`; the version tells that the vault's value changed, the fingerprint whether it is still the value a copy was made of |
+| `same` | whether the candidate's fingerprint in the context is the value's, compared in constant time |
+
+**The fingerprint.** Every vault has a fingerprint key of its own: 32
+random bytes in its metadata entry (`.tom-secrets`, the field
+`tsm.fingerprintKey`, protected), made by the service at the vault's
+first fingerprint and written with the vault, so every device serving the
+vault computes the same fingerprints; an export leaves it out. The key of
+a context is HKDF-SHA-256 of the vault's key (salt `tsm-fingerprint-v1`,
+info the context's UTF-8 bytes, 32 bytes); the fingerprint is
+HMAC-SHA-256 of the value's bytes (a text's UTF-8 bytes, an attachment's
+bytes) under it. With the vault key 32 bytes of `0x07`, the context
+`deploy:shop/prod` and the value `demo-db-pw` the fingerprint is
+`tsmfp1:63c63c0ae49a960198003483950184111e8950c69c5e8859f4b34b0cf19452bc`.
+Two devices that make the key at the same moment keep one of them when the
+vault merges; a fingerprint recorded under the other then differs once.
+
+**Who may ask** (decision 105): a fingerprint request is decided as a
+`getMany` (or `get`) of the same references is, by the grants and else by
+the approvers' prompt, which names `fingerprint` `{context, compare?}` and
+says no value leaves the service. A derived credential (5.2) has no
+fingerprint (`unsupported`, reason `derived`); a vault without a key yet
+that this device cannot write is `unavailable`, reason `fingerprint_key`
+(a device that writes the vault makes it). Each reference is audited as a
+value request is, with `fingerprint` `{context, compare?}` and the
+request's `purpose`. No answer carries a value or the key.
+
 ## 6. The admin endpoint
 
 ### 6.0 Who answers
@@ -1486,7 +1532,7 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | `remote.revoke {id, device}` | `ok {id}`, or `error` `not_found` (reason `device`), `malformed` (reason `device`) | forget a remote admin device (6.9): it is refused from now on and its sessions end (a device revoking itself gets `ok` first) |
 | **[C]** `link.settings.get {id, host}` | `deviceSettings {id, host, device, cliApprovals, stores[]}`, or `error` `unavailable` (reason `link`: no session to `host`), the host's own error | the device settings of a paired host this device approves for, read over its approval link (9.7); the manager app only |
 | **[C]** `link.settings.set {id, host, device}` | `ok {id, nextUnlock[]}`, or `error` `unavailable` (reason `link`), the host's own error with `details.host` (e.g. `not_found`, reason `store`) | write a paired host's device settings over its approval link (9.7); the manager app only |
-| `audit.query {id, from, to, subject?, ref?}` | `auditRecords {id, records[{time, host, identity, refs, outcome, grantId?, approver?, entries?, ssh?, derived?, purpose?}]}` | the audit log; `outcome` is `allowed`, `denied:<reason>`, an error kind, or for a lookup `matched` / `proposed`, **[D]** for a generation `generated` / `replaced` (5.10, its purpose in `refs`), for a requested entry `requested` (5.11); `entries` the UUIDs of the entries decided; **[B]** `ssh` an ssh-agent signature's `{key, keyType, title?, host?, hostNames?, forwarded, purpose, namespace?}` (7.6); `derived` a derived credential's `{kind, expires, cached}` (5.2); **[D]** `purpose` the purpose a value request named (5.2); this device's own records, those it keeps local included (7.7) |
+| `audit.query {id, from, to, subject?, ref?}` | `auditRecords {id, records[{time, host, identity, refs, outcome, grantId?, approver?, entries?, ssh?, derived?, purpose?, fingerprint?}]}` | the audit log; `outcome` is `allowed`, `denied:<reason>`, an error kind, or for a lookup `matched` / `proposed`, **[D]** for a generation `generated` / `replaced` (5.10, its purpose in `refs`), for a requested entry `requested` (5.11); `entries` the UUIDs of the entries decided; **[B]** `ssh` an ssh-agent signature's `{key, keyType, title?, host?, hostNames?, forwarded, purpose, namespace?}` (7.6); `derived` a derived credential's `{kind, expires, cached}` (5.2); **[D]** `purpose` the purpose a value request named (5.2), `fingerprint` a fingerprint request's `{context, compare?}` (5.12); this device's own records, those it keeps local included (7.7) |
 | **[C]** `audit.hosts {id}` | `auditHosts {id, hosts[{host, since, baseSeq, seq, hash, signedSeq, signedTime?, received?, unsignedSince?, brokenSeq?, brokenReason?, alert?{kind, message}, hardening?[], replacedBy?, replaces?}]}` | the audit chains this device holds of the hosts it approves for (7.7): from which entry it holds the chain (`baseSeq`), how far it is verified (`seq`, `hash`), how far a signed head covers it (`signedSeq`, signed at `signedTime`), when anything last came, since when entries wait for a signature, where and why it broke (`gap`, `reordered`, `changed`, `bad_head`) and the alert now (`lag`, `broken`, `unsigned`); `hardening` the warnings a server recorded at its last unlock (6.11); **[D]** `replacedBy` the member that took a gone group member's place and `replaces` the member a new one replaced (6.28) |
 | **[C]** `hosts.state {id}` | `hostsState {id, hosts[{host, received, connected, hostKeys?{state, reason?, version?, writer?, fetchedAt?}, control?, stores[{name, state, source, fetchedAt?, notPushed, rewritten?{head}, keyChanged?, reason?, rollback?{known, found}}]}]}` | the state the hosts this device approves for last sent over the approval link (`hostState`, 9.7): a server's key file (6.11: `offline` served from the copy held, read at `fetchedAt`; `refused` or `unavailable` with its `reason`) and every store's state as its `status` reports it; `received` when it came, `connected` whether the link is open now (else the state is as of `received`); a host that sent nothing yet is not listed. The app shows it on the Pairing screen's device line |
 | **[C]** `audit.host.query {id, host, from, to, subject?, ref?, outcome?}` | `auditRecords {id, host, records[{seq, time, ...}]}` | a host's records this device holds (7.7), from `from` to `to`, of a client whose identity names `subject`, of the reference `ref`, with an outcome starting with `outcome`; each with its `seq` in the host's chain |
@@ -1908,7 +1954,7 @@ After `subscribe` the service pushes events on that connection (no `id`):
 | Event | Members | When |
 | --- | --- | --- |
 | `unlock_needed` | `identity?`, `realm?` | a client waits for an unlock; **[D]** `realm` names the realm it waits for (6.15) |
-| `approval_needed` | `approvalId, host, identity, refs[], resolved[{store, path, kind}], hostHint?, approvalCode?, wantClientToken?, ssh?, confirmOnly?, pick?, url?, browser?, passkey?, passkeyCreate?, generate?, development?, profile, purpose?` | a request needs an approval (7.2); **[D]** `purpose` the purpose the request named (5.2), shown with it; `development` the checks relaxed for a request of development secrets only (7.3); `profile` the asking device's security profile (6.12); `wantClientToken` when the client asked for a client token (7.4); **[B]** `ssh` and `confirmOnly` for an ssh-agent signature (7.6); `pick` and `url` for a helper's pick prompt (5.5); `browser` and `url` for a browser prompt (5.5); **[C]** `passkey` for a browser prompt of passkeys, `passkeyCreate` `{rpId, userName, url, vaults, home?}` (with `confirmOnly`, no entries) for a new passkey (5.8); **[D]** `generate` `{ref, store, path, kind, purpose, replace, dimensions?}` (with `confirmOnly`, `refs` and `resolved` naming the entry to be made) for a generated entry (5.10) |
+| `approval_needed` | `approvalId, host, identity, refs[], resolved[{store, path, kind}], hostHint?, approvalCode?, wantClientToken?, ssh?, confirmOnly?, pick?, url?, browser?, passkey?, passkeyCreate?, generate?, development?, profile, purpose?, fingerprint?` | a request needs an approval (7.2); **[D]** `purpose` the purpose the request named (5.2), shown with it; `fingerprint` `{context, compare?}` for a fingerprint request, which answers no value (5.12); `development` the checks relaxed for a request of development secrets only (7.3); `profile` the asking device's security profile (6.12); `wantClientToken` when the client asked for a client token (7.4); **[B]** `ssh` and `confirmOnly` for an ssh-agent signature (7.6); `pick` and `url` for a helper's pick prompt (5.5); `browser` and `url` for a browser prompt (5.5); **[C]** `passkey` for a browser prompt of passkeys, `passkeyCreate` `{rpId, userName, url, vaults, home?}` (with `confirmOnly`, no entries) for a new passkey (5.8); **[D]** `generate` `{ref, store, path, kind, purpose, replace, dimensions?}` (with `confirmOnly`, `refs` and `resolved` naming the entry to be made) for a generated entry (5.10) |
 | `approval_closed` | `approvalId, outcome` (`approved`, `denied`, `timeout`, `abandoned`, `no_approver`, `unreachable`: a paired host's prompt whose link ended, 7.2) | a prompt was answered or ended elsewhere |
 | `locked`, `unlocked` | — | the service locked or unlocked |
 | `store_changed` | `store, revision?` | a store was reopened with new content |
@@ -6012,6 +6058,7 @@ service (it holds no shipped audit of itself).
   | `fileKeys` | **[D]** `fileKey` in `match` and `propose`, `rekeyFile`, `rekeyed`, and `fileKey` / `toModify` in the event `proposal` (5.5, 5.7) |
   | `generate` | **[D]** `generate`, `generated`, and `generate` in the event `approval_needed` (5.10) |
   | `requests` | **[D]** `entry.request`, `entry.requested`, `entry.state`, `entry.fields` (5.11) |
+  | `fingerprints` | **[D]** `fingerprint`, `fingerprints`, `fingerprint.compare`, `fingerprint.compared` (5.12) |
 
   A client sends a feature's messages only when `welcome.features` names it,
   and names in `hello.features` the features it takes; the service sends
@@ -6622,13 +6669,13 @@ waited). None of them is a message: no one sends them.
 | `not_found` | no candidate, or the winning entry lacks the field; for admin requests no store of that name | `dimensions` (the request's values), `entry` (`{store, path, uuid}`, when the field is missing), `field`; **[C]** `reason` `no_recipients` (a `vault.recipients` of a vault without a recipients file, 6.4), `inbox` (an `inbox.read` of a package that is gone, 6.4); `file` (a `vault.add` with no vault file there, 6.4); `store` (a `settings.set` naming a store the primary does not list, 6.3); **[B]** `no_github_app` (a `github.signIn` with no App named, 6.3); **[D]** `client`, `vault`, `blob` (an owner request naming no client; a store request naming no vault or no blob the session reads, 6.17, 6.18), `proposal` (an `owner.cosign` of a proposal that is gone or expired, 6.26), `not_signed_in` (a `github.repository.*` request while the device is not signed in with the GitHub App, 6.14), `realm` (a realm the service does not hold, 4.8; on a tsm server a realm or client that does not exist or is another client's, the same answer for both, 6.17) |
 | `ambiguous` | several candidates rank equal | `candidates`: `[{store, path, uuid}]`, never values |
 | `needs_unlock` | the store holding the answer could not be reopened since its key changed; **[C]** a `save` of a store served from its copy under the old key | `store`; **[C]** `reason` `key_changed` (6.4) |
-| `unavailable` | the store holding the answer could not be fetched and has no offline copy; for `propose`, no app is attached; for an admin request, something it needs is not there (6.3) | `store`, `reason` (`no_cache`, `no_app`; **[C]** `no_vault`, `offline` (a `passkeyCreate`, 5.8), `key` (a `passkeyGet` whose key cannot sign), `link` (no session to a paired host), `no_keychain`, `keychain`, `relay` with `relay`, 6.3; `remote_admin_off`, a `remote.pair` while nothing listens, 6.9; `server_mode`, a request a service in server mode does not answer, `identity_store`, `host_keys` and `hardening`, an unlock in server mode it cannot make, 6.11; `control`, a server's control location that cannot be read, or written with an approver's token, 6.14; **[D]** `migrating`, a write to a server realm being moved to another storage kind, 6.20; `retry`, a tsm server's change that found its tenancy changed by another instance since the request read it, sent again, 6.24; `tunnel`, a server not registered at the relay its R3 locator names, 6.22; `platform`, an identity provider or its keys that cannot be reached, `kms`, a KMS that refuses or cannot be reached, 6.27, 6.30, 6.31); `derive` (a derived credential that could not be made, 5.2); **[D]** `github` (GitHub refused a `github.repository.*` request, its status and message named, 6.14) |
+| `unavailable` | the store holding the answer could not be fetched and has no offline copy; for `propose`, no app is attached; for an admin request, something it needs is not there (6.3) | `store`, `reason` (`no_cache`, `no_app`; **[C]** `no_vault`, `offline` (a `passkeyCreate`, 5.8), `key` (a `passkeyGet` whose key cannot sign), `link` (no session to a paired host), `no_keychain`, `keychain`, `relay` with `relay`, 6.3; `remote_admin_off`, a `remote.pair` while nothing listens, 6.9; `server_mode`, a request a service in server mode does not answer, `identity_store`, `host_keys` and `hardening`, an unlock in server mode it cannot make, 6.11; `control`, a server's control location that cannot be read, or written with an approver's token, 6.14; **[D]** `migrating`, a write to a server realm being moved to another storage kind, 6.20; `retry`, a tsm server's change that found its tenancy changed by another instance since the request read it, sent again, 6.24; `tunnel`, a server not registered at the relay its R3 locator names, 6.22; `platform`, an identity provider or its keys that cannot be reached, `kms`, a KMS that refuses or cannot be reached, 6.27, 6.30, 6.31); `derive` (a derived credential that could not be made, 5.2); **[D]** `github` (GitHub refused a `github.repository.*` request, its status and message named, 6.14); **[D]** reason `fingerprint_key` (a vault without a fingerprint key this device cannot write, 5.12) |
 | `offline` | admin only: a `reload` whose fetch failed for a network reason, a `save` that cannot be taken while offline (6.4), or an `unlock` whose primary cannot be fetched while the device keeps no copy of it | `stores`; `reason` `no_copy` (the `unlock`), **[C]** `recipients` (as for `token_expired`) |
 | `token_expired` | admin only: as `offline`, because GitHub answered 401 or 403 or the token is past its expiry | `stores`; `reason` `no_copy` (the `unlock`, with `repository`, the primary's `owner/name`, whose token `token.set` renews while locked), **[C]** `recipients` (a `vault.create` whose recipients file was not written, the vault created) |
-| `malformed` | a frame, a reference, a binding or a request cannot be read | `reason` (section 4.6, 4.7, or `duplicate_id`, `frame`, `unsealed` (a claim in the clear, 6.2), `pin` (a quick-unlock PIN of fewer than 6 characters, or one that is not UTF-8, 6.4); **[B]** `url`, `propose` (5.5); **[C]** `client_data`, `credentials`, `passkey` (5.8); **[D]** `kind`, `params`, `path`, `purpose`, `replace` (a `generate`, 5.10), `fields` (an `entry.request` or `entry.state`, 5.11); for admin requests the member that cannot be read, e.g. `password`, `stores`, `repository`, `retentionDays`, and `bytes` for a `save` whose file is no base64 or does not open with the store's keys, 6.4, or the request's own name where its members do not fit (`add`, `remove`, `bundle`, `history`, `move`, `create`, `inbox`, `pair`, `settings`, `device_change`); **[C]** `relay` for a `relay.*` request without a store or a path below `relay/`, or a file over 1 MiB; `token` for a server's token that does not fit its layout, `details.problem` `token_reaches_primary`, `token_writes`, `token_cannot_write` or `token_missing_repository` with `details.repositories`; `control` and `layout` for a control location that is no `github:` or `file:` folder, or the primary's own, and a layout not of 6.14; **[D]** `bad_realm` and `duplicate_realm` (4.8), `locator` (a `tsm:` locator that is neither a relay nor a vault, 6.16), `invitation` (a link or code that is no invitation's, 6.19), `admission` (an admission file that does not open or read, 6.23), `owner` (an owner request whose signatures are neither one signature nor a list of distinct owner keys, 6.26), `enrollment`, `bundle`, `state` and `release` (a request, bundle, sealed state or release statement that does not read, 6.27 to 6.31); on a tsm server's store the member that does not read: `clientNonce`, `vault`, `blob`, `size`, `version`, `list`, `admins`, `realm`, `client`, `storage`, `repository`, `path`, `policy`, `admin`, `request`, `body`) |
+| `malformed` | a frame, a reference, a binding or a request cannot be read | `reason` (section 4.6, 4.7, or `duplicate_id`, `frame`, `unsealed` (a claim in the clear, 6.2), `pin` (a quick-unlock PIN of fewer than 6 characters, or one that is not UTF-8, 6.4); **[B]** `url`, `propose` (5.5); **[C]** `client_data`, `credentials`, `passkey` (5.8); **[D]** `kind`, `params`, `path`, `purpose`, `replace` (a `generate`, 5.10), `fields` (an `entry.request` or `entry.state`, 5.11); for admin requests the member that cannot be read, e.g. `password`, `stores`, `repository`, `retentionDays`, and `bytes` for a `save` whose file is no base64 or does not open with the store's keys, 6.4, or the request's own name where its members do not fit (`add`, `remove`, `bundle`, `history`, `move`, `create`, `inbox`, `pair`, `settings`, `device_change`); **[C]** `relay` for a `relay.*` request without a store or a path below `relay/`, or a file over 1 MiB; `token` for a server's token that does not fit its layout, `details.problem` `token_reaches_primary`, `token_writes`, `token_cannot_write` or `token_missing_repository` with `details.repositories`; `control` and `layout` for a control location that is no `github:` or `file:` folder, or the primary's own, and a layout not of 6.14; **[D]** `bad_realm` and `duplicate_realm` (4.8), `locator` (a `tsm:` locator that is neither a relay nor a vault, 6.16), `invitation` (a link or code that is no invitation's, 6.19), `admission` (an admission file that does not open or read, 6.23), `owner` (an owner request whose signatures are neither one signature nor a list of distinct owner keys, 6.26), `enrollment`, `bundle`, `state` and `release` (a request, bundle, sealed state or release statement that does not read, 6.27 to 6.31); on a tsm server's store the member that does not read: `clientNonce`, `vault`, `blob`, `size`, `version`, `list`, `admins`, `realm`, `client`, `storage`, `repository`, `path`, `policy`, `admin`, `request`, `body`); **[D]** `context`, `candidate`, `realms` (a fingerprint request's context, candidate, or references of several realms, 5.12) |
 | `timeout` | an approval was not answered in time | — |
 | `rate_limited` | the identity is held back (section 11) | `retryAfterMs`; `reason`: `requests` (the token bucket), `connections` (a connection over the caps, answered at its `hello` and closed), `held_back` (three refusals at prompts), `too_many_prompts` |
-| `unsupported` | an unknown `op`, a protocol the service does not speak, or a feature not announced; for admin requests something this service or connection cannot do (6.3) | `op`, `protocols` or `features`; `reason` `no_keychain`, `too_large` (with `size`), `system_install`, **[C]** `algorithm`, **[D]** `state_version` (a state file newer than this version reads, 6.31), **[D]** `versions` (an enrollment of a machine whose protocol is more than one version apart, 6.31) |
+| `unsupported` | an unknown `op`, a protocol the service does not speak, or a feature not announced; for admin requests something this service or connection cannot do (6.3) | `op`, `protocols` or `features`; `reason` `no_keychain`, `too_large` (with `size`), `system_install`, **[C]** `algorithm`, **[D]** `state_version` (a state file newer than this version reads, 6.31), **[D]** `versions` (an enrollment of a machine whose protocol is more than one version apart, 6.31); **[D]** reason `derived` (a fingerprint of a derived credential, 5.12) |
 | `internal` | a failure of the service | `code`, never a value |
 
 ## 11. Rate limits
@@ -6678,7 +6725,7 @@ the approvers' per-group enrollment limits are specified and not built.
 
 ## 12. Schemas, vectors and tools
 
-- [`schema/`](schema/): 387 message schemas, one per `op` (JSON Schema draft
+- [`schema/`](schema/): 391 message schemas, one per `op` (JSON Schema draft
   2020-12, file `<op>.json`), and `common.json` with the shared definitions,
   the signed objects of 9.4 among them. Each schema's `x-tsm` member names
   its endpoint (`client`, `admin`, `link` for the approval link, `any` for
@@ -7595,3 +7642,14 @@ part-service) leaves these open; this document fixes them:
      inside the vault (`release-key`, 5.10) and read for each signing under
      its own grant, and one key for every host of the realm (`*`) spares
      registering it and publishing each build per host.
+105. **[D]** A program that copied a value elsewhere learns whether the
+     copy still equals the vault's value by a fingerprint (5.12), a keyed
+     hash whose key stays in the vault, rather than by reading the value
+     or the copy's own hash. A plain hash of a value could be checked
+     against guesses by anyone who saw it; a keyed one cannot, and a key
+     per context keeps a fingerprint of one deployment from matching
+     another's. The key is the vault's, kept in the vault like its other
+     metadata, so every device gives the same fingerprint; a comparison
+     takes the copy into the service, so the key never leaves it. A
+     fingerprint is decided as a read of the value would be: whoever may
+     read the value may learn whether a copy equals it, and nobody else.

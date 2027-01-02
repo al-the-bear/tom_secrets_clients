@@ -30,6 +30,9 @@
   - [TomSecretRequested](#tomsecretrequested)
   - [TomSecretFieldStates](#tomsecretfieldstates)
   - [TomSecretRequestMarker](#tomsecretrequestmarker)
+  - [TomSecretFingerprint](#tomsecretfingerprint)
+  - [TomSecretFingerprintResult](#tomsecretfingerprintresult)
+  - [TomSecretFingerprintComparison](#tomsecretfingerprintcomparison)
   - [TomSecretRequest](#tomsecretrequest)
   - [TomSecretResult](#tomsecretresult)
   - [TomSecretsEnvVariable](#tomsecretsenvvariable)
@@ -186,6 +189,8 @@ TomSecretsClient({
 | `generate(String reference, {required String kind, required String purpose, Map<String, Object?> params = const {}, Map<String, String>? dimensions, bool replace = false, bool wait = true, Duration? timeout, TomSecretsProgressCallback? onProgress})` | `Future<TomSecretGenerated>` | **[D]** Has the service make an entry's value (protocol.md 5.10): the reference and a key pair's public half answered, never the value; an approver confirms it (a development vault on a relaxing profile: the grant); `denied` reason `exists` without `replace`; a reference with a field, an unknown kind or a purpose that is no line refused locally (`malformed`); `unsupported` without the feature `generate` |
 | `request(String reference, {required List<TomSecretRequestedField> fields, required String purpose, Map<String, String>? dimensions, bool wait = true, Duration? timeout})` | `Future<TomSecretRequested>` | **[D]** Asks the user to fill an entry (protocol.md 5.11): made with the fields empty (an existing entry keeps its values), listed in the apps; answers the reference and the `tsm-entry:` link, never a value; decided by the grant of the reference, none `denied` `not_granted`; a reference with a field, 0 or over 32 fields, a name twice, a purpose that is no line refused locally (`malformed`); `unsupported` without the feature `requests` |
 | `entryState(String reference, {Map<String, String>? dimensions, List<String>? fields, bool wait = true, Duration? timeout})` | `Future<TomSecretFieldStates>` | **[D]** Which fields of an entry are set (the ones named, else the requested ones), never a value; who requested it |
+| `fingerprints(List<TomSecretRequest> requests, {required String context, bool wait = true, Duration? timeout, TomSecretsProgressCallback? onProgress, String? purpose})` | `Future<List<TomSecretFingerprintResult>>` | **[D]** The fingerprints of the values in `context` (protocol.md 5.12) with their versions, never a value; decided as a `getMany`; a context of two lines or over 256 bytes is `malformed` reason `context` before anything is sent; `unsupported` without the feature `fingerprints` |
+| `compareFingerprint(String reference, {required String context, required Object candidate, String? field, Map<String, String>? dimensions, bool wait = true, Duration? timeout, TomSecretsProgressCallback? onProgress, String? purpose})` | `Future<TomSecretFingerprintComparison>` | **[D]** Whether `candidate` (a `String`, or bytes sent in base64) is the reference's value in `context`, compared inside the service (its key never leaves it); the value's fingerprint and version too |
 | `passkeys(String url, String rpId, {List<String>? allowCredentials, bool wait = true, Duration? timeout, TomSecretsProgressCallback? onProgress})` | `Future<List<TomSecretsPasskeyCandidate>>` | **[C]** The passkeys of `rpId` for the page `url` this client may use, by name and credential id, never a key (protocol.md 5.8); the browser host only (`denied`, `not_allowed_op` otherwise), a relying party the page may not use `denied` (`rp_id`); `unsupported` when the service lacks the feature `passkey` |
 | `passkeyGet({required String url, required String rpId, required String entryId, required List<int> clientDataHash})` | `Future<TomSecretsPasskeySignature>` | **[C]** A sign-in signed by the service with the passkey `entryId` the user picked; `denied` (`not_matched`) for one that is no passkey of the page |
 | `passkeyCreate({required String url, required String rpId, required List<int> userId, required String userName, String? displayName, required List<int> algorithms, List<String>? excludeCredentials, Duration? timeout, TomSecretsProgressCallback? onProgress})` | `Future<TomSecretsPasskeyCreated>` | **[C]** A new passkey once the user confirms it in the app, ES256 or Ed25519 by the site's order, kept in a vault before it answers; `denied` (`excluded`, `refused`, `timeout`, `no_approver`), `unsupported` (`algorithm`), `unavailable` (no vault written) |
@@ -669,6 +674,33 @@ set), `requested` (`TomSecretRequestMarker?`), `allSet`.
 
 **[D]** Who requested an entry: `program` (as measured), `client`, `purpose`,
 `at`.
+
+---
+
+### TomSecretFingerprint
+
+**[D]** A value's fingerprint in a context (protocol.md 5.12): `reference`,
+`fingerprint` (`tsmfp1:<64 hex>`), `store`, `uuid`, `realm`, `version`
+(`TomSecretVersion`: a changed value has a new one). Never the value.
+
+---
+
+### TomSecretFingerprintResult
+
+**[D]** One result of `fingerprints`: `value` (`TomSecretFingerprint?`) or
+`error` (`TomSecretsClientException?`).
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `TomSecretFingerprintResult.fingerprint(value)` | const | A fingerprint. |
+| `TomSecretFingerprintResult.error(error)` | const | An error. |
+
+---
+
+### TomSecretFingerprintComparison
+
+**[D]** What `compareFingerprint` answers: `same` (whether the candidate is
+the value) and `fingerprint` (`TomSecretFingerprint`, the value's).
 
 ---
 
