@@ -156,7 +156,7 @@ FRAMES = [
      {'op': 'generate', 'id': 14, 'ref': 'deploy/Signing/Release key', 'kind': 'ed25519',
       'dimensions': {'env': 'prod'}, 'purpose': 'demo: the release signing key'}),
     ('generated (generate)', 'client',
-     {'op': 'generated', 'id': 14, 'ref': 'deploy/[env:prod]Signing/Release key',
+     {'op': 'generated', 'id': 14, 'ref': '[env:prod]deploy/Signing/Release key',
       'store': 'deploy', 'uuid': '00112233445566778899aabbccddeeff', 'replaced': False,
       'public': {'format': 'spki-pem', 'value':
                  '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAZGVtby1wdWJsaWMta2V5LWZvci12ZWN0b3JzISE=\n'

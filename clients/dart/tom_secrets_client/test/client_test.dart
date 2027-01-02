@@ -1051,7 +1051,7 @@ void main() {
           c.send({
             'op': 'generated',
             'id': r['id'],
-            'ref': 'deploy/[env:prod]Signing/Release key',
+            'ref': '[env:prod]deploy/Signing/Release key',
             'store': 'deploy',
             'uuid': '00112233445566778899aabbccddeeff',
             'replaced': false,
@@ -1065,7 +1065,7 @@ void main() {
           purpose: 'demo: the release signing key',
           dimensions: {'env': 'prod'},
         );
-        expect(g.ref, 'deploy/[env:prod]Signing/Release key');
+        expect(g.ref, '[env:prod]deploy/Signing/Release key');
         expect(g.store, 'deploy');
         expect(g.uuid, '00112233445566778899aabbccddeeff');
         expect(g.replaced, isFalse);

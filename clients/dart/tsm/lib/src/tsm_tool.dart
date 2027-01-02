@@ -23,7 +23,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.3.3';
+const String tsmVersion = '0.3.4';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -284,6 +284,61 @@ final ToolDefinition tsmTool = ToolDefinition(
       examples: const [
         'tsm get telegram.bot_token',
         'tsm get fleet/Db/Main --field UserName -n',
+      ],
+    ),
+    _command(
+      'generate',
+      'Have the service make an entry\'s value (a password, random bytes, a '
+          'key pair, an SSH, PGP or Android signing key, a self-signed '
+          'certificate): prints its reference and a key pair\'s public half, '
+          'never the value. An approver confirms it.',
+      options: const [
+        OptionDefinition.option(
+          name: 'kind',
+          description:
+              'password, random, ed25519, rsa, ec, ssh, pgp, '
+              'android-keystore or x509-self-signed.',
+          valueName: 'kind',
+        ),
+        OptionDefinition.option(
+          name: 'purpose',
+          description: 'Why, one line: shown to the approver and audited.',
+          valueName: 'text',
+        ),
+        OptionDefinition.multi(
+          name: 'param',
+          description:
+              'A parameter of the kind (name=value): length, bits, curve, '
+              'userId, alias, dname, subject, sans (a comma list), ...',
+          valueName: 'name=value',
+        ),
+        _dim,
+        OptionDefinition.flag(
+          name: 'replace',
+          description:
+              'Give an existing entry a new value (the old one stays in its '
+              'history).',
+        ),
+        OptionDefinition.option(
+          name: 'public-out',
+          description: 'Write a key pair\'s public half to this file.',
+          valueName: 'path',
+        ),
+        OptionDefinition.flag(
+          name: 'no-wait',
+          description: 'Answer at once instead of waiting for an approval.',
+        ),
+        OptionDefinition.option(
+          name: 'timeout',
+          description: 'Wait at most this many seconds.',
+          valueName: 'seconds',
+        ),
+        _json,
+      ],
+      examples: const [
+        "tsm generate team/Db/Password --kind password --purpose 'the shop database'",
+        "tsm generate team/Signing/Release --kind ed25519 --purpose 'release signing' --public-out release.pub",
+        "tsm generate team/Android/Upload --kind android-keystore --param 'dname=CN=Shop, O=Demo' --purpose 'Play upload key'",
       ],
     ),
     _command(
@@ -2310,6 +2365,7 @@ typedef _Command = Future<int> Function(TsmContext c, TsmArgs a);
 
 const Map<String, _Command> _commands = {
   'get': tsmGet,
+  'generate': tsmGenerate,
   'run': tsmRun,
   'env': tsmEnv,
   'ref': tsmRef,

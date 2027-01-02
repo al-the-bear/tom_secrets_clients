@@ -51,6 +51,15 @@ released only when its runner passes every table.
   without the feature refusing locally as `unsupported`, and the service's
   refusals passed through; only the libraries whose runners offer the
   actions (the helpers build on the Dart library);
+- generated entries (protocol.md 5.10): `hello` takes the feature
+  `generate`, `generate` sent with the reference, kind and purpose (and
+  the parameters, dimensions, `replace`, `wait` and `timeoutMs` as given),
+  answered with the reference and a key pair's public half, progress while
+  an approver confirms, the service's refusals passed through, and a
+  reference with a field or naming no path, an unknown kind, a purpose
+  that is no line and a service without the feature refused locally; only
+  the libraries whose runners offer the action (`tsm` builds on the Dart
+  library);
 - concurrency and sequences on one client;
 - what every library must report when the service breaks the protocol;
 - the function libraries (the gateway table): a session taken with the

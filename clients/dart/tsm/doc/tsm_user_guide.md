@@ -582,6 +582,65 @@ definition that does not read or a dimension refused `malformed` (exit 8);
 a service without environment profiles answers `unsupported` (exit 10).
 The values' errors are those of [`tsm run`](#tsm-run).
 
+### `tsm generate`
+
+```text
+tsm generate <ref> --kind <kind> --purpose <text> [--param name=value]… [--dim name=value]…
+             [--replace] [--public-out <file>] [--no-wait] [--timeout <seconds>] [--json]
+```
+
+Has the service **make a secret** and keep it in the entry the reference
+names (`<store>/<groups>/<title>`, no field): the value is made inside the
+service and never printed. `tsm` prints the entry's reference and, for a
+key pair, its public half; a tool reads the value later with `tsm get`,
+`tsm run` or `tsm env`, under the grants like any other.
+
+| Option | Meaning |
+| --- | --- |
+| `--kind` | What to make (the table below). |
+| `--purpose` | Why, one line: shown to the approver, written to the audit and to the entry. |
+| `--param` | A parameter of the kind, `name=value` (repeated): a whole number, `true` / `false`, a comma list for `alphabet` and `sans`, else text (a `dname` keeps its commas). |
+| `--dim` | A dimension value, `name=value` (repeated): the entry is the overlay of these values. |
+| `--replace` | Give an existing entry a new value; the old one stays in its history. |
+| `--public-out` | Write a key pair's public half to this file instead of standard output. |
+| `--no-wait` | Answer at once instead of waiting for an approval: exit 5 (`denied`, reason `approval_needed`), no prompt. |
+| `--timeout` | Wait at most this many whole seconds for the approval. |
+| `--json` | Print `{ref, store, uuid, replaced, public?}` as JSON. |
+
+| `--kind` | What is made | `--param` (defaults) | Printed |
+| --- | --- | --- | --- |
+| `password` | a password in `Password` | `length` (32), `alphabet` (`lower,upper,digits,symbols`), `excludeAmbiguous` (`false`) | the reference |
+| `random` | random bytes in `Password` | `bytes` (32), `encoding` (`base64`, `base64url`, `hex`) | the reference |
+| `ed25519`, `rsa`, `ec` | a key pair: the private key (PKCS#8 PEM) in `Password`, the public key in `PublicKey` | `bits` (RSA, 4096), `curve` (EC, `P-256`) | the public key (PEM) |
+| `ssh` | an SSH key entry | `algorithm` (`ed25519`), `bits`, `comment` | the `authorized_keys` line |
+| `pgp` | a PGP key entry, its passphrase in `Password` | `userId` (required), `algorithm` (`ecc`), `expiresDays` (0: never) | the armoured public key |
+| `android-keystore` | a PKCS#12 keystore for app signing, its password in `Password`, its alias in `KeyAlias` | `alias` (`upload`), `validityYears` (25), `dname` (`CN=<title>`), `bits` (4096) | the certificate (PEM) |
+| `x509-self-signed` | a certificate with its private key | `subject` (the title), `sans` (a comma list), `validityDays` (365), `algorithm` (`ec`) | the certificate (PEM) |
+
+```sh
+tsm generate shop/Db/Password --kind password --purpose 'the shop database'
+tsm generate shop/Signing/Release --kind ed25519 --purpose 'release signing' --public-out release.pub
+tsm generate shop/Android/Upload --kind android-keystore --param 'dname=CN=Shop, O=Demo, C=DE' --purpose 'the Play upload key'
+tsm generate shop/Jwt --kind ec --param curve=P-384 --dim env=prod --purpose 'the JWT key of prod'
+```
+
+- **An approver confirms it** in the manager app (or by approval code,
+  printed as for `tsm get`): the prompt names `tsm`, the entry, the kind
+  and the purpose. Only in a development vault on a device whose security
+  profile is not `production` does a grant of the reference decide it
+  without a prompt.
+- `--dim name=value` makes the entry the **overlay** of those values; the
+  reference printed names them (`[env:prod]shop/Jwt`).
+- An existing entry is refused (`denied`, `exists`, exit 5) unless
+  `--replace`, which gives it a new value and keeps the old one in the
+  entry's history.
+
+Errors: a reference with a field, an unknown kind or a parameter the kind
+does not take is `malformed` (exit 8); a store the service does not serve
+is `not_found` (exit 6); `--no-wait` answers `approval_needed` (exit 5) at
+once when an approver would be asked; a service without generated entries
+answers `unsupported` (exit 10).
+
 ## The service on a headless host
 
 On a desktop the manager app starts and unlocks the service. On a server,

@@ -839,6 +839,9 @@ DEFAULT_MUTATIONS = [
      r'\1"5555555555555555555555555555555555555555555555555555555555555555"\2'),
     ('realms', r'("name": "a realm binding is sent as written"(?:.*\n)+?\s*"realm": )"acme"', r'\1"acmf"'),
     ('gateway', r'"downMs": 1500', '"downMs": 12000'),
+    # Generated entries (protocol.md 5.10): the timeout a generate must send
+    # as given (the sent frame's, not the action's).
+    ('generate', r'"timeoutMs": 5000(\s*\}\s*\])', r'"timeoutMs": 5001\1'),
 ]
 
 

@@ -1,0 +1,464 @@
+{
+  "note": "Generated entries (protocol.md 5.10, the client feature generate): a program has the service make an entry's value by kind and receives the reference and a key pair's public half, never a value. The library sends the reference, kind and purpose (params, dimensions, replace, wait and timeoutMs as given), reports progress while an approver confirms, passes the service's refusals through, and refuses locally a reference with a field or naming no path (malformed ref), an unknown kind (malformed kind), a purpose that is no line (malformed purpose), and a service without the feature (unsupported). The service's decision and the values it makes are the service's tests'.",
+  "cases": [
+    {
+      "name": "generate sends the reference, kind and purpose; answers the reference and the public half, never a value",
+      "script": {
+        "welcome": {
+          "features": [
+            "generate"
+          ]
+        },
+        "rules": [
+          {
+            "match": {
+              "op": "generate",
+              "ref": "team/Signing/Release key"
+            },
+            "reply": [
+              {
+                "send": {
+                  "op": "generated",
+                  "id": "$id",
+                  "ref": "team/Signing/Release key",
+                  "store": "team",
+                  "uuid": "00112233445566778899aabbccddeeff",
+                  "replaced": false,
+                  "public": {
+                    "format": "spki-pem",
+                    "value": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAZGVtby1wdWJsaWMta2V5LWZvci12ZWN0b3JzISE=\n-----END PUBLIC KEY-----\n"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "action": {
+        "do": "generate",
+        "ref": "team/Signing/Release key",
+        "kind": "ed25519",
+        "purpose": "demo: the release key"
+      },
+      "expect": {
+        "result": {
+          "generated": {
+            "ref": "team/Signing/Release key",
+            "store": "team",
+            "uuid": "00112233445566778899aabbccddeeff",
+            "replaced": false,
+            "public": {
+              "format": "spki-pem",
+              "value": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAZGVtby1wdWJsaWMta2V5LWZvci12ZWN0b3JzISE=\n-----END PUBLIC KEY-----\n"
+            }
+          }
+        },
+        "sent": [
+          {
+            "op": "hello",
+            "client": {
+              "name": "conformance-runner"
+            },
+            "features": {
+              "$includes": [
+                "generate"
+              ]
+            }
+          },
+          {
+            "op": "generate",
+            "id": "$any",
+            "ref": "team/Signing/Release key",
+            "kind": "ed25519",
+            "purpose": "demo: the release key",
+            "params": "$absent",
+            "dimensions": "$absent",
+            "replace": "$absent",
+            "wait": "$absent",
+            "timeoutMs": "$absent"
+          }
+        ]
+      }
+    },
+    {
+      "name": "params, dimensions, replace, wait false and a timeout go as written; a password has no public half",
+      "script": {
+        "welcome": {
+          "features": [
+            "generate"
+          ]
+        },
+        "rules": [
+          {
+            "match": {
+              "op": "generate",
+              "ref": "app/Db/Password"
+            },
+            "reply": [
+              {
+                "send": {
+                  "op": "generated",
+                  "id": "$id",
+                  "ref": "[env:prod]app/Db/Password",
+                  "store": "app",
+                  "uuid": "ffeeddccbbaa99887766554433221100",
+                  "replaced": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "action": {
+        "do": "generate",
+        "ref": "app/Db/Password",
+        "kind": "password",
+        "purpose": "rotation",
+        "params": {
+          "length": 40,
+          "alphabet": [
+            "lower",
+            "digits"
+          ]
+        },
+        "dimensions": {
+          "env": "prod"
+        },
+        "replace": true,
+        "wait": false,
+        "timeoutMs": 5000
+      },
+      "expect": {
+        "result": {
+          "generated": {
+            "ref": "[env:prod]app/Db/Password",
+            "store": "app",
+            "uuid": "ffeeddccbbaa99887766554433221100",
+            "replaced": true
+          }
+        },
+        "sent": [
+          {
+            "op": "hello",
+            "client": {
+              "name": "conformance-runner"
+            },
+            "features": {
+              "$includes": [
+                "generate"
+              ]
+            }
+          },
+          {
+            "op": "generate",
+            "id": "$any",
+            "ref": "app/Db/Password",
+            "kind": "password",
+            "purpose": "rotation",
+            "params": {
+              "length": 40,
+              "alphabet": [
+                "lower",
+                "digits"
+              ]
+            },
+            "dimensions": {
+              "env": "prod"
+            },
+            "replace": true,
+            "wait": false,
+            "timeoutMs": 5000
+          }
+        ]
+      }
+    },
+    {
+      "name": "generate waits for the approver's confirmation and reports progress",
+      "script": {
+        "welcome": {
+          "features": [
+            "generate"
+          ]
+        },
+        "rules": [
+          {
+            "match": {
+              "op": "generate"
+            },
+            "reply": [
+              {
+                "send": {
+                  "op": "progress",
+                  "id": "$id",
+                  "pending": "approval"
+                }
+              },
+              {
+                "send": {
+                  "op": "generated",
+                  "id": "$id",
+                  "ref": "team/Signing/Release key",
+                  "store": "team",
+                  "uuid": "00112233445566778899aabbccddeeff",
+                  "replaced": false,
+                  "public": {
+                    "format": "spki-pem",
+                    "value": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAZGVtby1wdWJsaWMta2V5LWZvci12ZWN0b3JzISE=\n-----END PUBLIC KEY-----\n"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "action": {
+        "do": "generate",
+        "ref": "team/Signing/Release key",
+        "kind": "ed25519",
+        "purpose": "demo"
+      },
+      "expect": {
+        "result": {
+          "generated": {
+            "ref": "team/Signing/Release key",
+            "store": "team",
+            "uuid": "00112233445566778899aabbccddeeff",
+            "replaced": false,
+            "public": {
+              "format": "spki-pem",
+              "value": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAZGVtby1wdWJsaWMta2V5LWZvci12ZWN0b3JzISE=\n-----END PUBLIC KEY-----\n"
+            }
+          },
+          "progress": [
+            {
+              "pending": "approval"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "an existing entry: the service's denied exists passes through",
+      "script": {
+        "welcome": {
+          "features": [
+            "generate"
+          ]
+        },
+        "rules": [
+          {
+            "match": {
+              "op": "generate"
+            },
+            "reply": [
+              {
+                "send": {
+                  "op": "error",
+                  "id": "$id",
+                  "kind": "denied",
+                  "message": "team/Api/Token exists",
+                  "details": {
+                    "reason": "exists"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "action": {
+        "do": "generate",
+        "ref": "team/Api/Token",
+        "kind": "random",
+        "purpose": "demo"
+      },
+      "expect": {
+        "result": {
+          "error": {
+            "kind": "denied",
+            "reason": "exists"
+          }
+        }
+      }
+    },
+    {
+      "name": "a generation that needs an approval with wait false: denied approval_needed passes through",
+      "script": {
+        "welcome": {
+          "features": [
+            "generate"
+          ]
+        },
+        "rules": [
+          {
+            "match": {
+              "op": "generate"
+            },
+            "reply": [
+              {
+                "send": {
+                  "op": "error",
+                  "id": "$id",
+                  "kind": "denied",
+                  "message": "needs an approval",
+                  "details": {
+                    "reason": "approval_needed"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "action": {
+        "do": "generate",
+        "ref": "team/Db/X",
+        "kind": "password",
+        "purpose": "demo",
+        "wait": false
+      },
+      "expect": {
+        "result": {
+          "error": {
+            "kind": "denied",
+            "reason": "approval_needed"
+          }
+        }
+      }
+    },
+    {
+      "name": "a reference with a field is refused locally (malformed ref), nothing sent",
+      "script": {
+        "welcome": {
+          "features": [
+            "generate"
+          ]
+        }
+      },
+      "action": {
+        "do": "generate",
+        "ref": "team/Db#UserName",
+        "kind": "password",
+        "purpose": "demo"
+      },
+      "expect": {
+        "result": {
+          "error": {
+            "kind": "malformed",
+            "reason": "ref"
+          }
+        },
+        "notSent": [
+          "generate"
+        ]
+      }
+    },
+    {
+      "name": "a key reference names no path: refused locally (malformed ref), nothing sent",
+      "script": {
+        "welcome": {
+          "features": [
+            "generate"
+          ]
+        }
+      },
+      "action": {
+        "do": "generate",
+        "ref": "db.main",
+        "kind": "password",
+        "purpose": "demo"
+      },
+      "expect": {
+        "result": {
+          "error": {
+            "kind": "malformed",
+            "reason": "ref"
+          }
+        },
+        "notSent": [
+          "generate"
+        ]
+      }
+    },
+    {
+      "name": "an unknown kind is refused locally (malformed kind), nothing sent",
+      "script": {
+        "welcome": {
+          "features": [
+            "generate"
+          ]
+        }
+      },
+      "action": {
+        "do": "generate",
+        "ref": "team/Db",
+        "kind": "dsa",
+        "purpose": "demo"
+      },
+      "expect": {
+        "result": {
+          "error": {
+            "kind": "malformed",
+            "reason": "kind"
+          }
+        },
+        "notSent": [
+          "generate"
+        ]
+      }
+    },
+    {
+      "name": "a purpose of two lines is refused locally (malformed purpose), nothing sent",
+      "script": {
+        "welcome": {
+          "features": [
+            "generate"
+          ]
+        }
+      },
+      "action": {
+        "do": "generate",
+        "ref": "team/Db",
+        "kind": "password",
+        "purpose": "two\nlines"
+      },
+      "expect": {
+        "result": {
+          "error": {
+            "kind": "malformed",
+            "reason": "purpose"
+          }
+        },
+        "notSent": [
+          "generate"
+        ]
+      }
+    },
+    {
+      "name": "a service without the feature generate: refused locally as unsupported, nothing sent",
+      "script": {
+        "welcome": {
+          "features": [
+            "fileKeys"
+          ]
+        }
+      },
+      "action": {
+        "do": "generate",
+        "ref": "team/Db",
+        "kind": "password",
+        "purpose": "demo"
+      },
+      "expect": {
+        "result": {
+          "error": {
+            "kind": "unsupported"
+          }
+        },
+        "notSent": [
+          "generate"
+        ]
+      }
+    }
+  ]
+}

@@ -341,10 +341,10 @@ packages:
     dependency: transitive
     description:
       name: tom_secrets_client
-      sha256: "61a4847e9dbe56576bbf77d8d609af92bb2fcf2015db1d1001fcc8f170d5db5a"
+      sha256: "795b79b10df0a36ea64e78e7c598036ec44bee8d9b709c7f4b4589f391a8f1d9"
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.17"
+    version: "0.4.18"
   tom_secrets_provider:
     dependency: "direct main"
     description:

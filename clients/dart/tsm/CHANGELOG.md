@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.4
+
+- **[D]** `tsm generate <ref> --kind K --purpose TEXT` (protocol.md 5.10,
+  tom_deploy's `dptsm1`): the service makes the entry's value (a password,
+  random bytes, an Ed25519, RSA or EC key pair, an SSH, PGP or Android
+  signing key, a self-signed certificate) and `tsm` prints its reference
+  and a key pair's public half, never the value; `--param name=value`,
+  `--dim`, `--replace`, `--public-out`, `--no-wait`, `--timeout`, `--json`.
+  `tsm approvals` names a waiting generation by its entry, kind and
+  purpose. On tom_secrets_client 0.4.18.
+
 ## 0.3.3
 
 - **[F]** `tsm install --system` no longer stops with an unhandled

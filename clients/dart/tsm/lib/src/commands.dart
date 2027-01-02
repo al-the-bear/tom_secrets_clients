@@ -221,6 +221,100 @@ Future<int> tsmGet(TsmContext c, TsmArgs a) async {
   }
 }
 
+/// **[D]** `tsm generate`: has the service make the value of the entry a
+/// reference names (protocol.md 5.10) and prints its reference and, for a
+/// key pair, its public half (`--public-out` writes that to a file); never
+/// the value. `--kind`, `--purpose` (required), `--param name=value`
+/// (repeated; a number, `true` / `false`, a comma list for `alphabet` and
+/// `sans`, else text), `--dim name=value`, `--replace`, `--no-wait`,
+/// `--timeout` (seconds), `--json`. An approver confirms it where the
+/// service asks.
+Future<int> tsmGenerate(TsmContext c, TsmArgs a) async {
+  final ref = _inRealm(c, a.positionalAt(0, 'the reference'));
+  final kind = a.option('kind');
+  final purpose = a.option('purpose');
+  if (kind == null || kind.isEmpty) {
+    throw TsmFailure.usage(
+      'generate names --kind (${tomSecretsGenerationKinds.join(', ')})',
+    );
+  }
+  if (purpose == null || purpose.trim().isEmpty) {
+    throw TsmFailure.usage('generate names its --purpose, one line');
+  }
+  final timeout = a.option('timeout');
+  final seconds = timeout == null ? null : int.tryParse(timeout);
+  if (timeout != null && (seconds == null || seconds <= 0)) {
+    throw TsmFailure.usage('--timeout takes whole seconds');
+  }
+  final params = <String, Object?>{
+    for (final p in a.all('param'))
+      if (_pair(p, 'param') case (final name, final value))
+        name: tsmGenerationParam(name, value),
+  };
+  final client = await _client(c);
+  try {
+    final g = await client.generate(
+      ref,
+      kind: kind,
+      purpose: purpose,
+      params: params,
+      dimensions: _dimensions(a),
+      replace: a.flag('replace'),
+      wait: !a.flag('no-wait'),
+      timeout: seconds == null ? null : Duration(seconds: seconds),
+      onProgress: (p) => _progress(c, p),
+    );
+    final public = g.publicHalf;
+    final out = a.option('public-out');
+    if (out != null && public != null) {
+      await File(out).writeAsString(public.value);
+    }
+    if (a.flag('json')) {
+      c.io.out(
+        '${jsonEncode({
+          'ref': g.ref,
+          'store': g.store,
+          'uuid': g.uuid,
+          'replaced': g.replaced,
+          if (public != null) 'public': {'format': public.format, 'value': public.value},
+        })}\n',
+      );
+    } else {
+      c.io.out('${g.ref}\n');
+      if (public != null && out == null) {
+        c.io.out(
+          public.value.endsWith('\n') ? public.value : '${public.value}\n',
+        );
+      }
+    }
+    c.io.err.writeln(
+      'tsm: ${g.replaced ? 'replaced the value of' : 'generated'} ${g.ref} '
+      '($kind); its value stays in Tom Secrets Manager',
+    );
+    return TsmExit.ok;
+  } on TomSecretsClientException catch (e) {
+    return c.clientError(e);
+  } finally {
+    await client.close();
+  }
+}
+
+/// The value of generation parameter [name] as `--param` gives it: a whole
+/// number, `true` / `false`, a comma list for `alphabet` and `sans`, else
+/// the text (a `dname` keeps its commas).
+Object tsmGenerationParam(String name, String value) {
+  if (name == 'alphabet' || name == 'sans') {
+    return [
+      for (final v in value.split(','))
+        if (v.trim().isNotEmpty) v.trim(),
+    ];
+  }
+  if (RegExp(r'^-?[0-9]+$').hasMatch(value)) return int.parse(value);
+  if (value == 'true') return true;
+  if (value == 'false') return false;
+  return value;
+}
+
 final RegExp _variable = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
 
 /// `tsm run`: the variables of `--map VAR=ref` (repeated) and of
@@ -2283,9 +2377,15 @@ Future<int> tsmApprovals(TsmContext c, TsmArgs a) => _withAdmin(c, (
       final identity = (w['identity'] as Map?) ?? const {};
       // An ssh-agent signature [B] names its key and destination.
       final ssh = w['ssh'];
+      // [D] A generated entry (protocol.md 5.10) names its kind and why.
+      final generate = w['generate'];
       final what = ssh is Map
           ? 'SSH key ${ssh['title'] ?? ssh['key']}'
                 '${ssh['host'] == null ? '' : ' for ${ssh['host']}'}'
+          : generate is Map
+          ? '${generate['replace'] == true ? 'replace' : 'create'} '
+                '${generate['ref']} (${generate['kind']}: '
+                '${generate['purpose']})'
           : (w['refs'] as List).join(', ');
       c.io.outln(
         '${w['approvalCode'] ?? '(an approver is attached)'}  '

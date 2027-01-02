@@ -16,7 +16,9 @@ for both sides of that:
 
 - **Reading.** `tsm get` prints one value, `tsm run` starts a command with
   secrets in its environment. Shell scripts, deployment scripts and programs
-  without a client library read their secrets this way.
+  without a client library read their secrets this way; `tsm generate` has
+  the service make a new secret (a password, a key pair, a signing key, a
+  certificate) and prints only its reference and public half.
 - **Administering.** `tsm pair` sets a new machine up, `tsm start` and
   `tsm unlock` bring the service up, `tsm status`, `tsm keys`, `tsm audit`
   show what it does, and `tsm approve` answers approvals by approval code;
@@ -106,6 +108,7 @@ tsm status
 | Command | What it does |
 | --- | --- |
 | `get <ref> [--field F] [--dim name=value]… [--no-wait] [--timeout S] [--base64] [-n]` | Prints the value of the reference's field to standard output, as it is, without a trailing line break unless `-n` (`--newline`). A binary value is printed only with `--base64`. `--no-wait` answers at once instead of waiting for an unlock or an approval (exit 4 when locked, exit 5 `approval_needed` when no grant covers it, its prompt left in the app); `--timeout` waits at most that many whole seconds. |
+| `generate <ref> --kind K --purpose TEXT [--param name=value]… [--dim name=value]… [--replace] [--public-out FILE] [--no-wait] [--timeout S] [--json]` | Has the service make the entry's value (`password`, `random`, `ed25519`, `rsa`, `ec`, `ssh`, `pgp`, `android-keystore`, `x509-self-signed`) and prints its reference and, for a key pair, its public half; never the value, which `get` and `run` read later. An approver confirms it (`--no-wait`: exit 5 `approval_needed` at once); an existing entry is `denied` `exists` unless `--replace`. |
 | `run [--map VAR=ref]… [--file VAR=ref]… [--pipe VAR=ref]… [--env-file FILE] [--dim name=value]… -- <command> [args…]` | Fetches every reference with one `getMany`, so one approval prompt lists them all, then starts the command with the variables added to its environment; each `--file` value is written to a temporary file whose path is the variable; each `--pipe` value is served once through a named pipe whose path is the variable (Linux, macOS). |
 | `ref parse <ref>` | Prints the parse result as JSON (`canonical`, `target`, `field`, `fieldGiven`, `qualifiers`). |
 | `ref format (--key K \| --store S --path SEG… \| --store S --uuid HEX) [--field F] [--qualifier name:value]…` | Prints the canonical form of a reference built from its parts; `--path` is repeated per segment, `--uuid` takes the entry UUID's 32 hex digits without the `~`. |

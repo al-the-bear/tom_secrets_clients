@@ -213,6 +213,36 @@ Future<Map<String, Object?>> _run(
           'accepted': {'known': known},
         };
       });
+    case 'generate':
+      final progress = <Map<String, Object?>>[];
+      final result = await _guard(() async {
+        final g = await client.generate(
+          action['ref']! as String,
+          kind: action['kind']! as String,
+          purpose: action['purpose']! as String,
+          params:
+              (action['params'] as Map?)?.cast<String, Object?>() ?? const {},
+          dimensions: (action['dimensions'] as Map?)?.cast<String, String>(),
+          replace: action['replace'] as bool? ?? false,
+          wait: action['wait'] as bool? ?? true,
+          timeout: switch (action['timeoutMs']) {
+            final int ms => Duration(milliseconds: ms),
+            _ => null,
+          },
+          onProgress: (p) => progress.add(_progress(p)),
+        );
+        return {
+          'generated': {
+            'ref': g.ref,
+            'store': g.store,
+            'uuid': g.uuid,
+            'replaced': g.replaced,
+            if (g.publicHalf case final p?)
+              'public': {'format': p.format, 'value': p.value},
+          },
+        };
+      });
+      return {...result, if (progress.isNotEmpty) 'progress': progress};
     case 'rekeyFile':
       return _guard(() async {
         final entries = await client.rekeyFile(
