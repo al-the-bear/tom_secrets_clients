@@ -685,6 +685,46 @@ Errors: a reference with a field or an unknown field name is `malformed`
 that is not there, is `not_found` (exit 6); a service without requested
 entries answers `unsupported` (exit 10).
 
+### `tsm fingerprint`
+
+```text
+tsm fingerprint <ref>… --context <text> [--field F] [--dim name=value]…
+                [--purpose TEXT] [--no-wait] [--json]
+tsm fingerprint <ref> --context <text> (--compare-stdin | --compare-file <path>)
+                [--field F] [--dim name=value]… [--purpose TEXT] [--json]
+```
+
+Prints each value's **fingerprint** in a context with its version
+(protocol.md 5.12): a keyed hash the service computes under a key only the
+vault holds, so the same value has the same fingerprint on every device
+and an unrelated one in any other context. A script that copied a value to
+a platform keeps the fingerprint and the version; later the version tells
+that the vault's value changed, and a comparison tells whether the
+platform's copy still is the value. The value never reaches `tsm`, and the
+copy compared goes only to the service, never onto the command line.
+
+| Option | Meaning |
+| --- | --- |
+| `--context` | What the fingerprints are for, one line of at most 256 bytes (`deploy:shop/prod`). |
+| `--field`, `--dim` | As for `get`. |
+| `--compare-stdin` | Compare the copy given as the first line of standard input with the one reference's value: prints `same` (exit 0) or `different` (exit 1). |
+| `--compare-file` | Compare the copy in this file (its bytes), as `--compare-stdin`. |
+| `--purpose` | Why, as for `get`: shown in the prompt and audited. |
+| `--no-wait` | Answer at once instead of waiting for an approval. |
+| `--json` | Print the answer as JSON (`{context, fingerprints[{ref, fingerprint, store, uuid, version}]}`, or `{same, ...}`). |
+
+```sh
+tsm fingerprint shop/Db/Main --context deploy:shop/prod
+platform-cli read-secret DB_PASSWORD | \
+  tsm fingerprint shop/Db/Main --context deploy:shop/prod --compare-stdin
+```
+
+A fingerprint is decided as `tsm get` of the same reference is (the
+grants, else the prompt, which says it is a fingerprint). A derived
+credential has none (`unsupported`, exit 10); a vault this device cannot
+write has no fingerprint key until a device that writes it made one
+(`unavailable`, exit 11).
+
 ## The service on a headless host
 
 On a desktop the manager app starts and unlocks the service. On a server,
@@ -4081,7 +4121,7 @@ the store the service named, and exits with the code of the kind:
 | Code | Kind | What to do |
 | --- | --- | --- |
 | 0 | success | For `run`, the command's own exit code. |
-| 1 | a field is empty | `tsm request --state`: a field of the entry is still empty. |
+| 1 | a field is empty, a copy differs | `tsm request --state`: a field of the entry is still empty; `tsm fingerprint --compare-stdin` or `--compare-file`: the copy is not the value. |
 | 2 | usage | A missing argument or a wrong option; `tsm <command> --help` shows the usage. Also a binary value without `--base64`. |
 | 3 | `not_running` | No service answers in the runtime directory. Start it (`tsm start`); check that `tsm` and the service see the same `TSM_RUNTIME_DIR`. Where a service of yours runs in another runtime directory, `tsm status` names it ("not running here: the service runs (pid N) in …") and what to set. |
 | 4 | `locked` | The service is locked and no unlock came in time (or `--no-wait` was given). Run `tsm unlock`. |

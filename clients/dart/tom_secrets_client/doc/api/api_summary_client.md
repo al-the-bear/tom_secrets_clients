@@ -1159,7 +1159,7 @@ Which endpoint a program looks for in the candidate runtime directories
 | --- | --- | --- |
 | `tomSecretsClientVersion` | `String` | The library's version, sent in `hello` |
 | `tomSecretsProtocol` | `int` | The protocol version this library speaks (1) |
-| `tomSecretsClientFeatures` | `List<String>` | The features this library takes: `binary`, `getFile`, `match`, `propose`, `passkey`, `realms`, `profiles`, `fileKeys`, `generate`, `requests` |
+| `tomSecretsClientFeatures` | `List<String>` | The features this library takes: `binary`, `getFile`, `match`, `propose`, `passkey`, `realms`, `profiles`, `fileKeys`, `generate`, `requests`, `fingerprints` |
 | `tomSecretsGenerationKinds` | `List<String>` | **[D]** The kinds `generate` makes: `password`, `random`, `ed25519`, `rsa`, `ec`, `ssh`, `pgp`, `android-keystore`, `x509-self-signed`, `release-key` |
 | `tomSecretsEntryLinkScheme` | `String` | **[D]** `tsm-entry`: the scheme of a link that opens an entry in the app |
 | `tomSecretsFileKeyPrefix` | `String` | **[D]** What every file key begins with: `tom-file:sha256:` (protocol.md 5.7) |

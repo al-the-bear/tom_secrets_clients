@@ -292,6 +292,52 @@ Future<Map<String, Object?>> _run(
           },
         };
       });
+    case 'fingerprint':
+      return _guard(() async {
+        final results = await client.fingerprints([
+          for (final r in (action['refs']! as List).cast<Map>())
+            TomSecretRequest(
+              r['ref']! as String,
+              field: r['field'] as String?,
+              dimensions: (r['dimensions'] as Map?)?.cast<String, String>(),
+            ),
+        ], context: action['context']! as String);
+        return {
+          'fingerprints': [
+            for (final r in results)
+              if (r.error case final e?)
+                {
+                  'error': {'kind': e.kind.wireName, 'reason': ?e.reason},
+                }
+              else
+                {
+                  'ref': r.value!.reference,
+                  'fingerprint': r.value!.fingerprint,
+                  'store': r.value!.store,
+                  'uuid': r.value!.uuid,
+                  'revision': r.value!.version.revision,
+                },
+          ],
+        };
+      });
+    case 'compareFingerprint':
+      return _guard(() async {
+        final candidate = action['candidateBase64'] is String
+            ? base64.decode(action['candidateBase64']! as String)
+            : action['candidate']! as String;
+        final r = await client.compareFingerprint(
+          action['ref']! as String,
+          context: action['context']! as String,
+          candidate: candidate,
+        );
+        return {
+          'compared': {
+            'same': r.same,
+            'fingerprint': r.fingerprint.fingerprint,
+            'revision': r.fingerprint.version.revision,
+          },
+        };
+      });
     case 'rekeyFile':
       return _guard(() async {
         final entries = await client.rekeyFile(

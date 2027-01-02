@@ -1,0 +1,488 @@
+{
+  "note": "Fingerprints of values (protocol.md 5.12, the client feature fingerprints): fingerprint sends the references and the context and answers a fingerprint with its entry and version per reference, or the error in its place; fingerprint.compare sends the candidate as text (utf8) or bytes (base64) and answers same or not with the value's fingerprint; neither answers a value; a context that is no line of at most 256 bytes and a service without the feature are refused locally. The key, the fingerprint and the decision are the service's tests'.",
+  "cases": [
+    {
+      "name": "fingerprint sends the references and the context; answers a fingerprint with its version per reference, never a value",
+      "script": {
+        "welcome": {
+          "features": [
+            "fingerprints"
+          ]
+        },
+        "rules": [
+          {
+            "match": {
+              "op": "fingerprint"
+            },
+            "reply": [
+              {
+                "send": {
+                  "op": "fingerprints",
+                  "id": "$id",
+                  "context": "deploy:shop/prod",
+                  "results": [
+                    {
+                      "op": "fingerprint",
+                      "ref": "shop/Db/Main",
+                      "fingerprint": "tsmfp1:63c63c0ae49a960198003483950184111e8950c69c5e8859f4b34b0cf19452bc",
+                      "entry": {
+                        "store": "shop",
+                        "uuid": "00112233445566778899aabbccddeeff"
+                      },
+                      "version": {
+                        "modified": "2027-01-02T10:00:00.000Z",
+                        "revision": "r1"
+                      }
+                    },
+                    {
+                      "op": "error",
+                      "kind": "not_found",
+                      "message": "no entry"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "action": {
+        "do": "fingerprint",
+        "refs": [
+          {
+            "ref": "shop/Db/Main"
+          },
+          {
+            "ref": "shop/Db/Gone"
+          }
+        ],
+        "context": "deploy:shop/prod"
+      },
+      "expect": {
+        "result": {
+          "fingerprints": [
+            {
+              "ref": "shop/Db/Main",
+              "fingerprint": "tsmfp1:63c63c0ae49a960198003483950184111e8950c69c5e8859f4b34b0cf19452bc",
+              "store": "shop",
+              "uuid": "00112233445566778899aabbccddeeff",
+              "revision": "r1"
+            },
+            {
+              "error": {
+                "kind": "not_found"
+              }
+            }
+          ]
+        },
+        "sent": [
+          {
+            "op": "hello",
+            "client": {
+              "name": "conformance-runner"
+            },
+            "features": {
+              "$includes": [
+                "fingerprints"
+              ]
+            }
+          },
+          {
+            "op": "fingerprint",
+            "id": "$any",
+            "refs": [
+              {
+                "ref": "shop/Db/Main"
+              },
+              {
+                "ref": "shop/Db/Gone"
+              }
+            ],
+            "context": "deploy:shop/prod"
+          }
+        ]
+      }
+    },
+    {
+      "name": "fingerprint of a reference with a field and dimensions sends them as given",
+      "script": {
+        "welcome": {
+          "features": [
+            "fingerprints"
+          ]
+        },
+        "rules": [
+          {
+            "match": {
+              "op": "fingerprint"
+            },
+            "reply": [
+              {
+                "send": {
+                  "op": "fingerprints",
+                  "id": "$id",
+                  "context": "c",
+                  "results": [
+                    {
+                      "op": "fingerprint",
+                      "ref": "shop/Db/Main#UserName",
+                      "fingerprint": "tsmfp1:0000000000000000000000000000000000000000000000000000000000000000",
+                      "entry": {
+                        "store": "shop",
+                        "uuid": "00112233445566778899aabbccddeeff"
+                      },
+                      "version": {
+                        "modified": "2027-01-02T10:00:00.000Z",
+                        "revision": "r1"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "action": {
+        "do": "fingerprint",
+        "refs": [
+          {
+            "ref": "shop/Db/Main",
+            "field": "UserName",
+            "dimensions": {
+              "env": "prod"
+            }
+          }
+        ],
+        "context": "c"
+      },
+      "expect": {
+        "result": {
+          "fingerprints": [
+            {
+              "ref": "shop/Db/Main#UserName",
+              "fingerprint": "tsmfp1:0000000000000000000000000000000000000000000000000000000000000000",
+              "store": "shop",
+              "uuid": "00112233445566778899aabbccddeeff",
+              "revision": "r1"
+            }
+          ]
+        },
+        "sent": [
+          {
+            "op": "hello",
+            "client": {
+              "name": "conformance-runner"
+            },
+            "features": {
+              "$includes": [
+                "fingerprints"
+              ]
+            }
+          },
+          {
+            "op": "fingerprint",
+            "id": "$any",
+            "refs": [
+              {
+                "ref": "shop/Db/Main",
+                "field": "UserName",
+                "dimensions": {
+                  "env": "prod"
+                }
+              }
+            ],
+            "context": "c"
+          }
+        ]
+      }
+    },
+    {
+      "name": "fingerprint.compare sends a text candidate as utf8 (no encoding member); answers same",
+      "script": {
+        "welcome": {
+          "features": [
+            "fingerprints"
+          ]
+        },
+        "rules": [
+          {
+            "match": {
+              "op": "fingerprint.compare"
+            },
+            "reply": [
+              {
+                "send": {
+                  "op": "fingerprint.compared",
+                  "id": "$id",
+                  "ref": "shop/Db/Main",
+                  "same": true,
+                  "fingerprint": "tsmfp1:63c63c0ae49a960198003483950184111e8950c69c5e8859f4b34b0cf19452bc",
+                  "entry": {
+                    "store": "shop",
+                    "uuid": "00112233445566778899aabbccddeeff"
+                  },
+                  "version": {
+                    "modified": "2027-01-02T10:00:00.000Z",
+                    "revision": "r1"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "action": {
+        "do": "compareFingerprint",
+        "ref": "shop/Db/Main",
+        "context": "deploy:shop/prod",
+        "candidate": "demo-db-pw"
+      },
+      "expect": {
+        "result": {
+          "compared": {
+            "same": true,
+            "fingerprint": "tsmfp1:63c63c0ae49a960198003483950184111e8950c69c5e8859f4b34b0cf19452bc",
+            "revision": "r1"
+          }
+        },
+        "sent": [
+          {
+            "op": "hello",
+            "client": {
+              "name": "conformance-runner"
+            },
+            "features": {
+              "$includes": [
+                "fingerprints"
+              ]
+            }
+          },
+          {
+            "op": "fingerprint.compare",
+            "id": "$any",
+            "ref": "shop/Db/Main",
+            "context": "deploy:shop/prod",
+            "candidate": "demo-db-pw",
+            "encoding": "$absent"
+          }
+        ]
+      }
+    },
+    {
+      "name": "fingerprint.compare sends bytes in base64; answers different",
+      "script": {
+        "welcome": {
+          "features": [
+            "fingerprints"
+          ]
+        },
+        "rules": [
+          {
+            "match": {
+              "op": "fingerprint.compare"
+            },
+            "reply": [
+              {
+                "send": {
+                  "op": "fingerprint.compared",
+                  "id": "$id",
+                  "ref": "shop/Db/Main",
+                  "same": false,
+                  "fingerprint": "tsmfp1:63c63c0ae49a960198003483950184111e8950c69c5e8859f4b34b0cf19452bc",
+                  "entry": {
+                    "store": "shop",
+                    "uuid": "00112233445566778899aabbccddeeff"
+                  },
+                  "version": {
+                    "modified": "2027-01-02T10:00:00.000Z",
+                    "revision": "r1"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "action": {
+        "do": "compareFingerprint",
+        "ref": "shop/Db/Main",
+        "context": "deploy:shop/prod",
+        "candidateBase64": "AQID"
+      },
+      "expect": {
+        "result": {
+          "compared": {
+            "same": false,
+            "fingerprint": "tsmfp1:63c63c0ae49a960198003483950184111e8950c69c5e8859f4b34b0cf19452bc",
+            "revision": "r1"
+          }
+        },
+        "sent": [
+          {
+            "op": "hello",
+            "client": {
+              "name": "conformance-runner"
+            },
+            "features": {
+              "$includes": [
+                "fingerprints"
+              ]
+            }
+          },
+          {
+            "op": "fingerprint.compare",
+            "id": "$any",
+            "ref": "shop/Db/Main",
+            "context": "deploy:shop/prod",
+            "candidate": "AQID",
+            "encoding": "base64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no grant: the service's denied approval_needed passes through in its result",
+      "script": {
+        "welcome": {
+          "features": [
+            "fingerprints"
+          ]
+        },
+        "rules": [
+          {
+            "match": {
+              "op": "fingerprint"
+            },
+            "reply": [
+              {
+                "send": {
+                  "op": "fingerprints",
+                  "id": "$id",
+                  "context": "c",
+                  "results": [
+                    {
+                      "op": "error",
+                      "kind": "denied",
+                      "message": "not allowed",
+                      "details": {
+                        "reason": "approval_needed"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "action": {
+        "do": "fingerprint",
+        "refs": [
+          {
+            "ref": "shop/Db/Main"
+          }
+        ],
+        "context": "c"
+      },
+      "expect": {
+        "result": {
+          "fingerprints": [
+            {
+              "error": {
+                "kind": "denied",
+                "reason": "approval_needed"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a context of two lines is refused locally (malformed context), nothing sent",
+      "script": {
+        "welcome": {
+          "features": [
+            "fingerprints"
+          ]
+        }
+      },
+      "action": {
+        "do": "fingerprint",
+        "refs": [
+          {
+            "ref": "shop/Db/Main"
+          }
+        ],
+        "context": "a\nb"
+      },
+      "expect": {
+        "result": {
+          "error": {
+            "kind": "malformed",
+            "reason": "context"
+          }
+        },
+        "notSent": [
+          "fingerprint"
+        ]
+      }
+    },
+    {
+      "name": "a context over 256 bytes is refused locally (malformed context), nothing sent",
+      "script": {
+        "welcome": {
+          "features": [
+            "fingerprints"
+          ]
+        }
+      },
+      "action": {
+        "do": "compareFingerprint",
+        "ref": "shop/Db/Main",
+        "context": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "candidate": "c"
+      },
+      "expect": {
+        "result": {
+          "error": {
+            "kind": "malformed",
+            "reason": "context"
+          }
+        },
+        "notSent": [
+          "fingerprint.compare"
+        ]
+      }
+    },
+    {
+      "name": "a service without the feature fingerprints: refused locally as unsupported, nothing sent",
+      "script": {
+        "welcome": {
+          "features": [
+            "generate"
+          ]
+        }
+      },
+      "action": {
+        "do": "fingerprint",
+        "refs": [
+          {
+            "ref": "shop/Db/Main"
+          }
+        ],
+        "context": "c"
+      },
+      "expect": {
+        "result": {
+          "error": {
+            "kind": "unsupported"
+          }
+        },
+        "notSent": [
+          "fingerprint"
+        ]
+      }
+    }
+  ]
+}

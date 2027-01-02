@@ -844,6 +844,8 @@ DEFAULT_MUTATIONS = [
     ('generate', r'"timeoutMs": 5000(\s*\}\s*\])', r'"timeoutMs": 5001\1'),
     # Requested entries (protocol.md 5.11): a field the state answers set.
     ('requests', r'"Token": "set"', '"Token": "empty"'),
+    # Fingerprints (protocol.md 5.12): the comparison a case expects.
+    ('fingerprints', r'"same": true(\s*,\s*"fingerprint": "tsmfp1:63c6[0-9a-f]*",\s*"revision")', r'"same": false\1'),
 ]
 
 

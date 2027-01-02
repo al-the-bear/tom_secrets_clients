@@ -373,6 +373,117 @@ Future<int> tsmRequest(TsmContext c, TsmArgs a) async {
   }
 }
 
+/// **[D]** `tsm fingerprint`: the fingerprint of each reference's value
+/// in `--context` with its entry's version (protocol.md 5.12), never a
+/// value: `<ref>  <fingerprint>  <modified>` per line, or `--json`. With
+/// `--compare-stdin` (the copy as the first line of standard input) or
+/// `--compare-file <path>` (its bytes) it asks whether that copy is the
+/// value of the one reference, prints `same` or `different` and exits 0 or
+/// 1; the copy is never an argument. `--field`, `--dim`, `--purpose`,
+/// `--no-wait`.
+Future<int> tsmFingerprint(TsmContext c, TsmArgs a) async {
+  final context = a.option('context');
+  if (context == null) {
+    throw TsmFailure.usage('fingerprint names its --context');
+  }
+  final refs = [for (final r in a.positional) _inRealm(c, r)];
+  if (refs.isEmpty) throw TsmFailure.usage('fingerprint names a reference');
+  final compareFile = a.option('compare-file');
+  final compareStdin = a.flag('compare-stdin');
+  if (compareFile != null && compareStdin) {
+    throw TsmFailure.usage('name --compare-stdin or --compare-file, not both');
+  }
+  final compare = compareFile != null || compareStdin;
+  if (compare && refs.length != 1) {
+    throw TsmFailure.usage('a comparison names one reference');
+  }
+  final client = await _client(c);
+  try {
+    if (compare) {
+      final Object candidate;
+      if (compareFile != null) {
+        final file = File(compareFile);
+        if (!file.existsSync()) throw TsmFailure.usage('no file $compareFile');
+        candidate = file.readAsBytesSync();
+      } else {
+        final line = await c.io.readLine();
+        if (line == null) {
+          throw TsmFailure.usage('--compare-stdin reads the copy from stdin');
+        }
+        candidate = line;
+      }
+      final r = await client.compareFingerprint(
+        refs.single,
+        context: context,
+        candidate: candidate,
+        field: a.option('field'),
+        dimensions: _dimensions(a),
+        wait: !a.flag('no-wait'),
+        onProgress: (p) => _progress(c, p),
+        purpose: a.option('purpose'),
+      );
+      if (a.flag('json')) {
+        c.io.out('${jsonEncode({'same': r.same, ..._fingerprintJson(r.fingerprint)})}\n');
+      } else {
+        c.io.outln(r.same ? 'same' : 'different');
+      }
+      return r.same ? TsmExit.ok : TsmExit.empty;
+    }
+    final results = await client.fingerprints(
+      [
+        for (final ref in refs)
+          TomSecretRequest(
+            ref,
+            field: a.option('field'),
+            dimensions: _dimensions(a),
+          ),
+      ],
+      context: context,
+      wait: !a.flag('no-wait'),
+      onProgress: (p) => _progress(c, p),
+      purpose: a.option('purpose'),
+    );
+    int? failed;
+    final json = <Map<String, Object?>>[];
+    for (var i = 0; i < results.length; i++) {
+      final r = results[i];
+      if (r.error case final e?) {
+        c.io.err.write('tsm: ${refs[i]}: ');
+        failed ??= c.clientError(e);
+        continue;
+      }
+      final f = r.value!;
+      if (a.flag('json')) {
+        json.add(_fingerprintJson(f));
+      } else {
+        c.io.outln(
+          '${refs[i]}  ${f.fingerprint}  '
+          '${f.version.modified.toUtc().toIso8601String()}',
+        );
+      }
+    }
+    if (a.flag('json')) {
+      c.io.out('${jsonEncode({'context': context, 'fingerprints': json})}\n');
+    }
+    return failed ?? TsmExit.ok;
+  } on TomSecretsClientException catch (e) {
+    return c.clientError(e);
+  } finally {
+    await client.close();
+  }
+}
+
+Map<String, Object?> _fingerprintJson(TomSecretFingerprint f) => {
+  'ref': f.reference,
+  'fingerprint': f.fingerprint,
+  'store': f.store,
+  'uuid': f.uuid,
+  'version': {
+    'modified': f.version.modified.toUtc().toIso8601String(),
+    'revision': f.version.revision,
+  },
+};
+
 /// A `--field` of `tsm request`: `name[:text|secret|file][=label]`.
 TomSecretRequestedField tsmRequestedField(String spec) {
   final eq = spec.indexOf('=');

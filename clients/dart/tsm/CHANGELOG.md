@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.7
+
+- **[D]** `tsm fingerprint` (protocol.md 5.12; tom_deploy's `dptsm4`): each
+  value's fingerprint in a `--context` with its version, never a value;
+  with `--compare-stdin` or `--compare-file` whether a copy is the value
+  (`same` exit 0, `different` exit 1), compared inside the service.
+- On tom_secrets_client 0.4.21 and tom_secrets_service 0.141.0.
+
 ## 0.3.6
 
 - **[D]** `--purpose` on `tsm get`, `tsm run` and `tsm env` (protocol.md

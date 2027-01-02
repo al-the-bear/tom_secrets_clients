@@ -23,7 +23,7 @@ import 'tsm_context.dart';
 import 'tsm_io.dart';
 
 /// tsm's version, as its pubspec declares it.
-const String tsmVersion = '0.3.6';
+const String tsmVersion = '0.3.7';
 
 const _json = OptionDefinition.flag(
   name: 'json',
@@ -350,6 +350,43 @@ final ToolDefinition tsmTool = ToolDefinition(
         "tsm generate team/Db/Password --kind password --purpose 'the shop database'",
         "tsm generate team/Signing/Release --kind ed25519 --purpose 'release signing' --public-out release.pub",
         "tsm generate team/Android/Upload --kind android-keystore --param 'dname=CN=Shop, O=Demo' --purpose 'Play upload key'",
+      ],
+    ),
+    _command(
+      'fingerprint',
+      'Print the fingerprint of each value in a context (a keyed hash the '
+          'service computes, never the value) with its version; or, with '
+          '--compare-stdin / --compare-file, whether a copy of one value '
+          'is the same (exit 0) or not (exit 1).',
+      options: const [
+        OptionDefinition.option(
+          name: 'context',
+          description:
+              'What the fingerprints are for, one line (deploy:shop/prod).',
+          valueName: 'text',
+        ),
+        OptionDefinition.option(name: 'field', description: 'The field.'),
+        _dim,
+        OptionDefinition.flag(
+          name: 'compare-stdin',
+          description:
+              'Compare the copy given as the first line of standard input.',
+        ),
+        OptionDefinition.option(
+          name: 'compare-file',
+          description: 'Compare the copy in this file (its bytes).',
+          valueName: 'path',
+        ),
+        OptionDefinition.flag(
+          name: 'no-wait',
+          description: 'Answer at once instead of waiting for an approval.',
+        ),
+        _purpose,
+        _json,
+      ],
+      examples: const [
+        'tsm fingerprint shop/Db/Main shop/Api/Token --context deploy:shop/prod',
+        'platform-cli read-secret DB_PASSWORD | tsm fingerprint shop/Db/Main --context deploy:shop/prod --compare-stdin',
       ],
     ),
     _command(
@@ -2436,6 +2473,7 @@ const Map<String, _Command> _commands = {
   'get': tsmGet,
   'generate': tsmGenerate,
   'request': tsmRequest,
+  'fingerprint': tsmFingerprint,
   'run': tsmRun,
   'env': tsmEnv,
   'ref': tsmRef,
