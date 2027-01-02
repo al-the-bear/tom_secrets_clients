@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.20
+
+- **[D]** A purpose on value requests (protocol.md 5.2; tom_deploy's
+  `dptsm3`): `get`, `getMany`, `getFile` and `loadProfile` take `purpose`,
+  one line of at most 512 bytes (else `malformed` reason `purpose` before
+  anything is sent), which the service shows in the approval prompt and
+  writes to the audit with each reference; it never decides anything.
+- **[D]** The generation kind `release-key` (protocol.md 5.10, 6.31) and
+  its public half's format `tsm-release-key`.
+
 ## 0.4.19
 
 - **[D]** Requested entries (protocol.md 5.11, the feature `requests`):

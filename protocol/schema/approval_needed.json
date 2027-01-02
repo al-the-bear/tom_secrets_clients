@@ -106,6 +106,10 @@
         }
       }
     },
+    "purpose": {
+      "description": "[D] The purpose the request named (section 5.2), shown with it; never a reason to answer it.",
+      "type": "string"
+    },
     "development": {
       "description": "The checks relaxed for a request of development secrets only (section 7.3).",
       "type": "array",
@@ -270,7 +274,8 @@
             "ssh",
             "pgp",
             "android-keystore",
-            "x509-self-signed"
+            "x509-self-signed",
+            "release-key"
           ]
         },
         "purpose": {

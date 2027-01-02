@@ -284,9 +284,12 @@ message('welcome', 'client', 's2c', 'A', 'The answer to hello.',
         host=STR, platform=ref('platform'))
 GET_FIELDS = dict(ref=ref('reference'), dimensions=ref('dimensions'),
                   field={'type': 'string', 'minLength': 1})
+PURPOSE = {'description': '[D] Why the values are read, one line of at most 512 bytes: '
+           'shown in the approval prompt and written to the audit with each reference, '
+           'never used to decide (section 5.2).', 'type': 'string', 'minLength': 1}
 message('get', 'client', 'c2s', 'A', 'Read one secret.', ['id', 'ref'],
         id=ref('id'), **GET_FIELDS, wait=BOOL, timeoutMs=INT0, wantClientToken=BOOL,
-        command=STR)
+        command=STR, purpose=PURPOSE)
 VALUE_FIELDS = dict(
     value=STR, encoding={'enum': ['utf8', 'base64']},
     entry={'type': 'object', 'required': ['store', 'uuid', 'source', 'fetchedAt'],
@@ -308,7 +311,7 @@ message('getMany', 'client', 'c2s', 'A', 'Read several secrets under one approva
         ['id', 'refs'], id=ref('id'),
         refs={'type': 'array', 'minItems': 1, 'maxItems': 256,
               'items': {'type': 'object', 'required': ['ref'], 'properties': GET_FIELDS}},
-        wait=BOOL, timeoutMs=INT0, command=STR,
+        wait=BOOL, timeoutMs=INT0, command=STR, purpose=PURPOSE,
         profile={'description': '[D] The environment profile whose values these are '
                  '(section 5.9), believed only from the service\'s own tsm.',
                  'type': 'object', 'required': ['ref', 'digest'],
@@ -330,7 +333,8 @@ message('progress', 'client', 's2c', 'A', 'A request started waiting.', ['id', '
 message('error', 'any', 's2c', 'A', 'A request failed, or a connection is refused.',
         ['kind', 'message'], id=ref('id'), **ERROR_FIELDS)
 message('getFile', 'client', 'c2s', 'B', 'Read an attachment or typed key as binary chunks.',
-        ['id', 'ref'], id=ref('id'), **GET_FIELDS, wait=BOOL, timeoutMs=INT0, command=STR)
+        ['id', 'ref'], id=ref('id'), **GET_FIELDS, wait=BOOL, timeoutMs=INT0, command=STR,
+        purpose=PURPOSE)
 message('file', 'client', 's2c', 'B', 'The start of a getFile answer.', ['id', 'name', 'size'],
         id=ref('id'), name=STR, size=INT0)
 message('end', 'client', 's2c', 'B', 'The end of a getFile answer, after its binary chunks.',
@@ -377,7 +381,7 @@ message('rekeyed', 'client', 's2c', 'D', 'The answer to rekeyFile.', ['id', 'ent
         entries={'description': 'How many entries now carry toKey in place of fromKey.',
                  **INT0})
 GENERATION_KINDS = ['password', 'random', 'ed25519', 'rsa', 'ec', 'ssh', 'pgp',
-                    'android-keystore', 'x509-self-signed']
+                    'android-keystore', 'x509-self-signed', 'release-key']
 message('generate', 'client', 'c2s', 'D', 'An entry whose value the service makes (feature '
         'generate, section 5.10): never answered with the value.',
         ['id', 'ref', 'kind', 'purpose'], id=ref('id'),
@@ -395,7 +399,8 @@ message('generate', 'client', 'c2s', 'D', 'An entry whose value the service make
         wait=BOOL, timeoutMs=INT0)
 PUBLIC_PART = {'description': 'The public half of a key pair.', 'type': 'object',
                'required': ['format', 'value'],
-               'properties': {'format': {'enum': ['spki-pem', 'openssh', 'pgp', 'x509-pem']},
+               'properties': {'format': {'enum': ['spki-pem', 'openssh', 'pgp', 'x509-pem',
+                                                     'tsm-release-key']},
                               'value': STR}}
 message('generated', 'client', 's2c', 'D', 'The answer to generate: the reference, never '
         'the value.', ['id', 'ref', 'store', 'uuid', 'replaced'], id=ref('id'),
@@ -1999,6 +2004,8 @@ message('auditRecords', 'admin', 's2a', 'A', 'The answer to audit.query.', ['id'
                            'entries': {'type': 'array', 'items': STR},
                            'ssh': SSH_USE,
                            'derived': {'type': 'object'},
+                           'purpose': {'description': '[D] The purpose the request named '
+                                       '(section 5.2).', **STR},
                            'seq': {'description': 'audit.host.query: the entry\'s number '
                                    'in the host\'s chain (section 7.7).', **INT0}}}},
         host=STR)
@@ -2072,6 +2079,8 @@ message('approval_needed', 'admin', 's2a', 'A', 'A request needs an approval.',
             'properties': {'store': ref('storeName'), 'path': STR, 'kind': STR}}},
         hostHint=STR, approvalCode={'type': 'string', 'pattern': '^[A-Z2-7]{10}$'},
         wantClientToken=BOOL, ssh=SSH_USE,
+        purpose={'description': '[D] The purpose the request named (section 5.2), shown '
+                 'with it; never a reason to answer it.', **STR},
         development={'description': 'The checks relaxed for a request of development '
                      'secrets only (section 7.3).',
                      'type': 'array', 'items': {'enum': [
@@ -3453,14 +3462,16 @@ message('group.release.publish', 'admin', 'a2s', 'D', 'Publish a release stateme
         password={'description': 'The master password (tsm).', **SEALED})
 message('host.releaseKey.set', 'admin', 'a2s', 'D', 'Register or remove a release key for '
         'a host that is no group member: in a server\'s key file, else in the primary '
-        '(section 6.31). Answered ok {where}.', ['id', 'host', 'keyId'], id=ref('id'),
+        '(section 6.31); host * for every host whose release keys live in the primary. '
+        'Answered ok {where}.', ['id', 'host', 'keyId'], id=ref('id'),
         host=STR, keyId={'type': 'string', 'pattern': r'^[0-9a-f]{32}$'},
         key=ref('approverPublic'), scope=RELEASE_KEY_SCOPE, remove=BOOL,
         password={'description': 'The master password (tsm).', **SEALED})
 message('host.release.publish', 'admin', 'a2s', 'D', 'Publish a release statement for a '
         'host that is no group member: checked against its release keys and written to '
         'releases/<host>/ in a server\'s control location or beside the primary (section '
-        '6.31). Answered ok {path}.', ['id', 'host', 'release'], id=ref('id'), host=STR,
+        '6.31); host * to releases/_all/ for every such host. Answered ok {path}.',
+        ['id', 'host', 'release'], id=ref('id'), host=STR,
         release=RELEASE_STATEMENT,
         password={'description': 'The master password (tsm).', **SEALED})
 RELEASE_KEY_ROW = {'type': 'object', 'required': ['keyId', 'programs'], 'properties': {

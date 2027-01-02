@@ -580,6 +580,7 @@ connection closed.
 | `timeoutMs` | how long to wait, capped by the service's approval timeout; **[D]** 0: not at all, a request no grant covers is answered at once with `denied` reason `approval_needed` (no prompt) |
 | `wantClientToken` | ask for a client token with an "always" approval (7.4) |
 | `command` | the real path of the program the client starts with the value: `tsm run` names the command it starts (7.3); the service believes it only from its own `tsm` and ignores it from any other client |
+| `purpose` | **[D]** why the value is read, one line of at most 512 bytes (`deploy web-api to integration (release 1.2.0)`): the approval prompt shows it (`approval_needed.purpose`, 6.5) and the audit records it with each reference (`audit.query`), never used to decide (decision 104); a service that does not know it ignores it (section 8) |
 
 The answer is `value`:
 
@@ -635,7 +636,8 @@ or any field `tsm.derive.aws.*` or `tsm.derive.github.*`.
 
 `getMany` reads several secrets under one approval prompt (`tsm run` uses
 it): `refs` is a list (1 to 256) of `{ref, dimensions?, field?}`; `wait` and
-`timeoutMs` apply to the whole request, and so does `command` (5.2). The
+`timeoutMs` apply to the whole request, and so do `command` and **[D]**
+`purpose` (5.2). The
 answer `values` carries
 `results`, one per reference in request order, each a `value` or an `error`
 object without `id`.
@@ -652,7 +654,7 @@ command line can show it.
 
 | Request | Answer | What |
 | --- | --- | --- |
-| **[B]** `getFile {id, ref, dimensions?, field?, wait?, timeoutMs?, command?}` | `file {id, name, size}`, binary chunks (2.5), `end {id, sha256}` | an attachment or a typed key as bytes, for the ssh-agent and `tsm run --file` |
+| **[B]** `getFile {id, ref, dimensions?, field?, wait?, timeoutMs?, command?, purpose?}` | `file {id, name, size}`, binary chunks (2.5), `end {id, sha256}` | an attachment or a typed key as bytes, for the ssh-agent and `tsm run --file` |
 | **[B]** `match {id, url?, fileKey?, frameUrl?, userName?, pick?, wait?, timeoutMs?}` | `matches {id, candidates[{entryId, title, userName, matchedUrl, hasTotp, realm?}]}` | the login entries matching a page, or **[D]** a file (`fileKey`, the helpers only), never a value; exactly one of `url` and `fileKey`; only for the browser host and the helpers, others get `denied` (reason `not_allowed_op`); `pick` (the helpers) asks for one login of the host or file; the browser host's match that no grant covers asks the approvers (a browser prompt); audited |
 | **[B]** `propose {id, url?, fileKey?, title?, userName?, password, toModify?, wait?, timeoutMs?}` | `accepted {id, known?}` | a login for the app to save, passed to the attached app as the event `proposal`; with no app attached `unavailable` (reason `no_app`); only for the browser host or a helper holding a grant; a helper's credential the vaults hold already is not passed on (`known`); `url` with `userName`, or **[D]** a helper's file password with `fileKey` and `title` (the file's name) |
 | **[D]** `rekeyFile {id, fromKey, toKey}` | `rekeyed {id, entries}` | a helper moves a file key to the file's new key on the entries its grants cover, without a prompt; feature `fileKeys` |
@@ -1122,6 +1124,7 @@ a key pair, the public half; it reads the value later with `get` or
 | `pgp` | `userId` (required), `algorithm` `ecc` (ECDSA P-384, default) or `rsa` (4096), `expiresDays` (0: never) | a `pgp-key` entry, the passphrase in `Password` | `pgp`, the armoured public key |
 | `android-keystore` | `alias` (`upload`), `validityYears` 1–100 (25), `dname` (`CN=<title>`; `CN`, `OU`, `O`, `L`, `ST`, `C`), `bits` 2048, 3072, 4096 (default) | a `certificate` entry: the PKCS#12 keystore `certificate.p12` (an RSA key and its self-signed certificate, 3DES, SHA-1 MAC), its password in `Password` (the key's too), the alias in `KeyAlias`, Expires the certificate's | `x509-pem`, the certificate |
 | `x509-self-signed` | `subject` (the title), `sans` (the subject), `validityDays` 1–36500 (365), `algorithm` `ec` (P-384, default) or `rsa` (4096) | a `certificate` entry: `certificate.pem`, `private-key.pem`, Expires its `notAfter` | `x509-pem`, the certificate |
+| `release-key` | — | `Password` the release key (6.31) as `tsm release keygen` writes it, `{key: {ed25519, mlDsa65}, publicKey, keyId}` (the seeds in base64), `PublicKey` its public half | `tsm-release-key`, `{keyId, key}` as `tsm release keys add --public` takes it |
 
 `public` is `{format, value}`; a password or random bytes has none. The
 entry's field `tsm.generated` records `{kind, params, purpose, at}`, never
@@ -1483,7 +1486,7 @@ request that succeeds is answered `ok {id}`, with the members its row names
 | `remote.revoke {id, device}` | `ok {id}`, or `error` `not_found` (reason `device`), `malformed` (reason `device`) | forget a remote admin device (6.9): it is refused from now on and its sessions end (a device revoking itself gets `ok` first) |
 | **[C]** `link.settings.get {id, host}` | `deviceSettings {id, host, device, cliApprovals, stores[]}`, or `error` `unavailable` (reason `link`: no session to `host`), the host's own error | the device settings of a paired host this device approves for, read over its approval link (9.7); the manager app only |
 | **[C]** `link.settings.set {id, host, device}` | `ok {id, nextUnlock[]}`, or `error` `unavailable` (reason `link`), the host's own error with `details.host` (e.g. `not_found`, reason `store`) | write a paired host's device settings over its approval link (9.7); the manager app only |
-| `audit.query {id, from, to, subject?, ref?}` | `auditRecords {id, records[{time, host, identity, refs, outcome, grantId?, approver?, entries?, ssh?}]}` | the audit log; `outcome` is `allowed`, `denied:<reason>`, an error kind, or for a lookup `matched` / `proposed`, **[D]** for a generation `generated` / `replaced` (5.10, its purpose in `refs`), for a requested entry `requested` (5.11); `entries` the UUIDs of the entries decided; **[B]** `ssh` an ssh-agent signature's `{key, keyType, title?, host?, hostNames?, forwarded, purpose, namespace?}` (7.6); `derived` a derived credential's `{kind, expires, cached}` (5.2); this device's own records, those it keeps local included (7.7) |
+| `audit.query {id, from, to, subject?, ref?}` | `auditRecords {id, records[{time, host, identity, refs, outcome, grantId?, approver?, entries?, ssh?, derived?, purpose?}]}` | the audit log; `outcome` is `allowed`, `denied:<reason>`, an error kind, or for a lookup `matched` / `proposed`, **[D]** for a generation `generated` / `replaced` (5.10, its purpose in `refs`), for a requested entry `requested` (5.11); `entries` the UUIDs of the entries decided; **[B]** `ssh` an ssh-agent signature's `{key, keyType, title?, host?, hostNames?, forwarded, purpose, namespace?}` (7.6); `derived` a derived credential's `{kind, expires, cached}` (5.2); **[D]** `purpose` the purpose a value request named (5.2); this device's own records, those it keeps local included (7.7) |
 | **[C]** `audit.hosts {id}` | `auditHosts {id, hosts[{host, since, baseSeq, seq, hash, signedSeq, signedTime?, received?, unsignedSince?, brokenSeq?, brokenReason?, alert?{kind, message}, hardening?[], replacedBy?, replaces?}]}` | the audit chains this device holds of the hosts it approves for (7.7): from which entry it holds the chain (`baseSeq`), how far it is verified (`seq`, `hash`), how far a signed head covers it (`signedSeq`, signed at `signedTime`), when anything last came, since when entries wait for a signature, where and why it broke (`gap`, `reordered`, `changed`, `bad_head`) and the alert now (`lag`, `broken`, `unsigned`); `hardening` the warnings a server recorded at its last unlock (6.11); **[D]** `replacedBy` the member that took a gone group member's place and `replaces` the member a new one replaced (6.28) |
 | **[C]** `hosts.state {id}` | `hostsState {id, hosts[{host, received, connected, hostKeys?{state, reason?, version?, writer?, fetchedAt?}, control?, stores[{name, state, source, fetchedAt?, notPushed, rewritten?{head}, keyChanged?, reason?, rollback?{known, found}}]}]}` | the state the hosts this device approves for last sent over the approval link (`hostState`, 9.7): a server's key file (6.11: `offline` served from the copy held, read at `fetchedAt`; `refused` or `unavailable` with its `reason`) and every store's state as its `status` reports it; `received` when it came, `connected` whether the link is open now (else the state is as of `received`); a host that sent nothing yet is not listed. The app shows it on the Pairing screen's device line |
 | **[C]** `audit.host.query {id, host, from, to, subject?, ref?, outcome?}` | `auditRecords {id, host, records[{seq, time, ...}]}` | a host's records this device holds (7.7), from `from` to `to`, of a client whose identity names `subject`, of the reference `ref`, with an outcome starting with `outcome`; each with its `seq` in the host's chain |
@@ -1905,7 +1908,7 @@ After `subscribe` the service pushes events on that connection (no `id`):
 | Event | Members | When |
 | --- | --- | --- |
 | `unlock_needed` | `identity?`, `realm?` | a client waits for an unlock; **[D]** `realm` names the realm it waits for (6.15) |
-| `approval_needed` | `approvalId, host, identity, refs[], resolved[{store, path, kind}], hostHint?, approvalCode?, wantClientToken?, ssh?, confirmOnly?, pick?, url?, browser?, passkey?, passkeyCreate?, generate?, development?, profile` | a request needs an approval (7.2); `development` the checks relaxed for a request of development secrets only (7.3); `profile` the asking device's security profile (6.12); `wantClientToken` when the client asked for a client token (7.4); **[B]** `ssh` and `confirmOnly` for an ssh-agent signature (7.6); `pick` and `url` for a helper's pick prompt (5.5); `browser` and `url` for a browser prompt (5.5); **[C]** `passkey` for a browser prompt of passkeys, `passkeyCreate` `{rpId, userName, url, vaults, home?}` (with `confirmOnly`, no entries) for a new passkey (5.8); **[D]** `generate` `{ref, store, path, kind, purpose, replace, dimensions?}` (with `confirmOnly`, `refs` and `resolved` naming the entry to be made) for a generated entry (5.10) |
+| `approval_needed` | `approvalId, host, identity, refs[], resolved[{store, path, kind}], hostHint?, approvalCode?, wantClientToken?, ssh?, confirmOnly?, pick?, url?, browser?, passkey?, passkeyCreate?, generate?, development?, profile, purpose?` | a request needs an approval (7.2); **[D]** `purpose` the purpose the request named (5.2), shown with it; `development` the checks relaxed for a request of development secrets only (7.3); `profile` the asking device's security profile (6.12); `wantClientToken` when the client asked for a client token (7.4); **[B]** `ssh` and `confirmOnly` for an ssh-agent signature (7.6); `pick` and `url` for a helper's pick prompt (5.5); `browser` and `url` for a browser prompt (5.5); **[C]** `passkey` for a browser prompt of passkeys, `passkeyCreate` `{rpId, userName, url, vaults, home?}` (with `confirmOnly`, no entries) for a new passkey (5.8); **[D]** `generate` `{ref, store, path, kind, purpose, replace, dimensions?}` (with `confirmOnly`, `refs` and `resolved` naming the entry to be made) for a generated entry (5.10) |
 | `approval_closed` | `approvalId, outcome` (`approved`, `denied`, `timeout`, `abandoned`, `no_approver`, `unreachable`: a paired host's prompt whose link ended, 7.2) | a prompt was answered or ended elsewhere |
 | `locked`, `unlocked` | — | the service locked or unlocked |
 | `store_changed` | `store, revision?` | a store was reopened with new content |
@@ -5152,6 +5155,38 @@ keeps it:
   (each naming its `group` or `host`) and the statements of the last 90
   days: published from this device and taken by the hosts whose audit it
   holds.
+- **[D] Every host of the realm.** `host` `*` names every host whose
+  release keys live in the primary: the keys of the entry `*` of
+  `.tom-secrets/release-keys` and the statements in `releases/_all/`
+  count on each of them beside its own. A release key for `*` speaks for
+  a tool the workspace builds and every device runs; like any release key
+  it only carries a pin a grant already has, never adds or widens one.
+- **[D] A tool the workspace builds** (a program of `tom_binaries`, such
+  as `deploykit`): the recommended pin (decision 104). Its grants stay
+  pinned by hash, as the prompt writes them, and each build is carried to
+  its new hash by a release statement of the workspace's release key:
+  1. Once: `tsm generate <store>/<path> --kind release-key --purpose
+     <why>` makes the key inside the vault (5.10; an approver confirms),
+     and `tsm release keys add --all-hosts --public <its public half>
+     --program '**/tom_binaries/tom/*/<tool>/<tool>'` registers it for
+     every host (a pattern per tool, or `**/tom_binaries/**` for all).
+  2. Each build: `tsm release sign --key-ref <the entry> --file <the
+     binary> --program '<the pattern>' --version <v>` signs the statement
+     (the key read by `tsm`'s own `get`, decided by its grant and audited
+     with the purpose `sign release <id>`, handed to the service
+     executable's helper mode and never written to a file), and `tsm
+     release publish --all-hosts <statement>` publishes it.
+  3. At each host's next refresh the statement carries the grant to the
+     new build (audited `release`). A build the key did not sign, anyone
+     else's, has no statement: its pin does not hold and it is asked
+     about.
+
+  The signer pins below check an operating system's or an image's
+  signature; a workspace binary on Linux has none, an ad-hoc signed macOS
+  binary's signature names only its own hash, and a self-signed
+  code-signing certificate would have to be trusted on every machine. A
+  release statement works the same on every platform, and its key stays
+  in the vault.
 - **Signer grants.** A grant's `pin` may be `signer:<kind>:<value>`
   instead of a hash (7.3): any build of the program the signer signed is
   covered, the signature checked by the service itself, nothing recorded.
@@ -7549,3 +7584,14 @@ part-service) leaves these open; this document fixes them:
      entry they never heard of. A file is an attachment of the field's
      name, and the standard fields may be requested, so an existing login
      can be asked for its password.
+104. **[D]** A value request says why it reads (`purpose`, 5.2), so the
+     approver sees it in the prompt and the audit says why each value was
+     read, not only which program read it. It never decides anything: a
+     program could write any text there, so a decision resting on it would
+     rest on the program's word. A tool the workspace builds keeps its
+     grants across rebuilds by release statements of a release key kept in
+     the vault (6.31), its grants still pinned by hash: a build the key
+     signed is carried, any other build is asked about. The key is made
+     inside the vault (`release-key`, 5.10) and read for each signing under
+     its own grant, and one key for every host of the realm (`*`) spares
+     registering it and publishing each build per host.

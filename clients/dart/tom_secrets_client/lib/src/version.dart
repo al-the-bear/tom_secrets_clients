@@ -3,4 +3,4 @@
 
 /// The library's version, sent in `hello` (kept equal to the pubspec's by a
 /// test).
-const String tomSecretsClientVersion = '0.4.19';
+const String tomSecretsClientVersion = '0.4.20';

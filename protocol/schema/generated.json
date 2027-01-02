@@ -46,7 +46,8 @@
             "spki-pem",
             "openssh",
             "pgp",
-            "x509-pem"
+            "x509-pem",
+            "tsm-release-key"
           ]
         },
         "value": {

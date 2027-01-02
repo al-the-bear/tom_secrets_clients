@@ -17,6 +17,7 @@ const List<String> tomSecretsGenerationKinds = [
   'pgp',
   'android-keystore',
   'x509-self-signed',
+  'release-key',
 ];
 
 /// The public half of a generated key pair.
@@ -25,7 +26,8 @@ final class TomSecretPublicHalf {
   const TomSecretPublicHalf(this.format, this.value);
 
   /// `spki-pem` (a key pair), `openssh` (an SSH key's `authorized_keys`
-  /// line), `pgp` (the armoured public key) or `x509-pem` (a certificate).
+  /// line), `pgp` (the armoured public key), `x509-pem` (a certificate) or
+  /// `tsm-release-key` (a release key's `{keyId, key}`, protocol.md 6.31).
   final String format;
 
   /// The public half as text.

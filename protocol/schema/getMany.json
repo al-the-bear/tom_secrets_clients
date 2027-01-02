@@ -49,6 +49,11 @@
     "command": {
       "type": "string"
     },
+    "purpose": {
+      "description": "[D] Why the values are read, one line of at most 512 bytes: shown in the approval prompt and written to the audit with each reference, never used to decide (section 5.2).",
+      "type": "string",
+      "minLength": 1
+    },
     "profile": {
       "description": "[D] The environment profile whose values these are (section 5.9), believed only from the service's own tsm.",
       "type": "object",

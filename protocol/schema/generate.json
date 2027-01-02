@@ -32,7 +32,8 @@
         "ssh",
         "pgp",
         "android-keystore",
-        "x509-self-signed"
+        "x509-self-signed",
+        "release-key"
       ]
     },
     "params": {

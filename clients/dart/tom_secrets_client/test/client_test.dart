@@ -689,6 +689,45 @@ void main() {
       });
     });
 
+    test('[D] the purpose is sent with the request; a bad one fails '
+        'locally', () async {
+      await startWith(
+        (c, r) => c.send({
+          'op': 'values',
+          'id': r['id'],
+          'results': [
+            {...fakeValue(0, 'one')..remove('id')},
+          ],
+        }),
+      );
+      await client.getMany([
+        const TomSecretRequest('a.one'),
+      ], purpose: 'deploy demo-app to integration (release 1.2.0)');
+      expect(service.received.last, {
+        'op': 'getMany',
+        'refs': [
+          {'ref': 'a.one'},
+        ],
+        'purpose': 'deploy demo-app to integration (release 1.2.0)',
+        'id': 1,
+      });
+      for (final bad in ['', 'two\nlines', 'x' * 513]) {
+        await expectLater(
+          client.get('a.one', purpose: bad),
+          _fails(TomSecretsErrorKind.malformed, reason: 'purpose'),
+        );
+        await expectLater(
+          client.getMany([const TomSecretRequest('a.one')], purpose: bad),
+          _fails(TomSecretsErrorKind.malformed, reason: 'purpose'),
+        );
+      }
+      expect(
+        service.received.where((m) => m['op'] != 'hello'),
+        hasLength(1),
+        reason: 'nothing more sent',
+      );
+    });
+
     test('a malformed reference among them fails locally', () async {
       await startWith((_, _) {});
       await expectLater(

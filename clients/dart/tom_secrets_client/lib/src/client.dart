@@ -205,7 +205,11 @@ final class TomSecretsClient {
   /// retried. [command] is the real path of the program the caller starts
   /// with the value: `tsm run` sends it, and the service believes it only
   /// from its own `tsm`, binding a lasting grant to that program
-  /// (protocol.md 5.2, 7.3).
+  /// (protocol.md 5.2, 7.3). **[D]** [purpose] says why the value is read
+  /// (one line of at most 512 bytes, `deploy web-api to integration`): the
+  /// approval prompt shows it and the audit records it with the reference;
+  /// it never decides anything, and a service that does not know it ignores
+  /// it.
   Future<TomSecretValue> get(
     String reference, {
     String? field,
@@ -216,8 +220,10 @@ final class TomSecretsClient {
     TomSecretsProgressCallback? onProgress,
     bool waitOnRateLimit = false,
     String? command,
+    String? purpose,
   }) async {
     final item = _item(reference, field, dimensions);
+    if (purpose != null) _checkPurpose(purpose);
     if (_namesRealm(reference)) await _requireRealms();
     final answer = await _request(
       {
@@ -227,6 +233,7 @@ final class TomSecretsClient {
         if (timeout != null) 'timeoutMs': timeout.inMilliseconds,
         if (wantClientToken) 'wantClientToken': true,
         'command': ?command,
+        'purpose': ?purpose,
       },
       onProgress: onProgress,
       waitOnRateLimit: waitOnRateLimit,
@@ -242,7 +249,8 @@ final class TomSecretsClient {
   /// caller, not an answer of the service: it throws [ArgumentError] before
   /// anything is sent, as the other language clients throw their argument
   /// error (TypeScript a `RangeError`). [command] is the real path of the
-  /// program the caller starts with the values, as for [get].
+  /// program the caller starts with the values, and [purpose] why they are
+  /// read, as for [get].
   Future<List<TomSecretResult>> getMany(
     List<TomSecretRequest> requests, {
     bool wait = true,
@@ -251,6 +259,7 @@ final class TomSecretsClient {
     bool waitOnRateLimit = false,
     String? command,
     TomSecretsEnvPlan? profile,
+    String? purpose,
   }) async {
     if (requests.isEmpty || requests.length > tomSecretsMaxGetMany) {
       throw ArgumentError.value(
@@ -262,6 +271,7 @@ final class TomSecretsClient {
     final items = [
       for (final r in requests) _item(r.reference, r.field, r.dimensions),
     ];
+    if (purpose != null) _checkPurpose(purpose);
     if (requests.any((r) => _namesRealm(r.reference))) await _requireRealms();
     final answer = await _request(
       {
@@ -270,6 +280,7 @@ final class TomSecretsClient {
         if (!wait) 'wait': false,
         if (timeout != null) 'timeoutMs': timeout.inMilliseconds,
         'command': ?command,
+        'purpose': ?purpose,
         'profile': ?profile?.request,
       },
       onProgress: onProgress,
@@ -316,7 +327,8 @@ final class TomSecretsClient {
   /// 5.9): its plan, then every variable's value in one `getMany` naming
   /// the profile (one approval for all of them). A profile changed between
   /// the two is resolved once more. [command] is the program the caller
-  /// starts with the values, as for [getMany]. Dispose the answer.
+  /// starts with the values, [purpose] why, as for [getMany]. Dispose the
+  /// answer.
   Future<TomSecretsLoadedProfile> loadProfile(
     String profile, {
     Map<String, String> dims = const {},
@@ -325,6 +337,7 @@ final class TomSecretsClient {
     TomSecretsProgressCallback? onProgress,
     bool waitOnRateLimit = false,
     String? command,
+    String? purpose,
   }) async {
     for (var attempt = 0; ; attempt++) {
       final plan = await resolveProfile(profile, dims: dims);
@@ -341,6 +354,7 @@ final class TomSecretsClient {
           waitOnRateLimit: waitOnRateLimit,
           command: command,
           profile: plan,
+          purpose: purpose,
         );
         return TomSecretsLoadedProfile(plan, results);
       } on TomSecretsClientException catch (e) {
@@ -352,7 +366,8 @@ final class TomSecretsClient {
   /// **[B]** Reads an attachment or a typed key as bytes, over binary
   /// frames. Fails as `unsupported` when the service does not offer the
   /// features `binary` and `getFile`. [command] is the real path of the
-  /// program the caller starts with the file, as for [get].
+  /// program the caller starts with the file, and [purpose] why it is read,
+  /// as for [get].
   Future<TomSecretFile> getFile(
     String reference, {
     String? field,
@@ -361,8 +376,10 @@ final class TomSecretsClient {
     Duration? timeout,
     TomSecretsProgressCallback? onProgress,
     String? command,
+    String? purpose,
   }) async {
     final item = _item(reference, field, dimensions);
+    if (purpose != null) _checkPurpose(purpose);
     final connection = await _connected();
     _requireFeatures(connection, 'getFile', const ['binary', 'getFile']);
     if (_namesRealm(reference)) {
@@ -376,6 +393,7 @@ final class TomSecretsClient {
       if (!wait) 'wait': false,
       if (timeout != null) 'timeoutMs': timeout.inMilliseconds,
       'command': ?command,
+      'purpose': ?purpose,
     }, onProgress: onProgress);
     if (answer['op'] != 'end') {
       throw _protocolError('getFile was answered ${answer['op']}');
@@ -618,15 +636,7 @@ final class TomSecretsClient {
         details: {'reason': 'kind'},
       );
     }
-    if (purpose.trim().isEmpty ||
-        purpose.contains('\n') ||
-        utf8.encode(purpose).length > 512) {
-      throw TomSecretsClientException(
-        TomSecretsErrorKind.malformed,
-        'the purpose is one line of at most 512 bytes',
-        details: {'reason': 'purpose'},
-      );
-    }
+    _checkPurpose(purpose);
     final connection = await _connected();
     _requireFeatures(connection, 'generate', const ['generate']);
     if (parsed.realmGiven) {
